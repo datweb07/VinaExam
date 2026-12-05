@@ -88,6 +88,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
 
+    public DbSet<InvoiceInstallment> InvoiceInstallments => Set<InvoiceInstallment>();
+
+    public DbSet<RefundApprovalRequest> RefundApprovalRequests => Set<RefundApprovalRequest>();
+
     public void ClearChangeTracker() => ChangeTracker.Clear();
 
     public void RestoreSoftDeleted(ISoftDeletable entity)

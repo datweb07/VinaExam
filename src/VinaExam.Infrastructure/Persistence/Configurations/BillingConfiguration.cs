@@ -51,3 +51,31 @@ internal sealed class LedgerEntryConfiguration : IEntityTypeConfiguration<Ledger
         builder.HasIndex(l => new { l.InvoiceId, l.OccurredAt });
     }
 }
+
+internal sealed class InvoiceInstallmentConfiguration : IEntityTypeConfiguration<InvoiceInstallment>
+{
+    public void Configure(EntityTypeBuilder<InvoiceInstallment> builder)
+    {
+        builder.ToTable("InvoiceInstallments");
+        builder.HasKey(i => i.Id);
+        builder.Property(i => i.Amount).HasPrecision(18, 2);
+        builder.Property(i => i.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.HasIndex(i => new { i.InvoiceId, i.InstallmentNumber }).IsUnique();
+        builder.HasIndex(i => new { i.Status, i.DueDate });
+    }
+}
+
+internal sealed class RefundApprovalRequestConfiguration : IEntityTypeConfiguration<RefundApprovalRequest>
+{
+    public void Configure(EntityTypeBuilder<RefundApprovalRequest> builder)
+    {
+        builder.ToTable("RefundApprovalRequests");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Amount).HasPrecision(18, 2);
+        builder.Property(r => r.Reason).HasMaxLength(1000).IsRequired();
+        builder.Property(r => r.ReviewNote).HasMaxLength(1000);
+        builder.Property(r => r.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.HasIndex(r => new { r.Status, r.CreatedAt });
+        builder.HasIndex(r => r.InvoiceId);
+    }
+}

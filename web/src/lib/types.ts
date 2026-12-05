@@ -551,3 +551,50 @@ export interface ClassGradebookDto {
     finalScore10: number;
   }>;
 }
+
+export interface InvoiceInstallmentDto {
+  id: string;
+  invoiceId: string;
+  installmentNumber: number;
+  amount: number;
+  dueDate: string;
+  status: 'Pending' | 'Paid' | 'Overdue';
+  paidAt?: string | null;
+}
+
+export interface FinancialSummaryDto {
+  totalBilled: number;
+  totalCollected: number;
+  totalRefunded: number;
+  netRevenue: number;
+  totalOutstanding: number;
+  totalInvoices: number;
+  paidInvoicesCount: number;
+  overdueInvoicesCount: number;
+  monthlyRevenue: Array<{
+    month: string;
+    collectedAmount: number;
+    refundedAmount: number;
+    netRevenue: number;
+  }>;
+  revenueByClass: Array<{
+    classGroupId?: string | null;
+    className: string;
+    billedAmount: number;
+    collectedAmount: number;
+    outstandingAmount: number;
+  }>;
+}
+
+export interface RefundApprovalRequestDto {
+  id: string;
+  invoiceId: string;
+  invoiceCode: string;
+  studentName: string;
+  amount: number;
+  reason: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  reviewNote?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+}

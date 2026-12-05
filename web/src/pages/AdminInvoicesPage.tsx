@@ -1,10 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  BarChart3,
+  CalendarClock,
   CheckCircle2,
   Copy,
   CreditCard,
   Percent,
   Plus,
+  Printer,
   QrCode,
   Receipt,
   RefreshCw,
@@ -19,6 +22,7 @@ import {
   Breadcrumb,
   Button,
   Card,
+  CardHeader,
   CardSkeleton,
   Chip,
   Dialog,
@@ -28,6 +32,8 @@ import {
   Input,
   Pagination,
   Select,
+  StatCard,
+  Tabs,
   useToast,
   type BadgeTone,
 } from '../components/ui';
@@ -37,9 +43,12 @@ import { useAuth } from '../lib/auth';
 import { cn } from '../lib/cn';
 import type {
   ClassGroupDto,
+  FinancialSummaryDto,
   InvoiceDetailDto,
+  InvoiceInstallmentDto,
   InvoiceSummaryDto,
   PagedResult,
+  RefundApprovalRequestDto,
   UserDto,
 } from '../lib/types';
 
@@ -80,6 +89,10 @@ export function AdminInvoicesPage() {
   const [discountOpen, setDiscountOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [refundOpen, setRefundOpen] = useState(false);
+  const [installmentOpen, setInstallmentOpen] = useState(false);
+  const [instCount, setInstCount] = useState(3);
+  const [instInterval, setInstInterval] = useState(30);
+  const [instFirstDate, setInstFirstDate] = useState(() => new Date().toISOString().slice(0, 10));
 
   // Create invoice fields
   const [cStudentId, setCStudentId] = useState('');
@@ -139,6 +152,53 @@ export function AdminInvoicesPage() {
     queryKey: ['billing-classes'],
     queryFn: async () => (await api.get<ClassGroupDto[]>('/classes')).data,
     enabled: isAdmin,
+  });
+
+  const financialQuery = useQuery({
+    queryKey: ['billing-financial-summary'],
+    queryFn: async () => (await api.get<FinancialSummaryDto>('/invoices/financial-summary')).data,
+    enabled: isAdmin,
+  });
+
+  const installmentsQuery = useQuery({
+    queryKey: ['invoice-installments', activeId],
+    queryFn: async () => (await api.get<InvoiceInstallmentDto[]>(`/invoices/${activeId}/installments`)).data,
+    enabled: Boolean(activeId),
+  });
+
+  const refundRequestsQuery = useQuery({
+    queryKey: ['refund-requests'],
+    queryFn: async () => (await api.get<RefundApprovalRequestDto[]>('/invoices/refund-requests')).data,
+    enabled: isAdmin,
+  });
+
+  const createInstallmentMutation = useMutation({
+    mutationFn: async () => {
+      if (!detail) return;
+      await api.post(`/invoices/${detail.id}/installments`, {
+        installmentCount: instCount,
+        firstDueDate: instFirstDate,
+        intervalDays: instInterval,
+      });
+    },
+    onSuccess: () => {
+      setInstallmentOpen(false);
+      toast({ tone: 'success', title: t('billing.installmentCreated') });
+      void queryClient.invalidateQueries({ queryKey: ['invoice-installments', activeId] });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const resolveRefundReqMutation = useMutation({
+    mutationFn: async ({ id, approve }: { id: string; approve: boolean }) => {
+      await api.post(`/invoices/refund-requests/${id}/resolve`, { approve, reviewNote: null });
+    },
+    onSuccess: () => {
+      toast({ tone: 'success', title: t('billing.refundResolved') });
+      void queryClient.invalidateQueries({ queryKey: ['refund-requests'] });
+      invalidateBilling();
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
   });
 
   const students = studentsQuery.data?.items ?? [];
@@ -397,12 +457,23 @@ export function AdminInvoicesPage() {
                     {detail.studentEmail} · {t('billing.dueDate')}: {detail.dueDate}
                   </div>
                 </div>
-                <Badge
-                  tone={invoiceStatusTone(detail.status)}
-                  icon={detail.status === 'Paid' ? <CheckCircle2 className="h-3.5 w-3.5" /> : undefined}
-                >
-                  {t(`status.${detail.status}`, { defaultValue: detail.status })}
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    leftIcon={<Printer className="h-3.5 w-3.5" />}
+                    onClick={() => window.print()}
+                    className="print:hidden"
+                  >
+                    {t('billing.printPdf')}
+                  </Button>
+                  <Badge
+                    tone={invoiceStatusTone(detail.status)}
+                    icon={detail.status === 'Paid' ? <CheckCircle2 className="h-3.5 w-3.5" /> : undefined}
+                  >
+                    {t(`status.${detail.status}`, { defaultValue: detail.status })}
+                  </Badge>
+                </div>
               </div>
 
               {/* Financial Breakdown */}
@@ -466,6 +537,16 @@ export function AdminInvoicesPage() {
                       >
                         {t('billing.applyDiscount')}
                       </Button>
+                      {(installmentsQuery.data?.length ?? 0) === 0 && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          leftIcon={<CalendarClock className="h-3.5 w-3.5" />}
+                          onClick={() => setInstallmentOpen(true)}
+                        >
+                          {t('billing.createInstallmentPlan')}
+                        </Button>
+                      )}
                     </>
                   )}
                   {detail.paidAmount > detail.refundedAmount && (
@@ -542,6 +623,31 @@ export function AdminInvoicesPage() {
                 </div>
               )}
 
+              {/* Installment Plan */}
+              {(installmentsQuery.data?.length ?? 0) > 0 && (
+                <div>
+                  <h3 className="text-ds-xs font-semibold uppercase tracking-wide text-fg-secondary mb-2.5">
+                    {t('billing.installmentsTitle')}
+                  </h3>
+                  <div className="divide-y divide-border-subtle rounded-control border border-border text-ds-xs">
+                    {installmentsQuery.data!.map((inst) => (
+                      <div key={inst.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                        <div>
+                          <span className="font-semibold text-fg">#{inst.installmentNumber}</span>
+                          <span className="text-fg-secondary ml-2">{inst.dueDate}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-semibold tabular-nums text-fg">{formatVnd(inst.amount)}</span>
+                          <Badge tone={inst.status === 'Paid' ? 'success' : inst.status === 'Overdue' ? 'danger' : 'neutral'}>
+                            {inst.status}
+                          </Badge>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Immutable Ledger */}
               <div>
                 <h3 className="text-ds-xs font-semibold uppercase tracking-wide text-fg-secondary mb-2.5">
@@ -579,6 +685,156 @@ export function AdminInvoicesPage() {
           )}
         </div>
       )}
+
+      {/* Admin Financial Summary & Refund Approvals */}
+      {isAdmin && financialQuery.data && (
+        <Tabs
+          items={[
+            {
+              value: 'summary',
+              label: t('billing.financialDashboard'),
+              icon: <BarChart3 className="h-4 w-4" />,
+              content: (
+                <div className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <StatCard label={t('billing.totalBilled')} value={formatVnd(financialQuery.data.totalBilled)} />
+                    <StatCard label={t('billing.netRevenue')} value={formatVnd(financialQuery.data.netRevenue)} tone="success" />
+                    <StatCard label={t('billing.balanceDue')} value={formatVnd(financialQuery.data.totalOutstanding)} tone="warning" />
+                    <StatCard
+                      label={t('billing.overdueCount')}
+                      value={financialQuery.data.overdueInvoicesCount}
+                      tone={financialQuery.data.overdueInvoicesCount > 0 ? 'danger' : 'default'}
+                    />
+                  </div>
+                  {financialQuery.data.revenueByClass.length > 0 && (
+                    <Card>
+                      <CardHeader title={t('billing.revenueByClass')} />
+                      <div className="mt-3 overflow-x-auto">
+                        <table className="w-full text-left text-ds-sm">
+                          <thead className="border-b border-border text-ds-xs text-fg-secondary">
+                            <tr>
+                              <th className="py-2 pr-4">{t('lms.classLabel')}</th>
+                              <th className="py-2 px-4 text-right">{t('billing.totalBilled')}</th>
+                              <th className="py-2 px-4 text-right">{t('billing.paidAmount')}</th>
+                              <th className="py-2 pl-4 text-right">{t('billing.balanceDue')}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border-subtle tabular-nums">
+                            {financialQuery.data.revenueByClass.map((c) => (
+                              <tr key={c.className}>
+                                <td className="py-2 pr-4 font-medium text-fg">{c.className}</td>
+                                <td className="py-2 px-4 text-right">{formatVnd(c.billedAmount)}</td>
+                                <td className="py-2 px-4 text-right text-success">{formatVnd(c.collectedAmount)}</td>
+                                <td className="py-2 pl-4 text-right text-danger">{formatVnd(c.outstandingAmount)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </Card>
+                  )}
+                </div>
+              ),
+            },
+            {
+              value: 'refunds',
+              label: `${t('billing.refundApprovals')} (${(refundRequestsQuery.data ?? []).filter((r) => r.status === 'Pending').length})`,
+              icon: <RotateCcw className="h-4 w-4" />,
+              content:
+                (refundRequestsQuery.data?.length ?? 0) === 0 ? (
+                  <EmptyState icon={<RotateCcw className="h-5 w-5" />} title={t('billing.noRefundRequests')} />
+                ) : (
+                  <div className="space-y-2.5">
+                    {refundRequestsQuery.data!.map((req) => (
+                      <Card key={req.id} padding="sm" className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <div className="text-ds-sm font-semibold text-fg">
+                            {req.invoiceCode} · {req.studentName} — {formatVnd(req.amount)}
+                          </div>
+                          <div className="text-ds-xs text-fg-secondary">{req.reason}</div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge tone={req.status === 'Approved' ? 'success' : req.status === 'Rejected' ? 'danger' : 'warning'}>
+                            {req.status}
+                          </Badge>
+                          {req.status === 'Pending' && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                loading={resolveRefundReqMutation.isPending}
+                                onClick={() => resolveRefundReqMutation.mutate({ id: req.id, approve: false })}
+                              >
+                                {t('grading.reject')}
+                              </Button>
+                              <Button
+                                size="sm"
+                                loading={resolveRefundReqMutation.isPending}
+                                onClick={() => resolveRefundReqMutation.mutate({ id: req.id, approve: true })}
+                              >
+                                {t('grading.approve')}
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                ),
+            },
+          ]}
+        />
+      )}
+
+      {/* Create Installment Plan Dialog */}
+      <Dialog
+        open={installmentOpen}
+        onOpenChange={setInstallmentOpen}
+        title={t('billing.createInstallmentPlan')}
+        size="sm"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            createInstallmentMutation.mutate();
+          }}
+          className="space-y-3"
+        >
+          <Input
+            label={t('billing.installmentCount')}
+            type="number"
+            min={2}
+            max={24}
+            required
+            value={instCount}
+            onChange={(e) => setInstCount(Number(e.target.value))}
+          />
+          <Input
+            label={t('lms.firstDate')}
+            type="date"
+            required
+            value={instFirstDate}
+            onChange={(e) => setInstFirstDate(e.target.value)}
+          />
+          <Input
+            label={t('billing.intervalDays')}
+            type="number"
+            min={7}
+            max={90}
+            required
+            value={instInterval}
+            onChange={(e) => setInstInterval(Number(e.target.value))}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setInstallmentOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" loading={createInstallmentMutation.isPending}>
+              {t('common.create')}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
 
       {/* Create Invoice Dialog (Admin) */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen} title={t('billing.createInvoice')} size="md">
