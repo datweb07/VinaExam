@@ -97,6 +97,7 @@ export function Layout() {
     if (role === 'Admin') {
       items.push(
         { label: t('nav.dashboard'), to: to('/admin'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
+        { label: t('nav.adminUsers'), to: to('/admin/users'), icon: <Users className="h-4 w-4" /> },
         { label: t('nav.adminClasses'), to: to('/admin/classes'), icon: <CalendarDays className="h-4 w-4" /> },
         { label: t('nav.adminInvoices'), to: to('/admin/invoices'), icon: <Receipt className="h-4 w-4" /> },
         { label: t('nav.teacherQuestions'), to: to('/teacher/questions'), icon: <FileQuestion className="h-4 w-4" /> },
@@ -111,11 +112,13 @@ export function Layout() {
     } else if (role === 'Student') {
       items.push(
         { label: t('nav.dashboard'), to: to('/student'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-        { label: t('nav.studentExams'), to: to('/student/exams'), icon: <BookOpen className="h-4 w-4" /> }
+        { label: t('nav.studentExams'), to: to('/student/exams'), icon: <BookOpen className="h-4 w-4" /> },
+        { label: t('nav.studentInvoices'), to: to('/student/invoices'), icon: <Receipt className="h-4 w-4" /> }
       );
     } else if (role === 'Parent') {
       items.push(
-        { label: t('nav.parentChildren'), to: to('/parent'), icon: <Users className="h-4 w-4" />, end: true }
+        { label: t('nav.parentChildren'), to: to('/parent'), icon: <Users className="h-4 w-4" />, end: true },
+        { label: t('nav.parentInvoices'), to: to('/parent/invoices'), icon: <Receipt className="h-4 w-4" /> }
       );
     }
 

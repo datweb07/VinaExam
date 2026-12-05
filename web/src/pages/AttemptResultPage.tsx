@@ -1,78 +1,185 @@
 import { useQuery } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Info,
+  XCircle,
+} from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
-import { api } from '../lib/api';
+import {
+  Badge,
+  Breadcrumb,
+  Button,
+  Card,
+  CardSkeleton,
+  ErrorState,
+  Progress,
+} from '../components/ui';
+import { useLocale } from '../i18n/useLocale';
+import { api, extractErrorMessage } from '../lib/api';
 import type { AttemptResultDto } from '../lib/types';
 
 export function AttemptResultPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
+  const { t } = useTranslation();
+  const { to } = useLocale();
 
-  const { data: result, isLoading } = useQuery({
+  const {
+    data: result,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ['attempt-result', attemptId],
     queryFn: async () => (await api.get<AttemptResultDto>(`/attempts/${attemptId}/result`)).data,
     enabled: Boolean(attemptId),
   });
 
-  if (isLoading || !result) {
-    return <div className="text-sm text-slate-500">Đang tải kết quả...</div>;
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <CardSkeleton rows={2} />
+        <CardSkeleton rows={4} />
+      </div>
+    );
   }
 
+  if (isError || !result) {
+    return (
+      <ErrorState
+        title={t('common.somethingWentWrong')}
+        description={extractErrorMessage(error)}
+        onRetry={() => void refetch()}
+        retryLabel={t('common.retry')}
+      />
+    );
+  }
+
+  const correctCount = result.questions.filter((q) => q.isCorrect).length;
+  const scorePct = result.maxScore > 0 ? Math.round((result.score / result.maxScore) * 100) : 0;
+
   return (
-    <div className="space-y-5">
-      <div className="bg-white rounded-lg border border-slate-200 p-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">{result.examTitle}</h1>
-          <div className="text-sm text-slate-500 mt-1">
-            Trạng thái: {result.status}
-            {result.flaggedForReview && (
-              <span className="ml-2 text-amber-600 font-medium">
-                ⚠ Đã gắn cờ xem xét ({result.suspiciousEventCount} sự kiện)
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="text-right">
-          <div className="text-3xl font-bold text-indigo-700">
-            {result.score} / {result.maxScore}
-          </div>
-          <span
-            className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-              result.isPassed ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'
-            }`}
-          >
-            {result.isPassed ? 'ĐẠT' : 'CHƯA ĐẠT'}
-          </span>
-        </div>
+    <div className="space-y-6 max-w-4xl">
+      <div>
+        <Breadcrumb
+          items={[
+            { label: t('nav.studentExams'), to: to('/student/exams') },
+            { label: t('exams.result.title') },
+          ]}
+        />
       </div>
 
-      <div className="space-y-3">
-        {result.questions.map((q) => (
-          <div key={q.questionId} className="bg-white rounded-lg border border-slate-200 p-4">
-            <div className="flex justify-between gap-3">
-              <div className="font-medium text-sm text-slate-900">
-                Câu {q.order}: {q.content}
-              </div>
-              <span
-                className={`text-xs font-semibold shrink-0 px-2 py-0.5 rounded ${
-                  q.isCorrect
-                    ? 'bg-emerald-100 text-emerald-700'
-                    : q.earnedPoints > 0
-                      ? 'bg-amber-100 text-amber-700'
-                      : 'bg-red-100 text-red-700'
-                }`}
-              >
-                {q.earnedPoints} / {q.maxPoints} đ
-              </span>
+      {/* Hero Score Card */}
+      <Card padding="lg" className="space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-2">
+            <h1 className="text-ds-xl font-semibold text-fg">{result.examTitle}</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="neutral">
+                {t(`status.${result.status}`, { defaultValue: result.status })}
+              </Badge>
+              {result.autoSubmitted && (
+                <Badge tone="warning" icon={<Clock className="h-3 w-3" />}>
+                  {t('exams.result.autoSubmitted')}
+                </Badge>
+              )}
+              {result.flaggedForReview && (
+                <Badge tone="warning" icon={<AlertTriangle className="h-3 w-3" />}>
+                  {t('exams.result.flaggedWarning', { count: result.suspiciousEventCount })}
+                </Badge>
+              )}
             </div>
-            {q.explanation && <p className="mt-2 text-xs text-slate-600">Giải thích: {q.explanation}</p>}
           </div>
-        ))}
+
+          <div className="text-left sm:text-right">
+            <div className="text-ds-2xl font-bold tracking-tight tabular-nums text-fg">
+              {result.score} <span className="text-ds-lg font-normal text-fg-secondary">/ {result.maxScore}</span>
+            </div>
+            <div className="mt-1.5">
+              <Badge
+                tone={result.isPassed ? 'success' : 'danger'}
+                icon={
+                  result.isPassed ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <XCircle className="h-3.5 w-3.5" />
+                  )
+                }
+              >
+                {result.isPassed ? t('exams.result.passed') : t('exams.result.failed')}
+              </Badge>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 pt-4 border-t border-border-subtle">
+          <Progress
+            value={scorePct}
+            tone={result.isPassed ? 'success' : 'danger'}
+            label={t('exams.result.scoreRatio')}
+          />
+          <Progress
+            value={correctCount}
+            max={Math.max(1, result.questions.length)}
+            tone="default"
+            label={`${t('exams.result.accuracy')} (${t('exams.result.correctSummary', {
+              correct: correctCount,
+              total: result.questions.length,
+            })})`}
+          />
+        </div>
+      </Card>
+
+      {/* Per-Question Breakdown */}
+      <div className="space-y-3">
+        <h2 className="text-ds-base font-semibold text-fg">{t('exams.result.breakdownTitle')}</h2>
+        {result.questions.map((q) => {
+          const partial = !q.isCorrect && q.earnedPoints > 0;
+          return (
+            <Card key={q.questionId} padding="md" className="space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  {q.isCorrect ? (
+                    <CheckCircle2 className="h-4 w-4 text-success shrink-0 mt-0.5" aria-hidden="true" />
+                  ) : partial ? (
+                    <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
+                  ) : (
+                    <XCircle className="h-4 w-4 text-danger shrink-0 mt-0.5" aria-hidden="true" />
+                  )}
+                  <div className="text-ds-sm font-medium text-fg">
+                    <span className="text-fg-secondary mr-1.5">
+                      {t('exams.take.questionNumber', { number: q.order })}:
+                    </span>
+                    {q.content}
+                  </div>
+                </div>
+                <Badge tone={q.isCorrect ? 'success' : partial ? 'warning' : 'danger'}>
+                  {q.earnedPoints} / {q.maxPoints}
+                </Badge>
+              </div>
+
+              {q.explanation && (
+                <div className="flex items-start gap-2 rounded-control bg-surface px-3.5 py-2.5 text-ds-xs text-fg-secondary">
+                  <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-info" aria-hidden="true" />
+                  <div>
+                    <span className="font-medium text-fg">{t('exams.result.explanation')}: </span>
+                    {q.explanation}
+                  </div>
+                </div>
+              )}
+            </Card>
+          );
+        })}
       </div>
 
-      <Link
-        to="/student/exams"
-        className="inline-block px-4 py-2 rounded-md bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
-      >
-        ← Quay lại danh sách kỳ thi
+      <Link to={to('/student/exams')}>
+        <Button variant="secondary" leftIcon={<ArrowLeft className="h-4 w-4" />}>
+          {t('exams.result.backToExams')}
+        </Button>
       </Link>
     </div>
   );

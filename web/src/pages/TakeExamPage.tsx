@@ -1,28 +1,76 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Cloud,
+  CloudOff,
+  Flag,
+  LayoutGrid,
+  Loader2,
+  Save,
+  Send,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
+import {
+  Badge,
+  Button,
+  Card,
+  CardSkeleton,
+  ConfirmDialog,
+  Drawer,
+  ErrorState,
+  IconButton,
+  Progress,
+} from '../components/ui';
+import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage } from '../lib/api';
-import type { AttemptPaperDto, AttemptResultDto } from '../lib/types';
+import { cn } from '../lib/cn';
+import type { AttemptPaperDto, AttemptResultDto, QuestionType } from '../lib/types';
 
 function formatClock(totalSeconds: number): string {
-  const m = Math.floor(totalSeconds / 60);
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
   const s = totalSeconds % 60;
+  if (h > 0) {
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+type SyncState = 'idle' | 'saving' | 'saved' | 'offline';
+
 export function TakeExamPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
+  const { t } = useTranslation();
+  const { locale, to } = useLocale();
   const navigate = useNavigate();
 
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
+  const [flagged, setFlagged] = useState<Record<string, boolean>>({});
+  const [currentIndex, setCurrentIndex] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [syncState, setSyncState] = useState<SyncState>('idle');
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [tabWarnings, setTabWarnings] = useState(0);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
   const answersRef = useRef(answers);
   answersRef.current = answers;
 
-  const { data: paper, isLoading } = useQuery({
+  const {
+    data: paper,
+    isLoading,
+    isError,
+    error: queryError,
+    refetch,
+  } = useQuery({
     queryKey: ['attempt-paper', attemptId],
     queryFn: async () => (await api.get<AttemptPaperDto>(`/attempts/${attemptId}`)).data,
     enabled: Boolean(attemptId),
@@ -31,7 +79,7 @@ export function TakeExamPage() {
   useEffect(() => {
     if (!paper) return;
     if (paper.status !== 'InProgress') {
-      navigate(`/student/attempts/${paper.attemptId}/result`, { replace: true });
+      navigate(to(`/student/attempts/${paper.attemptId}/result`), { replace: true });
       return;
     }
     const initial: Record<string, string[]> = {};
@@ -40,10 +88,16 @@ export function TakeExamPage() {
     }
     setAnswers(initial);
     setRemainingSeconds(paper.remainingSeconds);
-  }, [paper, navigate]);
+  }, [paper, navigate, to]);
 
   const saveAnswers = useCallback(async () => {
     if (!attemptId) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setSyncState('offline');
+      return;
+    }
+
+    setSyncState('saving');
     const payload = Object.entries(answersRef.current).map(([questionId, selectedOptionIds]) => ({
       questionId,
       selectedOptionIds,
@@ -53,20 +107,45 @@ export function TakeExamPage() {
         answers: payload,
       });
       setRemainingSeconds(data.remainingSeconds);
-      setLastSaved(new Date().toLocaleTimeString('vi-VN'));
+      setLastSaved(new Date().toLocaleTimeString(locale === 'vi' ? 'vi-VN' : 'en-US'));
+      setSyncState('saved');
+      setError(null);
     } catch (err) {
-      setError(extractErrorMessage(err));
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setSyncState('offline');
+      } else {
+        setSyncState('offline');
+        setError(extractErrorMessage(err));
+      }
     }
-  }, [attemptId]);
+  }, [attemptId, locale]);
 
   const submitMutation = useMutation({
     mutationFn: async () => {
       await saveAnswers();
       return (await api.post<AttemptResultDto>(`/attempts/${attemptId}/submit`)).data;
     },
-    onSuccess: (res) => navigate(`/student/attempts/${res.attemptId}/result`, { replace: true }),
-    onError: (err) => setError(extractErrorMessage(err)),
+    onSuccess: (res) => {
+      setConfirmOpen(false);
+      navigate(to(`/student/attempts/${res.attemptId}/result`), { replace: true });
+    },
+    onError: (err) => {
+      setConfirmOpen(false);
+      setError(extractErrorMessage(err));
+    },
   });
+
+  // Sync network online/offline status and auto-flush on reconnect.
+  useEffect(() => {
+    const onOffline = () => setSyncState('offline');
+    const onOnline = () => void saveAnswers();
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [saveAnswers]);
 
   // Countdown tick synced with server remainingSeconds.
   useEffect(() => {
@@ -89,7 +168,7 @@ export function TakeExamPage() {
     return () => clearInterval(interval);
   }, [saveAnswers]);
 
-  // Anti-cheat signal: detect tab switches and report to server with server timestamp.
+  // Anti-cheat: report tab switches to server.
   useEffect(() => {
     if (!attemptId) return;
     function onVisibilityChange() {
@@ -107,7 +186,16 @@ export function TakeExamPage() {
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [attemptId]);
 
-  function toggleOption(questionId: string, optionId: string, type: 'SingleChoice' | 'MultipleChoice') {
+  const questions = paper?.questions ?? [];
+  const activeQuestion = questions[currentIndex];
+
+  const answeredCount = useMemo(
+    () => questions.filter((q) => (answers[q.questionId]?.length ?? 0) > 0).length,
+    [answers, questions]
+  );
+  const unansweredCount = Math.max(0, questions.length - answeredCount);
+
+  function toggleOption(questionId: string, optionId: string, type: QuestionType) {
     setAnswers((prev) => {
       const current = prev[questionId] ?? [];
       if (type === 'SingleChoice') {
@@ -118,92 +206,359 @@ export function TakeExamPage() {
     });
   }
 
-  if (isLoading || !paper) {
-    return <div className="text-sm text-slate-500">Đang tải đề thi...</div>;
+  function toggleFlag(questionId: string) {
+    setFlagged((prev) => ({ ...prev, [questionId]: !prev[questionId] }));
   }
 
-  return (
-    <div className="space-y-4">
-      <div className="bg-white rounded-lg border border-slate-200 p-4 sticky top-16 z-10 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-bold text-slate-900">{paper.examTitle}</h1>
-          <div className="text-xs text-slate-500">
-            {lastSaved ? `Đã tự động lưu lúc ${lastSaved}` : 'Tự động lưu mỗi 15 giây'}
-            {tabWarnings > 0 && (
-              <span className="ml-3 text-amber-600 font-medium">⚠ Chuyển tab: {tabWarnings} lần</span>
-            )}
-          </div>
+  function renderNavigator(onSelect?: () => void) {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between text-ds-xs">
+          <span className="font-semibold text-fg">{t('exams.take.navigatorTitle')}</span>
+          <span className="text-fg-secondary tabular-nums">
+            {t('exams.take.answeredCount', { answered: answeredCount, total: questions.length })}
+          </span>
         </div>
-        <div className="flex items-center gap-3">
-          <div
-            className={`px-3 py-1.5 rounded-md font-mono font-bold text-sm ${
-              (remainingSeconds ?? 999) <= 60 ? 'bg-red-100 text-red-700' : 'bg-indigo-50 text-indigo-700'
-            }`}
-          >
-            ⏱ {formatClock(remainingSeconds ?? 0)}
-          </div>
-          <button
-            type="button"
-            onClick={() => void saveAnswers()}
-            className="px-3 py-1.5 rounded-md border border-slate-300 text-sm hover:bg-slate-100"
-          >
-            Lưu nháp
-          </button>
-          <button
-            type="button"
-            onClick={() => submitMutation.mutate()}
-            disabled={submitMutation.isPending}
-            className="px-4 py-1.5 rounded-md bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50"
-          >
-            {submitMutation.isPending ? 'Đang nộp...' : 'Nộp bài'}
-          </button>
+
+        <Progress value={answeredCount} max={Math.max(1, questions.length)} tone="default" />
+
+        <div className="grid grid-cols-5 gap-2">
+          {questions.map((q, idx) => {
+            const isAnswered = (answers[q.questionId]?.length ?? 0) > 0;
+            const isFlagged = Boolean(flagged[q.questionId]);
+            const isCurrent = idx === currentIndex;
+
+            return (
+              <button
+                key={q.questionId}
+                type="button"
+                onClick={() => {
+                  setCurrentIndex(idx);
+                  onSelect?.();
+                }}
+                aria-label={`${t('exams.take.questionNumber', { number: q.order })}`}
+                aria-current={isCurrent ? 'step' : undefined}
+                className={cn(
+                  'relative flex h-9 items-center justify-center rounded-control border text-ds-xs font-medium tabular-nums transition-colors',
+                  isAnswered
+                    ? 'bg-primary text-primary-fg border-primary'
+                    : 'bg-bg text-fg border-border hover:bg-surface-hover',
+                  isCurrent && 'ring-2 ring-info ring-offset-1 ring-offset-bg',
+                  isFlagged && !isAnswered && 'border-warning text-warning bg-warning-bg'
+                )}
+              >
+                {q.order}
+                {isFlagged && (
+                  <span
+                    className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-warning border border-bg"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap gap-3 pt-2 border-t border-border-subtle text-ds-xs text-fg-secondary">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded border border-border bg-bg" />
+            {t('exams.take.legendUnanswered')}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded bg-primary" />
+            {t('exams.take.legendAnswered')}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded-full bg-warning" />
+            {t('exams.take.legendFlagged')}
+          </span>
         </div>
       </div>
+    );
+  }
 
-      {error && <div className="rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-surface/40 p-6">
+        <div className="mx-auto max-w-5xl space-y-4">
+          <CardSkeleton rows={1} />
+          <CardSkeleton rows={5} />
+        </div>
+      </div>
+    );
+  }
 
-      <div className="space-y-4">
-        {paper.questions.map((q) => {
-          const selected = answers[q.questionId] ?? [];
-          return (
-            <div key={q.questionId} className="bg-white rounded-lg border border-slate-200 p-5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="font-medium text-slate-900">
-                  <span className="text-indigo-600 mr-2">Câu {q.order}.</span>
-                  {q.content}
-                </div>
-                <span className="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
-                  {q.points} đ · {q.type === 'MultipleChoice' ? 'Nhiều đáp án' : '1 đáp án'}
+  if (isError || !paper) {
+    return (
+      <div className="min-h-screen bg-surface/40 flex items-center justify-center p-6">
+        <div className="w-full max-w-md">
+          <ErrorState
+            title={t('common.somethingWentWrong')}
+            description={extractErrorMessage(queryError)}
+            onRetry={() => void refetch()}
+            retryLabel={t('common.retry')}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const seconds = remainingSeconds ?? 0;
+  const timerToneClass =
+    seconds <= 60
+      ? 'bg-danger-bg text-danger border-danger/30'
+      : seconds <= 300
+        ? 'bg-warning-bg text-warning border-warning/30'
+        : 'bg-surface text-fg border-border';
+
+  return (
+    <div className="min-h-screen flex flex-col bg-surface/40 text-fg">
+      {/* Focused Exam Top Bar (no distracting navigation) */}
+      <header className="sticky top-0 z-30 border-b border-border bg-bg/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="min-w-0">
+            <h1 className="text-ds-base font-semibold text-fg truncate">{paper.examTitle}</h1>
+            <div className="mt-0.5 flex flex-wrap items-center gap-3 text-ds-xs text-fg-secondary">
+              {syncState === 'saving' && (
+                <span className="inline-flex items-center gap-1">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  {t('exams.take.saving')}
                 </span>
-              </div>
-              {q.imageUrl && (
-                <img src={q.imageUrl} alt="Question attachment" className="mt-3 max-h-60 rounded border" />
               )}
-              <div className="mt-3 space-y-2">
-                {q.options.map((opt) => {
-                  const checked = selected.includes(opt.optionId);
+              {syncState === 'saved' && lastSaved && (
+                <span className="inline-flex items-center gap-1 text-success">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('exams.take.savedAt', { time: lastSaved })}
+                </span>
+              )}
+              {syncState === 'offline' && (
+                <span className="inline-flex items-center gap-1 text-warning">
+                  <CloudOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('exams.take.offline')}
+                </span>
+              )}
+              {syncState === 'idle' && (
+                <span className="inline-flex items-center gap-1">
+                  <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('exams.take.autoSaveReady')}
+                </span>
+              )}
+              {tabWarnings > 0 && (
+                <Badge tone="warning" icon={<AlertTriangle className="h-3 w-3" />}>
+                  {t('exams.take.tabWarnings', { count: tabWarnings })}
+                </Badge>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div
+              role="timer"
+              aria-live="off"
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-pill border px-3.5 py-1.5 font-mono text-ds-sm font-semibold tabular-nums',
+                timerToneClass
+              )}
+            >
+              <Clock className="h-4 w-4" aria-hidden="true" />
+              {formatClock(seconds)}
+            </div>
+
+            <IconButton
+              aria-label={t('exams.take.navigatorTitle')}
+              variant="bordered"
+              onClick={() => setMobileNavOpen(true)}
+              className="lg:hidden"
+            >
+              <LayoutGrid className="h-4 w-4" />
+            </IconButton>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<Save className="h-3.5 w-3.5" />}
+              onClick={() => void saveAnswers()}
+              disabled={syncState === 'saving'}
+              className="hidden sm:inline-flex"
+            >
+              {t('exams.take.saveDraft')}
+            </Button>
+
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon={<Send className="h-3.5 w-3.5" />}
+              onClick={() => setConfirmOpen(true)}
+              loading={submitMutation.isPending}
+            >
+              {submitMutation.isPending ? t('exams.take.submitting') : t('exams.take.submit')}
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 rounded-control border border-danger/30 bg-danger-bg px-4 py-3 text-ds-sm text-danger"
+          >
+            {error}
+          </div>
+        )}
+
+        <div className="grid gap-6 lg:grid-cols-[1fr_280px] items-start">
+          {/* Active Question Card */}
+          {activeQuestion && (
+            <Card padding="lg" className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-border-subtle">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-ds-base font-semibold text-fg">
+                    {t('exams.take.questionNumber', { number: activeQuestion.order })}
+                  </span>
+                  <Badge tone="neutral">
+                    {t('exams.take.points', { points: activeQuestion.points })}
+                  </Badge>
+                  <Badge tone="info">
+                    {activeQuestion.type === 'MultipleChoice'
+                      ? t('exams.take.multipleChoice')
+                      : t('exams.take.singleChoice')}
+                  </Badge>
+                </div>
+
+                <Button
+                  variant={flagged[activeQuestion.questionId] ? 'secondary' : 'text'}
+                  size="sm"
+                  leftIcon={
+                    <Flag
+                      className={cn(
+                        'h-3.5 w-3.5',
+                        flagged[activeQuestion.questionId] && 'fill-warning text-warning'
+                      )}
+                    />
+                  }
+                  onClick={() => toggleFlag(activeQuestion.questionId)}
+                >
+                  {flagged[activeQuestion.questionId]
+                    ? t('exams.take.flagged')
+                    : t('exams.take.flagQuestion')}
+                </Button>
+              </div>
+
+              <div className="text-ds-base text-fg leading-relaxed whitespace-pre-wrap">
+                {activeQuestion.content}
+              </div>
+
+              {activeQuestion.imageUrl && (
+                <img
+                  src={activeQuestion.imageUrl}
+                  alt={t('exams.take.questionNumber', { number: activeQuestion.order })}
+                  className="max-h-72 rounded-card border border-border object-contain"
+                />
+              )}
+
+              <div className="space-y-2.5 pt-1">
+                {activeQuestion.options.map((opt, optIdx) => {
+                  const selected = (answers[activeQuestion.questionId] ?? []).includes(opt.optionId);
+                  const letter = String.fromCharCode(65 + optIdx);
                   return (
                     <label
                       key={opt.optionId}
-                      className={`flex items-center gap-3 p-2.5 rounded-md border cursor-pointer text-sm ${
-                        checked ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:bg-slate-50'
-                      }`}
+                      className={cn(
+                        'flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-colors',
+                        selected
+                          ? 'border-primary bg-surface ring-1 ring-primary'
+                          : 'border-border bg-bg hover:bg-surface'
+                      )}
                     >
                       <input
-                        type={q.type === 'MultipleChoice' ? 'checkbox' : 'radio'}
-                        name={`q-${q.questionId}`}
-                        checked={checked}
-                        onChange={() => toggleOption(q.questionId, opt.optionId, q.type)}
+                        type={activeQuestion.type === 'MultipleChoice' ? 'checkbox' : 'radio'}
+                        name={`q-${activeQuestion.questionId}`}
+                        checked={selected}
+                        onChange={() =>
+                          toggleOption(activeQuestion.questionId, opt.optionId, activeQuestion.type)
+                        }
+                        className="mt-1 h-4 w-4 accent-[var(--primary)] shrink-0"
                       />
-                      <span>{opt.content}</span>
+                      <span className="text-ds-sm text-fg">
+                        <strong className="mr-2 text-fg-secondary">{letter}.</strong>
+                        {opt.content}
+                      </span>
                     </label>
                   );
                 })}
               </div>
-            </div>
-          );
-        })}
-      </div>
+
+              {/* Prev / Next Controls */}
+              <div className="flex items-center justify-between gap-3 pt-4 border-t border-border-subtle">
+                <Button
+                  variant="secondary"
+                  disabled={currentIndex === 0}
+                  leftIcon={<ChevronLeft className="h-4 w-4" />}
+                  onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+                >
+                  {t('exams.take.prevQuestion')}
+                </Button>
+
+                <span className="text-ds-xs text-fg-secondary tabular-nums">
+                  {currentIndex + 1} / {questions.length}
+                </span>
+
+                {currentIndex < questions.length - 1 ? (
+                  <Button
+                    variant="primary"
+                    rightIcon={<ChevronRight className="h-4 w-4" />}
+                    onClick={() => setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))}
+                  >
+                    {t('exams.take.nextQuestion')}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="primary"
+                    leftIcon={<Send className="h-4 w-4" />}
+                    onClick={() => setConfirmOpen(true)}
+                  >
+                    {t('exams.take.submit')}
+                  </Button>
+                )}
+              </div>
+            </Card>
+          )}
+
+          {/* Desktop Question Navigator */}
+          <Card className="hidden lg:block sticky top-24">{renderNavigator()}</Card>
+        </div>
+      </main>
+
+      {/* Mobile Navigator Drawer */}
+      <Drawer
+        open={mobileNavOpen}
+        onOpenChange={setMobileNavOpen}
+        title={t('exams.take.navigatorTitle')}
+      >
+        {renderNavigator(() => setMobileNavOpen(false))}
+      </Drawer>
+
+      {/* Submit Confirmation Dialog */}
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={t('exams.take.confirmSubmitTitle')}
+        description={
+          unansweredCount > 0
+            ? t('exams.take.confirmSubmitDesc', {
+                answered: answeredCount,
+                total: questions.length,
+                unanswered: unansweredCount,
+              })
+            : t('exams.take.confirmSubmitAllDone', { total: questions.length })
+        }
+        confirmLabel={t('exams.take.submit')}
+        cancelLabel={t('common.cancel')}
+        loading={submitMutation.isPending}
+        onConfirm={() => submitMutation.mutate()}
+      />
     </div>
   );
 }
