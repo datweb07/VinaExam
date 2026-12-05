@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Questions;
@@ -29,6 +30,16 @@ public interface IAppDbContext
     DbSet<Exam> Exams { get; }
 
     DbSet<ExamMatrixRule> ExamMatrixRules { get; }
+
+    DbSet<ExamAttempt> ExamAttempts { get; }
+
+    DbSet<AttemptQuestion> AttemptQuestions { get; }
+
+    DbSet<AttemptAnswer> AttemptAnswers { get; }
+
+    DbSet<SuspiciousActivityLog> SuspiciousActivityLogs { get; }
+
+    void ClearChangeTracker();
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

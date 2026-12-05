@@ -3,7 +3,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Options;
 using VinaExam.Infrastructure.Auth;
+using VinaExam.Infrastructure.BackgroundServices;
 using VinaExam.Infrastructure.Import;
 using VinaExam.Infrastructure.Persistence;
 using VinaExam.Infrastructure.Persistence.Interceptors;
@@ -35,6 +37,13 @@ public static class DependencyInjection
 
         services.AddOptions<StorageOptions>()
             .BindConfiguration(StorageOptions.SectionName);
+
+        services.AddOptions<ExamAttemptOptions>()
+            .BindConfiguration(ExamAttemptOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddHostedService<AutoSubmitExpiredAttemptsWorker>();
 
         services.AddSingleton<IFileStorageService>(sp =>
         {

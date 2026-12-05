@@ -1,0 +1,138 @@
+using VinaExam.Domain.Common;
+using VinaExam.Domain.Questions;
+
+namespace VinaExam.Domain.Attempts;
+
+/// <summary>
+/// Immutable snapshot of a question's order, points, and shuffled option IDs for a specific attempt.
+/// </summary>
+public sealed class AttemptQuestion : Entity
+{
+    private AttemptQuestion()
+    {
+    }
+
+    public Guid AttemptId { get; private set; }
+
+    public Guid QuestionId { get; private set; }
+
+    public Question Question { get; private set; } = null!;
+
+    public int DisplayOrder { get; private set; }
+
+    public decimal Points { get; private set; }
+
+    /// <summary>Comma-separated ordered option GUIDs representing the shuffled order shown to the student.</summary>
+    public string OptionOrderCsv { get; private set; } = string.Empty;
+
+    public static AttemptQuestion Create(
+        Guid attemptId,
+        Guid questionId,
+        int displayOrder,
+        decimal points,
+        IReadOnlyList<Guid> orderedOptionIds)
+    {
+        ArgumentNullException.ThrowIfNull(orderedOptionIds);
+
+        return new AttemptQuestion
+        {
+            AttemptId = attemptId,
+            QuestionId = questionId,
+            DisplayOrder = displayOrder,
+            Points = points,
+            OptionOrderCsv = string.Join(',', orderedOptionIds),
+        };
+    }
+
+    public IReadOnlyList<Guid> GetOrderedOptionIds() =>
+        string.IsNullOrWhiteSpace(OptionOrderCsv)
+            ? []
+            : OptionOrderCsv.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(Guid.Parse)
+                .ToList();
+}
+
+/// <summary>Autosaved answer for one question in an attempt, plus graded outcome after submission.</summary>
+public sealed class AttemptAnswer : Entity
+{
+    private AttemptAnswer()
+    {
+    }
+
+    public Guid AttemptId { get; private set; }
+
+    public Guid QuestionId { get; private set; }
+
+    /// <summary>Comma-separated sorted GUIDs of selected options.</summary>
+    public string SelectedOptionIdsCsv { get; private set; } = string.Empty;
+
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    public decimal? EarnedPoints { get; private set; }
+
+    public bool? IsCorrect { get; private set; }
+
+    public static AttemptAnswer Create(
+        Guid attemptId,
+        Guid questionId,
+        IEnumerable<Guid> selectedOptionIds,
+        DateTimeOffset updatedAt)
+    {
+        var answer = new AttemptAnswer
+        {
+            AttemptId = attemptId,
+            QuestionId = questionId,
+        };
+        answer.UpdateSelection(selectedOptionIds, updatedAt);
+        return answer;
+    }
+
+    public void UpdateSelection(IEnumerable<Guid> selectedOptionIds, DateTimeOffset updatedAt)
+    {
+        ArgumentNullException.ThrowIfNull(selectedOptionIds);
+        SelectedOptionIdsCsv = string.Join(',', selectedOptionIds.Distinct().OrderBy(id => id));
+        UpdatedAt = updatedAt;
+    }
+
+    public IReadOnlyList<Guid> GetSelectedOptionIds() =>
+        string.IsNullOrWhiteSpace(SelectedOptionIdsCsv)
+            ? []
+            : SelectedOptionIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(Guid.Parse)
+                .ToList();
+
+    public void ApplyGrade(decimal earnedPoints, bool isCorrect)
+    {
+        EarnedPoints = earnedPoints;
+        IsCorrect = isCorrect;
+    }
+}
+
+/// <summary>Server-timestamped anti-cheat signal reported by the client during an exam attempt.</summary>
+public sealed class SuspiciousActivityLog : Entity
+{
+    private SuspiciousActivityLog()
+    {
+    }
+
+    public Guid AttemptId { get; private set; }
+
+    public SuspiciousEventType EventType { get; private set; }
+
+    public string? Details { get; private set; }
+
+    public DateTimeOffset OccurredAt { get; private set; }
+
+    public static SuspiciousActivityLog Create(
+        Guid attemptId,
+        SuspiciousEventType eventType,
+        string? details,
+        DateTimeOffset occurredAt) =>
+        new()
+        {
+            AttemptId = attemptId,
+            EventType = eventType,
+            Details = string.IsNullOrWhiteSpace(details) ? null : details.Trim(),
+            OccurredAt = occurredAt,
+        };
+}

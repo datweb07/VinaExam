@@ -1,0 +1,137 @@
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Options;
+using VinaExam.Domain.Attempts;
+using VinaExam.Domain.Common;
+
+namespace VinaExam.Application.Features.Attempts;
+
+/// <summary>
+/// Idempotent student submission. Safe under high concurrency via optimistic concurrency (<c>RowVersion</c>).
+/// </summary>
+public sealed record SubmitAttemptCommand(Guid AttemptId) : IRequest<AttemptResultDto>;
+
+/// <summary>Internal command invoked by the background auto-submit worker for expired attempts.</summary>
+public sealed record AutoSubmitAttemptCommand(Guid AttemptId) : IRequest<bool>;
+
+internal sealed class SubmitAttemptCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider,
+    IOptions<ExamAttemptOptions> options) : IRequestHandler<SubmitAttemptCommand, AttemptResultDto>
+{
+    public async Task<AttemptResultDto> Handle(SubmitAttemptCommand request, CancellationToken cancellationToken)
+    {
+        var studentId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        return await AttemptSubmissionProcessor.SubmitAsync(
+            dbContext,
+            request.AttemptId,
+            studentId,
+            isSystemAutoSubmit: false,
+            timeProvider.GetUtcNow(),
+            options.Value.GracePeriodSeconds,
+            cancellationToken);
+    }
+}
+
+internal sealed class AutoSubmitAttemptCommandHandler(
+    IAppDbContext dbContext,
+    TimeProvider timeProvider,
+    IOptions<ExamAttemptOptions> options) : IRequestHandler<AutoSubmitAttemptCommand, bool>
+{
+    public async Task<bool> Handle(AutoSubmitAttemptCommand request, CancellationToken cancellationToken)
+    {
+        await AttemptSubmissionProcessor.SubmitAsync(
+            dbContext,
+            request.AttemptId,
+            expectedStudentId: null,
+            isSystemAutoSubmit: true,
+            timeProvider.GetUtcNow(),
+            options.Value.GracePeriodSeconds,
+            cancellationToken);
+        return true;
+    }
+}
+
+internal static class AttemptSubmissionProcessor
+{
+    public static async Task<AttemptResultDto> SubmitAsync(
+        IAppDbContext dbContext,
+        Guid attemptId,
+        Guid? expectedStudentId,
+        bool isSystemAutoSubmit,
+        DateTimeOffset now,
+        int gracePeriodSeconds,
+        CancellationToken cancellationToken)
+    {
+        var attempt = await dbContext.ExamAttempts
+            .Include(a => a.Exam)
+            .Include(a => a.Questions)
+                .ThenInclude(aq => aq.Question)
+                    .ThenInclude(q => q.Options)
+            .Include(a => a.Answers)
+            .SingleOrDefaultAsync(a => a.Id == attemptId, cancellationToken)
+            ?? throw NotFoundException.For<ExamAttempt>(attemptId);
+
+        if (expectedStudentId.HasValue && attempt.StudentId != expectedStudentId.Value)
+        {
+            throw new ForbiddenException("You cannot submit another student's exam attempt.");
+        }
+
+        // Idempotency fast path: already graded -> return persisted result without re-grading.
+        if (attempt.IsFinished)
+        {
+            return await AttemptResultLoader.LoadResultAsync(dbContext, attemptId, cancellationToken);
+        }
+
+        var gradableQuestions = attempt.Questions
+            .Select(aq => new GradableQuestion(
+                aq.QuestionId,
+                aq.Question.Type,
+                aq.Points,
+                aq.Question.Options.Where(o => o.IsCorrect).Select(o => o.Id).ToHashSet()))
+            .ToList();
+
+        var selectedByQuestion = attempt.Answers.ToDictionary(
+            a => a.QuestionId,
+            a => (IReadOnlySet<Guid>)a.GetSelectedOptionIds().ToHashSet());
+
+        var grading = ExamGrader.Grade(gradableQuestions, selectedByQuestion);
+
+        foreach (var answer in attempt.Answers)
+        {
+            if (grading.PerQuestion.TryGetValue(answer.QuestionId, out var qResult))
+            {
+                answer.ApplyGrade(qResult.EarnedPoints, qResult.IsCorrect);
+            }
+        }
+
+        var isLate = now > attempt.ExpiresAt;
+        var beyondGrace = now > attempt.ExpiresAt.AddSeconds(gracePeriodSeconds);
+        var autoSubmitted = isSystemAutoSubmit || beyondGrace;
+
+        attempt.CompleteGrading(
+            grading.TotalScore,
+            grading.MaxScore,
+            attempt.Exam.PassScore,
+            now,
+            autoSubmitted,
+            isLate);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another concurrent submit or the background auto-submit worker won the RowVersion race.
+            // Clear stale tracked entities and return the already-persisted result idempotently.
+            dbContext.ClearChangeTracker();
+            return await AttemptResultLoader.LoadResultAsync(dbContext, attemptId, cancellationToken);
+        }
+
+        return await AttemptResultLoader.LoadResultAsync(dbContext, attemptId, cancellationToken);
+    }
+}
