@@ -7,6 +7,16 @@ export interface AuthUser {
   role: UserRole;
 }
 
+export interface UserDto {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  isActive: boolean;
+  lastLoginAt?: string | null;
+  createdAt: string;
+}
+
 export interface AuthResponse {
   accessToken: string;
   accessTokenExpiresAt: string;
@@ -44,17 +54,29 @@ export interface QuestionOptionDto {
   displayOrder: number;
 }
 
+export type Difficulty = 'Easy' | 'Medium' | 'Hard';
+export type QuestionType = 'SingleChoice' | 'MultipleChoice';
+
 export interface QuestionDto {
   id: string;
   subjectId: string;
   topicId: string;
   topicName: string;
-  difficulty: 'Easy' | 'Medium' | 'Hard';
-  type: 'SingleChoice' | 'MultipleChoice';
+  difficulty: Difficulty;
+  type: QuestionType;
   content: string;
   imageUrl?: string | null;
   explanation?: string | null;
   options: QuestionOptionDto[];
+}
+
+export interface ExamMatrixRuleDto {
+  id: string;
+  topicId: string;
+  topicName: string;
+  difficulty: Difficulty;
+  questionCount: number;
+  pointsPerQuestion: number;
 }
 
 export interface ExamSummaryDto {
@@ -63,10 +85,34 @@ export interface ExamSummaryDto {
   subjectName: string;
   title: string;
   durationMinutes: number;
+  startsAt?: string | null;
+  endsAt?: string | null;
   passScore: number;
   totalQuestions: number;
   totalPoints: number;
   isPublished: boolean;
+  createdAt?: string;
+}
+
+export interface ExamDetailDto extends ExamSummaryDto {
+  description?: string | null;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+  matrixRules: ExamMatrixRuleDto[];
+}
+
+export interface GeneratedExamPaperDto {
+  seed: number;
+  totalPoints: number;
+  questions: Array<{
+    questionId: string;
+    order: number;
+    points: number;
+    type: QuestionType;
+    content: string;
+    imageUrl?: string | null;
+    options: Array<{ optionId: string; content: string; order: number }>;
+  }>;
 }
 
 export interface AttemptOptionViewDto {
@@ -79,7 +125,7 @@ export interface AttemptQuestionViewDto {
   questionId: string;
   order: number;
   points: number;
-  type: 'SingleChoice' | 'MultipleChoice';
+  type: QuestionType;
   content: string;
   imageUrl?: string | null;
   options: AttemptOptionViewDto[];
@@ -162,8 +208,18 @@ export interface ExamQuestionAnalyticsDto {
   }>;
 }
 
+export interface CourseDto {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  tuitionFee: number;
+  totalSessions: number;
+}
+
 export interface ClassGroupDto {
   id: string;
+  courseId: string;
   courseName: string;
   code: string;
   name: string;
@@ -172,6 +228,8 @@ export interface ClassGroupDto {
   maxStudents: number;
   activeStudentCount: number;
   startDate: string;
+  endDate?: string | null;
+  isActive: boolean;
 }
 
 export interface ClassroomDto {
@@ -179,6 +237,7 @@ export interface ClassroomDto {
   code: string;
   name: string;
   capacity: number;
+  location?: string | null;
 }
 
 export interface ClassSessionDto {
@@ -187,15 +246,20 @@ export interface ClassSessionDto {
   className: string;
   classroomId: string;
   classroomName: string;
+  teacherId: string;
   startsAt: string;
   endsAt: string;
   topicTitle?: string | null;
 }
 
+export type AttendanceStatus = 'Present' | 'Absent' | 'Late';
+
 export interface InvoiceSummaryDto {
   id: string;
   invoiceCode: string;
+  studentId: string;
   studentName: string;
+  classGroupId?: string | null;
   description: string;
   originalAmount: number;
   discountAmount: number;
@@ -205,6 +269,7 @@ export interface InvoiceSummaryDto {
   balanceDue: number;
   dueDate: string;
   status: string;
+  createdAt?: string;
 }
 
 export interface InvoiceDetailDto extends InvoiceSummaryDto {
@@ -223,6 +288,7 @@ export interface InvoiceDetailDto extends InvoiceSummaryDto {
     amount: number;
     signedAmount: number;
     idempotencyKey: string;
+    externalTransactionId?: string | null;
     note?: string | null;
     occurredAt: string;
   }>;
@@ -242,7 +308,9 @@ export interface ChildOverviewDto {
     title: string;
     score: number;
     maxScore: number;
+    weight?: number;
     comment?: string | null;
+    gradedAt?: string;
   }>;
   recentExams: Array<{
     attemptId: string;

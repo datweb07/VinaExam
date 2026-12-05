@@ -8,6 +8,7 @@ import { useAuth } from './lib/auth';
 import { AdminClassesPage } from './pages/AdminClassesPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminInvoicesPage } from './pages/AdminInvoicesPage';
+import { AdminUsersPage } from './pages/AdminUsersPage';
 import { AttemptResultPage } from './pages/AttemptResultPage';
 import { DesignSystemPage } from './pages/DesignSystemPage';
 import { LoginPage } from './pages/LoginPage';
@@ -53,6 +54,16 @@ export function App() {
       <Route path="/:lang" element={<LocaleWrapper />}>
         <Route path="login" element={<LoginRoute />} />
 
+        {/* Focused Exam Taking Mode (no distracting sidebar/top-nav) */}
+        <Route
+          path="student/attempts/:attemptId"
+          element={
+            <RoleGuard allowedRoles={['Student']}>
+              <TakeExamPage />
+            </RoleGuard>
+          }
+        />
+
         <Route element={<AuthenticatedShell />}>
           <Route index element={<RoleIndexRedirect />} />
 
@@ -74,10 +85,10 @@ export function App() {
             }
           />
           <Route
-            path="student/attempts/:attemptId"
+            path="student/invoices"
             element={
               <RoleGuard allowedRoles={['Student']}>
-                <TakeExamPage />
+                <AdminInvoicesPage />
               </RoleGuard>
             }
           />
@@ -126,6 +137,14 @@ export function App() {
             }
           />
           <Route
+            path="admin/users"
+            element={
+              <RoleGuard allowedRoles={['Admin']}>
+                <AdminUsersPage />
+              </RoleGuard>
+            }
+          />
+          <Route
             path="admin/classes"
             element={
               <RoleGuard allowedRoles={['Admin']}>
@@ -148,6 +167,14 @@ export function App() {
             element={
               <RoleGuard allowedRoles={['Parent']}>
                 <ParentDashboardPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="parent/invoices"
+            element={
+              <RoleGuard allowedRoles={['Parent']}>
+                <AdminInvoicesPage />
               </RoleGuard>
             }
           />
