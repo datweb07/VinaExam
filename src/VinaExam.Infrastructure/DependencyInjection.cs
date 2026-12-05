@@ -4,9 +4,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Infrastructure.Auth;
+using VinaExam.Infrastructure.Import;
 using VinaExam.Infrastructure.Persistence;
 using VinaExam.Infrastructure.Persistence.Interceptors;
 using VinaExam.Infrastructure.Persistence.Seeding;
+using VinaExam.Infrastructure.Storage;
 
 namespace VinaExam.Infrastructure;
 
@@ -30,6 +32,18 @@ public static class DependencyInjection
             .BindConfiguration(JwtOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
+
+        services.AddOptions<StorageOptions>()
+            .BindConfiguration(StorageOptions.SectionName);
+
+        services.AddSingleton<IFileStorageService>(sp =>
+        {
+            var storageOptions = sp.GetRequiredService<IOptions<StorageOptions>>();
+            return string.Equals(storageOptions.Value.Provider, "Cloudinary", StringComparison.OrdinalIgnoreCase)
+                ? new CloudinaryFileStorageService(storageOptions)
+                : new LocalFileStorageService(storageOptions);
+        });
+        services.AddSingleton<IQuestionImportParser, QuestionImportParser>();
 
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddSingleton<IPasswordHasher, AspNetPasswordHasher>();
