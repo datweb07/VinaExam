@@ -36,6 +36,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Jwt:Audience", "VinaExam.Client");
         builder.UseSetting("Jwt:SecretKey", "Integration-Test-Signing-Key-At-Least-32-Bytes-2026!");
         builder.UseSetting("RateLimiting:AuthPermitLimit", "1000");
+        builder.UseSetting("Billing:SePayApiKey", "Integration-Test-SePay-Key");
+        builder.UseSetting("Email:Provider", "Fake");
     }
 
     async Task IAsyncLifetime.DisposeAsync()

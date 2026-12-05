@@ -20,6 +20,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 013 | Tự động ghi `AuditLog` qua EF `SaveChangesInterceptor` + `[AuditMasked]` | 1 |
 | 014 | Sinh đề theo ma trận bằng Fisher-Yates có Seed + Storage Strategy (Local/Cloudinary) | 2 |
 | 015 | An toàn đồng thời khi làm/nộp bài: `ActiveSlot`, `RowVersion` và chấm điểm một phần | 3 |
+| 016 | Sổ cái học phí bất biến (Append-only Ledger) & Webhook SePay Idempotent | 6 |
 
 ---
 
@@ -130,3 +131,12 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **1 attempt `InProgress` duy nhất (độc lập DB provider)**: Thay vì dùng filtered unique index đặc thù T-SQL (`WHERE Status = 'InProgress'`), `ExamAttempt` có cột `ActiveSlot` (`Guid.Empty` khi `InProgress`, đổi thành `Id` khi đã nộp) + `UNIQUE INDEX (ExamId, StudentId, ActiveSlot)`. Chạy y hệt trên SQL Server lẫn PostgreSQL. Nếu 2 request `start` va nhau, request thứ 2 bắt `DbUpdateException` và trả về attempt đang chạy.
 - **Nộp bài idempotent + Optimistic Concurrency**: `ExamAttempt` có `RowVersion` (`IsRowVersion()`). Nếu request nộp bài đã thấy `IsFinished == true` thì trả ngay kết quả cũ; nếu 2 request cùng chấm đồng thời, SQL Server chỉ cho 1 request update thành công, request còn lại bắt `DbUpdateConcurrencyException`, xóa change tracker và đọc lại kết quả đã lưu trả HTTP 200.
 - **Chấm điểm một phần `MultipleChoice`**: `netCorrect = correctSelected - wrongSelected`; điểm = `Points * (netCorrect / totalCorrect)` nếu `netCorrect > 0`, ngược lại `0`. Công bằng cho người biết một phần và chặn hành vi tích chọn tất cả đáp án.
+
+## ADR-016: Sổ cái học phí bất biến (Append-only Ledger) & SePay Idempotency
+
+**Bối cảnh.** Dữ liệu tài chính không được phép sửa đè hoặc xóa để tránh thất thoát/sai lệch đối soát. Webhook ngân hàng (SePay) có thể gửi lại nhiều lần cùng một giao dịch khi mạng chập chờn.
+
+**Quyết định.**
+- Mọi biến động tiền (`Charge`, `Discount`, `Payment`, `Refund`) đều ghi thành dòng mới trong `LedgerEntries` (append-only). `AuditableEntityInterceptor` chặn cứng mọi thao tác `Modified`/`Deleted` lên `LedgerEntry`.
+- `LedgerEntry.IdempotencyKey` có `UNIQUE INDEX` độc lập DB provider (ví dụ `SEPAY-<RefCode>`). Nếu webhook SePay gọi trùng 2 lần (kể cả đồng thời), hệ thống chỉ ghi tiền đúng 1 lần và trả HTTP 200 idempotent.
+- Xác thực webhook dùng `CryptographicOperations.FixedTimeEquals` trên header `Authorization: Apikey <secret>` để tránh timing attack. Email biên lai gửi best-effort qua `IEmailSender` (MailKit trỏ vào Mailpit ở local).
