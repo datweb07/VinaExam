@@ -17,6 +17,8 @@ public sealed class SmokeTests(ApiFactory factory)
         var response = await _client.GetAsync(new Uri("/health/live", UriKind.Relative));
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Headers.GetValues("X-Content-Type-Options").Should().Contain("nosniff");
+        response.Headers.GetValues("X-Frame-Options").Should().Contain("DENY");
     }
 
     [Fact]
