@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\VinaExam.Application\VinaExam.Application.csproj" />
+    <ProjectReference Include="..\..\src\VinaExam.Infrastructure\VinaExam.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>

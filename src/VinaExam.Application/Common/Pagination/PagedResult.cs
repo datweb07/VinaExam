@@ -1,0 +1,62 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace VinaExam.Application.Common.Pagination;
+
+/// <summary>Standard query parameters for paginated, searchable, sortable endpoints.</summary>
+public abstract record PagedRequest
+{
+    public const int DefaultPage = 1;
+    public const int DefaultPageSize = 20;
+    public const int MaxPageSize = 100;
+
+    public int Page { get; init; } = DefaultPage;
+
+    public int PageSize { get; init; } = DefaultPageSize;
+
+    public string? Search { get; init; }
+
+    public string? SortBy { get; init; }
+
+    public bool SortDesc { get; init; }
+
+    public int NormalizedPage => Page < 1 ? DefaultPage : Page;
+
+    public int NormalizedPageSize => Math.Clamp(PageSize, 1, MaxPageSize);
+}
+
+/// <summary>Standard paginated response envelope.</summary>
+public sealed record PagedResult<T>(
+    IReadOnlyList<T> Items,
+    int Page,
+    int PageSize,
+    int TotalCount)
+{
+    public int TotalPages => TotalCount == 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
+
+    public bool HasPreviousPage => Page > 1;
+
+    public bool HasNextPage => Page < TotalPages;
+}
+
+public static class PaginationExtensions
+{
+    public static async Task<PagedResult<T>> ToPagedResultAsync<T>(
+        this IQueryable<T> query,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedPage = page < 1 ? PagedRequest.DefaultPage : page;
+        var normalizedPageSize = Math.Clamp(pageSize, 1, PagedRequest.MaxPageSize);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = totalCount == 0
+            ? []
+            : await query
+                .Skip((normalizedPage - 1) * normalizedPageSize)
+                .Take(normalizedPageSize)
+                .ToListAsync(cancellationToken);
+
+        return new PagedResult<T>(items, normalizedPage, normalizedPageSize, totalCount);
+    }
+}

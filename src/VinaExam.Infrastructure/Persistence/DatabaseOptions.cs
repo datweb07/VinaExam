@@ -17,6 +17,9 @@ public sealed class DatabaseOptions
     /// </summary>
     public bool ApplyMigrationsOnStartup { get; init; }
 
+    /// <summary>Seed demo users and sample data on startup. Only enabled in Development.</summary>
+    public bool SeedDevData { get; init; }
+
     /// <summary>Log SQL parameter values. Never enable outside Development.</summary>
     public bool EnableSensitiveDataLogging { get; init; }
 

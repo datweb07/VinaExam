@@ -31,6 +31,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Database", ConnectionString);
         builder.UseSetting("Database:ApplyMigrationsOnStartup", "true");
+        builder.UseSetting("Database:SeedDevData", "true");
+        builder.UseSetting("Jwt:Issuer", "VinaExam.IntegrationTests");
+        builder.UseSetting("Jwt:Audience", "VinaExam.Client");
+        builder.UseSetting("Jwt:SecretKey", "Integration-Test-Signing-Key-At-Least-32-Bytes-2026!");
+        builder.UseSetting("RateLimiting:AuthPermitLimit", "1000");
     }
 
     async Task IAsyncLifetime.DisposeAsync()

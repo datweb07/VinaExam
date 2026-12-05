@@ -1,0 +1,20 @@
+using Microsoft.EntityFrameworkCore;
+using VinaExam.Domain.Auditing;
+using VinaExam.Domain.Users;
+
+namespace VinaExam.Application.Common.Interfaces;
+
+/// <summary>
+/// Application-level database abstraction backed directly by EF Core's DbContext.
+/// Avoids redundant generic repositories while keeping Application independent of SQL Server.
+/// </summary>
+public interface IAppDbContext
+{
+    DbSet<User> Users { get; }
+
+    DbSet<RefreshToken> RefreshTokens { get; }
+
+    DbSet<AuditLog> AuditLogs { get; }
+
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+}

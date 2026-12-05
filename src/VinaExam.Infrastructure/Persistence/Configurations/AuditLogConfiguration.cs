@@ -1,0 +1,42 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using VinaExam.Domain.Auditing;
+
+namespace VinaExam.Infrastructure.Persistence.Configurations;
+
+internal sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
+{
+    public void Configure(EntityTypeBuilder<AuditLog> builder)
+    {
+        builder.ToTable("AuditLogs");
+        builder.HasKey(a => a.Id);
+
+        builder.Property(a => a.UserEmail)
+            .HasMaxLength(256);
+
+        builder.Property(a => a.Action)
+            .HasMaxLength(64)
+            .IsRequired();
+
+        builder.Property(a => a.EntityName)
+            .HasMaxLength(128)
+            .IsRequired();
+
+        builder.Property(a => a.EntityId)
+            .HasMaxLength(128)
+            .IsRequired();
+
+        builder.Property(a => a.IpAddress)
+            .HasMaxLength(64);
+
+        builder.Property(a => a.UserAgent)
+            .HasMaxLength(512);
+
+        builder.Property(a => a.TraceId)
+            .HasMaxLength(128);
+
+        builder.HasIndex(a => a.OccurredAt);
+        builder.HasIndex(a => new { a.EntityName, a.EntityId });
+        builder.HasIndex(a => a.UserId);
+    }
+}

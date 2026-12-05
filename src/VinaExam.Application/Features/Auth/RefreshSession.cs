@@ -1,0 +1,102 @@
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using VinaExam.Application.Common.Interfaces;
+using VinaExam.Domain.Auditing;
+using VinaExam.Domain.Common;
+using VinaExam.Domain.Users;
+
+namespace VinaExam.Application.Features.Auth;
+
+public sealed record RefreshTokenCommand(string RefreshToken) : IRequest<AuthResponse>;
+
+internal sealed class RefreshTokenCommandValidator : AbstractValidator<RefreshTokenCommand>
+{
+    public RefreshTokenCommandValidator() =>
+        RuleFor(x => x.RefreshToken).NotEmpty().MaximumLength(512);
+}
+
+internal sealed class RefreshTokenCommandHandler(
+    IAppDbContext dbContext,
+    ITokenService tokenService,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<RefreshTokenCommand, AuthResponse>
+{
+    public async Task<AuthResponse> Handle(RefreshTokenCommand request, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var incomingHash = tokenService.HashToken(request.RefreshToken);
+
+        var existingToken = await dbContext.RefreshTokens
+            .Include(rt => rt.User)
+            .SingleOrDefaultAsync(rt => rt.TokenHash == incomingHash, cancellationToken);
+
+        if (existingToken is null)
+        {
+            throw new UnauthorizedException("Invalid refresh token.");
+        }
+
+        // Reuse detection: a previously rotated/revoked token was presented again.
+        // Assume token theft and revoke the entire rotation family immediately.
+        if (existingToken.IsRevoked)
+        {
+            var activeFamilyTokens = await dbContext.RefreshTokens
+                .Where(rt => rt.FamilyId == existingToken.FamilyId && rt.RevokedAt == null)
+                .ToListAsync(cancellationToken);
+
+            foreach (var token in activeFamilyTokens)
+            {
+                token.Revoke(now, currentUser.IpAddress, "Refresh token reuse detected");
+            }
+
+            dbContext.AuditLogs.Add(AuditLog.Create(
+                existingToken.UserId,
+                existingToken.User.Email,
+                "TokenReuseDetected",
+                nameof(RefreshToken),
+                existingToken.FamilyId.ToString(),
+                oldValues: null,
+                newValues: null,
+                currentUser.IpAddress,
+                currentUser.UserAgent,
+                currentUser.TraceId,
+                now));
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            throw new UnauthorizedException("Refresh token reuse detected. Please log in again.");
+        }
+
+        if (existingToken.IsExpired(now) || !existingToken.User.IsActive)
+        {
+            existingToken.Revoke(now, currentUser.IpAddress, "Expired or inactive user");
+            await dbContext.SaveChangesAsync(cancellationToken);
+            throw new UnauthorizedException("Refresh token has expired.");
+        }
+
+        // Rotate: revoke current token and issue a fresh pair in the same family.
+        var newRefresh = tokenService.GenerateRefreshToken();
+        existingToken.Revoke(now, currentUser.IpAddress, "Rotated", newRefresh.TokenHash);
+
+        dbContext.RefreshTokens.Add(RefreshToken.Create(
+            existingToken.UserId,
+            newRefresh.TokenHash,
+            existingToken.FamilyId,
+            now,
+            newRefresh.ExpiresAt,
+            currentUser.IpAddress));
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var accessToken = tokenService.GenerateAccessToken(existingToken.User);
+        return new AuthResponse(
+            accessToken.Token,
+            accessToken.ExpiresAt,
+            newRefresh.RawToken,
+            newRefresh.ExpiresAt,
+            new AuthUserDto(
+                existingToken.User.Id,
+                existingToken.User.Email,
+                existingToken.User.FullName,
+                existingToken.User.Role));
+    }
+}

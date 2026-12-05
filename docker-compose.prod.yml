@@ -21,6 +21,9 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Database: ${DB_CONNECTION_STRING:?DB_CONNECTION_STRING is required}
+      Jwt__SecretKey: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
+      Jwt__Issuer: ${JWT_ISSUER:-VinaExam.Api}
+      Jwt__Audience: ${JWT_AUDIENCE:-VinaExam.Client}
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:?CORS_ALLOWED_ORIGIN is required}
       Swagger__Enabled: ${SWAGGER_ENABLED:-false}
     ports:

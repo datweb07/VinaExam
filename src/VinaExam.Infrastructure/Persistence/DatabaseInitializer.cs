@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using VinaExam.Infrastructure.Persistence.Seeding;
 
 namespace VinaExam.Infrastructure.Persistence;
 
@@ -17,18 +18,22 @@ public static partial class DatabaseInitializer
 
         await using var scope = services.CreateAsyncScope();
         var options = scope.ServiceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value;
-        if (!options.ApplyMigrationsOnStartup)
+        if (options.ApplyMigrationsOnStartup)
         {
-            return;
+            var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>()
+                .CreateLogger(typeof(DatabaseInitializer).FullName!);
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            LogApplyingMigrations(logger);
+            await dbContext.Database.MigrateAsync(cancellationToken);
+            LogMigrationsApplied(logger);
         }
 
-        var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>()
-            .CreateLogger(typeof(DatabaseInitializer).FullName!);
-        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-        LogApplyingMigrations(logger);
-        await dbContext.Database.MigrateAsync(cancellationToken);
-        LogMigrationsApplied(logger);
+        if (options.SeedDevData)
+        {
+            var seeder = scope.ServiceProvider.GetRequiredService<DevDataSeeder>();
+            await seeder.SeedAsync(cancellationToken);
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Applying database migrations...")]

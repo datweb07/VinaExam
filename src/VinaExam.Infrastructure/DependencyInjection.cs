@@ -2,7 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Interfaces;
+using VinaExam.Infrastructure.Auth;
 using VinaExam.Infrastructure.Persistence;
+using VinaExam.Infrastructure.Persistence.Interceptors;
+using VinaExam.Infrastructure.Persistence.Seeding;
 
 namespace VinaExam.Infrastructure;
 
@@ -15,11 +19,23 @@ public static class DependencyInjection
         // TimeProvider (built into .NET 8) instead of DateTime.UtcNow: lets tests freeze/advance time,
         // which is essential for exam timers and expiry logic.
         services.AddSingleton(TimeProvider.System);
+        services.AddHttpContextAccessor();
 
         services.AddOptions<DatabaseOptions>()
             .BindConfiguration(DatabaseOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
+
+        services.AddOptions<JwtOptions>()
+            .BindConfiguration(JwtOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddScoped<ICurrentUser, CurrentUser>();
+        services.AddSingleton<IPasswordHasher, AspNetPasswordHasher>();
+        services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddScoped<AuditableEntityInterceptor>();
+        services.AddScoped<DevDataSeeder>();
 
         // The connection string is resolved lazily (per DbContext creation), so tests and hosting
         // platforms can override it through any configuration source.
@@ -40,8 +56,11 @@ public static class DependencyInjection
                 sql.CommandTimeout(dbOptions.CommandTimeoutSeconds);
             });
 
+            options.AddInterceptors(serviceProvider.GetRequiredService<AuditableEntityInterceptor>());
             options.EnableSensitiveDataLogging(dbOptions.EnableSensitiveDataLogging);
         });
+
+        services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
         services.AddHealthChecks()
             .AddDbContextCheck<AppDbContext>("database", tags: [ReadyHealthCheckTag]);

@@ -72,6 +72,7 @@ jobs:
         env:
           MSSQL_SA_PASSWORD: Ci@Validate123
           DB_CONNECTION_STRING: Server=sqlserver;Database=VinaExam;User Id=ci;Password=ci
+          JWT_SECRET_KEY: Ci-Validate-Only-Secret-Key-At-Least-32-Chars!
           CORS_ALLOWED_ORIGIN: https://example.com
         run: |
           docker compose config --quiet

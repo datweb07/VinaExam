@@ -1,8 +1,19 @@
+using System.Text;
+using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Asp.Versioning;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 using Serilog;
+using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
 using VinaExam.Api.OpenApi;
+using VinaExam.Domain.Users;
+using VinaExam.Infrastructure.Auth;
 
 namespace VinaExam.Api;
 
@@ -13,7 +24,9 @@ internal static class DependencyInjection
 
     public static IServiceCollection AddPresentation(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddControllers();
+        services.AddControllers()
+            .AddJsonOptions(options =>
+                options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
         // RFC 7807 ProblemDetails for every error response, with a traceId for log correlation.
         services.AddProblemDetails(options =>
@@ -40,6 +53,9 @@ internal static class DependencyInjection
 
         services.AddSwaggerDocumentation();
 
+        services.AddAuthServices();
+        services.AddRateLimitingServices(configuration);
+
         services.AddOptions<CorsSettings>()
             .Bind(configuration.GetSection(CorsSettings.SectionName));
         var corsSettings = configuration.GetSection(CorsSettings.SectionName).Get<CorsSettings>() ?? new CorsSettings();
@@ -55,7 +71,7 @@ internal static class DependencyInjection
     public static WebApplication UsePresentation(this WebApplication app)
     {
         app.UseExceptionHandler();
-        app.UseStatusCodePages(); // empty 404/405... responses become ProblemDetails too
+        app.UseStatusCodePages(); // empty 401/403/404/405... responses become ProblemDetails too
         app.UseSerilogRequestLogging();
 
         if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
@@ -65,6 +81,9 @@ internal static class DependencyInjection
         }
 
         app.UseCors(CorsPolicyName);
+        app.UseRateLimiter();
+        app.UseAuthentication();
+        app.UseAuthorization();
 
         app.MapControllers();
 
@@ -83,5 +102,85 @@ internal static class DependencyInjection
         });
 
         return app;
+    }
+
+    private static IServiceCollection AddAuthServices(this IServiceCollection services)
+    {
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer();
+
+        // Configure JwtBearerOptions from validated JwtOptions so test/env overrides apply consistently.
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<JwtOptions>>((bearer, jwtOptions) =>
+            {
+                var jwt = jwtOptions.Value;
+                bearer.MapInboundClaims = false;
+                bearer.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidIssuer = jwt.Issuer,
+                    ValidateAudience = true,
+                    ValidAudience = jwt.Audience,
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SecretKey)),
+                    ValidateLifetime = true,
+                    ClockSkew = TimeSpan.FromSeconds(30),
+                };
+            });
+
+        services.AddAuthorizationBuilder()
+            .AddPolicy(Policies.AdminOnly, p => p.RequireRole(nameof(UserRole.Admin)))
+            .AddPolicy(Policies.TeacherOrAdmin, p => p.RequireRole(nameof(UserRole.Teacher), nameof(UserRole.Admin)))
+            .AddPolicy(Policies.StudentOnly, p => p.RequireRole(nameof(UserRole.Student)))
+            .AddPolicy(Policies.ParentOnly, p => p.RequireRole(nameof(UserRole.Parent)));
+
+        services.AddScoped<IAuthorizationHandler, ResourceOwnerAuthorizationHandler>();
+
+        return services;
+    }
+
+    private static IServiceCollection AddRateLimitingServices(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<RateLimitSettings>()
+            .Bind(configuration.GetSection(RateLimitSettings.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        var settings = configuration.GetSection(RateLimitSettings.SectionName).Get<RateLimitSettings>()
+            ?? new RateLimitSettings();
+
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = async (context, cancellationToken) =>
+            {
+                var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
+                context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
+                {
+                    HttpContext = context.HttpContext,
+                    ProblemDetails = new ProblemDetails
+                    {
+                        Status = StatusCodes.Status429TooManyRequests,
+                        Title = "Too many requests.",
+                        Detail = "Rate limit exceeded. Please wait before trying again.",
+                    },
+                });
+            };
+
+            options.AddPolicy(RateLimitSettings.AuthPolicyName, httpContext =>
+            {
+                var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = settings.AuthPermitLimit,
+                    Window = TimeSpan.FromSeconds(settings.AuthWindowSeconds),
+                    QueueLimit = 0,
+                    AutoReplenishment = true,
+                });
+            });
+        });
+
+        return services;
     }
 }

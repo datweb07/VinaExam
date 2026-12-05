@@ -76,6 +76,7 @@ dotnet_diagnostic.CA2007.severity = none
 # Generated EF Core migrations are not hand-written code.
 [**/Migrations/*.cs]
 generated_code = true
+dotnet_diagnostic.IDE0005.severity = none
 
 [tests/**.cs]
 # Test names use Method_Scenario_Expected underscores.

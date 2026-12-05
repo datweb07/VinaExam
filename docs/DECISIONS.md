@@ -15,6 +15,9 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 008 | Controllers thay vì Minimal APIs                        | 0         |
 | 009 | Ảnh runtime chiseled, chạy non-root                     | 0         |
 | 010 | Central Package Management + analyzers + warnings-as-errors ở CI | 0 |
+| 011 | `IAppDbContext` thay vì Generic Repository | 1 |
+| 012 | Refresh Token Rotation + Family Reuse Detection (chỉ lưu SHA-256 hash) | 1 |
+| 013 | Tự động ghi `AuditLog` qua EF `SaveChangesInterceptor` + `[AuditMasked]` | 1 |
 
 ---
 
@@ -86,3 +89,24 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 **Quyết định.** Mọi version NuGet nằm trong `Directory.Packages.props`. Bật .NET analyzers (`AnalysisMode=Recommended`) + code style từ `.editorconfig`. `TreatWarningsAsErrors` chỉ bật khi `CI=true` để local không bị chặn khi đang code dở, nhưng code vào `main` luôn sạch cảnh báo.
 
 Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8 thương mại).
+
+## ADR-011: `IAppDbContext` thay vì Generic Repository
+
+**Bối cảnh.** EF Core `DbContext` vốn đã là Unit of Work và `DbSet<T>` vốn đã là Repository. Bọc thêm `IRepository<T>` + `IUnitOfWork` thường làm mất sức mạnh của LINQ projection (`Select` chỉ lấy cột cần), tăng boilerplate mà không mang lại khả năng đổi ORM thực tế.
+
+**Quyết định.** `Application` khai báo `IAppDbContext` (chứa `DbSet<T>` và `SaveChangesAsync`), `AppDbContext` ở `Infrastructure` implement trực tiếp. Nếu sau này có truy vấn phức tạp/raw SQL (ví dụ thống kê GĐ4), sẽ tạo read-store/query interface riêng cho nghiệp vụ đó.
+
+## ADR-012: Refresh Token Rotation + Family Reuse Detection
+
+**Bối cảnh.** JWT access token ngắn hạn (15–30 phút) nên cần refresh token lưu DB để duy trì phiên. Nếu refresh token bị đánh cắp, kẻ tấn công có thể dùng lại để lấy access token mới.
+
+**Quyết định.**
+- Chỉ lưu **SHA-256 hash** của refresh token trong DB (lộ DB cũng không tạo được request refresh).
+- Mỗi lần gọi `/auth/refresh`: token cũ bị thu hồi (`RevokedAt`, `ReplacedByTokenHash`) và cấp token mới trong cùng `FamilyId`.
+- Nếu một token **đã bị thu hồi** bị gửi lên lần nữa → hệ thống coi là dấu hiệu bị đánh cắp, lập tức thu hồi **toàn bộ token đang hoạt động** cùng `FamilyId` và ghi `AuditLog` (`TokenReuseDetected`).
+
+## ADR-013: Tự động ghi `AuditLog` qua `SaveChangesInterceptor`
+
+**Bối cảnh.** Cần biết ai sửa dữ liệu nhạy cảm, lúc nào, giá trị trước/sau là gì — mà không phải lặp code ghi log ở từng handler.
+
+**Quyết định.** Dùng EF Core `AuditableEntityInterceptor` tự động: (1) điền `CreatedAt`/`CreatedBy`/`UpdatedAt`/`UpdatedBy`, (2) biến `Delete` trên `ISoftDeletable` thành soft delete (`IsDeleted = true`), (3) với entity đánh dấu `IAuditLogged`, chụp JSON `OldValues`/`NewValues` vào `AuditLogs` trong cùng transaction. Thuộc tính nhạy cảm như `PasswordHash` được gắn `[AuditMasked]` để luôn ghi `***`.

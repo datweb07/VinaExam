@@ -16,6 +16,25 @@ internal static class SwaggerExtensions
         {
             var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
             options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, xmlFile), includeControllerXmlComments: true);
+
+            const string bearerSchemeId = "Bearer";
+            options.AddSecurityDefinition(bearerSchemeId, new OpenApiSecurityScheme
+            {
+                Name = "Authorization",
+                Description = "Paste your JWT access token (without the 'Bearer ' prefix).",
+                In = ParameterLocation.Header,
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "JWT",
+            });
+
+            options.AddSecurityRequirement(new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecurityScheme
+                {
+                    Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = bearerSchemeId },
+                }] = [],
+            });
         });
         return services;
     }
