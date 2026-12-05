@@ -11,4 +11,9 @@ public enum QuestionType
 {
     SingleChoice = 1,
     MultipleChoice = 2,
+    TrueFalse = 3,
+    FillInTheBlank = 4,
+    Essay = 5,
+    Matching = 6,
+    Ordering = 7,
 }

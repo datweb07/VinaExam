@@ -43,6 +43,8 @@ public interface IAppDbContext
 
     DbSet<ExamMatrixRule> ExamMatrixRules { get; }
 
+    DbSet<ExamAccommodation> ExamAccommodations { get; }
+
     DbSet<ExamAttempt> ExamAttempts { get; }
 
     DbSet<AttemptQuestion> AttemptQuestions { get; }

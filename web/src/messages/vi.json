@@ -269,7 +269,19 @@
       "durationTaken": "Thời gian làm",
       "correctRate": "Tỉ lệ đúng",
       "assessment": "Đánh giá",
-      "noStatsYet": "Chưa có lượt nộp bài nào cho kỳ thi này."
+      "noStatsYet": "Chưa có lượt nộp bài nào cho kỳ thi này.",
+      "maxAttempts": "Số lần làm tối đa (0 = không giới hạn)",
+      "wrongPenalty": "Điểm âm khi sai (0 - 1)",
+      "resultPolicyLabel": "Chính sách hiển thị kết quả",
+      "showCorrectAnswers": "Hiển thị đáp án đúng khi xem lại",
+      "accessCode": "Mã truy cập (tùy chọn)",
+      "assignedClass": "Gán cho lớp (tùy chọn)",
+      "accommodations": "Thời gian bổ sung",
+      "extraMinutes": "Phút cộng thêm",
+      "extraAttempts": "Lượt cộng thêm",
+      "enterAccessCode": "Nhập mã truy cập kỳ thi",
+      "accessCodeRequired": "Kỳ thi này yêu cầu mã truy cập do giáo viên cung cấp.",
+      "textAnswerPlaceholder": "Nhập câu trả lời của bạn..."
     }
   },
   "questions": {
@@ -306,6 +318,14 @@
     "importErrorsTitle": "Import thất bại ({{count}} dòng lỗi)",
     "rowNumber": "Dòng {{row}}",
     "searchPlaceholder": "Tìm nội dung câu hỏi...",
+    "tags": "Nhãn (cách nhau bằng dấu phẩy)",
+    "tagsPlaceholder": "VD: dai-so, giua-ky",
+    "tagFilterPlaceholder": "Lọc theo nhãn...",
+    "usageCount": "Đã dùng {{count}} lần",
+    "fillBlankHint": "Nhập các đáp án chấp nhận (không phân biệt hoa thường/dấu).",
+    "matchingHint": "Nhập mỗi cặp theo định dạng: Vế trái => Vế phải",
+    "orderingHint": "Nhập các mục theo đúng thứ tự từ trên xuống dưới.",
+    "essayHint": "Câu hỏi tự luận sẽ được đưa vào hàng đợi chấm tay của giáo viên.",
     "noQuestions": "Chưa có câu hỏi nào phù hợp với bộ lọc."
   },
   "lms": {
@@ -476,7 +496,17 @@
   },
   "questionType": {
     "SingleChoice": "Một đáp án",
-    "MultipleChoice": "Nhiều đáp án"
+    "MultipleChoice": "Nhiều đáp án",
+    "TrueFalse": "Đúng / Sai",
+    "FillInTheBlank": "Điền khuyết",
+    "Essay": "Tự luận",
+    "Matching": "Ghép cặp",
+    "Ordering": "Sắp xếp thứ tự"
+  },
+  "resultPolicy": {
+    "Immediate": "Hiện ngay sau khi nộp",
+    "AfterExamCloses": "Hiện sau khi đóng đề",
+    "Hidden": "Không hiển thị"
   },
   "assessment": {
     "InsufficientData": "Chưa đủ dữ liệu",

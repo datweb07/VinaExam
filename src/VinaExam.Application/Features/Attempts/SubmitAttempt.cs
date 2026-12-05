@@ -87,24 +87,36 @@ internal static class AttemptSubmissionProcessor
         }
 
         var gradableQuestions = attempt.Questions
-            .Select(aq => new GradableQuestion(
-                aq.QuestionId,
-                aq.Question.Type,
-                aq.Points,
-                aq.Question.Options.Where(o => o.IsCorrect).Select(o => o.Id).ToHashSet()))
+            .Select(aq =>
+            {
+                var orderedOptions = aq.Question.Options.OrderBy(o => o.DisplayOrder).ToList();
+                return new GradableQuestion(
+                    aq.QuestionId,
+                    aq.Question.Type,
+                    aq.Points,
+                    orderedOptions.Where(o => o.IsCorrect).Select(o => o.Id).ToHashSet(),
+                    AcceptedAnswers: aq.Question.Type == Domain.Questions.QuestionType.FillInTheBlank
+                        ? orderedOptions.Select(o => o.Content).ToList()
+                        : null,
+                    ExpectedSequence: aq.Question.Type is Domain.Questions.QuestionType.Matching or Domain.Questions.QuestionType.Ordering
+                        ? orderedOptions.Select(o => o.Content).ToList()
+                        : null);
+            })
             .ToList();
 
-        var selectedByQuestion = attempt.Answers.ToDictionary(
+        var submittedByQuestion = attempt.Answers.ToDictionary(
             a => a.QuestionId,
-            a => (IReadOnlySet<Guid>)a.GetSelectedOptionIds().ToHashSet());
+            a => new SubmittedAnswerPayload(
+                a.GetSelectedOptionIds().ToHashSet(),
+                a.TextAnswer));
 
-        var grading = ExamGrader.Grade(gradableQuestions, selectedByQuestion);
+        var grading = ExamGrader.Grade(gradableQuestions, submittedByQuestion, attempt.Exam.WrongAnswerPenaltyRatio);
 
         foreach (var answer in attempt.Answers)
         {
             if (grading.PerQuestion.TryGetValue(answer.QuestionId, out var qResult))
             {
-                answer.ApplyGrade(qResult.EarnedPoints, qResult.IsCorrect);
+                answer.ApplyGrade(qResult.EarnedPoints, qResult.IsCorrect, qResult.RequiresManualGrading);
             }
         }
 

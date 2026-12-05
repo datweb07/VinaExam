@@ -16,6 +16,8 @@ namespace VinaExam.Api.Controllers.V1;
 [Authorize]
 public sealed class AttemptsController(ISender sender) : ControllerBase
 {
+    public sealed record StartAttemptRequest(string? AccessCode = null);
+
     public sealed record SaveAnswersRequest(IReadOnlyList<AnswerItemInput> Answers);
 
     public sealed record ReportSuspiciousRequest(SuspiciousEventType EventType, string? Details);
@@ -30,8 +32,9 @@ public sealed class AttemptsController(ISender sender) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<AttemptPaperDto>> StartOrResume(
         Guid examId,
-        CancellationToken cancellationToken) =>
-        Ok(await sender.Send(new StartExamAttemptCommand(examId), cancellationToken));
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] StartAttemptRequest? request = null,
+        CancellationToken cancellationToken = default) =>
+        Ok(await sender.Send(new StartExamAttemptCommand(examId, request?.AccessCode), cancellationToken));
 
     /// <summary>Resumes an active attempt after browser refresh or reconnect, returning fresh RemainingSeconds.</summary>
     [HttpGet("attempts/{attemptId:guid}")]

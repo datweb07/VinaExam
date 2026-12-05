@@ -23,6 +23,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 016 | Sổ cái học phí bất biến (Append-only Ledger) & Webhook SePay Idempotent | 6 |
 | 017 | Design System tối giản kiểu Google (CSS Tokens + Radix UI) & Đa ngôn ngữ `react-i18next` (`/:lang/...`) | 9 |
 | 018 | Transactional Outbox cho Email, Thông báo Polling 30s, SHA-256 Reset Token & Ranh giới `.env` Frontend | 11 |
+| 019 | Strategy Pattern cho Chấm điểm 7 Loại Câu hỏi (`IQuestionGradingStrategy`) & Cấu hình Kỳ thi Mở rộng | 12 |
 
 ---
 
@@ -163,3 +164,13 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Thông báo Polling 30s thay vì SignalR/SSE:** Ở quy mô trung tâm đào tạo, polling `GET /api/v1/notifications` mỗi 30 giây qua TanStack Query (`refetchInterval: 30000`) đơn giản, stateless, không cần sticky session hay Redis backplane khi scale ngang API. Khi cần real-time dưới 1 giây có thể bổ sung SSE sau.
 - **Password Reset Token chỉ lưu SHA-256 hash:** Áp dụng cùng nguyên tắc với `RefreshToken` (ADR-012) — token gốc gửi qua email, DB chỉ giữ hash + hạn 30 phút, dùng 1 lần và thu hồi toàn bộ refresh token đang hoạt động sau khi đặt lại mật khẩu; `POST /auth/forgot-password` luôn trả 204 để chống dò email (email enumeration).
 - **Ranh giới bảo mật `.env` Frontend:** Mọi API key/secret (`SePay`, `SMTP`, `Cloudinary`, `JWT`, `SQL Server`) chỉ tồn tại ở backend (`D:\VinaExam\.env`). `web/.env.example` chỉ chứa cấu hình công khai `VITE_API_BASE_URL=/api/v1` vì Vite nhúng mọi biến `VITE_*` thẳng vào JS bundle trình duyệt.
+
+## ADR-019: Strategy Pattern cho Chấm điểm 7 Loại Câu hỏi (`IQuestionGradingStrategy`)
+
+**Bối cảnh.** Hệ thống cần mở rộng từ 2 loại câu hỏi trắc nghiệm sang 7 loại (`SingleChoice`, `MultipleChoice`, `TrueFalse`, `FillInTheBlank`, `Essay`, `Matching`, `Ordering`), hỗ trợ điểm âm tùy chọn và chấm tay cho tự luận mà không biến `ExamGrader` thành một khối `switch/if-else` phình to khó bảo trì.
+
+**Quyết định.**
+- Định nghĩa `IQuestionGradingStrategy` trong tầng `Domain` với `SupportedType` và `Grade(GradableQuestion, SubmittedAnswerPayload, wrongPenaltyRatio)`. Mỗi loại câu hỏi là một class strategy riêng biệt, thuần túy (pure domain logic, không phụ thuộc DB/EF).
+- `ExamGrader` tra cứu strategy theo `Dictionary<QuestionType, IQuestionGradingStrategy>`, áp dụng điểm âm tùy chọn và kẹp tổng điểm tối thiểu `0`. Overload cũ `Grade(questions, selectedAnswers)` được giữ nguyên để đảm bảo tương thích ngược 100%.
+- `FillInTheBlankGradingStrategy` chuẩn hóa chuỗi bằng Unicode `FormD` để bỏ dấu tiếng Việt (kể cả `đ`/`Đ`) khi bật chế độ không phân biệt hoa thường/dấu.
+- `ExamAccommodation` tách thành bảng riêng `(ExamId, StudentId)` có unique index để cấp thêm thời gian/số lượt thi cho học sinh đặc biệt mà không làm phình bảng `Exams`.

@@ -62,7 +62,13 @@ internal sealed class GetExamsQueryHandler(
                 e.MatrixRules.Sum(r => r.QuestionCount * r.PointsPerQuestion),
                 e.IsPublished,
                 e.CreatedByTeacherId,
-                e.CreatedAt))
+                e.CreatedAt,
+                e.MaxAttempts,
+                e.WrongAnswerPenaltyRatio,
+                e.ResultPolicy,
+                e.ShowCorrectAnswers,
+                e.AccessCode != null,
+                e.AssignedClassGroupId))
             .ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
     }
 }
@@ -101,7 +107,13 @@ internal sealed class GetExamByIdQueryHandler(IAppDbContext dbContext)
                         r.Difficulty,
                         r.QuestionCount,
                         r.PointsPerQuestion))
-                    .ToList()))
+                    .ToList(),
+                e.MaxAttempts,
+                e.WrongAnswerPenaltyRatio,
+                e.ResultPolicy,
+                e.ShowCorrectAnswers,
+                e.AccessCode != null,
+                e.AssignedClassGroupId))
             .SingleOrDefaultAsync(cancellationToken)
         ?? throw NotFoundException.For<Exam>(request.Id);
 }
@@ -116,7 +128,13 @@ public sealed record CreateExamCommand(
     decimal PassScore,
     bool ShuffleQuestions,
     bool ShuffleOptions,
-    IReadOnlyList<ExamMatrixRuleInput> MatrixRules) : IRequest<ExamDetailDto>;
+    IReadOnlyList<ExamMatrixRuleInput> MatrixRules,
+    int MaxAttempts = 1,
+    decimal WrongAnswerPenaltyRatio = 0m,
+    ResultVisibilityPolicy ResultPolicy = ResultVisibilityPolicy.Immediate,
+    bool ShowCorrectAnswers = true,
+    string? AccessCode = null,
+    Guid? AssignedClassGroupId = null) : IRequest<ExamDetailDto>;
 
 internal sealed class CreateExamCommandValidator : AbstractValidator<CreateExamCommand>
 {
@@ -174,7 +192,13 @@ internal sealed class CreateExamCommandHandler(
             request.StartsAt,
             request.EndsAt,
             request.ShuffleQuestions,
-            request.ShuffleOptions);
+            request.ShuffleOptions,
+            request.MaxAttempts,
+            request.WrongAnswerPenaltyRatio,
+            request.ResultPolicy,
+            request.ShowCorrectAnswers,
+            request.AccessCode,
+            request.AssignedClassGroupId);
 
         dbContext.Exams.Add(exam);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -202,7 +226,13 @@ internal sealed class CreateExamCommandHandler(
                     r.Difficulty,
                     r.QuestionCount,
                     r.PointsPerQuestion))
-                .ToList());
+                .ToList(),
+            exam.MaxAttempts,
+            exam.WrongAnswerPenaltyRatio,
+            exam.ResultPolicy,
+            exam.ShowCorrectAnswers,
+            exam.AccessCode is not null,
+            exam.AssignedClassGroupId);
     }
 }
 

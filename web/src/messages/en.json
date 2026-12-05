@@ -269,7 +269,19 @@
       "durationTaken": "Time taken",
       "correctRate": "Accuracy",
       "assessment": "Assessment",
-      "noStatsYet": "No submitted attempts for this exam yet."
+      "noStatsYet": "No submitted attempts for this exam yet.",
+      "maxAttempts": "Max attempts (0 = unlimited)",
+      "wrongPenalty": "Negative marking ratio (0 - 1)",
+      "resultPolicyLabel": "Result visibility policy",
+      "showCorrectAnswers": "Show correct answers on review",
+      "accessCode": "Access code (optional)",
+      "assignedClass": "Assign to class (optional)",
+      "accommodations": "Accommodations",
+      "extraMinutes": "Extra minutes",
+      "extraAttempts": "Extra attempts",
+      "enterAccessCode": "Enter exam access code",
+      "accessCodeRequired": "This exam requires an access code provided by your teacher.",
+      "textAnswerPlaceholder": "Type your answer here..."
     }
   },
   "questions": {
@@ -306,6 +318,14 @@
     "importErrorsTitle": "Import failed ({{count}} invalid rows)",
     "rowNumber": "Row {{row}}",
     "searchPlaceholder": "Search question content...",
+    "tags": "Tags (comma-separated)",
+    "tagsPlaceholder": "e.g. algebra, midterm",
+    "tagFilterPlaceholder": "Filter by tag...",
+    "usageCount": "Used {{count}} times",
+    "fillBlankHint": "Enter accepted answers (case and accent insensitive).",
+    "matchingHint": "Enter each pair as: Left => Right",
+    "orderingHint": "Enter items in the exact expected order from top to bottom.",
+    "essayHint": "Essay questions are routed to the teacher manual grading queue.",
     "noQuestions": "No questions match the current filters."
   },
   "lms": {
@@ -476,7 +496,17 @@
   },
   "questionType": {
     "SingleChoice": "Single choice",
-    "MultipleChoice": "Multiple choice"
+    "MultipleChoice": "Multiple choice",
+    "TrueFalse": "True / False",
+    "FillInTheBlank": "Fill in the blank",
+    "Essay": "Essay",
+    "Matching": "Matching",
+    "Ordering": "Ordering"
+  },
+  "resultPolicy": {
+    "Immediate": "Show immediately",
+    "AfterExamCloses": "Show after exam closes",
+    "Hidden": "Do not show"
   },
   "assessment": {
     "InsufficientData": "Insufficient data",

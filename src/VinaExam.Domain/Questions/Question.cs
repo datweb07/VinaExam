@@ -30,6 +30,14 @@ public sealed class Question : Entity, IAuditableEntity, ISoftDeletable
 
     public string? Explanation { get; private set; }
 
+    /// <summary>Normalized comma-separated tags (e.g. "algebra,midterm").</summary>
+    public string? TagsCsv { get; private set; }
+
+    /// <summary>Optional JSON metadata for FillInTheBlank, Matching, Ordering, or Essay settings.</summary>
+    public string? MetadataJson { get; private set; }
+
+    public int UsageCount { get; private set; }
+
     public Guid CreatedByTeacherId { get; private set; }
 
     public IReadOnlyCollection<QuestionOption> Options => _options.AsReadOnly();
@@ -46,6 +54,29 @@ public sealed class Question : Entity, IAuditableEntity, ISoftDeletable
 
     public DateTimeOffset? DeletedAt { get; private set; }
 
+    public IReadOnlyList<string> GetTags() =>
+        string.IsNullOrWhiteSpace(TagsCsv)
+            ? []
+            : TagsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+    public static string? NormalizeTags(IEnumerable<string>? tags)
+    {
+        if (tags is null)
+        {
+            return null;
+        }
+
+        var cleaned = tags
+            .Select(t => t.Trim().ToLowerInvariant())
+            .Where(t => t.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return cleaned.Count == 0 ? null : string.Join(',', cleaned);
+    }
+
     public static Question Create(
         Guid subjectId,
         Guid topicId,
@@ -55,7 +86,9 @@ public sealed class Question : Entity, IAuditableEntity, ISoftDeletable
         Guid createdByTeacherId,
         IEnumerable<QuestionOptionInput> options,
         string? imageUrl = null,
-        string? explanation = null)
+        string? explanation = null,
+        IEnumerable<string>? tags = null,
+        string? metadataJson = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentNullException.ThrowIfNull(options);
@@ -69,6 +102,8 @@ public sealed class Question : Entity, IAuditableEntity, ISoftDeletable
             Content = content.Trim(),
             ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim(),
             Explanation = string.IsNullOrWhiteSpace(explanation) ? null : explanation.Trim(),
+            TagsCsv = NormalizeTags(tags),
+            MetadataJson = string.IsNullOrWhiteSpace(metadataJson) ? null : metadataJson.Trim(),
             CreatedByTeacherId = createdByTeacherId,
         };
 
@@ -83,7 +118,9 @@ public sealed class Question : Entity, IAuditableEntity, ISoftDeletable
         string content,
         IEnumerable<QuestionOptionInput> options,
         string? imageUrl,
-        string? explanation)
+        string? explanation,
+        IEnumerable<string>? tags = null,
+        string? metadataJson = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentNullException.ThrowIfNull(options);
@@ -94,34 +131,79 @@ public sealed class Question : Entity, IAuditableEntity, ISoftDeletable
         Content = content.Trim();
         ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim();
         Explanation = string.IsNullOrWhiteSpace(explanation) ? null : explanation.Trim();
+        TagsCsv = NormalizeTags(tags);
+        MetadataJson = string.IsNullOrWhiteSpace(metadataJson) ? null : metadataJson.Trim();
         ReplaceOptions(type, options);
     }
 
     public void SetImageUrl(string? imageUrl) =>
         ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim();
 
+    public void IncrementUsage() => UsageCount++;
+
     private void ReplaceOptions(QuestionType type, IEnumerable<QuestionOptionInput> options)
     {
         var list = options.ToList();
-        if (list.Count < 2)
-        {
-            throw new DomainException("A question must have at least 2 options.");
-        }
 
-        if (list.Any(o => string.IsNullOrWhiteSpace(o.Content)))
+        switch (type)
         {
-            throw new DomainException("Option content cannot be empty.");
-        }
+            case QuestionType.SingleChoice:
+            case QuestionType.TrueFalse:
+                if (list.Count < 2)
+                {
+                    throw new DomainException("A question must have at least 2 options.");
+                }
 
-        var correctCount = list.Count(o => o.IsCorrect);
-        if (type == QuestionType.SingleChoice && correctCount != 1)
-        {
-            throw new DomainException("A single-choice question must have exactly 1 correct option.");
-        }
+                if (list.Any(o => string.IsNullOrWhiteSpace(o.Content)))
+                {
+                    throw new DomainException("Option content cannot be empty.");
+                }
 
-        if (type == QuestionType.MultipleChoice && correctCount < 1)
-        {
-            throw new DomainException("A multiple-choice question must have at least 1 correct option.");
+                if (list.Count(o => o.IsCorrect) != 1)
+                {
+                    throw new DomainException("A single-choice or true/false question must have exactly 1 correct option.");
+                }
+
+                break;
+
+            case QuestionType.MultipleChoice:
+                if (list.Count < 2)
+                {
+                    throw new DomainException("A question must have at least 2 options.");
+                }
+
+                if (list.Any(o => string.IsNullOrWhiteSpace(o.Content)))
+                {
+                    throw new DomainException("Option content cannot be empty.");
+                }
+
+                if (!list.Any(o => o.IsCorrect))
+                {
+                    throw new DomainException("A multiple-choice question must have at least 1 correct option.");
+                }
+
+                break;
+
+            case QuestionType.FillInTheBlank:
+                if (list.Count < 1 || list.Any(o => string.IsNullOrWhiteSpace(o.Content)))
+                {
+                    throw new DomainException("A fill-in-the-blank question must specify at least 1 accepted answer.");
+                }
+
+                break;
+
+            case QuestionType.Matching:
+            case QuestionType.Ordering:
+                if (list.Count < 2 || list.Any(o => string.IsNullOrWhiteSpace(o.Content)))
+                {
+                    throw new DomainException($"A {type} question must have at least 2 items.");
+                }
+
+                break;
+
+            case QuestionType.Essay:
+                // Essay questions are manually graded and do not require options.
+                break;
         }
 
         _options.Clear();

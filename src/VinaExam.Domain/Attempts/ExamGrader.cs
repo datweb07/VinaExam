@@ -6,31 +6,44 @@ public sealed record GradableQuestion(
     Guid QuestionId,
     QuestionType Type,
     decimal Points,
-    IReadOnlySet<Guid> CorrectOptionIds);
+    IReadOnlySet<Guid> CorrectOptionIds,
+    IReadOnlyList<string>? AcceptedAnswers = null,
+    bool CaseSensitive = false,
+    bool AccentSensitive = false,
+    IReadOnlyList<string>? ExpectedSequence = null);
 
 public sealed record QuestionGradeResult(
     Guid QuestionId,
     decimal EarnedPoints,
     decimal MaxPoints,
-    bool IsCorrect);
+    bool IsCorrect,
+    bool RequiresManualGrading = false);
 
 public sealed record GradingResult(
     decimal TotalScore,
     decimal MaxScore,
-    IReadOnlyDictionary<Guid, QuestionGradeResult> PerQuestion);
+    IReadOnlyDictionary<Guid, QuestionGradeResult> PerQuestion,
+    bool HasPendingManualGrading = false);
 
 /// <summary>
-/// Pure domain service for deterministic exam grading, including partial credit for multiple-choice questions.
+/// Pure domain service for deterministic exam grading, delegating per-question scoring
+/// to type-specific <see cref="IQuestionGradingStrategy"/> implementations.
 /// </summary>
 public static class ExamGrader
 {
-    /// <summary>
-    /// Grades all questions in an attempt:
-    /// - SingleChoice: full points iff the single selected option is the correct option.
-    /// - MultipleChoice (partial credit): <c>netCorrect = correctSelected - wrongSelected</c>;
-    ///   if <c>netCorrect &lt;= 0</c> then 0; otherwise <c>points * (netCorrect / totalCorrect)</c> rounded to 2 decimals.
-    ///   This awards partial credit for partial knowledge while preventing guessing all options.
-    /// </summary>
+    private static readonly Dictionary<QuestionType, IQuestionGradingStrategy> Strategies =
+        new IQuestionGradingStrategy[]
+        {
+            new SingleChoiceGradingStrategy(),
+            new MultipleChoiceGradingStrategy(),
+            new TrueFalseGradingStrategy(),
+            new FillInTheBlankGradingStrategy(),
+            new MatchingGradingStrategy(),
+            new OrderingGradingStrategy(),
+            new EssayGradingStrategy(),
+        }.ToDictionary(s => s.SupportedType);
+
+    /// <summary>Backward-compatible overload for option-only grading.</summary>
     public static GradingResult Grade(
         IReadOnlyList<GradableQuestion> questions,
         IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> selectedAnswers)
@@ -38,55 +51,53 @@ public static class ExamGrader
         ArgumentNullException.ThrowIfNull(questions);
         ArgumentNullException.ThrowIfNull(selectedAnswers);
 
+        var mapped = selectedAnswers.ToDictionary(
+            kv => kv.Key,
+            kv => new SubmittedAnswerPayload(kv.Value, null));
+
+        return Grade(questions, mapped, wrongPenaltyRatio: 0m);
+    }
+
+    public static GradingResult Grade(
+        IReadOnlyList<GradableQuestion> questions,
+        IReadOnlyDictionary<Guid, SubmittedAnswerPayload> submittedAnswers,
+        decimal wrongPenaltyRatio = 0m)
+    {
+        ArgumentNullException.ThrowIfNull(questions);
+        ArgumentNullException.ThrowIfNull(submittedAnswers);
+
         var perQuestion = new Dictionary<Guid, QuestionGradeResult>(questions.Count);
         var totalScore = 0m;
         var maxScore = 0m;
+        var hasPendingManual = false;
 
         foreach (var q in questions)
         {
             maxScore += q.Points;
-            selectedAnswers.TryGetValue(q.QuestionId, out var selected);
-            var (earned, isCorrect) = GradeQuestion(q, selected);
-            totalScore += earned;
-            perQuestion[q.QuestionId] = new QuestionGradeResult(q.QuestionId, earned, q.Points, isCorrect);
+            submittedAnswers.TryGetValue(q.QuestionId, out var answer);
+            answer ??= new SubmittedAnswerPayload();
+
+            var strategy = Strategies.TryGetValue(q.Type, out var found)
+                ? found
+                : Strategies[QuestionType.SingleChoice];
+
+            var outcome = strategy.Grade(q, answer, wrongPenaltyRatio);
+            totalScore += outcome.EarnedPoints;
+            if (outcome.RequiresManualGrading)
+            {
+                hasPendingManual = true;
+            }
+
+            perQuestion[q.QuestionId] = new QuestionGradeResult(
+                q.QuestionId,
+                outcome.EarnedPoints,
+                q.Points,
+                outcome.IsCorrect,
+                outcome.RequiresManualGrading);
         }
 
-        return new GradingResult(totalScore, maxScore, perQuestion);
-    }
-
-    private static (decimal Earned, bool IsCorrect) GradeQuestion(
-        GradableQuestion question,
-        IReadOnlySet<Guid>? selected)
-    {
-        if (selected is null || selected.Count == 0 || question.CorrectOptionIds.Count == 0)
-        {
-            return (0m, false);
-        }
-
-        if (question.Type == QuestionType.SingleChoice)
-        {
-            var isExact = selected.Count == 1 && question.CorrectOptionIds.Contains(selected.First());
-            return isExact ? (question.Points, true) : (0m, false);
-        }
-
-        // MultipleChoice with partial credit and wrong-answer penalty.
-        var correctSelected = selected.Count(id => question.CorrectOptionIds.Contains(id));
-        var wrongSelected = selected.Count - correctSelected;
-        var netCorrect = correctSelected - wrongSelected;
-
-        if (netCorrect <= 0)
-        {
-            return (0m, false);
-        }
-
-        var isFullMatch = correctSelected == question.CorrectOptionIds.Count && wrongSelected == 0;
-        if (isFullMatch)
-        {
-            return (question.Points, true);
-        }
-
-        var ratio = netCorrect / (decimal)question.CorrectOptionIds.Count;
-        var earned = Math.Round(question.Points * ratio, 2, MidpointRounding.AwayFromZero);
-        return (earned, false);
+        // Never let negative marking push total exam score below 0.
+        var clampedTotal = Math.Max(0m, totalScore);
+        return new GradingResult(clampedTotal, maxScore, perQuestion, hasPendingManual);
     }
 }

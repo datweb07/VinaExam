@@ -51,6 +51,7 @@ export function TakeExamPage() {
   const navigate = useNavigate();
 
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
+  const [textAnswers, setTextAnswers] = useState<Record<string, string>>({});
   const [flagged, setFlagged] = useState<Record<string, boolean>>({});
   const [currentIndex, setCurrentIndex] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
@@ -63,6 +64,8 @@ export function TakeExamPage() {
 
   const answersRef = useRef(answers);
   answersRef.current = answers;
+  const textAnswersRef = useRef(textAnswers);
+  textAnswersRef.current = textAnswers;
 
   const {
     data: paper,
@@ -83,10 +86,13 @@ export function TakeExamPage() {
       return;
     }
     const initial: Record<string, string[]> = {};
+    const initialText: Record<string, string> = {};
     for (const q of paper.questions) {
       initial[q.questionId] = q.selectedOptionIds;
+      if (q.textAnswer) initialText[q.questionId] = q.textAnswer;
     }
     setAnswers(initial);
+    setTextAnswers(initialText);
     setRemainingSeconds(paper.remainingSeconds);
   }, [paper, navigate, to]);
 
@@ -98,9 +104,11 @@ export function TakeExamPage() {
     }
 
     setSyncState('saving');
-    const payload = Object.entries(answersRef.current).map(([questionId, selectedOptionIds]) => ({
+    const allIds = new Set([...Object.keys(answersRef.current), ...Object.keys(textAnswersRef.current)]);
+    const payload = Array.from(allIds).map((questionId) => ({
       questionId,
-      selectedOptionIds,
+      selectedOptionIds: answersRef.current[questionId] ?? [],
+      textAnswer: textAnswersRef.current[questionId] ?? null,
     }));
     try {
       const { data } = await api.put<{ remainingSeconds: number }>(`/attempts/${attemptId}/answers`, {
@@ -190,15 +198,20 @@ export function TakeExamPage() {
   const activeQuestion = questions[currentIndex];
 
   const answeredCount = useMemo(
-    () => questions.filter((q) => (answers[q.questionId]?.length ?? 0) > 0).length,
-    [answers, questions]
+    () =>
+      questions.filter(
+        (q) =>
+          (answers[q.questionId]?.length ?? 0) > 0 ||
+          Boolean(textAnswers[q.questionId]?.trim())
+      ).length,
+    [answers, questions, textAnswers]
   );
   const unansweredCount = Math.max(0, questions.length - answeredCount);
 
   function toggleOption(questionId: string, optionId: string, type: QuestionType) {
     setAnswers((prev) => {
       const current = prev[questionId] ?? [];
-      if (type === 'SingleChoice') {
+      if (type === 'SingleChoice' || type === 'TrueFalse') {
         return { ...prev, [questionId]: [optionId] };
       }
       const next = current.includes(optionId) ? current.filter((x) => x !== optionId) : [...current, optionId];
@@ -224,7 +237,8 @@ export function TakeExamPage() {
 
         <div className="grid grid-cols-5 gap-2">
           {questions.map((q, idx) => {
-            const isAnswered = (answers[q.questionId]?.length ?? 0) > 0;
+            const isAnswered =
+              (answers[q.questionId]?.length ?? 0) > 0 || Boolean(textAnswers[q.questionId]?.trim());
             const isFlagged = Boolean(flagged[q.questionId]);
             const isCurrent = idx === currentIndex;
 
@@ -421,9 +435,7 @@ export function TakeExamPage() {
                     {t('exams.take.points', { points: activeQuestion.points })}
                   </Badge>
                   <Badge tone="info">
-                    {activeQuestion.type === 'MultipleChoice'
-                      ? t('exams.take.multipleChoice')
-                      : t('exams.take.singleChoice')}
+                    {t(`questionType.${activeQuestion.type}`, { defaultValue: activeQuestion.type })}
                   </Badge>
                 </div>
 
@@ -458,37 +470,57 @@ export function TakeExamPage() {
                 />
               )}
 
-              <div className="space-y-2.5 pt-1">
-                {activeQuestion.options.map((opt, optIdx) => {
-                  const selected = (answers[activeQuestion.questionId] ?? []).includes(opt.optionId);
-                  const letter = String.fromCharCode(65 + optIdx);
-                  return (
-                    <label
-                      key={opt.optionId}
-                      className={cn(
-                        'flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-colors',
-                        selected
-                          ? 'border-primary bg-surface ring-1 ring-primary'
-                          : 'border-border bg-bg hover:bg-surface'
-                      )}
-                    >
-                      <input
-                        type={activeQuestion.type === 'MultipleChoice' ? 'checkbox' : 'radio'}
-                        name={`q-${activeQuestion.questionId}`}
-                        checked={selected}
-                        onChange={() =>
-                          toggleOption(activeQuestion.questionId, opt.optionId, activeQuestion.type)
-                        }
-                        className="mt-1 h-4 w-4 accent-[var(--primary)] shrink-0"
-                      />
-                      <span className="text-ds-sm text-fg">
-                        <strong className="mr-2 text-fg-secondary">{letter}.</strong>
-                        {opt.content}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
+              {activeQuestion.type === 'FillInTheBlank' ||
+              activeQuestion.type === 'Essay' ||
+              activeQuestion.type === 'Matching' ||
+              activeQuestion.type === 'Ordering' ? (
+                <div className="pt-1">
+                  <textarea
+                    rows={activeQuestion.type === 'FillInTheBlank' ? 2 : 5}
+                    value={textAnswers[activeQuestion.questionId] ?? ''}
+                    onChange={(e) =>
+                      setTextAnswers((prev) => ({
+                        ...prev,
+                        [activeQuestion.questionId]: e.target.value,
+                      }))
+                    }
+                    placeholder={t('exams.teacher.textAnswerPlaceholder')}
+                    className="w-full rounded-control border border-border bg-bg px-3.5 py-2.5 text-ds-sm text-fg placeholder:text-fg-disabled focus:border-info focus:outline-none focus:ring-2 focus:ring-info/20"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-2.5 pt-1">
+                  {activeQuestion.options.map((opt, optIdx) => {
+                    const selected = (answers[activeQuestion.questionId] ?? []).includes(opt.optionId);
+                    const letter = String.fromCharCode(65 + optIdx);
+                    return (
+                      <label
+                        key={opt.optionId}
+                        className={cn(
+                          'flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-colors',
+                          selected
+                            ? 'border-primary bg-surface ring-1 ring-primary'
+                            : 'border-border bg-bg hover:bg-surface'
+                        )}
+                      >
+                        <input
+                          type={activeQuestion.type === 'MultipleChoice' ? 'checkbox' : 'radio'}
+                          name={`q-${activeQuestion.questionId}`}
+                          checked={selected}
+                          onChange={() =>
+                            toggleOption(activeQuestion.questionId, opt.optionId, activeQuestion.type)
+                          }
+                          className="mt-1 h-4 w-4 accent-[var(--primary)] shrink-0"
+                        />
+                        <span className="text-ds-sm text-fg">
+                          <strong className="mr-2 text-fg-secondary">{letter}.</strong>
+                          {opt.content}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Prev / Next Controls */}
               <div className="flex items-center justify-between gap-3 pt-4 border-t border-border-subtle">
