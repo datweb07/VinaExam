@@ -126,6 +126,7 @@ export function Layout() {
         { label: t('nav.dashboard'), to: to('/admin'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
         { label: t('nav.adminUsers'), to: to('/admin/users'), icon: <Users className="h-4 w-4" /> },
         { label: t('nav.adminClasses'), to: to('/admin/classes'), icon: <CalendarDays className="h-4 w-4" /> },
+        { label: t('nav.classWorkspace'), to: to('/classes/workspace'), icon: <BookOpen className="h-4 w-4" /> },
         { label: t('nav.adminInvoices'), to: to('/admin/invoices'), icon: <Receipt className="h-4 w-4" /> },
         { label: t('nav.teacherQuestions'), to: to('/teacher/questions'), icon: <FileQuestion className="h-4 w-4" /> },
         { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> },
@@ -135,6 +136,7 @@ export function Layout() {
     } else if (role === 'Teacher') {
       items.push(
         { label: t('nav.dashboard'), to: to('/teacher'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
+        { label: t('nav.classWorkspace'), to: to('/classes/workspace'), icon: <BookOpen className="h-4 w-4" /> },
         { label: t('nav.teacherQuestions'), to: to('/teacher/questions'), icon: <FileQuestion className="h-4 w-4" /> },
         { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> },
         { label: t('nav.teacherGrading'), to: to('/teacher/grading'), icon: <ClipboardEdit className="h-4 w-4" /> }
@@ -142,7 +144,8 @@ export function Layout() {
     } else if (role === 'Student') {
       items.push(
         { label: t('nav.dashboard'), to: to('/student'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-        { label: t('nav.studentExams'), to: to('/student/exams'), icon: <BookOpen className="h-4 w-4" /> },
+        { label: t('nav.studentExams'), to: to('/student/exams'), icon: <ClipboardCheck className="h-4 w-4" /> },
+        { label: t('nav.classWorkspace'), to: to('/classes/workspace'), icon: <BookOpen className="h-4 w-4" /> },
         { label: t('nav.studentInvoices'), to: to('/student/invoices'), icon: <Receipt className="h-4 w-4" /> }
       );
     } else if (role === 'Parent') {

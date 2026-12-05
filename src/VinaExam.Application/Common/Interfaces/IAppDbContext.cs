@@ -71,6 +71,16 @@ public interface IAppDbContext
 
     DbSet<ParentStudentLink> ParentStudentLinks { get; }
 
+    DbSet<ClassAnnouncement> ClassAnnouncements { get; }
+
+    DbSet<LearningMaterial> LearningMaterials { get; }
+
+    DbSet<Assignment> Assignments { get; }
+
+    DbSet<AssignmentSubmission> AssignmentSubmissions { get; }
+
+    DbSet<GradebookWeightConfig> GradebookWeightConfigs { get; }
+
     DbSet<Invoice> Invoices { get; }
 
     DbSet<LedgerEntry> LedgerEntries { get; }

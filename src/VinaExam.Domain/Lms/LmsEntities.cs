@@ -279,6 +279,27 @@ public sealed class Enrollment : Entity, IAuditableEntity, IAuditLogged
             Status = EnrollmentStatus.Active,
         };
 
+    public static Enrollment CreateWaitlisted(Guid classGroupId, Guid studentId, DateTimeOffset enrolledAt) =>
+        new()
+        {
+            ClassGroupId = classGroupId,
+            StudentId = studentId,
+            EnrolledAt = enrolledAt,
+            Status = EnrollmentStatus.Waitlisted,
+        };
+
+    public void PromoteFromWaitlist()
+    {
+        if (Status != EnrollmentStatus.Waitlisted)
+        {
+            throw new DomainException("Only waitlisted enrollments can be promoted.");
+        }
+
+        Status = EnrollmentStatus.Active;
+    }
+
+    public void PutOnHold() => Status = EnrollmentStatus.OnHold;
+
     public void Drop() => Status = EnrollmentStatus.Dropped;
 
     public void Complete() => Status = EnrollmentStatus.Completed;

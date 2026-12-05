@@ -25,6 +25,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 018 | Transactional Outbox cho Email, Thông báo Polling 30s, SHA-256 Reset Token & Ranh giới `.env` Frontend | 11 |
 | 019 | Strategy Pattern cho Chấm điểm 7 Loại Câu hỏi (`IQuestionGradingStrategy`) & Cấu hình Kỳ thi Mở rộng | 12 |
 | 020 | Psychometric Item Analysis (Nhóm 27% Cao/Thấp), Điểm Nghi ngờ Có Trọng số & Phúc khảo Audited | 13 |
+| 021 | Sổ điểm Tổng hợp (Gradebook) Tính theo Trọng số, Học tập Lớp học & Xuất lịch RFC 5545 iCal (`.ics`) | 14 |
 
 ---
 
@@ -184,3 +185,11 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Item Analysis (`ItemAnalysisCalculator`):** Dùng chuẩn trắc nghiệm học (Kelley 27%): Độ khó $p = \frac{\text{số đúng}}{N}$, Độ phân biệt $D = p_{\text{top }27\%} - p_{\text{bottom }27\%}$. Câu hỏi có $D < 0.15$ (không phân loại được học sinh giỏi/yếu) hoặc $p < 0.25$ / $p > 0.90$ tự động gắn cờ `ShouldReview`.
 - **Weighted Suspicion Score:** Mỗi sự kiện chống gian lận có trọng số riêng (`ConcurrentSession` +40, `DeviceOrIpChanged` +30, `CopyPasteAttempt` +20, `TabSwitch` +15, `WindowBlur` +10, `RightClick`/`WindowResize` +5) thay vì đếm cào bằng, giúp giáo viên sắp xếp ưu tiên bài rủi ro cao nhất.
 - **Chấm tay & Phúc khảo:** Mọi cập nhật điểm tự luận và quyết định phúc khảo đều chạy trong cùng transaction tính lại `ExamAttempt.Score`, ghi `AuditLog` và tạo `Notification` cho học sinh.
+
+## ADR-021: Sổ điểm Tổng hợp (Gradebook) & Xuất lịch iCal (`.ics`)
+
+**Bối cảnh.** Một hệ thống LMS cần gộp nhiều nguồn điểm (chuyên cần, bài tập, bài thi, điểm quá trình) thành điểm tổng kết minh bạch theo trọng số từng lớp và cho phép người dùng đồng bộ lịch học vào Google/Apple Calendar.
+
+**Quyết định.**
+- **Gradebook On-Read Aggregation (`GradebookCalculator`):** Thay vì đồng bộ/nhân bản điểm tổng kết vào cột cache dễ lệch khi giáo viên sửa điểm thành phần, sổ điểm tổng hợp chuẩn hóa 4 thành phần về thang `0–10` và nhân trọng số cấu hình trong `GradebookWeightConfigs` (bắt buộc tổng bằng 100%).
+- **RFC 5545 iCalendar (`.ics`):** Sinh trực tiếp chuỗi chuẩn `VCALENDAR` / `VEVENT` (UTC `DTSTART`/`DTEND`) không cần thư viện ngoài, tương thích Google Calendar, Outlook và Apple Calendar.

@@ -11,6 +11,7 @@ import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminInvoicesPage } from './pages/AdminInvoicesPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
 import { AttemptResultPage } from './pages/AttemptResultPage';
+import { ClassWorkspacePage } from './pages/ClassWorkspacePage';
 import { DesignSystemPage } from './pages/DesignSystemPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
@@ -202,6 +203,14 @@ export function App() {
           />
 
           {/* Common */}
+          <Route
+            path="classes/workspace"
+            element={
+              <RoleGuard allowedRoles={['Admin', 'Teacher', 'Student']}>
+                <ClassWorkspacePage />
+              </RoleGuard>
+            }
+          />
           <Route path="profile" element={<ProfilePage />} />
 
           {/* Dev-only Design System showcase */}
