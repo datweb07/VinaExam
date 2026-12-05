@@ -19,6 +19,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 012 | Refresh Token Rotation + Family Reuse Detection (chỉ lưu SHA-256 hash) | 1 |
 | 013 | Tự động ghi `AuditLog` qua EF `SaveChangesInterceptor` + `[AuditMasked]` | 1 |
 | 014 | Sinh đề theo ma trận bằng Fisher-Yates có Seed + Storage Strategy (Local/Cloudinary) | 2 |
+| 015 | An toàn đồng thời khi làm/nộp bài: `ActiveSlot`, `RowVersion` và chấm điểm một phần | 3 |
 
 ---
 
@@ -120,3 +121,12 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - `ExamPaperGenerator` là **Pure Domain Service** (không phụ thuộc DB/EF): sắp xếp cố định `matrixRules`, tập câu hỏi theo `(Id, Content)` và đáp án theo `(DisplayOrder, Id)` trước khi xáo trộn bằng **Fisher-Yates** với `Random(seed)`. Cùng `seed` luôn cho ra đúng một đề và đúng thứ tự đáp án bất kể thứ tự dòng SQL trả về.
 - `IFileStorageService` áp dụng Strategy pattern: `Storage:Provider = Local` dùng `LocalFileStorageService` (lưu file cục bộ), `Storage:Provider = Cloudinary` dùng `CloudinaryFileStorageService`.
 - Import câu hỏi từ `.xlsx` (ClosedXML) và `.csv` chạy **atomic**: validate toàn bộ dòng trước, nếu có lỗi trả danh sách lỗi theo số dòng mà không ghi dở dang vào DB.
+
+## ADR-015: An toàn đồng thời khi làm/nộp bài (`ActiveSlot` + `RowVersion`)
+
+**Bối cảnh.** Hai tình huống tranh chấp (race condition) dễ gây bug nặng nhất trong hệ thống thi online: (1) học sinh bấm "Bắt đầu thi" 2 lần cùng lúc sinh ra 2 bài thi song song; (2) 200 học sinh nộp cùng lúc hoặc học sinh bấm nộp trùng lúc `AutoSubmitExpiredAttemptsWorker` chạy gây chấm trùng hoặc lỗi 500.
+
+**Quyết định.**
+- **1 attempt `InProgress` duy nhất (độc lập DB provider)**: Thay vì dùng filtered unique index đặc thù T-SQL (`WHERE Status = 'InProgress'`), `ExamAttempt` có cột `ActiveSlot` (`Guid.Empty` khi `InProgress`, đổi thành `Id` khi đã nộp) + `UNIQUE INDEX (ExamId, StudentId, ActiveSlot)`. Chạy y hệt trên SQL Server lẫn PostgreSQL. Nếu 2 request `start` va nhau, request thứ 2 bắt `DbUpdateException` và trả về attempt đang chạy.
+- **Nộp bài idempotent + Optimistic Concurrency**: `ExamAttempt` có `RowVersion` (`IsRowVersion()`). Nếu request nộp bài đã thấy `IsFinished == true` thì trả ngay kết quả cũ; nếu 2 request cùng chấm đồng thời, SQL Server chỉ cho 1 request update thành công, request còn lại bắt `DbUpdateConcurrencyException`, xóa change tracker và đọc lại kết quả đã lưu trả HTTP 200.
+- **Chấm điểm một phần `MultipleChoice`**: `netCorrect = correctSelected - wrongSelected`; điểm = `Points * (netCorrect / totalCorrect)` nếu `netCorrect > 0`, ngược lại `0`. Công bằng cho người biết một phần và chặn hành vi tích chọn tất cả đáp án.

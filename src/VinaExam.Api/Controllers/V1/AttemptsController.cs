@@ -1,0 +1,92 @@
+using Asp.Versioning;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using VinaExam.Api.Auth;
+using VinaExam.Application.Features.Attempts;
+using VinaExam.Domain.Attempts;
+
+namespace VinaExam.Api.Controllers.V1;
+
+/// <summary>Exam taking lifecycle: start/resume, server timer, autosave, anti-cheat logging, idempotent submit, and results.</summary>
+[ApiController]
+[ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}")]
+[Produces("application/json")]
+[Authorize]
+public sealed class AttemptsController(ISender sender) : ControllerBase
+{
+    public sealed record SaveAnswersRequest(IReadOnlyList<AnswerItemInput> Answers);
+
+    public sealed record ReportSuspiciousRequest(SuspiciousEventType EventType, string? Details);
+
+    /// <summary>
+    /// Starts a new exam attempt (server calculates StartedAt and ExpiresAt) or resumes the student's
+    /// active InProgress attempt. Safe against concurrent double-click starts.
+    /// </summary>
+    [HttpPost("exams/{examId:guid}/attempts/start")]
+    [Authorize(Policy = Policies.StudentOnly)]
+    [ProducesResponseType<AttemptPaperDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<AttemptPaperDto>> StartOrResume(
+        Guid examId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new StartExamAttemptCommand(examId), cancellationToken));
+
+    /// <summary>Resumes an active attempt after browser refresh or reconnect, returning fresh RemainingSeconds.</summary>
+    [HttpGet("attempts/{attemptId:guid}")]
+    [Authorize(Policy = Policies.StudentOnly)]
+    [ProducesResponseType<AttemptPaperDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AttemptPaperDto>> GetActiveAttempt(
+        Guid attemptId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetActiveAttemptQuery(attemptId), cancellationToken));
+
+    /// <summary>Autosaves one or more selected answers for an InProgress attempt.</summary>
+    [HttpPut("attempts/{attemptId:guid}/answers")]
+    [Authorize(Policy = Policies.StudentOnly)]
+    [ProducesResponseType<AutosaveResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<AutosaveResponse>> SaveAnswers(
+        Guid attemptId,
+        [FromBody] SaveAnswersRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new SaveAttemptAnswersCommand(attemptId, request.Answers), cancellationToken));
+
+    /// <summary>
+    /// Submits and grades an attempt immediately. Idempotent and protected by optimistic concurrency (RowVersion),
+    /// so duplicate or concurrent submit requests return the same graded result without double-grading.
+    /// </summary>
+    [HttpPost("attempts/{attemptId:guid}/submit")]
+    [Authorize(Policy = Policies.StudentOnly)]
+    [ProducesResponseType<AttemptResultDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<AttemptResultDto>> Submit(
+        Guid attemptId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new SubmitAttemptCommand(attemptId), cancellationToken));
+
+    /// <summary>Records a client-reported suspicious event (tab switch, fullscreen exit) with server timestamp.</summary>
+    [HttpPost("attempts/{attemptId:guid}/suspicious-events")]
+    [Authorize(Policy = Policies.StudentOnly)]
+    [ProducesResponseType<ReportSuspiciousActivityResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ReportSuspiciousActivityResponse>> ReportSuspiciousEvent(
+        Guid attemptId,
+        [FromBody] ReportSuspiciousRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new ReportSuspiciousActivityCommand(attemptId, request.EventType, request.Details),
+            cancellationToken));
+
+    /// <summary>Gets graded results (Student owner, Teacher, or Admin).</summary>
+    [HttpGet("attempts/{attemptId:guid}/result")]
+    [ProducesResponseType<AttemptResultDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<AttemptResultDto>> GetResult(
+        Guid attemptId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetAttemptResultQuery(attemptId), cancellationToken));
+}

@@ -1,0 +1,106 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using VinaExam.Domain.Attempts;
+
+namespace VinaExam.Infrastructure.Persistence.Configurations;
+
+internal sealed class ExamAttemptConfiguration : IEntityTypeConfiguration<ExamAttempt>
+{
+    public void Configure(EntityTypeBuilder<ExamAttempt> builder)
+    {
+        builder.ToTable("ExamAttempts");
+        builder.HasKey(a => a.Id);
+
+        builder.Property(a => a.Status)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired();
+
+        builder.Property(a => a.Score).HasPrecision(10, 2);
+        builder.Property(a => a.MaxScore).HasPrecision(10, 2);
+        builder.Property(a => a.RowVersion).IsRowVersion();
+
+        // Provider-independent single-active-attempt guarantee:
+        // ActiveSlot == Guid.Empty while InProgress; set to Id once finalized.
+        builder.HasIndex(a => new { a.ExamId, a.StudentId, a.ActiveSlot }).IsUnique();
+
+        // Hot index for AutoSubmitExpiredAttemptsWorker.
+        builder.HasIndex(a => new { a.Status, a.ExpiresAt });
+        builder.HasIndex(a => new { a.ExamId, a.Status });
+
+        builder.HasOne(a => a.Exam)
+            .WithMany()
+            .HasForeignKey(a => a.ExamId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(a => a.Questions)
+            .WithOne()
+            .HasForeignKey(q => q.AttemptId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasMany(a => a.Answers)
+            .WithOne()
+            .HasForeignKey(ans => ans.AttemptId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasMany(a => a.SuspiciousActivities)
+            .WithOne()
+            .HasForeignKey(s => s.AttemptId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(a => a.Questions).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Navigation(a => a.Answers).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Navigation(a => a.SuspiciousActivities).UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+internal sealed class AttemptQuestionConfiguration : IEntityTypeConfiguration<AttemptQuestion>
+{
+    public void Configure(EntityTypeBuilder<AttemptQuestion> builder)
+    {
+        builder.ToTable("AttemptQuestions");
+        builder.HasKey(q => q.Id);
+
+        builder.Property(q => q.Points).HasPrecision(10, 2);
+        builder.Property(q => q.OptionOrderCsv).HasMaxLength(1000).IsRequired();
+
+        builder.HasIndex(q => new { q.AttemptId, q.QuestionId }).IsUnique();
+
+        builder.HasOne(q => q.Question)
+            .WithMany()
+            .HasForeignKey(q => q.QuestionId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class AttemptAnswerConfiguration : IEntityTypeConfiguration<AttemptAnswer>
+{
+    public void Configure(EntityTypeBuilder<AttemptAnswer> builder)
+    {
+        builder.ToTable("AttemptAnswers");
+        builder.HasKey(a => a.Id);
+
+        builder.Property(a => a.SelectedOptionIdsCsv).HasMaxLength(1000).IsRequired();
+        builder.Property(a => a.EarnedPoints).HasPrecision(10, 2);
+
+        builder.HasIndex(a => new { a.AttemptId, a.QuestionId }).IsUnique();
+    }
+}
+
+internal sealed class SuspiciousActivityLogConfiguration : IEntityTypeConfiguration<SuspiciousActivityLog>
+{
+    public void Configure(EntityTypeBuilder<SuspiciousActivityLog> builder)
+    {
+        builder.ToTable("SuspiciousActivityLogs");
+        builder.HasKey(s => s.Id);
+
+        builder.Property(s => s.EventType)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired();
+
+        builder.Property(s => s.Details).HasMaxLength(500);
+
+        builder.HasIndex(s => new { s.AttemptId, s.OccurredAt });
+    }
+}

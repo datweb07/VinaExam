@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
@@ -33,6 +34,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Exam> Exams => Set<Exam>();
 
     public DbSet<ExamMatrixRule> ExamMatrixRules => Set<ExamMatrixRule>();
+
+    public DbSet<ExamAttempt> ExamAttempts => Set<ExamAttempt>();
+
+    public DbSet<AttemptQuestion> AttemptQuestions => Set<AttemptQuestion>();
+
+    public DbSet<AttemptAnswer> AttemptAnswers => Set<AttemptAnswer>();
+
+    public DbSet<SuspiciousActivityLog> SuspiciousActivityLogs => Set<SuspiciousActivityLog>();
+
+    public void ClearChangeTracker() => ChangeTracker.Clear();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
