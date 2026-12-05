@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Exams;
+using VinaExam.Domain.Lms;
 using VinaExam.Domain.Questions;
 using VinaExam.Domain.Users;
 
@@ -38,6 +39,22 @@ public interface IAppDbContext
     DbSet<AttemptAnswer> AttemptAnswers { get; }
 
     DbSet<SuspiciousActivityLog> SuspiciousActivityLogs { get; }
+
+    DbSet<Course> Courses { get; }
+
+    DbSet<Classroom> Classrooms { get; }
+
+    DbSet<ClassGroup> ClassGroups { get; }
+
+    DbSet<ClassSession> ClassSessions { get; }
+
+    DbSet<Enrollment> Enrollments { get; }
+
+    DbSet<AttendanceRecord> AttendanceRecords { get; }
+
+    DbSet<ProgressGrade> ProgressGrades { get; }
+
+    DbSet<ParentStudentLink> ParentStudentLinks { get; }
 
     void ClearChangeTracker();
 

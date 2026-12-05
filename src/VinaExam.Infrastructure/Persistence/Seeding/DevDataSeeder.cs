@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Exams;
+using VinaExam.Domain.Lms;
 using VinaExam.Domain.Questions;
 using VinaExam.Domain.Users;
 
@@ -28,6 +29,7 @@ internal sealed partial class DevDataSeeder(
     {
         await SeedUsersAsync(cancellationToken);
         await SeedQuestionBankAndExamAsync(cancellationToken);
+        await SeedMiniLmsAsync(cancellationToken);
     }
 
     private async Task SeedUsersAsync(CancellationToken cancellationToken)
@@ -157,6 +159,66 @@ internal sealed partial class DevDataSeeder(
         await dbContext.SaveChangesAsync(cancellationToken);
         LogSeededQuestionBank(logger, sampleQuestions.Length);
     }
+
+    private async Task SeedMiniLmsAsync(CancellationToken cancellationToken)
+    {
+        if (await dbContext.Courses.IgnoreQueryFilters().AnyAsync(c => c.Code == "IELTS-FND", cancellationToken))
+        {
+            return;
+        }
+
+        var teacher = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Role == UserRole.Teacher, cancellationToken);
+        var student = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Role == UserRole.Student, cancellationToken);
+        var parent = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Role == UserRole.Parent, cancellationToken);
+        if (teacher is null || student is null)
+        {
+            return;
+        }
+
+        var course = Course.Create("IELTS-FND", "IELTS Foundation 5.5+", 4_500_000m, 24, "Khóa nền tảng IELTS cho học viên mới.");
+        var roomA = Classroom.Create("P101", "Phòng 101 - Tầng 1", 20, "Cơ sở 1 - Hà Nội");
+        var roomB = Classroom.Create("P102", "Phòng 102 - Tầng 1", 15, "Cơ sở 1 - Hà Nội");
+        dbContext.Courses.Add(course);
+        dbContext.Classrooms.AddRange(roomA, roomB);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var startDate = DateOnly.FromDateTime(DateTime.UtcNow.Date.AddDays(1));
+        var classGroup = ClassGroup.Create(course.Id, "IELTS-K01", "IELTS Foundation K01 (Tối 2-4-6)", teacher.Id, 15, startDate);
+        dbContext.ClassGroups.Add(classGroup);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var intervals = ScheduleConflictDetector.GenerateRecurringSessions(
+            startDate,
+            new TimeOnly(19, 0),
+            TimeSpan.FromHours(2),
+            TimeSpan.FromHours(7),
+            [DayOfWeek.Monday, DayOfWeek.Wednesday, DayOfWeek.Friday],
+            totalSessions: 6);
+
+        for (var i = 0; i < intervals.Count; i++)
+        {
+            dbContext.ClassSessions.Add(ClassSession.Create(
+                classGroup.Id,
+                roomA.Id,
+                teacher.Id,
+                intervals[i].StartsAt,
+                intervals[i].EndsAt,
+                $"Buổi {i + 1}"));
+        }
+
+        dbContext.Enrollments.Add(Enrollment.Create(classGroup.Id, student.Id, DateTimeOffset.UtcNow));
+
+        if (parent is not null)
+        {
+            dbContext.ParentStudentLinks.Add(ParentStudentLink.Create(parent.Id, student.Id, "Phụ huynh"));
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        LogSeededLms(logger);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Seeded sample Mini LMS course, classrooms, class schedule, and parent link")]
+    private static partial void LogSeededLms(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Seeded {Count} development demo users")]
     private static partial void LogSeededUsers(ILogger logger, int count);
