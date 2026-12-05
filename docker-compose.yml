@@ -31,5 +31,14 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  web:
+    image: vinaexam-web:${WEB_IMAGE_TAG:-local}
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    depends_on:
+      - api
+    restart: unless-stopped
+
 volumes:
   mssql-data:

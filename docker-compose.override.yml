@@ -24,6 +24,10 @@ services:
     volumes:
       - api-logs:/app/logs
 
+  web:
+    ports:
+      - "${WEB_PORT:-3000}:80"
+
   # Fake SMTP server with a web inbox (http://localhost:8025). Mailpit is the maintained
   # successor of MailHog (same ports, same idea; MailHog is abandoned and amd64-only).
   mailpit:
