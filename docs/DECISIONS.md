@@ -21,6 +21,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 014 | Sinh đề theo ma trận bằng Fisher-Yates có Seed + Storage Strategy (Local/Cloudinary) | 2 |
 | 015 | An toàn đồng thời khi làm/nộp bài: `ActiveSlot`, `RowVersion` và chấm điểm một phần | 3 |
 | 016 | Sổ cái học phí bất biến (Append-only Ledger) & Webhook SePay Idempotent | 6 |
+| 017 | Design System tối giản kiểu Google (CSS Tokens + Radix UI) & Đa ngôn ngữ `react-i18next` (`/:lang/...`) | 9 |
 
 ---
 
@@ -140,3 +141,14 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - Mọi biến động tiền (`Charge`, `Discount`, `Payment`, `Refund`) đều ghi thành dòng mới trong `LedgerEntries` (append-only). `AuditableEntityInterceptor` chặn cứng mọi thao tác `Modified`/`Deleted` lên `LedgerEntry`.
 - `LedgerEntry.IdempotencyKey` có `UNIQUE INDEX` độc lập DB provider (ví dụ `SEPAY-<RefCode>`). Nếu webhook SePay gọi trùng 2 lần (kể cả đồng thời), hệ thống chỉ ghi tiền đúng 1 lần và trả HTTP 200 idempotent.
 - Xác thực webhook dùng `CryptographicOperations.FixedTimeEquals` trên header `Authorization: Apikey <secret>` để tránh timing attack. Email biên lai gửi best-effort qua `IEmailSender` (MailKit trỏ vào Mailpit ở local).
+
+## ADR-017: Design System tối giản kiểu Google & Đa ngôn ngữ `react-i18next` (`/:lang/...`)
+
+**Bối cảnh.** Giao diện ban đầu (GĐ7) dùng màu `indigo`/`slate` rải rác, thiếu component chuẩn, thiếu dark mode, còn các nút mock demo (`DEMO_ACCOUNTS`, nút mô phỏng SePay) và hardcode toàn bộ chuỗi tiếng Việt. Cần chuẩn hóa giao diện production tối giản, nhất quán, hỗ trợ đa ngôn ngữ `vi`/`en` qua URL (`/vi/...`, `/en/...`).
+
+**Quyết định.**
+- **Design Tokens qua CSS Variables + Tailwind:** Định nghĩa tập token nền tảng (`--bg`, `--surface`, `--border`, `--text`, `--primary` đen `#202124`) và màu ngữ nghĩa (`--success`, `--warning`, `--danger`, `--info`) cho cả Light/Dark mode (`.dark` kết hợp `prefers-color-scheme`). Không dùng gradient hay đổ bóng nặng; bóng chỉ áp dụng cho popover/dialog.
+- **Radix UI Primitives + `lucide-react`:** Xây dựng `web/src/components/ui/` dùng Radix UI cho các thành phần tương tác phức tạp (Dialog, Drawer, Select, DropdownMenu, Tabs, Tooltip, Switch, Checkbox, RadioGroup) để đạt sẵn accessibility (keyboard navigation, focus trap, ARIA) mà không kéo theo CSS framework cồng kềnh. Trang `/design-system` chỉ được mount khi `import.meta.env.DEV === true`.
+- **Đa ngôn ngữ với `react-i18next` & URL Prefix `/:lang/...`:** Lưu từ điển tập trung tại `web/src/messages/vi.json` và `web/src/messages/en.json`. `LocaleWrapper` đồng bộ `:lang` giữa URL, `i18n.language`, `document.documentElement.lang` và `localStorage`; mọi đường dẫn cũ không có prefix (ví dụ `/student/exams`) tự động chuyển hướng sang `/vi/student/exams` để giữ tương thích ngược 100%.
+
+**Đánh đổi.** Thêm một lớp bọc route `/:lang` nên các liên kết nội bộ dùng helper `useLocale().to(...)`. Đổi lại URL rõ ràng, chia sẻ link giữ đúng ngôn ngữ và sẵn sàng cho SEO/đa khu vực.

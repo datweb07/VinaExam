@@ -1,112 +1,158 @@
+import { AlertCircle, Eye, EyeOff, GraduationCap, Moon, Sun } from 'lucide-react';
 import { FormEvent, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { extractErrorMessage } from '../lib/api';
+import { defaultRouteForRole } from '../components/RoleGuard';
+import { Button, Card, IconButton, Input } from '../components/ui';
+import { useLocale } from '../i18n/useLocale';
+import { extractErrorMessage, extractFieldErrors } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import type { UserRole } from '../lib/types';
-
-const DEMO_ACCOUNTS: Array<{ label: string; role: UserRole; email: string; password: string }> = [
-  { label: 'Học sinh', role: 'Student', email: 'student@vinaexam.vn', password: 'Student@123' },
-  { label: 'Giáo viên', role: 'Teacher', email: 'teacher@vinaexam.vn', password: 'Teacher@123' },
-  { label: 'Admin', role: 'Admin', email: 'admin@vinaexam.vn', password: 'Admin@123' },
-  { label: 'Phụ huynh', role: 'Parent', email: 'parent@vinaexam.vn', password: 'Parent@123' },
-];
-
-export function defaultRouteForRole(role: UserRole): string {
-  switch (role) {
-    case 'Student':
-      return '/student/exams';
-    case 'Teacher':
-      return '/teacher/exams';
-    case 'Admin':
-      return '/admin/classes';
-    case 'Parent':
-      return '/parent';
-  }
-}
+import { cn } from '../lib/cn';
+import { useTheme } from '../lib/theme';
 
 export function LoginPage() {
   const { login } = useAuth();
+  const { t } = useTranslation();
+  const { locale, to, switchLocale } = useLocale();
+  const { resolvedTheme, toggleTheme } = useTheme();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('student@vinaexam.vn');
-  const [password, setPassword] = useState('Student@123');
-  const [error, setError] = useState<string | null>(null);
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
+    if (loading) return;
+
+    const nextFieldErrors: Record<string, string> = {};
+    if (!email.trim() || !email.includes('@')) {
+      nextFieldErrors.email = t('auth.emailRequired');
+    }
+    if (!password) {
+      nextFieldErrors.password = t('auth.passwordRequired');
+    }
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      return;
+    }
+
+    setFormError(null);
+    setFieldErrors({});
     setLoading(true);
     try {
-      const user = await login(email, password);
-      navigate(defaultRouteForRole(user.role), { replace: true });
+      const user = await login(email.trim(), password);
+      navigate(to(defaultRouteForRole(user.role)), { replace: true });
     } catch (err) {
-      setError(extractErrorMessage(err));
+      const mapped = extractFieldErrors(err);
+      if (Object.keys(mapped).length > 0) {
+        setFieldErrors(mapped);
+      }
+      setFormError(extractErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-slate-100">
-      <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-        <h1 className="text-2xl font-bold text-indigo-700">VinaExam</h1>
-        <p className="text-sm text-slate-500 mt-1">Hệ thống thi trắc nghiệm online &amp; Mini LMS</p>
+    <div className="min-h-screen flex flex-col bg-surface/50 text-fg">
+      {/* Minimal utility bar */}
+      <header className="flex items-center justify-end gap-2 px-4 py-3 sm:px-6">
+        <div
+          role="group"
+          aria-label={t('common.language')}
+          className="inline-flex items-center rounded-pill border border-border bg-bg p-0.5 text-ds-xs"
+        >
+          {(['vi', 'en'] as const).map((code) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => switchLocale(code)}
+              className={cn(
+                'rounded-pill px-2.5 py-1 font-medium uppercase transition-colors',
+                locale === code ? 'bg-primary text-primary-fg' : 'text-fg-secondary hover:text-fg'
+              )}
+            >
+              {code}
+            </button>
+          ))}
+        </div>
+        <IconButton
+          aria-label={resolvedTheme === 'dark' ? t('common.lightMode') : t('common.darkMode')}
+          variant="bordered"
+          onClick={toggleTheme}
+        >
+          {resolvedTheme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </IconButton>
+      </header>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Email</label>
-            <input
+      <main className="flex-1 flex items-center justify-center p-4">
+        <Card padding="lg" className="w-full max-w-[420px]">
+          <div className="flex flex-col items-center text-center">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-fg">
+              <GraduationCap className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <h1 className="mt-4 text-ds-xl font-semibold text-fg">{t('auth.signInTitle')}</h1>
+            <p className="mt-1 text-ds-sm text-fg-secondary">{t('auth.signInSubtitle')}</p>
+          </div>
+
+          <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
+            <Input
+              label={t('auth.email')}
               type="email"
+              autoComplete="email"
+              placeholder={t('auth.emailPlaceholder')}
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              error={fieldErrors.email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
+              }}
             />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Mật khẩu</label>
-            <input
-              type="password"
+
+            <Input
+              label={t('auth.password')}
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              placeholder={t('auth.passwordPlaceholder')}
               required
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              error={fieldErrors.password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: '' }));
+              }}
+              rightSlot={
+                <IconButton
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  size="sm"
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </IconButton>
+              }
             />
-          </div>
 
-          {error && (
-            <div className="rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-md bg-indigo-600 text-white py-2 text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
-          >
-            {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
-          </button>
-        </form>
-
-        <div className="mt-6 pt-4 border-t border-slate-200">
-          <div className="text-xs font-medium text-slate-500 uppercase mb-2">Điền nhanh tài khoản demo</div>
-          <div className="grid grid-cols-2 gap-2">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.role}
-                type="button"
-                onClick={() => {
-                  setEmail(acc.email);
-                  setPassword(acc.password);
-                }}
-                className="text-left px-3 py-2 rounded-md border border-slate-200 hover:bg-indigo-50 hover:border-indigo-300 text-xs"
+            {formError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-control border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-ds-sm text-danger"
               >
-                <div className="font-semibold text-slate-800">{acc.label}</div>
-                <div className="text-slate-500 truncate">{acc.email}</div>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <Button type="submit" loading={loading} className="w-full mt-2">
+              {loading ? t('auth.signingIn') : t('auth.signInButton')}
+            </Button>
+          </form>
+        </Card>
+      </main>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import i18n, { buildLocalePath, getLocaleFromPathname } from '../i18n';
 import type { AuthResponse } from './types';
 
 const STORAGE_KEY = 'vinaexam_auth';
@@ -69,7 +70,8 @@ api.interceptors.response.use(
 
       const refreshed = await refreshPromise;
       if (!refreshed) {
-        window.location.href = '/login';
+        const locale = getLocaleFromPathname(window.location.pathname);
+        window.location.href = buildLocalePath(locale, '/login');
         return Promise.reject(error);
       }
 
@@ -81,9 +83,15 @@ api.interceptors.response.use(
   }
 );
 
+interface ProblemDetailsPayload {
+  detail?: string;
+  title?: string;
+  errors?: Record<string, string[]>;
+}
+
 export function extractErrorMessage(err: unknown): string {
   if (axios.isAxiosError(err)) {
-    const data = err.response?.data as { detail?: string; title?: string; errors?: Record<string, string[]> } | undefined;
+    const data = err.response?.data as ProblemDetailsPayload | undefined;
     if (data?.detail) return data.detail;
     if (data?.errors) {
       const first = Object.values(data.errors).flat()[0];
@@ -91,5 +99,24 @@ export function extractErrorMessage(err: unknown): string {
     }
     if (data?.title) return data.title;
   }
-  return err instanceof Error ? err.message : 'Đã xảy ra lỗi không xác định.';
+  return err instanceof Error ? err.message : i18n.t('common.errorFallback');
+}
+
+/**
+ * Extracts per-field validation messages from an ASP.NET Core ProblemDetails response,
+ * normalizing keys to camelCase so they match React form field names.
+ */
+export function extractFieldErrors(err: unknown): Record<string, string> {
+  if (!axios.isAxiosError(err)) return {};
+  const data = err.response?.data as ProblemDetailsPayload | undefined;
+  if (!data?.errors) return {};
+
+  const mapped: Record<string, string> = {};
+  for (const [key, messages] of Object.entries(data.errors)) {
+    const first = messages?.[0];
+    if (!first) continue;
+    const camel = key.length > 0 ? key[0].toLowerCase() + key.slice(1) : key;
+    mapped[camel] = first;
+  }
+  return mapped;
 }
