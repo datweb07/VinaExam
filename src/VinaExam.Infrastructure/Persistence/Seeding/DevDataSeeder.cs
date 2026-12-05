@@ -4,6 +4,7 @@ using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Billing;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
+using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Questions;
 using VinaExam.Domain.Users;
 
@@ -216,7 +217,7 @@ internal sealed partial class DevDataSeeder(
 
         if (!await dbContext.Invoices.AnyAsync(i => i.InvoiceCode == "VEX2026DEMO01", cancellationToken))
         {
-            dbContext.Invoices.Add(Invoice.Create(
+            var demoInvoice = Invoice.Create(
                 "VEX2026DEMO01",
                 student.Id,
                 classGroup.Id,
@@ -225,7 +226,55 @@ internal sealed partial class DevDataSeeder(
                 initialDiscountAmount: 500_000m,
                 dueDate: startDate.AddDays(7),
                 createdByUserId: null,
-                DateTimeOffset.UtcNow));
+                DateTimeOffset.UtcNow);
+            dbContext.Invoices.Add(demoInvoice);
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            var plan = InvoiceInstallment.GeneratePlan(demoInvoice.Id, demoInvoice.BalanceDue, 2, startDate.AddDays(7), 30);
+            dbContext.InvoiceInstallments.AddRange(plan);
+        }
+
+        if (!await dbContext.ClassAnnouncements.AnyAsync(a => a.ClassGroupId == classGroup.Id, cancellationToken))
+        {
+            dbContext.ClassAnnouncements.Add(ClassAnnouncement.Create(
+                classGroup.Id,
+                teacher.Id,
+                "Chào mừng đến lớp IELTS Foundation K01",
+                "Các bạn nhớ chuẩn bị tài liệu Chương 1 và hoàn thành bài tập về nhà trước thứ 6.",
+                isPinned: true));
+
+            dbContext.LearningMaterials.Add(LearningMaterial.Create(
+                classGroup.Id,
+                "Chapter 1: Grammar Basics",
+                "Slide tổng hợp Thì trong tiếng Anh",
+                MaterialType.Link,
+                "https://learnenglish.britishcouncil.org/grammar",
+                teacher.Id,
+                "Tài liệu tham khảo buổi 1"));
+
+            dbContext.Assignments.Add(Assignment.Create(
+                classGroup.Id,
+                "Bài tập viết đoạn văn giới thiệu bản thân (150 từ)",
+                DateTimeOffset.UtcNow.AddDays(7),
+                maxScore: 10m,
+                allowLateSubmission: true,
+                teacher.Id,
+                "Viết đoạn văn tiếng Anh giới thiệu bản thân và mục tiêu IELTS."));
+
+            dbContext.GradebookWeightConfigs.Add(GradebookWeightConfig.Create(
+                classGroup.Id,
+                attendanceWeight: 10m,
+                assignmentWeight: 30m,
+                examWeight: 40m,
+                progressWeight: 20m));
+
+            dbContext.Notifications.Add(Notification.Create(
+                student.Id,
+                NotificationType.System,
+                "Chào mừng bạn đến với VinaExam",
+                "Kỳ thi IELTS Foundation và tài liệu lớp K01 đã sẵn sàng.",
+                DateTimeOffset.UtcNow,
+                "/vi/student/exams"));
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
