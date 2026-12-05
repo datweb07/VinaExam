@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  ClipboardEdit,
   FileQuestion,
   GraduationCap,
   LayoutDashboard,
@@ -128,6 +129,7 @@ export function Layout() {
         { label: t('nav.adminInvoices'), to: to('/admin/invoices'), icon: <Receipt className="h-4 w-4" /> },
         { label: t('nav.teacherQuestions'), to: to('/teacher/questions'), icon: <FileQuestion className="h-4 w-4" /> },
         { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> },
+        { label: t('nav.teacherGrading'), to: to('/teacher/grading'), icon: <ClipboardEdit className="h-4 w-4" /> },
         { label: t('nav.adminAuditLogs'), to: to('/admin/audit-logs'), icon: <ShieldCheck className="h-4 w-4" /> }
       );
     } else if (role === 'Teacher') {
@@ -135,7 +137,7 @@ export function Layout() {
         { label: t('nav.dashboard'), to: to('/teacher'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
         { label: t('nav.teacherQuestions'), to: to('/teacher/questions'), icon: <FileQuestion className="h-4 w-4" /> },
         { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> },
-        { label: t('nav.adminAuditLogs'), to: to('/admin/audit-logs'), icon: <ShieldCheck className="h-4 w-4" /> }
+        { label: t('nav.teacherGrading'), to: to('/teacher/grading'), icon: <ClipboardEdit className="h-4 w-4" /> }
       );
     } else if (role === 'Student') {
       items.push(

@@ -22,6 +22,7 @@ import { StudentExamsPage } from './pages/StudentExamsPage';
 import { TakeExamPage } from './pages/TakeExamPage';
 import { TeacherDashboardPage } from './pages/TeacherDashboardPage';
 import { TeacherExamsPage } from './pages/TeacherExamsPage';
+import { TeacherGradingPage } from './pages/TeacherGradingPage';
 import { TeacherQuestionsPage } from './pages/TeacherQuestionsPage';
 
 function RootLocaleRedirect() {
@@ -128,6 +129,14 @@ export function App() {
             element={
               <RoleGuard allowedRoles={['Teacher', 'Admin']}>
                 <TeacherExamsPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="teacher/grading"
+            element={
+              <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                <TeacherGradingPage />
               </RoleGuard>
             }
           />

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Download,
   Eye,
   Plus,
   RefreshCw,
@@ -40,6 +41,7 @@ import type {
   ClassGroupDto,
   Difficulty,
   ExamAccommodationDto,
+  ExamItemAnalysisDto,
   ExamQuestionAnalyticsDto,
   ExamStatisticsDto,
   ExamSummaryDto,
@@ -156,6 +158,26 @@ export function TeacherExamsPage() {
     queryFn: async () => (await api.get<ExamQuestionAnalyticsDto>(`/exams/${activeExamId}/question-analytics`)).data,
     enabled: Boolean(activeExamId),
   });
+
+  const itemAnalysisQuery = useQuery({
+    queryKey: ['exam-item-analysis', activeExamId],
+    queryFn: async () => (await api.get<ExamItemAnalysisDto>(`/exams/${activeExamId}/item-analysis`)).data,
+    enabled: Boolean(activeExamId),
+  });
+
+  async function handleExportCsv(examId: string) {
+    try {
+      const res = await api.get<Blob>(`/exams/${examId}/report/csv`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `exam-report-${examId}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) });
+    }
+  }
 
   const previewQuery = useQuery({
     queryKey: ['exam-preview', previewExamId, previewSeed],
@@ -364,7 +386,19 @@ export function TeacherExamsPage() {
             <CardSkeleton rows={5} />
           ) : stats ? (
             <Card padding="lg" className="space-y-6">
-              <CardHeader title={`${t('exams.teacher.statsTitle')}: ${stats.examTitle}`} />
+              <CardHeader
+                title={`${t('exams.teacher.statsTitle')}: ${stats.examTitle}`}
+                action={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    leftIcon={<Download className="h-3.5 w-3.5" />}
+                    onClick={() => void handleExportCsv(stats.examId)}
+                  >
+                    {t('grading.exportCsv')}
+                  </Button>
+                }
+              />
 
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 <StatCard label={t('exams.teacher.attempts')} value={stats.totalSubmittedAttempts} />
@@ -498,6 +532,41 @@ export function TeacherExamsPage() {
                                         }
                                       >
                                         {t(`assessment.${q.assessment}`)}
+                                      </Badge>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : (
+                          <EmptyState title={t('exams.teacher.noStatsYet')} />
+                        ),
+                    },
+                    {
+                      value: 'item-analysis',
+                      label: t('grading.itemAnalysis'),
+                      content:
+                        itemAnalysisQuery.data && itemAnalysisQuery.data.items.length > 0 ? (
+                          <div className="overflow-x-auto rounded-card border border-border">
+                            <table className="w-full text-left text-ds-sm">
+                              <thead className="bg-surface border-b border-border text-ds-xs font-medium text-fg-secondary">
+                                <tr>
+                                  <th className="px-4 py-2.5">{t('questions.content')}</th>
+                                  <th className="px-4 py-2.5 text-right">{t('grading.difficultyIndex')}</th>
+                                  <th className="px-4 py-2.5 text-right">{t('grading.discriminationIndex')}</th>
+                                  <th className="px-4 py-2.5 text-right">{t('common.status')}</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-border-subtle">
+                                {itemAnalysisQuery.data.items.map((item) => (
+                                  <tr key={item.questionId} className="hover:bg-surface">
+                                    <td className="px-4 py-2.5 font-medium text-fg max-w-md">{item.content}</td>
+                                    <td className="px-4 py-2.5 text-right tabular-nums">{item.difficultyIndex}</td>
+                                    <td className="px-4 py-2.5 text-right tabular-nums">{item.discriminationIndex}</td>
+                                    <td className="px-4 py-2.5 text-right">
+                                      <Badge tone={item.shouldReview ? 'warning' : 'success'}>
+                                        {item.shouldReview ? t('grading.shouldReview') : t('grading.goodItem')}
                                       </Badge>
                                     </td>
                                   </tr>

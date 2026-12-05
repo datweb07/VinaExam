@@ -77,6 +77,12 @@ public sealed class AttemptAnswer : Entity
 
     public bool RequiresManualGrading { get; private set; }
 
+    public string? TeacherComment { get; private set; }
+
+    public Guid? ManuallyGradedByTeacherId { get; private set; }
+
+    public DateTimeOffset? ManuallyGradedAt { get; private set; }
+
     public static AttemptAnswer Create(
         Guid attemptId,
         Guid questionId,
@@ -113,6 +119,26 @@ public sealed class AttemptAnswer : Entity
         EarnedPoints = earnedPoints;
         IsCorrect = isCorrect;
         RequiresManualGrading = requiresManualGrading;
+    }
+
+    public void ApplyManualGrade(
+        decimal earnedPoints,
+        decimal maxPoints,
+        string? comment,
+        Guid teacherId,
+        DateTimeOffset gradedAt)
+    {
+        if (earnedPoints < 0m || earnedPoints > maxPoints)
+        {
+            throw new DomainException($"Manual score ({earnedPoints}) must be between 0 and {maxPoints}.");
+        }
+
+        EarnedPoints = earnedPoints;
+        IsCorrect = earnedPoints >= maxPoints && maxPoints > 0m;
+        RequiresManualGrading = false;
+        TeacherComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
+        ManuallyGradedByTeacherId = teacherId;
+        ManuallyGradedAt = gradedAt;
     }
 }
 
