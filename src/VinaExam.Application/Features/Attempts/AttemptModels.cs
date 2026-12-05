@@ -13,7 +13,8 @@ public sealed record AttemptQuestionViewDto(
     string Content,
     string? ImageUrl,
     IReadOnlyList<AttemptOptionViewDto> Options,
-    IReadOnlyList<Guid> SelectedOptionIds);
+    IReadOnlyList<Guid> SelectedOptionIds,
+    string? TextAnswer = null);
 
 /// <summary>
 /// Active exam paper returned to the student on start/resume.

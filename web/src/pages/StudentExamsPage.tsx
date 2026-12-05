@@ -10,6 +10,7 @@ import {
   Card,
   CardSkeleton,
   Chip,
+  Dialog,
   EmptyState,
   ErrorState,
   Input,
@@ -31,6 +32,8 @@ export function StudentExamsPage() {
   const [subjectFilter, setSubjectFilter] = useState('');
   const [page, setPage] = useState(1);
   const [startingExamId, setStartingExamId] = useState<string | null>(null);
+  const [accessPromptExam, setAccessPromptExam] = useState<ExamSummaryDto | null>(null);
+  const [accessCodeInput, setAccessCodeInput] = useState('');
 
   const examsQuery = useQuery({
     queryKey: ['student-exams', page],
@@ -38,11 +41,20 @@ export function StudentExamsPage() {
   });
 
   const startMutation = useMutation({
-    mutationFn: async (examId: string) => {
+    mutationFn: async ({ examId, accessCode }: { examId: string; accessCode?: string }) => {
       setStartingExamId(examId);
-      return (await api.post<AttemptPaperDto>(`/exams/${examId}/attempts/start`)).data;
+      return (
+        await api.post<AttemptPaperDto>(
+          `/exams/${examId}/attempts/start`,
+          accessCode ? { accessCode } : {}
+        )
+      ).data;
     },
-    onSuccess: (paper) => navigate(to(`/student/attempts/${paper.attemptId}`)),
+    onSuccess: (paper) => {
+      setAccessPromptExam(null);
+      setAccessCodeInput('');
+      navigate(to(`/student/attempts/${paper.attemptId}`));
+    },
     onError: (err) => {
       toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) });
     },
@@ -152,7 +164,14 @@ export function StudentExamsPage() {
                     loading={isStarting}
                     disabled={startMutation.isPending && !isStarting}
                     leftIcon={<Play className="h-4 w-4" />}
-                    onClick={() => startMutation.mutate(exam.id)}
+                    onClick={() => {
+                      if (exam.hasAccessCode) {
+                        setAccessCodeInput('');
+                        setAccessPromptExam(exam);
+                      } else {
+                        startMutation.mutate({ examId: exam.id });
+                      }
+                    }}
                     className="mt-5 w-full"
                   >
                     {isStarting ? t('dashboard.student.starting') : t('dashboard.student.startOrResume')}
@@ -175,6 +194,39 @@ export function StudentExamsPage() {
           )}
         </>
       )}
+
+      <Dialog
+        open={Boolean(accessPromptExam)}
+        onOpenChange={(open) => !open && setAccessPromptExam(null)}
+        title={t('exams.teacher.enterAccessCode')}
+        description={t('exams.teacher.accessCodeRequired')}
+        size="sm"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (accessPromptExam) {
+              startMutation.mutate({ examId: accessPromptExam.id, accessCode: accessCodeInput.trim() });
+            }
+          }}
+          className="space-y-4"
+        >
+          <Input
+            label={t('exams.teacher.accessCode')}
+            required
+            value={accessCodeInput}
+            onChange={(e) => setAccessCodeInput(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setAccessPromptExam(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" loading={startMutation.isPending}>
+              {t('dashboard.student.startOrResume')}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

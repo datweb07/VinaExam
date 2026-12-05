@@ -20,4 +20,7 @@ public sealed record QuestionDto(
     string? Explanation,
     Guid CreatedByTeacherId,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<QuestionOptionDto> Options);
+    IReadOnlyList<QuestionOptionDto> Options,
+    IReadOnlyList<string>? Tags = null,
+    int UsageCount = 0,
+    string? MetadataJson = null);

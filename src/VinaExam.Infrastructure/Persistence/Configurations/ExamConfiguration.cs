@@ -14,6 +14,9 @@ internal sealed class ExamConfiguration : IEntityTypeConfiguration<Exam>
         builder.Property(e => e.Title).HasMaxLength(250).IsRequired();
         builder.Property(e => e.Description).HasMaxLength(2000);
         builder.Property(e => e.PassScore).HasPrecision(10, 2);
+        builder.Property(e => e.WrongAnswerPenaltyRatio).HasPrecision(5, 2);
+        builder.Property(e => e.ResultPolicy).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(e => e.AccessCode).HasMaxLength(64);
 
         builder.HasIndex(e => new { e.SubjectId, e.IsPublished });
         builder.HasIndex(e => e.CreatedByTeacherId);
@@ -52,5 +55,17 @@ internal sealed class ExamMatrixRuleConfiguration : IEntityTypeConfiguration<Exa
             .WithMany()
             .HasForeignKey(r => r.TopicId)
             .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class ExamAccommodationConfiguration : IEntityTypeConfiguration<ExamAccommodation>
+{
+    public void Configure(EntityTypeBuilder<ExamAccommodation> builder)
+    {
+        builder.ToTable("ExamAccommodations");
+        builder.HasKey(a => a.Id);
+
+        builder.Property(a => a.Reason).HasMaxLength(500);
+        builder.HasIndex(a => new { a.ExamId, a.StudentId }).IsUnique();
     }
 }

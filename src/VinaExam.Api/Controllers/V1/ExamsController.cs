@@ -87,6 +87,12 @@ public sealed class ExamsController(ISender sender) : ControllerBase
         CancellationToken cancellationToken = default) =>
         Ok(await sender.Send(new GetExamStatisticsQuery(id, topLeaderboard), cancellationToken));
 
+    public sealed record UpsertAccommodationRequest(
+        Guid StudentId,
+        int ExtraMinutes,
+        int ExtraAttempts,
+        string? Reason);
+
     /// <summary>
     /// Returns per-question accuracy and difficulty assessment (TooEasy &gt;= 90%, TooHard &lt;= 25%) via SQL GroupBy.
     /// </summary>
@@ -98,4 +104,43 @@ public sealed class ExamsController(ISender sender) : ControllerBase
         Guid id,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetExamQuestionAnalyticsQuery(id), cancellationToken));
+
+    /// <summary>Lists per-student accommodations (extra time / attempts) for an exam.</summary>
+    [HttpGet("{id:guid}/accommodations")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<IReadOnlyList<ExamAccommodationDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ExamAccommodationDto>>> GetAccommodations(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetExamAccommodationsQuery(id), cancellationToken));
+
+    /// <summary>Creates or updates an accommodation for a specific student on an exam.</summary>
+    [HttpPut("{id:guid}/accommodations")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<ExamAccommodationDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ExamAccommodationDto>> UpsertAccommodation(
+        Guid id,
+        [FromBody] UpsertAccommodationRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new UpsertExamAccommodationCommand(
+                id,
+                request.StudentId,
+                request.ExtraMinutes,
+                request.ExtraAttempts,
+                request.Reason),
+            cancellationToken));
+
+    /// <summary>Removes a student's accommodation from an exam.</summary>
+    [HttpDelete("{id:guid}/accommodations/{studentId:guid}")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteAccommodation(
+        Guid id,
+        Guid studentId,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteExamAccommodationCommand(id, studentId), cancellationToken);
+        return NoContent();
+    }
 }

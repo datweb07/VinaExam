@@ -16,7 +16,9 @@ public sealed record CreateQuestionCommand(
     string Content,
     string? ImageUrl,
     string? Explanation,
-    IReadOnlyList<QuestionOptionInput> Options) : IRequest<QuestionDto>;
+    IReadOnlyList<QuestionOptionInput> Options,
+    IReadOnlyList<string>? Tags = null,
+    string? MetadataJson = null) : IRequest<QuestionDto>;
 
 internal sealed class CreateQuestionCommandValidator : AbstractValidator<CreateQuestionCommand>
 {
@@ -29,7 +31,7 @@ internal sealed class CreateQuestionCommandValidator : AbstractValidator<CreateQ
         RuleFor(x => x.Content).NotEmpty().MaximumLength(4000);
         RuleFor(x => x.ImageUrl).MaximumLength(1000);
         RuleFor(x => x.Explanation).MaximumLength(4000);
-        RuleFor(x => x.Options).NotEmpty().Must(o => o.Count >= 2).WithMessage("At least 2 options are required.");
+        RuleFor(x => x.Options).NotNull();
         RuleForEach(x => x.Options).ChildRules(o =>
             o.RuleFor(opt => opt.Content).NotEmpty().MaximumLength(1000));
     }
@@ -57,7 +59,9 @@ internal sealed class CreateQuestionCommandHandler(
             teacherId,
             request.Options,
             request.ImageUrl,
-            request.Explanation);
+            request.Explanation,
+            request.Tags,
+            request.MetadataJson);
 
         dbContext.Questions.Add(question);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -81,7 +85,10 @@ internal sealed class CreateQuestionCommandHandler(
             q.Options
                 .OrderBy(o => o.DisplayOrder)
                 .Select(o => new QuestionOptionDto(o.Id, o.Content, o.IsCorrect, o.DisplayOrder))
-                .ToList());
+                .ToList(),
+            q.GetTags(),
+            q.UsageCount,
+            q.MetadataJson);
 }
 
 public sealed record UpdateQuestionCommand(
@@ -92,7 +99,9 @@ public sealed record UpdateQuestionCommand(
     string Content,
     string? ImageUrl,
     string? Explanation,
-    IReadOnlyList<QuestionOptionInput> Options) : IRequest<QuestionDto>;
+    IReadOnlyList<QuestionOptionInput> Options,
+    IReadOnlyList<string>? Tags = null,
+    string? MetadataJson = null) : IRequest<QuestionDto>;
 
 internal sealed class UpdateQuestionCommandValidator : AbstractValidator<UpdateQuestionCommand>
 {
@@ -105,7 +114,7 @@ internal sealed class UpdateQuestionCommandValidator : AbstractValidator<UpdateQ
         RuleFor(x => x.Content).NotEmpty().MaximumLength(4000);
         RuleFor(x => x.ImageUrl).MaximumLength(1000);
         RuleFor(x => x.Explanation).MaximumLength(4000);
-        RuleFor(x => x.Options).NotEmpty().Must(o => o.Count >= 2).WithMessage("At least 2 options are required.");
+        RuleFor(x => x.Options).NotNull();
     }
 }
 
@@ -137,7 +146,9 @@ internal sealed class UpdateQuestionCommandHandler(
             request.Content,
             request.Options,
             request.ImageUrl,
-            request.Explanation);
+            request.Explanation,
+            request.Tags,
+            request.MetadataJson);
 
         await dbContext.SaveChangesAsync(cancellationToken);
 

@@ -46,6 +46,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<ExamMatrixRule> ExamMatrixRules => Set<ExamMatrixRule>();
 
+    public DbSet<ExamAccommodation> ExamAccommodations => Set<ExamAccommodation>();
+
     public DbSet<ExamAttempt> ExamAttempts => Set<ExamAttempt>();
 
     public DbSet<AttemptQuestion> AttemptQuestions => Set<AttemptQuestion>();

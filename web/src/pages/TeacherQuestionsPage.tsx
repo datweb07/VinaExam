@@ -57,6 +57,7 @@ export function TeacherQuestionsPage() {
   // Filters
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState('');
+  const [tagFilter, setTagFilter] = useState('');
   const [search, setSearch] = useState(searchParams.get('q') ?? '');
   const [page, setPage] = useState(1);
 
@@ -71,6 +72,7 @@ export function TeacherQuestionsPage() {
   const [qType, setQType] = useState<QuestionType>('SingleChoice');
   const [qContent, setQContent] = useState('');
   const [qExplanation, setQExplanation] = useState('');
+  const [qTags, setQTags] = useState('');
   const [qOptions, setQOptions] = useState<OptionDraft[]>([
     { content: '', isCorrect: true },
     { content: '', isCorrect: false },
@@ -100,11 +102,12 @@ export function TeacherQuestionsPage() {
   const activeSubject = subjects.find((s) => s.id === selectedSubjectId) ?? subjects[0];
 
   const questionsQuery = useQuery({
-    queryKey: ['questions', activeSubject?.id, difficultyFilter, search, page],
+    queryKey: ['questions', activeSubject?.id, difficultyFilter, tagFilter, search, page],
     queryFn: async () => {
       const params = new URLSearchParams({ page: String(page), pageSize: '15' });
       if (activeSubject?.id) params.set('subjectId', activeSubject.id);
       if (difficultyFilter) params.set('difficulty', difficultyFilter);
+      if (tagFilter.trim()) params.set('tag', tagFilter.trim());
       if (search.trim()) params.set('search', search.trim());
       return (await api.get<PagedResult<QuestionDto>>(`/questions?${params}`)).data;
     },
@@ -117,6 +120,7 @@ export function TeacherQuestionsPage() {
     setQType('SingleChoice');
     setQContent('');
     setQExplanation('');
+    setQTags('');
     setQOptions([
       { content: '', isCorrect: true },
       { content: '', isCorrect: false },
@@ -134,6 +138,7 @@ export function TeacherQuestionsPage() {
     setQType(q.type);
     setQContent(q.content);
     setQExplanation(q.explanation ?? '');
+    setQTags((q.tags ?? []).join(', '));
     setQOptions(
       q.options.map((o) => ({ content: o.content, isCorrect: o.isCorrect }))
     );
@@ -147,9 +152,15 @@ export function TeacherQuestionsPage() {
       const tid = qTopicId || activeSubject?.topics[0]?.id;
       if (!sid || !tid) throw new Error('Subject and topic are required.');
 
-      const cleanedOptions = qOptions
-        .map((o) => ({ content: o.content.trim(), isCorrect: o.isCorrect }))
-        .filter((o) => o.content.length > 0);
+      const cleanedOptions = qType === 'Essay'
+        ? []
+        : qOptions
+            .map((o) => ({ content: o.content.trim(), isCorrect: qType === 'FillInTheBlank' || qType === 'Matching' || qType === 'Ordering' ? true : o.isCorrect }))
+            .filter((o) => o.content.length > 0);
+      const parsedTags = qTags
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean);
 
       if (editingQuestion) {
         await api.put(`/questions/${editingQuestion.id}`, {
@@ -160,6 +171,7 @@ export function TeacherQuestionsPage() {
           imageUrl: editingQuestion.imageUrl ?? null,
           explanation: qExplanation.trim() || null,
           options: cleanedOptions,
+          tags: parsedTags,
         });
       } else {
         await api.post('/questions', {
@@ -170,6 +182,7 @@ export function TeacherQuestionsPage() {
           content: qContent.trim(),
           explanation: qExplanation.trim() || null,
           options: cleanedOptions,
+          tags: parsedTags,
         });
       }
     },
@@ -381,6 +394,16 @@ export function TeacherQuestionsPage() {
               leftIcon={<Search className="h-4 w-4" />}
             />
           </div>
+          <div className="w-full md:w-44">
+            <Input
+              value={tagFilter}
+              onChange={(e) => {
+                setTagFilter(e.target.value);
+                setPage(1);
+              }}
+              placeholder={t('questions.tagFilterPlaceholder')}
+            />
+          </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {(['', 'Easy', 'Medium', 'Hard'] as const).map((d) => (
               <Chip
@@ -444,6 +467,12 @@ export function TeacherQuestionsPage() {
                         {t(`difficulty.${q.difficulty}`)}
                       </Badge>
                       <Badge tone="neutral">{t(`questionType.${q.type}`)}</Badge>
+                      {typeof q.usageCount === 'number' && (
+                        <Badge tone="neutral">{t('questions.usageCount', { count: q.usageCount })}</Badge>
+                      )}
+                      {(q.tags ?? []).map((tag) => (
+                        <Badge key={tag} tone="neutral">#{tag}</Badge>
+                      ))}
                     </div>
                     <p className="text-ds-sm font-medium text-fg pt-1 whitespace-pre-wrap">{q.content}</p>
                   </div>
@@ -561,7 +590,12 @@ export function TeacherQuestionsPage() {
               onValueChange={(v) => {
                 const nextType = v as QuestionType;
                 setQType(nextType);
-                if (nextType === 'SingleChoice') {
+                if (nextType === 'TrueFalse') {
+                  setQOptions([
+                    { content: 'True', isCorrect: true },
+                    { content: 'False', isCorrect: false },
+                  ]);
+                } else if (nextType === 'SingleChoice') {
                   const firstCorrect = Math.max(0, qOptions.findIndex((o) => o.isCorrect));
                   setQOptions((prev) => prev.map((o, i) => ({ ...o, isCorrect: i === firstCorrect })));
                 }
@@ -569,6 +603,11 @@ export function TeacherQuestionsPage() {
               options={[
                 { value: 'SingleChoice', label: t('questionType.SingleChoice') },
                 { value: 'MultipleChoice', label: t('questionType.MultipleChoice') },
+                { value: 'TrueFalse', label: t('questionType.TrueFalse') },
+                { value: 'FillInTheBlank', label: t('questionType.FillInTheBlank') },
+                { value: 'Essay', label: t('questionType.Essay') },
+                { value: 'Matching', label: t('questionType.Matching') },
+                { value: 'Ordering', label: t('questionType.Ordering') },
               ]}
             />
           </div>
@@ -632,6 +671,13 @@ export function TeacherQuestionsPage() {
               ))}
             </div>
           </div>
+
+          <Input
+            label={t('questions.tags')}
+            placeholder={t('questions.tagsPlaceholder')}
+            value={qTags}
+            onChange={(e) => setQTags(e.target.value)}
+          />
 
           <Textarea
             label={t('questions.explanation')}

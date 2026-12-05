@@ -9,7 +9,7 @@ using VinaExam.Domain.Common;
 
 namespace VinaExam.Application.Features.Attempts;
 
-public sealed record AnswerItemInput(Guid QuestionId, IReadOnlyList<Guid> SelectedOptionIds);
+public sealed record AnswerItemInput(Guid QuestionId, IReadOnlyList<Guid> SelectedOptionIds, string? TextAnswer = null);
 
 public sealed record SaveAttemptAnswersCommand(
     Guid AttemptId,
@@ -70,11 +70,11 @@ internal sealed class SaveAttemptAnswersCommandHandler(
 
             if (existingByQuestion.TryGetValue(item.QuestionId, out var existing))
             {
-                existing.UpdateSelection(item.SelectedOptionIds, now);
+                existing.UpdateSelection(item.SelectedOptionIds, now, item.TextAnswer);
             }
             else
             {
-                var created = AttemptAnswer.Create(attempt.Id, item.QuestionId, item.SelectedOptionIds, now);
+                var created = AttemptAnswer.Create(attempt.Id, item.QuestionId, item.SelectedOptionIds, now, item.TextAnswer);
                 dbContext.AttemptAnswers.Add(created);
                 existingByQuestion[item.QuestionId] = created;
             }

@@ -24,6 +24,8 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
         builder.Property(q => q.Content).HasMaxLength(4000).IsRequired();
         builder.Property(q => q.ImageUrl).HasMaxLength(1000);
         builder.Property(q => q.Explanation).HasMaxLength(4000);
+        builder.Property(q => q.TagsCsv).HasMaxLength(500);
+        builder.Property(q => q.MetadataJson).HasMaxLength(4000);
 
         // Hot index for exam matrix generation: filter by (SubjectId, TopicId, Difficulty).
         builder.HasIndex(q => new { q.SubjectId, q.TopicId, q.Difficulty });

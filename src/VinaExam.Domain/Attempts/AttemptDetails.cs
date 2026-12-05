@@ -66,31 +66,38 @@ public sealed class AttemptAnswer : Entity
     /// <summary>Comma-separated sorted GUIDs of selected options.</summary>
     public string SelectedOptionIdsCsv { get; private set; } = string.Empty;
 
+    /// <summary>Free-text or JSON answer for FillInTheBlank, Essay, Matching, or Ordering questions.</summary>
+    public string? TextAnswer { get; private set; }
+
     public DateTimeOffset UpdatedAt { get; private set; }
 
     public decimal? EarnedPoints { get; private set; }
 
     public bool? IsCorrect { get; private set; }
 
+    public bool RequiresManualGrading { get; private set; }
+
     public static AttemptAnswer Create(
         Guid attemptId,
         Guid questionId,
         IEnumerable<Guid> selectedOptionIds,
-        DateTimeOffset updatedAt)
+        DateTimeOffset updatedAt,
+        string? textAnswer = null)
     {
         var answer = new AttemptAnswer
         {
             AttemptId = attemptId,
             QuestionId = questionId,
         };
-        answer.UpdateSelection(selectedOptionIds, updatedAt);
+        answer.UpdateSelection(selectedOptionIds, updatedAt, textAnswer);
         return answer;
     }
 
-    public void UpdateSelection(IEnumerable<Guid> selectedOptionIds, DateTimeOffset updatedAt)
+    public void UpdateSelection(IEnumerable<Guid> selectedOptionIds, DateTimeOffset updatedAt, string? textAnswer = null)
     {
         ArgumentNullException.ThrowIfNull(selectedOptionIds);
         SelectedOptionIdsCsv = string.Join(',', selectedOptionIds.Distinct().OrderBy(id => id));
+        TextAnswer = string.IsNullOrWhiteSpace(textAnswer) ? null : textAnswer.Trim();
         UpdatedAt = updatedAt;
     }
 
@@ -101,10 +108,11 @@ public sealed class AttemptAnswer : Entity
                 .Select(Guid.Parse)
                 .ToList();
 
-    public void ApplyGrade(decimal earnedPoints, bool isCorrect)
+    public void ApplyGrade(decimal earnedPoints, bool isCorrect, bool requiresManualGrading = false)
     {
         EarnedPoints = earnedPoints;
         IsCorrect = isCorrect;
+        RequiresManualGrading = requiresManualGrading;
     }
 }
 

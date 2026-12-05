@@ -3,6 +3,13 @@ using VinaExam.Domain.Questions;
 
 namespace VinaExam.Domain.Exams;
 
+public enum ResultVisibilityPolicy
+{
+    Immediate = 1,
+    AfterExamCloses = 2,
+    Hidden = 3,
+}
+
 public sealed record ExamMatrixRuleInput(
     Guid TopicId,
     Difficulty Difficulty,
@@ -37,6 +44,20 @@ public sealed class Exam : Entity, IAuditableEntity, ISoftDeletable, IAuditLogge
 
     public bool ShuffleOptions { get; private set; } = true;
 
+    /// <summary>Maximum number of attempts per student (0 = unlimited, default = 1).</summary>
+    public int MaxAttempts { get; private set; } = 1;
+
+    /// <summary>Optional negative marking ratio (0.00 to 1.00) deducted from question points on wrong answer.</summary>
+    public decimal WrongAnswerPenaltyRatio { get; private set; }
+
+    public ResultVisibilityPolicy ResultPolicy { get; private set; } = ResultVisibilityPolicy.Immediate;
+
+    public bool ShowCorrectAnswers { get; private set; } = true;
+
+    public string? AccessCode { get; private set; }
+
+    public Guid? AssignedClassGroupId { get; private set; }
+
     public bool IsPublished { get; private set; }
 
     public Guid CreatedByTeacherId { get; private set; }
@@ -70,7 +91,13 @@ public sealed class Exam : Entity, IAuditableEntity, ISoftDeletable, IAuditLogge
         DateTimeOffset? startsAt = null,
         DateTimeOffset? endsAt = null,
         bool shuffleQuestions = true,
-        bool shuffleOptions = true)
+        bool shuffleOptions = true,
+        int maxAttempts = 1,
+        decimal wrongAnswerPenaltyRatio = 0m,
+        ResultVisibilityPolicy resultPolicy = ResultVisibilityPolicy.Immediate,
+        bool showCorrectAnswers = true,
+        string? accessCode = null,
+        Guid? assignedClassGroupId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(matrixRules);
@@ -90,6 +117,16 @@ public sealed class Exam : Entity, IAuditableEntity, ISoftDeletable, IAuditLogge
             throw new DomainException("Exam end time must be after start time.");
         }
 
+        if (maxAttempts < 0)
+        {
+            throw new DomainException("Max attempts cannot be negative.");
+        }
+
+        if (wrongAnswerPenaltyRatio < 0m || wrongAnswerPenaltyRatio > 1m)
+        {
+            throw new DomainException("Wrong answer penalty ratio must be between 0 and 1.");
+        }
+
         var exam = new Exam
         {
             SubjectId = subjectId,
@@ -101,6 +138,12 @@ public sealed class Exam : Entity, IAuditableEntity, ISoftDeletable, IAuditLogge
             PassScore = passScore,
             ShuffleQuestions = shuffleQuestions,
             ShuffleOptions = shuffleOptions,
+            MaxAttempts = maxAttempts,
+            WrongAnswerPenaltyRatio = wrongAnswerPenaltyRatio,
+            ResultPolicy = resultPolicy,
+            ShowCorrectAnswers = showCorrectAnswers,
+            AccessCode = string.IsNullOrWhiteSpace(accessCode) ? null : accessCode.Trim(),
+            AssignedClassGroupId = assignedClassGroupId,
             CreatedByTeacherId = createdByTeacherId,
             IsPublished = false,
         };
@@ -152,4 +195,75 @@ public sealed class Exam : Entity, IAuditableEntity, ISoftDeletable, IAuditLogge
     }
 
     public void Unpublish() => IsPublished = false;
+
+    public bool IsWithinWindow(DateTimeOffset now) =>
+        (!StartsAt.HasValue || now >= StartsAt.Value)
+        && (!EndsAt.HasValue || now <= EndsAt.Value);
+}
+
+/// <summary>
+/// Per-student accommodation granting extra duration or extra attempts on an exam.
+/// </summary>
+public sealed class ExamAccommodation : Entity, IAuditableEntity, IAuditLogged
+{
+    private ExamAccommodation()
+    {
+    }
+
+    public Guid ExamId { get; private set; }
+
+    public Guid StudentId { get; private set; }
+
+    public int ExtraMinutes { get; private set; }
+
+    public int ExtraAttempts { get; private set; }
+
+    public string? Reason { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public Guid? CreatedBy { get; private set; }
+
+    public DateTimeOffset? UpdatedAt { get; private set; }
+
+    public Guid? UpdatedBy { get; private set; }
+
+    public static ExamAccommodation Create(
+        Guid examId,
+        Guid studentId,
+        int extraMinutes,
+        int extraAttempts,
+        string? reason = null)
+    {
+        if (extraMinutes < 0 || extraAttempts < 0)
+        {
+            throw new DomainException("Accommodation values cannot be negative.");
+        }
+
+        if (extraMinutes == 0 && extraAttempts == 0)
+        {
+            throw new DomainException("Accommodation must grant extra minutes or extra attempts.");
+        }
+
+        return new ExamAccommodation
+        {
+            ExamId = examId,
+            StudentId = studentId,
+            ExtraMinutes = extraMinutes,
+            ExtraAttempts = extraAttempts,
+            Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
+        };
+    }
+
+    public void Update(int extraMinutes, int extraAttempts, string? reason)
+    {
+        if (extraMinutes < 0 || extraAttempts < 0)
+        {
+            throw new DomainException("Accommodation values cannot be negative.");
+        }
+
+        ExtraMinutes = extraMinutes;
+        ExtraAttempts = extraAttempts;
+        Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+    }
 }

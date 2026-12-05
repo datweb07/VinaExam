@@ -56,7 +56,16 @@ export interface QuestionOptionDto {
 }
 
 export type Difficulty = 'Easy' | 'Medium' | 'Hard';
-export type QuestionType = 'SingleChoice' | 'MultipleChoice';
+export type QuestionType =
+  | 'SingleChoice'
+  | 'MultipleChoice'
+  | 'TrueFalse'
+  | 'FillInTheBlank'
+  | 'Essay'
+  | 'Matching'
+  | 'Ordering';
+
+export type ResultVisibilityPolicy = 'Immediate' | 'AfterExamCloses' | 'Hidden';
 
 export interface QuestionDto {
   id: string;
@@ -69,6 +78,9 @@ export interface QuestionDto {
   imageUrl?: string | null;
   explanation?: string | null;
   options: QuestionOptionDto[];
+  tags?: string[] | null;
+  usageCount?: number;
+  metadataJson?: string | null;
 }
 
 export interface ExamMatrixRuleDto {
@@ -93,6 +105,23 @@ export interface ExamSummaryDto {
   totalPoints: number;
   isPublished: boolean;
   createdAt?: string;
+  maxAttempts?: number;
+  wrongAnswerPenaltyRatio?: number;
+  resultPolicy?: ResultVisibilityPolicy;
+  showCorrectAnswers?: boolean;
+  hasAccessCode?: boolean;
+  assignedClassGroupId?: string | null;
+}
+
+export interface ExamAccommodationDto {
+  id: string;
+  examId: string;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  extraMinutes: number;
+  extraAttempts: number;
+  reason?: string | null;
 }
 
 export interface ExamDetailDto extends ExamSummaryDto {
@@ -131,6 +160,7 @@ export interface AttemptQuestionViewDto {
   imageUrl?: string | null;
   options: AttemptOptionViewDto[];
   selectedOptionIds: string[];
+  textAnswer?: string | null;
 }
 
 export interface AttemptPaperDto {

@@ -12,7 +12,7 @@ namespace VinaExam.Application.Features.Attempts;
 /// Starts a new attempt for the authenticated student, or resumes their existing <c>InProgress</c>
 /// attempt (idempotent and safe against concurrent double-click races).
 /// </summary>
-public sealed record StartExamAttemptCommand(Guid ExamId) : IRequest<AttemptPaperDto>;
+public sealed record StartExamAttemptCommand(Guid ExamId, string? AccessCode = null) : IRequest<AttemptPaperDto>;
 
 internal sealed class StartExamAttemptCommandHandler(
     IAppDbContext dbContext,
@@ -57,6 +57,45 @@ internal sealed class StartExamAttemptCommandHandler(
             return await AttemptPaperLoader.LoadPaperAsync(dbContext, existingId.Value, studentId, now, cancellationToken);
         }
 
+        // Enforce optional access code.
+        if (!string.IsNullOrWhiteSpace(exam.AccessCode)
+            && !string.Equals(exam.AccessCode, request.AccessCode?.Trim(), StringComparison.Ordinal))
+        {
+            throw new DomainException("Invalid or missing exam access code.");
+        }
+
+        // Enforce optional class assignment.
+        if (exam.AssignedClassGroupId.HasValue)
+        {
+            var enrolled = await dbContext.Enrollments.AnyAsync(
+                e => e.ClassGroupId == exam.AssignedClassGroupId.Value
+                    && e.StudentId == studentId
+                    && e.Status == Domain.Lms.EnrollmentStatus.Active,
+                cancellationToken);
+            if (!enrolled)
+            {
+                throw new ForbiddenException("This exam is restricted to students enrolled in the assigned class.");
+            }
+        }
+
+        // Load optional per-student accommodation (extra minutes / extra attempts).
+        var accommodation = await dbContext.ExamAccommodations
+            .AsNoTracking()
+            .SingleOrDefaultAsync(a => a.ExamId == exam.Id && a.StudentId == studentId, cancellationToken);
+
+        // Enforce max attempts (0 = unlimited).
+        if (exam.MaxAttempts > 0)
+        {
+            var allowedAttempts = exam.MaxAttempts + (accommodation?.ExtraAttempts ?? 0);
+            var completedCount = await dbContext.ExamAttempts.CountAsync(
+                a => a.ExamId == exam.Id && a.StudentId == studentId && a.Status != AttemptStatus.InProgress,
+                cancellationToken);
+            if (completedCount >= allowedAttempts)
+            {
+                throw new DomainException($"You have reached the maximum number of attempts ({allowedAttempts}) for this exam.");
+            }
+        }
+
         // Generate a fresh seeded paper from the question bank.
         var topicIds = exam.MatrixRules.Select(r => r.TopicId).Distinct().ToList();
         var pool = await dbContext.Questions
@@ -73,8 +112,19 @@ internal sealed class StartExamAttemptCommandHandler(
             exam.ShuffleQuestions,
             exam.ShuffleOptions);
 
-        var attempt = ExamAttempt.Start(exam.Id, studentId, paper, now, exam.DurationMinutes);
+        var effectiveDuration = exam.DurationMinutes + (accommodation?.ExtraMinutes ?? 0);
+        var attempt = ExamAttempt.Start(exam.Id, studentId, paper, now, effectiveDuration);
         dbContext.ExamAttempts.Add(attempt);
+
+        // Increment usage counters on selected questions.
+        var usedQuestionIds = paper.Questions.Select(q => q.QuestionId).ToList();
+        var trackedQuestions = await dbContext.Questions
+            .Where(q => usedQuestionIds.Contains(q.Id))
+            .ToListAsync(cancellationToken);
+        foreach (var q in trackedQuestions)
+        {
+            q.IncrementUsage();
+        }
 
         try
         {
@@ -146,7 +196,7 @@ internal static class AttemptPaperLoader
             throw new ForbiddenException("You do not have access to this exam attempt.");
         }
 
-        var answersByQuestion = attempt.Answers.ToDictionary(a => a.QuestionId, a => a.GetSelectedOptionIds());
+        var answersByQuestion = attempt.Answers.ToDictionary(a => a.QuestionId);
 
         var questionViews = attempt.Questions
             .OrderBy(aq => aq.DisplayOrder)
@@ -159,7 +209,8 @@ internal static class AttemptPaperLoader
                     .Select((optId, idx) => new AttemptOptionViewDto(optId, optionsById[optId].Content, idx + 1))
                     .ToList();
 
-                var selected = answersByQuestion.TryGetValue(aq.QuestionId, out var sel) ? sel : [];
+                answersByQuestion.TryGetValue(aq.QuestionId, out var existingAns);
+                var selected = existingAns?.GetSelectedOptionIds() ?? [];
 
                 return new AttemptQuestionViewDto(
                     aq.QuestionId,
@@ -169,7 +220,8 @@ internal static class AttemptPaperLoader
                     aq.Question.Content,
                     aq.Question.ImageUrl,
                     options,
-                    selected);
+                    selected,
+                    existingAns?.TextAnswer);
             })
             .ToList();
 

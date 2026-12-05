@@ -25,7 +25,9 @@ public sealed class QuestionsController(ISender sender) : ControllerBase
         string Content,
         string? ImageUrl,
         string? Explanation,
-        IReadOnlyList<QuestionOptionInput> Options);
+        IReadOnlyList<QuestionOptionInput> Options,
+        IReadOnlyList<string>? Tags = null,
+        string? MetadataJson = null);
 
     /// <summary>Lists questions with pagination and filtering by subject, topic, difficulty, type, and search.</summary>
     [HttpGet]
@@ -74,7 +76,9 @@ public sealed class QuestionsController(ISender sender) : ControllerBase
                 request.Content,
                 request.ImageUrl,
                 request.Explanation,
-                request.Options),
+                request.Options,
+                request.Tags,
+                request.MetadataJson),
             cancellationToken);
         return Ok(updated);
     }

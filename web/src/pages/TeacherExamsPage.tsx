@@ -37,12 +37,15 @@ import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage } from '../lib/api';
 import { cn } from '../lib/cn';
 import type {
+  ClassGroupDto,
   Difficulty,
+  ExamAccommodationDto,
   ExamQuestionAnalyticsDto,
   ExamStatisticsDto,
   ExamSummaryDto,
   GeneratedExamPaperDto,
   PagedResult,
+  ResultVisibilityPolicy,
   SubjectDto,
 } from '../lib/types';
 
@@ -68,14 +71,27 @@ export function TeacherExamsPage() {
   const [description, setDescription] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(30);
   const [passScore, setPassScore] = useState(5);
+  const [startsAt, setStartsAt] = useState('');
+  const [endsAt, setEndsAt] = useState('');
+  const [maxAttempts, setMaxAttempts] = useState(1);
+  const [wrongPenalty, setWrongPenalty] = useState(0);
+  const [resultPolicy, setResultPolicy] = useState<ResultVisibilityPolicy>('Immediate');
+  const [showCorrectAnswers, setShowCorrectAnswers] = useState(true);
+  const [accessCode, setAccessCode] = useState('');
+  const [assignedClassId, setAssignedClassId] = useState('');
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
   const [shuffleOptions, setShuffleOptions] = useState(true);
   const [rules, setRules] = useState<MatrixRuleDraft[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Preview dialog
+  // Preview & Accommodations dialogs
   const [previewExamId, setPreviewExamId] = useState<string | null>(null);
   const [previewSeed, setPreviewSeed] = useState<number | undefined>(undefined);
+  const [accomExamId, setAccomExamId] = useState<string | null>(null);
+  const [accomStudentId, setAccomStudentId] = useState('');
+  const [accomMinutes, setAccomMinutes] = useState(15);
+  const [accomAttempts, setAccomAttempts] = useState(0);
+  const [accomReason, setAccomReason] = useState('');
 
   const subjectsQuery = useQuery({
     queryKey: ['subjects'],
@@ -85,6 +101,44 @@ export function TeacherExamsPage() {
   const examsQuery = useQuery({
     queryKey: ['teacher-exams'],
     queryFn: async () => (await api.get<PagedResult<ExamSummaryDto>>('/exams?page=1&pageSize=50')).data,
+  });
+
+  const classesQuery = useQuery({
+    queryKey: ['teacher-exam-classes'],
+    queryFn: async () => (await api.get<ClassGroupDto[]>('/classes')).data,
+  });
+
+  const accommodationsQuery = useQuery({
+    queryKey: ['exam-accommodations', accomExamId],
+    queryFn: async () => (await api.get<ExamAccommodationDto[]>(`/exams/${accomExamId}/accommodations`)).data,
+    enabled: Boolean(accomExamId),
+  });
+
+  const upsertAccomMutation = useMutation({
+    mutationFn: async () => {
+      if (!accomExamId || !accomStudentId.trim()) return;
+      await api.put(`/exams/${accomExamId}/accommodations`, {
+        studentId: accomStudentId.trim(),
+        extraMinutes: accomMinutes,
+        extraAttempts: accomAttempts,
+        reason: accomReason.trim() || null,
+      });
+    },
+    onSuccess: () => {
+      setAccomStudentId('');
+      setAccomReason('');
+      void queryClient.invalidateQueries({ queryKey: ['exam-accommodations', accomExamId] });
+      toast({ tone: 'success', title: t('common.save') });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const deleteAccomMutation = useMutation({
+    mutationFn: async (studentId: string) => {
+      if (!accomExamId) return;
+      await api.delete(`/exams/${accomExamId}/accommodations/${studentId}`);
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['exam-accommodations', accomExamId] }),
   });
 
   const subjects = subjectsQuery.data ?? [];
@@ -140,10 +194,18 @@ export function TeacherExamsPage() {
         title: title.trim(),
         description: description.trim() || null,
         durationMinutes,
+        startsAt: startsAt ? new Date(startsAt).toISOString() : null,
+        endsAt: endsAt ? new Date(endsAt).toISOString() : null,
         passScore,
         shuffleQuestions,
         shuffleOptions,
         matrixRules: rules,
+        maxAttempts,
+        wrongAnswerPenaltyRatio: wrongPenalty,
+        resultPolicy,
+        showCorrectAnswers,
+        accessCode: accessCode.trim() || null,
+        assignedClassGroupId: assignedClassId || null,
       });
     },
     onSuccess: () => {
@@ -260,6 +322,13 @@ export function TeacherExamsPage() {
                         {exam.isPublished ? t('status.Published') : t('status.Draft')}
                       </Badge>
                       <div className="flex items-center gap-1">
+                        <Button
+                          variant="text"
+                          size="sm"
+                          onClick={() => setAccomExamId(exam.id)}
+                        >
+                          {t('exams.teacher.accommodations')}
+                        </Button>
                         <Button
                           variant="text"
                           size="sm"
@@ -505,6 +574,56 @@ export function TeacherExamsPage() {
               value={passScore}
               onChange={(e) => setPassScore(Number(e.target.value))}
             />
+            <Input
+              label={t('lms.startsAt')}
+              type="datetime-local"
+              value={startsAt}
+              onChange={(e) => setStartsAt(e.target.value)}
+            />
+            <Input
+              label={t('lms.endsAt')}
+              type="datetime-local"
+              value={endsAt}
+              onChange={(e) => setEndsAt(e.target.value)}
+            />
+            <Input
+              label={t('exams.teacher.maxAttempts')}
+              type="number"
+              min={0}
+              value={maxAttempts}
+              onChange={(e) => setMaxAttempts(Number(e.target.value))}
+            />
+            <Input
+              label={t('exams.teacher.wrongPenalty')}
+              type="number"
+              min={0}
+              max={1}
+              step="0.05"
+              value={wrongPenalty}
+              onChange={(e) => setWrongPenalty(Number(e.target.value))}
+            />
+            <Select
+              label={t('exams.teacher.resultPolicyLabel')}
+              value={resultPolicy}
+              onValueChange={(v) => setResultPolicy(v as ResultVisibilityPolicy)}
+              options={[
+                { value: 'Immediate', label: t('resultPolicy.Immediate') },
+                { value: 'AfterExamCloses', label: t('resultPolicy.AfterExamCloses') },
+                { value: 'Hidden', label: t('resultPolicy.Hidden') },
+              ]}
+            />
+            <Input
+              label={t('exams.teacher.accessCode')}
+              value={accessCode}
+              onChange={(e) => setAccessCode(e.target.value)}
+            />
+            <Select
+              label={t('exams.teacher.assignedClass')}
+              value={assignedClassId}
+              onValueChange={setAssignedClassId}
+              placeholder="—"
+              options={(classesQuery.data ?? []).map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
+            />
           </div>
 
           <div className="flex flex-wrap gap-6">
@@ -517,6 +636,11 @@ export function TeacherExamsPage() {
               checked={shuffleOptions}
               onCheckedChange={setShuffleOptions}
               label={t('exams.teacher.shuffleOptions')}
+            />
+            <Checkbox
+              checked={showCorrectAnswers}
+              onCheckedChange={setShowCorrectAnswers}
+              label={t('exams.teacher.showCorrectAnswers')}
             />
           </div>
 
@@ -623,6 +747,80 @@ export function TeacherExamsPage() {
             </Button>
           </div>
         </form>
+      </Dialog>
+
+      {/* Accommodations Dialog */}
+      <Dialog
+        open={Boolean(accomExamId)}
+        onOpenChange={(open) => !open && setAccomExamId(null)}
+        title={t('exams.teacher.accommodations')}
+        size="md"
+      >
+        <div className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              upsertAccomMutation.mutate();
+            }}
+            className="space-y-3 rounded-control border border-border bg-surface/50 p-3.5"
+          >
+            <Input
+              label={`${t('lms.studentLabel')} (UUID)`}
+              required
+              value={accomStudentId}
+              onChange={(e) => setAccomStudentId(e.target.value)}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                label={t('exams.teacher.extraMinutes')}
+                type="number"
+                min={0}
+                value={accomMinutes}
+                onChange={(e) => setAccomMinutes(Number(e.target.value))}
+              />
+              <Input
+                label={t('exams.teacher.extraAttempts')}
+                type="number"
+                min={0}
+                value={accomAttempts}
+                onChange={(e) => setAccomAttempts(Number(e.target.value))}
+              />
+            </div>
+            <Input
+              label={t('billing.reason')}
+              value={accomReason}
+              onChange={(e) => setAccomReason(e.target.value)}
+            />
+            <Button type="submit" size="sm" loading={upsertAccomMutation.isPending}>
+              {t('common.save')}
+            </Button>
+          </form>
+
+          {(accommodationsQuery.data?.length ?? 0) === 0 ? (
+            <p className="text-ds-sm text-fg-secondary">{t('common.noData')}</p>
+          ) : (
+            <div className="divide-y divide-border-subtle rounded-control border border-border">
+              {accommodationsQuery.data?.map((a) => (
+                <div key={a.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-ds-sm">
+                  <div>
+                    <div className="font-medium text-fg">{a.studentName}</div>
+                    <div className="text-ds-xs text-fg-secondary">
+                      +{a.extraMinutes} min · +{a.extraAttempts} attempts{a.reason ? ` · ${a.reason}` : ''}
+                    </div>
+                  </div>
+                  <IconButton
+                    aria-label={t('common.delete')}
+                    size="sm"
+                    variant="danger"
+                    onClick={() => deleteAccomMutation.mutate(a.studentId)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </IconButton>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </Dialog>
 
       {/* Preview Paper Dialog */}

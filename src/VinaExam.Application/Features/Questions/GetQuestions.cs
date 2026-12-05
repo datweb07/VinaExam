@@ -16,6 +16,8 @@ public sealed record GetQuestionsQuery : PagedRequest, IRequest<PagedResult<Ques
     public Difficulty? Difficulty { get; init; }
 
     public QuestionType? Type { get; init; }
+
+    public string? Tag { get; init; }
 }
 
 internal sealed class GetQuestionsQueryHandler(IAppDbContext dbContext)
@@ -51,6 +53,12 @@ internal sealed class GetQuestionsQueryHandler(IAppDbContext dbContext)
             query = query.Where(q => q.Content.Contains(term));
         }
 
+        if (!string.IsNullOrWhiteSpace(request.Tag))
+        {
+            var tag = request.Tag.Trim().ToLowerInvariant();
+            query = query.Where(q => q.TagsCsv != null && q.TagsCsv.Contains(tag));
+        }
+
         query = (request.SortBy?.ToUpperInvariant(), request.SortDesc) switch
         {
             ("DIFFICULTY", false) => query.OrderBy(q => q.Difficulty).ThenByDescending(q => q.CreatedAt),
@@ -75,7 +83,10 @@ internal sealed class GetQuestionsQueryHandler(IAppDbContext dbContext)
                 q.Options
                     .OrderBy(o => o.DisplayOrder)
                     .Select(o => new QuestionOptionDto(o.Id, o.Content, o.IsCorrect, o.DisplayOrder))
-                    .ToList()))
+                    .ToList(),
+                q.TagsCsv == null ? new List<string>() : q.TagsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList(),
+                q.UsageCount,
+                q.MetadataJson))
             .ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
     }
 }
@@ -104,7 +115,10 @@ internal sealed class GetQuestionByIdQueryHandler(IAppDbContext dbContext)
                 q.Options
                     .OrderBy(o => o.DisplayOrder)
                     .Select(o => new QuestionOptionDto(o.Id, o.Content, o.IsCorrect, o.DisplayOrder))
-                    .ToList()))
+                    .ToList(),
+                q.TagsCsv == null ? new List<string>() : q.TagsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList(),
+                q.UsageCount,
+                q.MetadataJson))
             .SingleOrDefaultAsync(cancellationToken)
         ?? throw NotFoundException.For<Question>(request.Id);
 }
