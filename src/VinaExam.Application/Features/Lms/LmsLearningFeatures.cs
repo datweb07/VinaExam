@@ -1,0 +1,640 @@
+using System.Globalization;
+using System.Text;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using VinaExam.Application.Common.Interfaces;
+using VinaExam.Domain.Attempts;
+using VinaExam.Domain.Common;
+using VinaExam.Domain.Lms;
+using VinaExam.Domain.Users;
+
+namespace VinaExam.Application.Features.Lms;
+
+// --- Announcements ---
+
+public sealed record ClassAnnouncementDto(
+    Guid Id,
+    Guid ClassGroupId,
+    string AuthorName,
+    string Title,
+    string Content,
+    bool IsPinned,
+    DateTimeOffset CreatedAt);
+
+public sealed record GetClassAnnouncementsQuery(Guid ClassGroupId) : IRequest<IReadOnlyList<ClassAnnouncementDto>>;
+
+internal sealed class GetClassAnnouncementsQueryHandler(IAppDbContext dbContext)
+    : IRequestHandler<GetClassAnnouncementsQuery, IReadOnlyList<ClassAnnouncementDto>>
+{
+    public async Task<IReadOnlyList<ClassAnnouncementDto>> Handle(
+        GetClassAnnouncementsQuery request,
+        CancellationToken cancellationToken) =>
+        await (
+            from a in dbContext.ClassAnnouncements.AsNoTracking()
+            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on a.AuthorUserId equals u.Id
+            where a.ClassGroupId == request.ClassGroupId
+            orderby a.IsPinned descending, a.CreatedAt descending
+            select new ClassAnnouncementDto(a.Id, a.ClassGroupId, u.FullName, a.Title, a.Content, a.IsPinned, a.CreatedAt))
+            .ToListAsync(cancellationToken);
+}
+
+public sealed record CreateClassAnnouncementCommand(
+    Guid ClassGroupId,
+    string Title,
+    string Content,
+    bool IsPinned = false) : IRequest<ClassAnnouncementDto>;
+
+internal sealed class CreateClassAnnouncementCommandValidator : AbstractValidator<CreateClassAnnouncementCommand>
+{
+    public CreateClassAnnouncementCommandValidator()
+    {
+        RuleFor(x => x.ClassGroupId).NotEmpty();
+        RuleFor(x => x.Title).NotEmpty().MaximumLength(250);
+        RuleFor(x => x.Content).NotEmpty().MaximumLength(4000);
+    }
+}
+
+internal sealed class CreateClassAnnouncementCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser) : IRequestHandler<CreateClassAnnouncementCommand, ClassAnnouncementDto>
+{
+    public async Task<ClassAnnouncementDto> Handle(
+        CreateClassAnnouncementCommand request,
+        CancellationToken cancellationToken)
+    {
+        var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        if (!await dbContext.ClassGroups.AnyAsync(c => c.Id == request.ClassGroupId, cancellationToken))
+        {
+            throw NotFoundException.For<ClassGroup>(request.ClassGroupId);
+        }
+
+        var item = ClassAnnouncement.Create(request.ClassGroupId, userId, request.Title, request.Content, request.IsPinned);
+        dbContext.ClassAnnouncements.Add(item);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var authorName = await dbContext.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.FullName)
+            .SingleAsync(cancellationToken);
+
+        return new ClassAnnouncementDto(item.Id, item.ClassGroupId, authorName, item.Title, item.Content, item.IsPinned, item.CreatedAt);
+    }
+}
+
+// --- Learning Materials ---
+
+public sealed record LearningMaterialDto(
+    Guid Id,
+    Guid ClassGroupId,
+    string ChapterName,
+    string Title,
+    MaterialType Type,
+    string Url,
+    string? Description,
+    DateTimeOffset CreatedAt);
+
+public sealed record GetLearningMaterialsQuery(Guid ClassGroupId) : IRequest<IReadOnlyList<LearningMaterialDto>>;
+
+internal sealed class GetLearningMaterialsQueryHandler(IAppDbContext dbContext)
+    : IRequestHandler<GetLearningMaterialsQuery, IReadOnlyList<LearningMaterialDto>>
+{
+    public async Task<IReadOnlyList<LearningMaterialDto>> Handle(
+        GetLearningMaterialsQuery request,
+        CancellationToken cancellationToken) =>
+        await dbContext.LearningMaterials
+            .AsNoTracking()
+            .Where(m => m.ClassGroupId == request.ClassGroupId)
+            .OrderBy(m => m.ChapterName)
+            .ThenByDescending(m => m.CreatedAt)
+            .Select(m => new LearningMaterialDto(m.Id, m.ClassGroupId, m.ChapterName, m.Title, m.Type, m.Url, m.Description, m.CreatedAt))
+            .ToListAsync(cancellationToken);
+}
+
+public sealed record CreateLearningMaterialCommand(
+    Guid ClassGroupId,
+    string ChapterName,
+    string Title,
+    MaterialType Type,
+    string Url,
+    string? Description) : IRequest<LearningMaterialDto>;
+
+internal sealed class CreateLearningMaterialCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser) : IRequestHandler<CreateLearningMaterialCommand, LearningMaterialDto>
+{
+    public async Task<LearningMaterialDto> Handle(
+        CreateLearningMaterialCommand request,
+        CancellationToken cancellationToken)
+    {
+        var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        var material = LearningMaterial.Create(
+            request.ClassGroupId,
+            request.ChapterName,
+            request.Title,
+            request.Type,
+            request.Url,
+            userId,
+            request.Description);
+
+        dbContext.LearningMaterials.Add(material);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return new LearningMaterialDto(
+            material.Id,
+            material.ClassGroupId,
+            material.ChapterName,
+            material.Title,
+            material.Type,
+            material.Url,
+            material.Description,
+            material.CreatedAt);
+    }
+}
+
+// --- Assignments & Submissions ---
+
+public sealed record AssignmentDto(
+    Guid Id,
+    Guid ClassGroupId,
+    string Title,
+    string? Description,
+    DateTimeOffset DueAt,
+    decimal MaxScore,
+    bool AllowLateSubmission,
+    int SubmissionCount,
+    AssignmentSubmissionStatus? MyStatus,
+    decimal? MyScore);
+
+public sealed record AssignmentSubmissionDto(
+    Guid Id,
+    Guid AssignmentId,
+    Guid StudentId,
+    string StudentName,
+    string? TextContent,
+    string? FileUrl,
+    AssignmentSubmissionStatus Status,
+    DateTimeOffset SubmittedAt,
+    decimal? Score,
+    string? Feedback);
+
+public sealed record GetClassAssignmentsQuery(Guid ClassGroupId) : IRequest<IReadOnlyList<AssignmentDto>>;
+
+internal sealed class GetClassAssignmentsQueryHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser) : IRequestHandler<GetClassAssignmentsQuery, IReadOnlyList<AssignmentDto>>
+{
+    public async Task<IReadOnlyList<AssignmentDto>> Handle(
+        GetClassAssignmentsQuery request,
+        CancellationToken cancellationToken)
+    {
+        var assignments = await dbContext.Assignments
+            .AsNoTracking()
+            .Where(a => a.ClassGroupId == request.ClassGroupId)
+            .OrderByDescending(a => a.DueAt)
+            .ToListAsync(cancellationToken);
+
+        var ids = assignments.Select(a => a.Id).ToList();
+        var submissions = await dbContext.AssignmentSubmissions
+            .AsNoTracking()
+            .Where(s => ids.Contains(s.AssignmentId))
+            .Select(s => new { s.AssignmentId, s.StudentId, s.Status, s.Score })
+            .ToListAsync(cancellationToken);
+
+        return assignments.Select(a =>
+        {
+            var mine = currentUser.UserId.HasValue
+                ? submissions.FirstOrDefault(s => s.AssignmentId == a.Id && s.StudentId == currentUser.UserId.Value)
+                : null;
+            return new AssignmentDto(
+                a.Id,
+                a.ClassGroupId,
+                a.Title,
+                a.Description,
+                a.DueAt,
+                a.MaxScore,
+                a.AllowLateSubmission,
+                submissions.Count(s => s.AssignmentId == a.Id),
+                mine?.Status ?? AssignmentSubmissionStatus.NotSubmitted,
+                mine?.Score);
+        }).ToList();
+    }
+}
+
+public sealed record CreateAssignmentCommand(
+    Guid ClassGroupId,
+    string Title,
+    string? Description,
+    DateTimeOffset DueAt,
+    decimal MaxScore,
+    bool AllowLateSubmission) : IRequest<AssignmentDto>;
+
+internal sealed class CreateAssignmentCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser) : IRequestHandler<CreateAssignmentCommand, AssignmentDto>
+{
+    public async Task<AssignmentDto> Handle(CreateAssignmentCommand request, CancellationToken cancellationToken)
+    {
+        var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        var item = Assignment.Create(
+            request.ClassGroupId,
+            request.Title,
+            request.DueAt,
+            request.MaxScore,
+            request.AllowLateSubmission,
+            teacherId,
+            request.Description);
+
+        dbContext.Assignments.Add(item);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return new AssignmentDto(item.Id, item.ClassGroupId, item.Title, item.Description, item.DueAt, item.MaxScore, item.AllowLateSubmission, 0, null, null);
+    }
+}
+
+public sealed record SubmitAssignmentCommand(Guid AssignmentId, string? TextContent, string? FileUrl)
+    : IRequest<AssignmentSubmissionDto>;
+
+internal sealed class SubmitAssignmentCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<SubmitAssignmentCommand, AssignmentSubmissionDto>
+{
+    public async Task<AssignmentSubmissionDto> Handle(
+        SubmitAssignmentCommand request,
+        CancellationToken cancellationToken)
+    {
+        var studentId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        var assignment = await dbContext.Assignments
+            .AsNoTracking()
+            .SingleOrDefaultAsync(a => a.Id == request.AssignmentId, cancellationToken)
+            ?? throw NotFoundException.For<Assignment>(request.AssignmentId);
+
+        var already = await dbContext.AssignmentSubmissions.AnyAsync(
+            s => s.AssignmentId == request.AssignmentId && s.StudentId == studentId,
+            cancellationToken);
+        if (already)
+        {
+            throw new ConflictException("You have already submitted this assignment.");
+        }
+
+        var submission = AssignmentSubmission.Submit(
+            assignment.Id,
+            studentId,
+            assignment.DueAt,
+            assignment.AllowLateSubmission,
+            timeProvider.GetUtcNow(),
+            request.TextContent,
+            request.FileUrl);
+
+        dbContext.AssignmentSubmissions.Add(submission);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var studentName = await dbContext.Users.AsNoTracking()
+            .Where(u => u.Id == studentId)
+            .Select(u => u.FullName)
+            .SingleAsync(cancellationToken);
+
+        return new AssignmentSubmissionDto(
+            submission.Id,
+            submission.AssignmentId,
+            submission.StudentId,
+            studentName,
+            submission.TextContent,
+            submission.FileUrl,
+            submission.Status,
+            submission.SubmittedAt,
+            submission.Score,
+            submission.Feedback);
+    }
+}
+
+public sealed record GetAssignmentSubmissionsQuery(Guid AssignmentId)
+    : IRequest<IReadOnlyList<AssignmentSubmissionDto>>;
+
+internal sealed class GetAssignmentSubmissionsQueryHandler(IAppDbContext dbContext)
+    : IRequestHandler<GetAssignmentSubmissionsQuery, IReadOnlyList<AssignmentSubmissionDto>>
+{
+    public async Task<IReadOnlyList<AssignmentSubmissionDto>> Handle(
+        GetAssignmentSubmissionsQuery request,
+        CancellationToken cancellationToken) =>
+        await (
+            from s in dbContext.AssignmentSubmissions.AsNoTracking()
+            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on s.StudentId equals u.Id
+            where s.AssignmentId == request.AssignmentId
+            orderby s.SubmittedAt
+            select new AssignmentSubmissionDto(
+                s.Id,
+                s.AssignmentId,
+                s.StudentId,
+                u.FullName,
+                s.TextContent,
+                s.FileUrl,
+                s.Status,
+                s.SubmittedAt,
+                s.Score,
+                s.Feedback))
+            .ToListAsync(cancellationToken);
+}
+
+public sealed record GradeAssignmentSubmissionCommand(Guid SubmissionId, decimal Score, string? Feedback) : IRequest;
+
+internal sealed class GradeAssignmentSubmissionCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<GradeAssignmentSubmissionCommand>
+{
+    public async Task Handle(GradeAssignmentSubmissionCommand request, CancellationToken cancellationToken)
+    {
+        var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        var submission = await dbContext.AssignmentSubmissions
+            .SingleOrDefaultAsync(s => s.Id == request.SubmissionId, cancellationToken)
+            ?? throw NotFoundException.For<AssignmentSubmission>(request.SubmissionId);
+
+        var maxScore = await dbContext.Assignments.AsNoTracking()
+            .Where(a => a.Id == submission.AssignmentId)
+            .Select(a => a.MaxScore)
+            .SingleAsync(cancellationToken);
+
+        submission.Grade(request.Score, maxScore, request.Feedback, teacherId, timeProvider.GetUtcNow());
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+}
+
+// --- Gradebook & CSV Export ---
+
+public sealed record GradebookWeightsDto(
+    decimal AttendanceWeight,
+    decimal AssignmentWeight,
+    decimal ExamWeight,
+    decimal ProgressWeight);
+
+public sealed record GradebookRowDto(
+    Guid StudentId,
+    string StudentName,
+    string StudentEmail,
+    decimal AttendanceScore10,
+    decimal AssignmentScore10,
+    decimal ExamScore10,
+    decimal ProgressScore10,
+    decimal FinalScore10);
+
+public sealed record ClassGradebookDto(
+    Guid ClassGroupId,
+    string ClassName,
+    GradebookWeightsDto Weights,
+    IReadOnlyList<GradebookRowDto> Rows);
+
+public sealed record GetClassGradebookQuery(Guid ClassGroupId) : IRequest<ClassGradebookDto>;
+
+internal sealed class GetClassGradebookQueryHandler(IAppDbContext dbContext)
+    : IRequestHandler<GetClassGradebookQuery, ClassGradebookDto>
+{
+    public async Task<ClassGradebookDto> Handle(GetClassGradebookQuery request, CancellationToken cancellationToken)
+    {
+        var classGroup = await dbContext.ClassGroups
+            .AsNoTracking()
+            .Where(c => c.Id == request.ClassGroupId)
+            .Select(c => new { c.Id, c.Name })
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw NotFoundException.For<ClassGroup>(request.ClassGroupId);
+
+        var config = await dbContext.GradebookWeightConfigs
+            .AsNoTracking()
+            .SingleOrDefaultAsync(w => w.ClassGroupId == request.ClassGroupId, cancellationToken);
+
+        var weights = config is not null
+            ? new GradebookWeightsDto(config.AttendanceWeight, config.AssignmentWeight, config.ExamWeight, config.ProgressWeight)
+            : new GradebookWeightsDto(10m, 30m, 40m, 20m);
+
+        var students = await (
+            from e in dbContext.Enrollments.AsNoTracking()
+            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on e.StudentId equals u.Id
+            where e.ClassGroupId == request.ClassGroupId && e.Status == EnrollmentStatus.Active
+            orderby u.FullName
+            select new { e.StudentId, u.FullName, u.Email })
+            .ToListAsync(cancellationToken);
+
+        if (students.Count == 0)
+        {
+            return new ClassGradebookDto(classGroup.Id, classGroup.Name, weights, []);
+        }
+
+        var studentIds = students.Select(s => s.StudentId).ToList();
+
+        var sessionIds = await dbContext.ClassSessions.AsNoTracking()
+            .Where(s => s.ClassGroupId == request.ClassGroupId)
+            .Select(s => s.Id)
+            .ToListAsync(cancellationToken);
+
+        var attendance = await dbContext.AttendanceRecords.AsNoTracking()
+            .Where(a => sessionIds.Contains(a.ClassSessionId) && studentIds.Contains(a.StudentId))
+            .Select(a => new { a.StudentId, a.Status })
+            .ToListAsync(cancellationToken);
+
+        var assignmentScores = await (
+            from sub in dbContext.AssignmentSubmissions.AsNoTracking()
+            join asg in dbContext.Assignments.AsNoTracking() on sub.AssignmentId equals asg.Id
+            where asg.ClassGroupId == request.ClassGroupId && studentIds.Contains(sub.StudentId) && sub.Score != null
+            select new { sub.StudentId, Ratio = asg.MaxScore > 0 ? (sub.Score!.Value / asg.MaxScore) * 10m : 0m })
+            .ToListAsync(cancellationToken);
+
+        var examScores = await dbContext.ExamAttempts.AsNoTracking()
+            .Where(a => studentIds.Contains(a.StudentId) && a.Status != AttemptStatus.InProgress && a.MaxScore > 0)
+            .Select(a => new { a.StudentId, Ratio = ((a.Score ?? 0m) / a.MaxScore) * 10m })
+            .ToListAsync(cancellationToken);
+
+        var progressGrades = await dbContext.ProgressGrades.AsNoTracking()
+            .Where(g => g.ClassGroupId == request.ClassGroupId && studentIds.Contains(g.StudentId) && g.MaxScore > 0)
+            .Select(g => new { g.StudentId, Ratio = (g.Score / g.MaxScore) * 10m })
+            .ToListAsync(cancellationToken);
+
+        var rows = students.Select(st =>
+        {
+            var stAtt = attendance.Where(a => a.StudentId == st.StudentId).ToList();
+            var attScore10 = stAtt.Count == 0
+                ? 10m
+                : Math.Round(
+                    stAtt.Count(a => a.Status is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.Excused)
+                    / (decimal)stAtt.Count * 10m,
+                    2,
+                    MidpointRounding.AwayFromZero);
+
+            var stAsg = assignmentScores.Where(a => a.StudentId == st.StudentId).Select(a => a.Ratio).ToList();
+            var asgScore10 = stAsg.Count == 0 ? 0m : Math.Round(stAsg.Average(), 2, MidpointRounding.AwayFromZero);
+
+            var stExam = examScores.Where(e => e.StudentId == st.StudentId).Select(e => e.Ratio).ToList();
+            var examScore10 = stExam.Count == 0 ? 0m : Math.Round(stExam.Average(), 2, MidpointRounding.AwayFromZero);
+
+            var stProg = progressGrades.Where(p => p.StudentId == st.StudentId).Select(p => p.Ratio).ToList();
+            var progScore10 = stProg.Count == 0 ? 0m : Math.Round(stProg.Average(), 2, MidpointRounding.AwayFromZero);
+
+            var final10 = GradebookCalculator.ComputeFinalScore(
+                attScore10,
+                asgScore10,
+                examScore10,
+                progScore10,
+                weights.AttendanceWeight,
+                weights.AssignmentWeight,
+                weights.ExamWeight,
+                weights.ProgressWeight);
+
+            return new GradebookRowDto(
+                st.StudentId,
+                st.FullName,
+                st.Email,
+                attScore10,
+                asgScore10,
+                examScore10,
+                progScore10,
+                final10);
+        }).ToList();
+
+        return new ClassGradebookDto(classGroup.Id, classGroup.Name, weights, rows);
+    }
+}
+
+public sealed record UpdateGradebookWeightsCommand(
+    Guid ClassGroupId,
+    decimal AttendanceWeight,
+    decimal AssignmentWeight,
+    decimal ExamWeight,
+    decimal ProgressWeight) : IRequest<GradebookWeightsDto>;
+
+internal sealed class UpdateGradebookWeightsCommandHandler(IAppDbContext dbContext)
+    : IRequestHandler<UpdateGradebookWeightsCommand, GradebookWeightsDto>
+{
+    public async Task<GradebookWeightsDto> Handle(
+        UpdateGradebookWeightsCommand request,
+        CancellationToken cancellationToken)
+    {
+        var existing = await dbContext.GradebookWeightConfigs
+            .SingleOrDefaultAsync(w => w.ClassGroupId == request.ClassGroupId, cancellationToken);
+
+        if (existing is not null)
+        {
+            existing.Update(request.AttendanceWeight, request.AssignmentWeight, request.ExamWeight, request.ProgressWeight);
+        }
+        else
+        {
+            existing = GradebookWeightConfig.Create(
+                request.ClassGroupId,
+                request.AttendanceWeight,
+                request.AssignmentWeight,
+                request.ExamWeight,
+                request.ProgressWeight);
+            dbContext.GradebookWeightConfigs.Add(existing);
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return new GradebookWeightsDto(existing.AttendanceWeight, existing.AssignmentWeight, existing.ExamWeight, existing.ProgressWeight);
+    }
+}
+
+public sealed record ExportClassGradebookCsvQuery(Guid ClassGroupId) : IRequest<(string FileName, byte[] Content)>;
+
+internal sealed class ExportClassGradebookCsvQueryHandler(ISender sender)
+    : IRequestHandler<ExportClassGradebookCsvQuery, (string FileName, byte[] Content)>
+{
+    public async Task<(string FileName, byte[] Content)> Handle(
+        ExportClassGradebookCsvQuery request,
+        CancellationToken cancellationToken)
+    {
+        var book = await sender.Send(new GetClassGradebookQuery(request.ClassGroupId), cancellationToken);
+        var sb = new StringBuilder();
+        sb.AppendLine("StudentName,Email,Attendance10,Assignment10,Exam10,Progress10,Final10");
+        foreach (var r in book.Rows)
+        {
+            sb.AppendLine(string.Join(',',
+                $"\"{r.StudentName.Replace("\"", "\"\"", StringComparison.Ordinal)}\"",
+                r.StudentEmail,
+                r.AttendanceScore10.ToString(CultureInfo.InvariantCulture),
+                r.AssignmentScore10.ToString(CultureInfo.InvariantCulture),
+                r.ExamScore10.ToString(CultureInfo.InvariantCulture),
+                r.ProgressScore10.ToString(CultureInfo.InvariantCulture),
+                r.FinalScore10.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        return ($"gradebook-{book.ClassGroupId:N}.csv", Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray());
+    }
+}
+
+// --- Waitlist & iCal (.ics) Export ---
+
+public sealed record AddToWaitlistCommand(Guid ClassGroupId, Guid StudentId) : IRequest<EnrollmentDto>;
+
+internal sealed class AddToWaitlistCommandHandler(
+    IAppDbContext dbContext,
+    TimeProvider timeProvider) : IRequestHandler<AddToWaitlistCommand, EnrollmentDto>
+{
+    public async Task<EnrollmentDto> Handle(AddToWaitlistCommand request, CancellationToken cancellationToken)
+    {
+        var student = await dbContext.Users.AsNoTracking()
+            .SingleOrDefaultAsync(u => u.Id == request.StudentId && u.Role == UserRole.Student, cancellationToken)
+            ?? throw new NotFoundException($"Student '{request.StudentId}' was not found.");
+
+        var exists = await dbContext.Enrollments.AnyAsync(
+            e => e.ClassGroupId == request.ClassGroupId && e.StudentId == request.StudentId
+                && (e.Status == EnrollmentStatus.Active || e.Status == EnrollmentStatus.Waitlisted),
+            cancellationToken);
+        if (exists)
+        {
+            throw new ConflictException("Student is already active or waitlisted in this class.");
+        }
+
+        var entry = Enrollment.CreateWaitlisted(request.ClassGroupId, request.StudentId, timeProvider.GetUtcNow());
+        dbContext.Enrollments.Add(entry);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return new EnrollmentDto(entry.Id, entry.ClassGroupId, entry.StudentId, student.FullName, entry.Status, entry.EnrolledAt);
+    }
+}
+
+public sealed record ExportSessionsICalQuery(Guid? ClassGroupId = null) : IRequest<(string FileName, byte[] Content)>;
+
+internal sealed class ExportSessionsICalQueryHandler(IAppDbContext dbContext)
+    : IRequestHandler<ExportSessionsICalQuery, (string FileName, byte[] Content)>
+{
+    public async Task<(string FileName, byte[] Content)> Handle(
+        ExportSessionsICalQuery request,
+        CancellationToken cancellationToken)
+    {
+        var query = dbContext.ClassSessions.AsNoTracking();
+        if (request.ClassGroupId.HasValue)
+        {
+            query = query.Where(s => s.ClassGroupId == request.ClassGroupId.Value);
+        }
+
+        var sessions = await query
+            .OrderBy(s => s.StartsAt)
+            .Select(s => new
+            {
+                s.Id,
+                ClassName = s.ClassGroup.Name,
+                ClassroomName = s.Classroom.Name,
+                s.TopicTitle,
+                s.StartsAt,
+                s.EndsAt,
+            })
+            .ToListAsync(cancellationToken);
+
+        var sb = new StringBuilder();
+        sb.AppendLine("BEGIN:VCALENDAR");
+        sb.AppendLine("VERSION:2.0");
+        sb.AppendLine("PRODID:-//VinaExam//Schedule//EN");
+
+        foreach (var s in sessions)
+        {
+            sb.AppendLine("BEGIN:VEVENT");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"UID:{s.Id}@vinaexam");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"DTSTART:{s.StartsAt.UtcDateTime:yyyyMMddTHHmmssZ}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"DTEND:{s.EndsAt.UtcDateTime:yyyyMMddTHHmmssZ}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"SUMMARY:{s.ClassName}{(string.IsNullOrWhiteSpace(s.TopicTitle) ? string.Empty : $" - {s.TopicTitle}")}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"LOCATION:{s.ClassroomName}");
+            sb.AppendLine("END:VEVENT");
+        }
+
+        sb.AppendLine("END:VCALENDAR");
+        return ("vinaexam-schedule.ics", Encoding.UTF8.GetBytes(sb.ToString()));
+    }
+}

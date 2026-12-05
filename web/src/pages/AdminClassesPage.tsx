@@ -6,6 +6,7 @@ import {
   CalendarDays,
   CalendarPlus,
   CheckSquare,
+  Download,
   GraduationCap,
   Link2,
   Plus,
@@ -370,6 +371,26 @@ export function AdminClassesPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={<Download className="h-4 w-4" />}
+            onClick={async () => {
+              try {
+                const res = await api.get<Blob>('/sessions/ical', { responseType: 'blob' });
+                const url = URL.createObjectURL(res.data);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'vinaexam-schedule.ics';
+                a.click();
+                URL.revokeObjectURL(url);
+              } catch (err) {
+                toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) });
+              }
+            }}
+          >
+            {t('workspace.exportICal')}
+          </Button>
           <Button
             variant="secondary"
             size="sm"

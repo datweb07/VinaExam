@@ -481,3 +481,73 @@ export interface ExamItemAnalysisDto {
   totalAttempts: number;
   items: ItemAnalysisRowDto[];
 }
+
+export interface ClassAnnouncementDto {
+  id: string;
+  classGroupId: string;
+  authorName: string;
+  title: string;
+  content: string;
+  isPinned: boolean;
+  createdAt: string;
+}
+
+export type MaterialType = 'File' | 'Link' | 'Video';
+
+export interface LearningMaterialDto {
+  id: string;
+  classGroupId: string;
+  chapterName: string;
+  title: string;
+  type: MaterialType;
+  url: string;
+  description?: string | null;
+  createdAt: string;
+}
+
+export interface AssignmentDto {
+  id: string;
+  classGroupId: string;
+  title: string;
+  description?: string | null;
+  dueAt: string;
+  maxScore: number;
+  allowLateSubmission: boolean;
+  submissionCount: number;
+  myStatus?: string | null;
+  myScore?: number | null;
+}
+
+export interface AssignmentSubmissionDto {
+  id: string;
+  assignmentId: string;
+  studentId: string;
+  studentName: string;
+  textContent?: string | null;
+  fileUrl?: string | null;
+  status: string;
+  submittedAt: string;
+  score?: number | null;
+  feedback?: string | null;
+}
+
+export interface ClassGradebookDto {
+  classGroupId: string;
+  className: string;
+  weights: {
+    attendanceWeight: number;
+    assignmentWeight: number;
+    examWeight: number;
+    progressWeight: number;
+  };
+  rows: Array<{
+    studentId: string;
+    studentName: string;
+    studentEmail: string;
+    attendanceScore10: number;
+    assignmentScore10: number;
+    examScore10: number;
+    progressScore10: number;
+    finalScore10: number;
+  }>;
+}

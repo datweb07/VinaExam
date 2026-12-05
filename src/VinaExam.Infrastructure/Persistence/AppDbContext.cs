@@ -74,6 +74,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<ParentStudentLink> ParentStudentLinks => Set<ParentStudentLink>();
 
+    public DbSet<ClassAnnouncement> ClassAnnouncements => Set<ClassAnnouncement>();
+
+    public DbSet<LearningMaterial> LearningMaterials => Set<LearningMaterial>();
+
+    public DbSet<Assignment> Assignments => Set<Assignment>();
+
+    public DbSet<AssignmentSubmission> AssignmentSubmissions => Set<AssignmentSubmission>();
+
+    public DbSet<GradebookWeightConfig> GradebookWeightConfigs => Set<GradebookWeightConfig>();
+
     public DbSet<Invoice> Invoices => Set<Invoice>();
 
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
