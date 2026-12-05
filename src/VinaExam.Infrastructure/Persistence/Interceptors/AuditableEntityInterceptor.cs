@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Auditing;
+using VinaExam.Domain.Billing;
 using VinaExam.Domain.Common;
 
 namespace VinaExam.Infrastructure.Persistence.Interceptors;
@@ -59,6 +60,12 @@ internal sealed class AuditableEntityInterceptor(
             if (entry.Entity is AuditLog)
             {
                 continue;
+            }
+
+            // Enforce append-only immutability of financial ledger entries at the persistence boundary.
+            if (entry.Entity is LedgerEntry && entry.State is EntityState.Modified or EntityState.Deleted)
+            {
+                throw new DomainException("Financial ledger entries are immutable and cannot be modified or deleted.");
             }
 
             var isSoftDelete = false;

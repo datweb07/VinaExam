@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Auditing;
+using VinaExam.Domain.Billing;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
@@ -59,6 +60,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ProgressGrade> ProgressGrades => Set<ProgressGrade>();
 
     public DbSet<ParentStudentLink> ParentStudentLinks => Set<ParentStudentLink>();
+
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+
+    public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
 
     public void ClearChangeTracker() => ChangeTracker.Clear();
 

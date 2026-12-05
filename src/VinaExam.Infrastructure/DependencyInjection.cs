@@ -6,6 +6,8 @@ using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Options;
 using VinaExam.Infrastructure.Auth;
 using VinaExam.Infrastructure.BackgroundServices;
+using VinaExam.Infrastructure.Billing;
+using VinaExam.Infrastructure.Email;
 using VinaExam.Infrastructure.Import;
 using VinaExam.Infrastructure.Persistence;
 using VinaExam.Infrastructure.Persistence.Interceptors;
@@ -37,6 +39,21 @@ public static class DependencyInjection
 
         services.AddOptions<StorageOptions>()
             .BindConfiguration(StorageOptions.SectionName);
+
+        services.AddOptions<BillingOptions>()
+            .BindConfiguration(BillingOptions.SectionName);
+
+        services.AddOptions<EmailOptions>()
+            .BindConfiguration(EmailOptions.SectionName);
+
+        services.AddSingleton<IVietQrService, VietQrService>();
+        services.AddSingleton<IEmailSender>(sp =>
+        {
+            var emailOptions = sp.GetRequiredService<IOptions<EmailOptions>>();
+            return string.Equals(emailOptions.Value.Provider, "Smtp", StringComparison.OrdinalIgnoreCase)
+                ? new SmtpEmailSender(emailOptions)
+                : new FakeEmailSender(sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<FakeEmailSender>>());
+        });
 
         services.AddOptions<ExamAttemptOptions>()
             .BindConfiguration(ExamAttemptOptions.SectionName)

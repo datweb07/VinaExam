@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Domain.Billing;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Questions;
@@ -211,6 +212,20 @@ internal sealed partial class DevDataSeeder(
         if (parent is not null)
         {
             dbContext.ParentStudentLinks.Add(ParentStudentLink.Create(parent.Id, student.Id, "Phụ huynh"));
+        }
+
+        if (!await dbContext.Invoices.AnyAsync(i => i.InvoiceCode == "VEX2026DEMO01", cancellationToken))
+        {
+            dbContext.Invoices.Add(Invoice.Create(
+                "VEX2026DEMO01",
+                student.Id,
+                classGroup.Id,
+                "Học phí khóa IELTS Foundation K01 (Demo)",
+                originalAmount: 4_500_000m,
+                initialDiscountAmount: 500_000m,
+                dueDate: startDate.AddDays(7),
+                createdByUserId: null,
+                DateTimeOffset.UtcNow));
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
