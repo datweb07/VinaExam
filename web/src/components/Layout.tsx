@@ -1,80 +1,363 @@
+import {
+  Bell,
+  BookOpen,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardCheck,
+  FileQuestion,
+  GraduationCap,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Moon,
+  Palette,
+  Receipt,
+  Search,
+  Sun,
+  User as UserIcon,
+  Users,
+} from 'lucide-react';
+import { FormEvent, useMemo, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useLocale } from '../i18n/useLocale';
 import { useAuth } from '../lib/auth';
+import { cn } from '../lib/cn';
+import { useTheme } from '../lib/theme';
+import type { UserRole } from '../lib/types';
+import { Avatar, Drawer, DropdownMenu, IconButton, Tooltip, useToast } from './ui';
+import { defaultRouteForRole } from './RoleGuard';
+
+interface NavItem {
+  label: string;
+  to: string;
+  icon: ReactNode;
+  end?: boolean;
+}
+
+const SIDEBAR_STORAGE_KEY = 'vinaexam_sidebar_collapsed';
+
+function getInitialCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 export function Layout() {
   const { user, logout } = useAuth();
+  const { t } = useTranslation();
+  const { locale, to, switchLocale } = useLocale();
+  const { resolvedTheme, toggleTheme } = useTheme();
+  const { toast } = useToast();
   const navigate = useNavigate();
+
+  const [collapsed, setCollapsed] = useState<boolean>(getInitialCollapsed);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  function toggleCollapsed() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors.
+      }
+      return next;
+    });
+  }
 
   async function handleLogout() {
     await logout();
-    navigate('/login');
+    toast({ tone: 'info', title: t('auth.signedOut') });
+    navigate(to('/login'), { replace: true });
   }
 
-  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `px-3 py-1.5 rounded-md text-sm font-medium transition ${
-      isActive ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'
-    }`;
+  function handleGlobalSearch(e: FormEvent) {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q || !user) return;
+    if (user.role === 'Student') {
+      navigate(`${to('/student/exams')}?q=${encodeURIComponent(q)}`);
+    } else if (user.role === 'Teacher') {
+      navigate(`${to('/teacher/questions')}?q=${encodeURIComponent(q)}`);
+    } else if (user.role === 'Admin') {
+      navigate(`${to('/admin/invoices')}?q=${encodeURIComponent(q)}`);
+    }
+  }
+
+  const navItems = useMemo<NavItem[]>(() => {
+    if (!user) return [];
+    const role: UserRole = user.role;
+    const items: NavItem[] = [];
+
+    if (role === 'Admin') {
+      items.push(
+        { label: t('nav.dashboard'), to: to('/admin'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
+        { label: t('nav.adminClasses'), to: to('/admin/classes'), icon: <CalendarDays className="h-4 w-4" /> },
+        { label: t('nav.adminInvoices'), to: to('/admin/invoices'), icon: <Receipt className="h-4 w-4" /> },
+        { label: t('nav.teacherQuestions'), to: to('/teacher/questions'), icon: <FileQuestion className="h-4 w-4" /> },
+        { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> }
+      );
+    } else if (role === 'Teacher') {
+      items.push(
+        { label: t('nav.dashboard'), to: to('/teacher'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
+        { label: t('nav.teacherQuestions'), to: to('/teacher/questions'), icon: <FileQuestion className="h-4 w-4" /> },
+        { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> }
+      );
+    } else if (role === 'Student') {
+      items.push(
+        { label: t('nav.dashboard'), to: to('/student'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
+        { label: t('nav.studentExams'), to: to('/student/exams'), icon: <BookOpen className="h-4 w-4" /> }
+      );
+    } else if (role === 'Parent') {
+      items.push(
+        { label: t('nav.parentChildren'), to: to('/parent'), icon: <Users className="h-4 w-4" />, end: true }
+      );
+    }
+
+    items.push({ label: t('nav.profile'), to: to('/profile'), icon: <UserIcon className="h-4 w-4" /> });
+
+    if (import.meta.env.DEV) {
+      items.push({ label: t('nav.designSystem'), to: to('/design-system'), icon: <Palette className="h-4 w-4" /> });
+    }
+
+    return items;
+  }, [t, to, user]);
+
+  function renderNavList(compact: boolean, onItemClick?: () => void) {
+    return (
+      <nav aria-label="Main navigation" className="flex flex-col gap-1">
+        {navItems.map((item) => {
+          const link = (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              onClick={onItemClick}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-3 rounded-pill px-3 py-2 text-ds-sm font-medium transition-colors',
+                  compact && 'justify-center px-2',
+                  isActive
+                    ? 'bg-primary text-primary-fg'
+                    : 'text-fg-secondary hover:bg-surface-hover hover:text-fg'
+                )
+              }
+            >
+              <span className="shrink-0" aria-hidden="true">{item.icon}</span>
+              {!compact && <span className="truncate">{item.label}</span>}
+            </NavLink>
+          );
+
+          return compact ? (
+            <Tooltip key={item.to} content={item.label} side="right">
+              {link}
+            </Tooltip>
+          ) : (
+            link
+          );
+        })}
+      </nav>
+    );
+  }
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6">
-            <Link to="/" className="font-bold text-indigo-700 text-lg tracking-tight">
-              VinaExam
+    <div className="min-h-screen flex flex-col bg-bg text-fg">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-pill focus:bg-primary focus:px-4 focus:py-2 focus:text-ds-sm focus:text-primary-fg"
+      >
+        {t('app.skipToContent')}
+      </a>
+
+      {/* Minimalist Top App Bar */}
+      <header className="sticky top-0 z-30 h-14 border-b border-border bg-bg/95 backdrop-blur-sm">
+        <div className="flex h-full items-center justify-between gap-3 px-3 sm:px-5">
+          {/* Left: Menu + Logo */}
+          <div className="flex items-center gap-2">
+            <IconButton
+              aria-label={t('common.openMenu')}
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden"
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </IconButton>
+
+            <Link
+              to={user ? to(defaultRouteForRole(user.role)) : to('/')}
+              className="flex items-center gap-2 font-semibold text-fg tracking-tight"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-fg">
+                <GraduationCap className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="text-ds-base">{t('app.name')}</span>
             </Link>
-            <nav className="flex items-center gap-1">
-              {user?.role === 'Student' && (
-                <NavLink to="/student/exams" className={navLinkClass}>
-                  Kỳ thi
-                </NavLink>
-              )}
-              {(user?.role === 'Teacher' || user?.role === 'Admin') && (
-                <>
-                  <NavLink to="/teacher/questions" className={navLinkClass}>
-                    Ngân hàng câu hỏi
-                  </NavLink>
-                  <NavLink to="/teacher/exams" className={navLinkClass}>
-                    Kỳ thi &amp; Thống kê
-                  </NavLink>
-                </>
-              )}
-              {user?.role === 'Admin' && (
-                <>
-                  <NavLink to="/admin/classes" className={navLinkClass}>
-                    Lớp &amp; Lịch học
-                  </NavLink>
-                  <NavLink to="/admin/invoices" className={navLinkClass}>
-                    Học phí &amp; VietQR
-                  </NavLink>
-                </>
-              )}
-              {user?.role === 'Parent' && (
-                <NavLink to="/parent" className={navLinkClass}>
-                  Theo dõi con
-                </NavLink>
-              )}
-            </nav>
           </div>
-          {user && (
-            <div className="flex items-center gap-3 text-sm">
-              <div className="hidden sm:block text-right">
-                <div className="font-medium text-slate-800">{user.fullName}</div>
-                <div className="text-xs text-slate-500">{user.role}</div>
-              </div>
-              <button
-                onClick={handleLogout}
-                className="px-3 py-1.5 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-100"
-              >
-                Đăng xuất
-              </button>
+
+          {/* Center: Global Search */}
+          <form onSubmit={handleGlobalSearch} className="hidden md:flex flex-1 max-w-md mx-4">
+            <div className="relative w-full">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-secondary"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('common.globalSearch')}
+                aria-label={t('common.globalSearch')}
+                className="h-9 w-full rounded-pill border border-border bg-surface pl-9 pr-4 text-ds-sm text-fg placeholder:text-fg-disabled transition-colors focus:border-info focus:bg-bg focus:outline-none"
+              />
             </div>
-          )}
+          </form>
+
+          {/* Right: Language, Theme, Notifications, Avatar */}
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            {/* Language switcher VI / EN */}
+            <div
+              role="group"
+              aria-label={t('common.language')}
+              className="inline-flex items-center rounded-pill border border-border bg-surface p-0.5 text-ds-xs"
+            >
+              {(['vi', 'en'] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => switchLocale(code)}
+                  className={cn(
+                    'rounded-pill px-2.5 py-1 font-medium uppercase transition-colors',
+                    locale === code
+                      ? 'bg-bg text-fg shadow-sm'
+                      : 'text-fg-secondary hover:text-fg'
+                  )}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
+
+            {/* Theme toggle */}
+            <Tooltip content={resolvedTheme === 'dark' ? t('common.lightMode') : t('common.darkMode')}>
+              <IconButton
+                aria-label={resolvedTheme === 'dark' ? t('common.lightMode') : t('common.darkMode')}
+                onClick={toggleTheme}
+              >
+                {resolvedTheme === 'dark' ? (
+                  <Sun className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                )}
+              </IconButton>
+            </Tooltip>
+
+            {/* Notifications */}
+            <DropdownMenu
+              trigger={
+                <IconButton aria-label={t('common.notifications')}>
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                </IconButton>
+              }
+              header={
+                <div className="text-ds-sm font-semibold text-fg">{t('common.notifications')}</div>
+              }
+              items={[
+                {
+                  label: t('common.noNotifications'),
+                  disabled: true,
+                  onSelect: () => {},
+                },
+              ]}
+            />
+
+            {/* User Avatar Menu */}
+            {user && (
+              <DropdownMenu
+                trigger={
+                  <button
+                    type="button"
+                    aria-label={user.fullName}
+                    className="ml-1 flex items-center gap-2 rounded-pill p-0.5 pr-2 hover:bg-surface-hover transition-colors"
+                  >
+                    <Avatar name={user.fullName} size="sm" />
+                    <span className="hidden sm:block text-left leading-tight max-w-[140px]">
+                      <span className="block truncate text-ds-xs font-medium text-fg">{user.fullName}</span>
+                      <span className="block truncate text-[11px] text-fg-secondary">
+                        {t(`roles.${user.role}`)}
+                      </span>
+                    </span>
+                  </button>
+                }
+                header={
+                  <div>
+                    <div className="text-ds-sm font-semibold text-fg truncate">{user.fullName}</div>
+                    <div className="text-ds-xs text-fg-secondary truncate">{user.email}</div>
+                  </div>
+                }
+                items={[
+                  {
+                    label: t('nav.profile'),
+                    icon: <UserIcon className="h-4 w-4" />,
+                    onSelect: () => navigate(to('/profile')),
+                  },
+                  {
+                    label: t('nav.signOut'),
+                    icon: <LogOut className="h-4 w-4" />,
+                    destructive: true,
+                    separatorBefore: true,
+                    onSelect: () => void handleLogout(),
+                  },
+                ]}
+              />
+            )}
+          </div>
         </div>
       </header>
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
-        <Outlet />
-      </main>
+
+      {/* Body: Collapsible Desktop Sidebar + Main Content */}
+      <div className="flex flex-1 min-h-0">
+        <aside
+          className={cn(
+            'hidden lg:flex flex-col justify-between border-r border-border bg-bg p-3 transition-[width] duration-200 shrink-0',
+            collapsed ? 'w-[68px]' : 'w-60'
+          )}
+        >
+          <div>{renderNavList(collapsed)}</div>
+
+          <div className="pt-3 border-t border-border-subtle flex justify-end">
+            <Tooltip content={collapsed ? t('common.expandSidebar') : t('common.collapseSidebar')} side="right">
+              <IconButton
+                aria-label={collapsed ? t('common.expandSidebar') : t('common.collapseSidebar')}
+                size="sm"
+                onClick={toggleCollapsed}
+              >
+                {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+              </IconButton>
+            </Tooltip>
+          </div>
+        </aside>
+
+        {/* Mobile Drawer */}
+        <Drawer
+          open={mobileMenuOpen}
+          onOpenChange={setMobileMenuOpen}
+          title={t('app.name')}
+          side="left"
+        >
+          {renderNavList(false, () => setMobileMenuOpen(false))}
+        </Drawer>
+
+        {/* Main workspace */}
+        <main id="main-content" className="flex-1 min-w-0 bg-surface/40">
+          <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+            <Outlet />
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

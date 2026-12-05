@@ -1,34 +1,169 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
+import { LocaleWrapper } from './components/LocaleWrapper';
+import { defaultRouteForRole, RoleGuard } from './components/RoleGuard';
+import { buildLocalePath, getStoredLocale } from './i18n';
+import { useLocale } from './i18n/useLocale';
 import { useAuth } from './lib/auth';
 import { AdminClassesPage } from './pages/AdminClassesPage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminInvoicesPage } from './pages/AdminInvoicesPage';
 import { AttemptResultPage } from './pages/AttemptResultPage';
-import { defaultRouteForRole, LoginPage } from './pages/LoginPage';
+import { DesignSystemPage } from './pages/DesignSystemPage';
+import { LoginPage } from './pages/LoginPage';
 import { ParentDashboardPage } from './pages/ParentDashboardPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { StudentExamsPage } from './pages/StudentExamsPage';
 import { TakeExamPage } from './pages/TakeExamPage';
+import { TeacherDashboardPage } from './pages/TeacherDashboardPage';
 import { TeacherExamsPage } from './pages/TeacherExamsPage';
 import { TeacherQuestionsPage } from './pages/TeacherQuestionsPage';
 
-export function App() {
-  const { user } = useAuth();
+function RootLocaleRedirect() {
+  const location = useLocation();
+  const locale = getStoredLocale();
+  const suffix = location.pathname === '/' ? '' : location.pathname;
+  return <Navigate to={`/${locale}${suffix}${location.search}`} replace />;
+}
 
+function LoginRoute() {
+  const { user } = useAuth();
+  const { to } = useLocale();
+  return user ? <Navigate to={to(defaultRouteForRole(user.role))} replace /> : <LoginPage />;
+}
+
+function AuthenticatedShell() {
+  const { user } = useAuth();
+  const { to } = useLocale();
+  return user ? <Layout /> : <Navigate to={to('/login')} replace />;
+}
+
+function RoleIndexRedirect() {
+  const { user } = useAuth();
+  const { to } = useLocale();
+  return <Navigate to={to(user ? defaultRouteForRole(user.role) : '/login')} replace />;
+}
+
+export function App() {
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to={defaultRouteForRole(user.role)} replace /> : <LoginPage />} />
-      <Route element={user ? <Layout /> : <Navigate to="/login" replace />}>
-        <Route path="/" element={<Navigate to={user ? defaultRouteForRole(user.role) : '/login'} replace />} />
-        <Route path="/student/exams" element={<StudentExamsPage />} />
-        <Route path="/student/attempts/:attemptId" element={<TakeExamPage />} />
-        <Route path="/student/attempts/:attemptId/result" element={<AttemptResultPage />} />
-        <Route path="/teacher/questions" element={<TeacherQuestionsPage />} />
-        <Route path="/teacher/exams" element={<TeacherExamsPage />} />
-        <Route path="/admin/classes" element={<AdminClassesPage />} />
-        <Route path="/admin/invoices" element={<AdminInvoicesPage />} />
-        <Route path="/parent" element={<ParentDashboardPage />} />
+      <Route path="/" element={<RootLocaleRedirect />} />
+
+      <Route path="/:lang" element={<LocaleWrapper />}>
+        <Route path="login" element={<LoginRoute />} />
+
+        <Route element={<AuthenticatedShell />}>
+          <Route index element={<RoleIndexRedirect />} />
+
+          {/* Student */}
+          <Route
+            path="student"
+            element={
+              <RoleGuard allowedRoles={['Student']}>
+                <StudentDashboardPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="student/exams"
+            element={
+              <RoleGuard allowedRoles={['Student']}>
+                <StudentExamsPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="student/attempts/:attemptId"
+            element={
+              <RoleGuard allowedRoles={['Student']}>
+                <TakeExamPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="student/attempts/:attemptId/result"
+            element={
+              <RoleGuard allowedRoles={['Student', 'Teacher', 'Admin']}>
+                <AttemptResultPage />
+              </RoleGuard>
+            }
+          />
+
+          {/* Teacher */}
+          <Route
+            path="teacher"
+            element={
+              <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                <TeacherDashboardPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="teacher/questions"
+            element={
+              <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                <TeacherQuestionsPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="teacher/exams"
+            element={
+              <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                <TeacherExamsPage />
+              </RoleGuard>
+            }
+          />
+
+          {/* Admin */}
+          <Route
+            path="admin"
+            element={
+              <RoleGuard allowedRoles={['Admin']}>
+                <AdminDashboardPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="admin/classes"
+            element={
+              <RoleGuard allowedRoles={['Admin']}>
+                <AdminClassesPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="admin/invoices"
+            element={
+              <RoleGuard allowedRoles={['Admin']}>
+                <AdminInvoicesPage />
+              </RoleGuard>
+            }
+          />
+
+          {/* Parent */}
+          <Route
+            path="parent"
+            element={
+              <RoleGuard allowedRoles={['Parent']}>
+                <ParentDashboardPage />
+              </RoleGuard>
+            }
+          />
+
+          {/* Common */}
+          <Route path="profile" element={<ProfilePage />} />
+
+          {/* Dev-only Design System showcase */}
+          {import.meta.env.DEV && <Route path="design-system" element={<DesignSystemPage />} />}
+        </Route>
+
+        <Route path="*" element={<Navigate to={buildLocalePath(getStoredLocale(), '/')} replace />} />
       </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
+
+      {/* Legacy unprefixed URLs automatically redirect to /:lang/... */}
+      <Route path="*" element={<RootLocaleRedirect />} />
     </Routes>
   );
 }
