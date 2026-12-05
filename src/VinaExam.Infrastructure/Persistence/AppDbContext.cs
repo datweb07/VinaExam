@@ -5,6 +5,7 @@ using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
+using VinaExam.Domain.Lms;
 using VinaExam.Domain.Questions;
 using VinaExam.Domain.Users;
 
@@ -42,6 +43,22 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<AttemptAnswer> AttemptAnswers => Set<AttemptAnswer>();
 
     public DbSet<SuspiciousActivityLog> SuspiciousActivityLogs => Set<SuspiciousActivityLog>();
+
+    public DbSet<Course> Courses => Set<Course>();
+
+    public DbSet<Classroom> Classrooms => Set<Classroom>();
+
+    public DbSet<ClassGroup> ClassGroups => Set<ClassGroup>();
+
+    public DbSet<ClassSession> ClassSessions => Set<ClassSession>();
+
+    public DbSet<Enrollment> Enrollments => Set<Enrollment>();
+
+    public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+
+    public DbSet<ProgressGrade> ProgressGrades => Set<ProgressGrade>();
+
+    public DbSet<ParentStudentLink> ParentStudentLinks => Set<ParentStudentLink>();
 
     public void ClearChangeTracker() => ChangeTracker.Clear();
 
