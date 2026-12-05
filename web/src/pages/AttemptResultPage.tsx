@@ -1,12 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Clock,
   Info,
+  MessageSquareWarning,
   XCircle,
 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -15,8 +17,11 @@ import {
   Button,
   Card,
   CardSkeleton,
+  Dialog,
   ErrorState,
   Progress,
+  Textarea,
+  useToast,
 } from '../components/ui';
 import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage } from '../lib/api';
@@ -26,6 +31,22 @@ export function AttemptResultPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
   const { t } = useTranslation();
   const { to } = useLocale();
+  const { toast } = useToast();
+  const [appealOpen, setAppealOpen] = useState(false);
+  const [appealReason, setAppealReason] = useState('');
+
+  const appealMutation = useMutation({
+    mutationFn: async () => {
+      if (!attemptId) return;
+      await api.post('/appeals', { attemptId, questionId: null, reason: appealReason.trim() });
+    },
+    onSuccess: () => {
+      setAppealOpen(false);
+      setAppealReason('');
+      toast({ tone: 'success', title: t('grading.appealSubmitted') });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
 
   const {
     data: result,
@@ -176,11 +197,51 @@ export function AttemptResultPage() {
         })}
       </div>
 
-      <Link to={to('/student/exams')}>
-        <Button variant="secondary" leftIcon={<ArrowLeft className="h-4 w-4" />}>
-          {t('exams.result.backToExams')}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link to={to('/student/exams')}>
+          <Button variant="secondary" leftIcon={<ArrowLeft className="h-4 w-4" />}>
+            {t('exams.result.backToExams')}
+          </Button>
+        </Link>
+        <Button
+          variant="secondary"
+          leftIcon={<MessageSquareWarning className="h-4 w-4" />}
+          onClick={() => setAppealOpen(true)}
+        >
+          {t('grading.requestAppeal')}
         </Button>
-      </Link>
+      </div>
+
+      <Dialog
+        open={appealOpen}
+        onOpenChange={setAppealOpen}
+        title={t('grading.requestAppeal')}
+        size="sm"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (appealReason.trim()) appealMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          <Textarea
+            label={t('grading.appealReason')}
+            required
+            rows={4}
+            value={appealReason}
+            onChange={(e) => setAppealReason(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setAppealOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" loading={appealMutation.isPending}>
+              {t('common.confirm')}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

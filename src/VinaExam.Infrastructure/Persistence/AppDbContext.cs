@@ -56,6 +56,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<SuspiciousActivityLog> SuspiciousActivityLogs => Set<SuspiciousActivityLog>();
 
+    public DbSet<GradeAppeal> GradeAppeals => Set<GradeAppeal>();
+
     public DbSet<Course> Courses => Set<Course>();
 
     public DbSet<Classroom> Classrooms => Set<Classroom>();

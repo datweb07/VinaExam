@@ -18,6 +18,7 @@ internal sealed class ExamAttemptConfiguration : IEntityTypeConfiguration<ExamAt
 
         builder.Property(a => a.Score).HasPrecision(10, 2);
         builder.Property(a => a.MaxScore).HasPrecision(10, 2);
+        builder.Property(a => a.ReviewNotes).HasMaxLength(1000);
         builder.Property(a => a.RowVersion).IsRowVersion();
 
         // Provider-independent single-active-attempt guarantee:
@@ -81,6 +82,8 @@ internal sealed class AttemptAnswerConfiguration : IEntityTypeConfiguration<Atte
         builder.HasKey(a => a.Id);
 
         builder.Property(a => a.SelectedOptionIdsCsv).HasMaxLength(1000).IsRequired();
+        builder.Property(a => a.TextAnswer).HasMaxLength(8000);
+        builder.Property(a => a.TeacherComment).HasMaxLength(2000);
         builder.Property(a => a.EarnedPoints).HasPrecision(10, 2);
 
         builder.HasIndex(a => new { a.AttemptId, a.QuestionId }).IsUnique();
@@ -102,5 +105,27 @@ internal sealed class SuspiciousActivityLogConfiguration : IEntityTypeConfigurat
         builder.Property(s => s.Details).HasMaxLength(500);
 
         builder.HasIndex(s => new { s.AttemptId, s.OccurredAt });
+    }
+}
+
+internal sealed class GradeAppealConfiguration : IEntityTypeConfiguration<GradeAppeal>
+{
+    public void Configure(EntityTypeBuilder<GradeAppeal> builder)
+    {
+        builder.ToTable("GradeAppeals");
+        builder.HasKey(a => a.Id);
+
+        builder.Property(a => a.Status)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired();
+
+        builder.Property(a => a.Reason).HasMaxLength(2000).IsRequired();
+        builder.Property(a => a.TeacherResponse).HasMaxLength(2000);
+        builder.Property(a => a.OriginalScore).HasPrecision(10, 2);
+        builder.Property(a => a.AdjustedScore).HasPrecision(10, 2);
+
+        builder.HasIndex(a => new { a.Status, a.CreatedAt });
+        builder.HasIndex(a => a.AttemptId);
     }
 }

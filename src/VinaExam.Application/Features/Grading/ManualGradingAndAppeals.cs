@@ -1,0 +1,433 @@
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using VinaExam.Application.Common.Interfaces;
+using VinaExam.Domain.Attempts;
+using VinaExam.Domain.Auditing;
+using VinaExam.Domain.Common;
+using VinaExam.Domain.Notifications;
+using VinaExam.Domain.Users;
+
+namespace VinaExam.Application.Features.Grading;
+
+// --- Manual Grading Queue ---
+
+public sealed record ManualGradingItemDto(
+    Guid AnswerId,
+    Guid AttemptId,
+    Guid ExamId,
+    string ExamTitle,
+    Guid StudentId,
+    string StudentName,
+    Guid QuestionId,
+    string QuestionContent,
+    string? StudentTextAnswer,
+    decimal MaxPoints,
+    decimal? EarnedPoints,
+    string? TeacherComment,
+    bool RequiresManualGrading,
+    DateTimeOffset? SubmittedAt);
+
+public sealed record ManualGradingQueueResponse(
+    int PendingCount,
+    int GradedCount,
+    IReadOnlyList<ManualGradingItemDto> Items);
+
+public sealed record GetManualGradingQueueQuery(Guid? ExamId = null, bool IncludeGraded = false)
+    : IRequest<ManualGradingQueueResponse>;
+
+internal sealed class GetManualGradingQueueQueryHandler(IAppDbContext dbContext)
+    : IRequestHandler<GetManualGradingQueueQuery, ManualGradingQueueResponse>
+{
+    public async Task<ManualGradingQueueResponse> Handle(
+        GetManualGradingQueueQuery request,
+        CancellationToken cancellationToken)
+    {
+        var baseQuery =
+            from ans in dbContext.AttemptAnswers.AsNoTracking()
+            join att in dbContext.ExamAttempts.AsNoTracking() on ans.AttemptId equals att.Id
+            join aq in dbContext.AttemptQuestions.AsNoTracking()
+                on new { ans.AttemptId, ans.QuestionId } equals new { aq.AttemptId, aq.QuestionId }
+            join q in dbContext.Questions.AsNoTracking().IgnoreQueryFilters() on ans.QuestionId equals q.Id
+            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on att.StudentId equals u.Id
+            where att.Status != AttemptStatus.InProgress
+                && (ans.RequiresManualGrading || ans.ManuallyGradedAt != null)
+            select new
+            {
+                ans.Id,
+                ans.AttemptId,
+                att.ExamId,
+                ExamTitle = att.Exam.Title,
+                att.StudentId,
+                StudentName = u.FullName,
+                ans.QuestionId,
+                QuestionContent = q.Content,
+                ans.TextAnswer,
+                aq.Points,
+                ans.EarnedPoints,
+                ans.TeacherComment,
+                ans.RequiresManualGrading,
+                att.SubmittedAt,
+            };
+
+        if (request.ExamId.HasValue)
+        {
+            baseQuery = baseQuery.Where(x => x.ExamId == request.ExamId.Value);
+        }
+
+        var pendingCount = await baseQuery.CountAsync(x => x.RequiresManualGrading, cancellationToken);
+        var gradedCount = await baseQuery.CountAsync(x => !x.RequiresManualGrading, cancellationToken);
+
+        var filtered = request.IncludeGraded ? baseQuery : baseQuery.Where(x => x.RequiresManualGrading);
+
+        var items = await filtered
+            .OrderBy(x => x.SubmittedAt)
+            .Take(100)
+            .Select(x => new ManualGradingItemDto(
+                x.Id,
+                x.AttemptId,
+                x.ExamId,
+                x.ExamTitle,
+                x.StudentId,
+                x.StudentName,
+                x.QuestionId,
+                x.QuestionContent,
+                x.TextAnswer,
+                x.Points,
+                x.EarnedPoints,
+                x.TeacherComment,
+                x.RequiresManualGrading,
+                x.SubmittedAt))
+            .ToListAsync(cancellationToken);
+
+        return new ManualGradingQueueResponse(pendingCount, gradedCount, items);
+    }
+}
+
+public sealed record GradeManualAnswerCommand(Guid AnswerId, decimal Score, string? Comment) : IRequest;
+
+internal sealed class GradeManualAnswerCommandValidator : AbstractValidator<GradeManualAnswerCommand>
+{
+    public GradeManualAnswerCommandValidator()
+    {
+        RuleFor(x => x.AnswerId).NotEmpty();
+        RuleFor(x => x.Score).GreaterThanOrEqualTo(0m);
+        RuleFor(x => x.Comment).MaximumLength(2000);
+    }
+}
+
+internal sealed class GradeManualAnswerCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<GradeManualAnswerCommand>
+{
+    public async Task Handle(GradeManualAnswerCommand request, CancellationToken cancellationToken)
+    {
+        var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        var now = timeProvider.GetUtcNow();
+
+        var answer = await dbContext.AttemptAnswers
+            .SingleOrDefaultAsync(a => a.Id == request.AnswerId, cancellationToken)
+            ?? throw NotFoundException.For<AttemptAnswer>(request.AnswerId);
+
+        var attempt = await dbContext.ExamAttempts
+            .Include(a => a.Exam)
+            .Include(a => a.Questions)
+            .Include(a => a.Answers)
+            .SingleOrDefaultAsync(a => a.Id == answer.AttemptId, cancellationToken)
+            ?? throw NotFoundException.For<ExamAttempt>(answer.AttemptId);
+
+        var attemptQuestion = attempt.Questions.Single(q => q.QuestionId == answer.QuestionId);
+        var oldScore = attempt.Score ?? 0m;
+
+        answer.ApplyManualGrade(request.Score, attemptQuestion.Points, request.Comment, teacherId, now);
+
+        var newTotal = Math.Max(0m, attempt.Answers.Sum(a => a.EarnedPoints ?? 0m));
+        attempt.RecalculateScore(newTotal, attempt.Exam.PassScore);
+
+        dbContext.AuditLogs.Add(AuditLog.Create(
+            teacherId,
+            currentUser.Email,
+            "ManualGrade",
+            nameof(ExamAttempt),
+            attempt.Id.ToString(),
+            $"{{\"Score\":{oldScore}}}",
+            $"{{\"Score\":{newTotal},\"AnswerId\":\"{answer.Id}\"}}",
+            currentUser.IpAddress,
+            currentUser.UserAgent,
+            currentUser.TraceId,
+            now));
+
+        dbContext.Notifications.Add(Notification.Create(
+            attempt.StudentId,
+            NotificationType.GradePublished,
+            $"Updated grade for {attempt.Exam.Title}",
+            $"Your essay response was graded. Current total score: {newTotal}/{attempt.MaxScore}.",
+            now,
+            $"/vi/student/attempts/{attempt.Id}/result"));
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+}
+
+// --- Grade Appeals ---
+
+public sealed record GradeAppealDto(
+    Guid Id,
+    Guid AttemptId,
+    string ExamTitle,
+    Guid? QuestionId,
+    Guid StudentId,
+    string StudentName,
+    string Reason,
+    AppealStatus Status,
+    decimal OriginalScore,
+    decimal? AdjustedScore,
+    string? TeacherResponse,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ResolvedAt);
+
+public sealed record SubmitGradeAppealCommand(Guid AttemptId, Guid? QuestionId, string Reason)
+    : IRequest<GradeAppealDto>;
+
+internal sealed class SubmitGradeAppealCommandValidator : AbstractValidator<SubmitGradeAppealCommand>
+{
+    public SubmitGradeAppealCommandValidator()
+    {
+        RuleFor(x => x.AttemptId).NotEmpty();
+        RuleFor(x => x.Reason).NotEmpty().MaximumLength(2000);
+    }
+}
+
+internal sealed class SubmitGradeAppealCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser) : IRequestHandler<SubmitGradeAppealCommand, GradeAppealDto>
+{
+    public async Task<GradeAppealDto> Handle(SubmitGradeAppealCommand request, CancellationToken cancellationToken)
+    {
+        var studentId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+
+        var attempt = await dbContext.ExamAttempts
+            .AsNoTracking()
+            .Include(a => a.Exam)
+            .SingleOrDefaultAsync(a => a.Id == request.AttemptId, cancellationToken)
+            ?? throw NotFoundException.For<ExamAttempt>(request.AttemptId);
+
+        if (attempt.StudentId != studentId)
+        {
+            throw new ForbiddenException("You can only appeal your own exam attempts.");
+        }
+
+        if (!attempt.IsFinished)
+        {
+            throw new DomainException("Cannot appeal an attempt that has not been submitted.");
+        }
+
+        var appeal = GradeAppeal.Create(
+            attempt.Id,
+            studentId,
+            attempt.Score ?? 0m,
+            request.Reason,
+            request.QuestionId);
+
+        dbContext.GradeAppeals.Add(appeal);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var studentName = await dbContext.Users.AsNoTracking()
+            .Where(u => u.Id == studentId)
+            .Select(u => u.FullName)
+            .SingleAsync(cancellationToken);
+
+        return new GradeAppealDto(
+            appeal.Id,
+            appeal.AttemptId,
+            attempt.Exam.Title,
+            appeal.QuestionId,
+            appeal.StudentId,
+            studentName,
+            appeal.Reason,
+            appeal.Status,
+            appeal.OriginalScore,
+            appeal.AdjustedScore,
+            appeal.TeacherResponse,
+            appeal.CreatedAt,
+            appeal.ResolvedAt);
+    }
+}
+
+public sealed record GetGradeAppealsQuery(AppealStatus? Status = null) : IRequest<IReadOnlyList<GradeAppealDto>>;
+
+internal sealed class GetGradeAppealsQueryHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser) : IRequestHandler<GetGradeAppealsQuery, IReadOnlyList<GradeAppealDto>>
+{
+    public async Task<IReadOnlyList<GradeAppealDto>> Handle(
+        GetGradeAppealsQuery request,
+        CancellationToken cancellationToken)
+    {
+        var query =
+            from ap in dbContext.GradeAppeals.AsNoTracking()
+            join att in dbContext.ExamAttempts.AsNoTracking() on ap.AttemptId equals att.Id
+            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on ap.StudentId equals u.Id
+            select new { Appeal = ap, ExamTitle = att.Exam.Title, StudentName = u.FullName };
+
+        if (currentUser.Role == UserRole.Student && currentUser.UserId.HasValue)
+        {
+            query = query.Where(x => x.Appeal.StudentId == currentUser.UserId.Value);
+        }
+
+        if (request.Status.HasValue)
+        {
+            query = query.Where(x => x.Appeal.Status == request.Status.Value);
+        }
+
+        return await query
+            .OrderByDescending(x => x.Appeal.CreatedAt)
+            .Take(100)
+            .Select(x => new GradeAppealDto(
+                x.Appeal.Id,
+                x.Appeal.AttemptId,
+                x.ExamTitle,
+                x.Appeal.QuestionId,
+                x.Appeal.StudentId,
+                x.StudentName,
+                x.Appeal.Reason,
+                x.Appeal.Status,
+                x.Appeal.OriginalScore,
+                x.Appeal.AdjustedScore,
+                x.Appeal.TeacherResponse,
+                x.Appeal.CreatedAt,
+                x.Appeal.ResolvedAt))
+            .ToListAsync(cancellationToken);
+    }
+}
+
+public sealed record ResolveGradeAppealCommand(
+    Guid AppealId,
+    bool Approve,
+    decimal? AdjustedScore,
+    string? TeacherResponse) : IRequest;
+
+internal sealed class ResolveGradeAppealCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<ResolveGradeAppealCommand>
+{
+    public async Task Handle(ResolveGradeAppealCommand request, CancellationToken cancellationToken)
+    {
+        var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        var now = timeProvider.GetUtcNow();
+
+        var appeal = await dbContext.GradeAppeals
+            .SingleOrDefaultAsync(a => a.Id == request.AppealId, cancellationToken)
+            ?? throw NotFoundException.For<GradeAppeal>(request.AppealId);
+
+        var attempt = await dbContext.ExamAttempts
+            .Include(a => a.Exam)
+            .SingleOrDefaultAsync(a => a.Id == appeal.AttemptId, cancellationToken)
+            ?? throw NotFoundException.For<ExamAttempt>(appeal.AttemptId);
+
+        appeal.Resolve(request.Approve, request.AdjustedScore, request.TeacherResponse, teacherId, now);
+
+        if (request.Approve && request.AdjustedScore.HasValue)
+        {
+            attempt.RecalculateScore(request.AdjustedScore.Value, attempt.Exam.PassScore);
+        }
+
+        dbContext.Notifications.Add(Notification.Create(
+            appeal.StudentId,
+            NotificationType.AppealResolved,
+            $"Grade appeal {(request.Approve ? "approved" : "reviewed")} — {attempt.Exam.Title}",
+            request.TeacherResponse ?? (request.Approve ? "Your score has been updated." : "Your original score was maintained."),
+            now,
+            $"/vi/student/attempts/{attempt.Id}/result"));
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+}
+
+// --- Anti-Cheat Flagged Review & Timeline ---
+
+public sealed record FlaggedAttemptDto(
+    Guid AttemptId,
+    Guid ExamId,
+    string ExamTitle,
+    Guid StudentId,
+    string StudentName,
+    string StudentEmail,
+    decimal Score,
+    decimal MaxScore,
+    int SuspiciousEventCount,
+    int SuspicionScore,
+    bool FlaggedForReview,
+    string? ReviewNotes,
+    DateTimeOffset? ReviewedAt,
+    DateTimeOffset? SubmittedAt);
+
+public sealed record GetFlaggedAttemptsQuery(Guid? ExamId = null, bool OnlyUnreviewed = false)
+    : IRequest<IReadOnlyList<FlaggedAttemptDto>>;
+
+internal sealed class GetFlaggedAttemptsQueryHandler(IAppDbContext dbContext)
+    : IRequestHandler<GetFlaggedAttemptsQuery, IReadOnlyList<FlaggedAttemptDto>>
+{
+    public async Task<IReadOnlyList<FlaggedAttemptDto>> Handle(
+        GetFlaggedAttemptsQuery request,
+        CancellationToken cancellationToken)
+    {
+        var query =
+            from att in dbContext.ExamAttempts.AsNoTracking()
+            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on att.StudentId equals u.Id
+            where att.FlaggedForReview || att.SuspiciousEventCount > 0
+            select new { Attempt = att, ExamTitle = att.Exam.Title, StudentName = u.FullName, StudentEmail = u.Email };
+
+        if (request.ExamId.HasValue)
+        {
+            query = query.Where(x => x.Attempt.ExamId == request.ExamId.Value);
+        }
+
+        if (request.OnlyUnreviewed)
+        {
+            query = query.Where(x => x.Attempt.ReviewedAt == null);
+        }
+
+        return await query
+            .OrderByDescending(x => x.Attempt.SuspicionScore)
+            .ThenByDescending(x => x.Attempt.SuspiciousEventCount)
+            .Take(100)
+            .Select(x => new FlaggedAttemptDto(
+                x.Attempt.Id,
+                x.Attempt.ExamId,
+                x.ExamTitle,
+                x.Attempt.StudentId,
+                x.StudentName,
+                x.StudentEmail,
+                x.Attempt.Score ?? 0m,
+                x.Attempt.MaxScore,
+                x.Attempt.SuspiciousEventCount,
+                x.Attempt.SuspicionScore,
+                x.Attempt.FlaggedForReview,
+                x.Attempt.ReviewNotes,
+                x.Attempt.ReviewedAt,
+                x.Attempt.SubmittedAt))
+            .ToListAsync(cancellationToken);
+    }
+}
+
+public sealed record ReviewFlaggedAttemptCommand(Guid AttemptId, string? Notes) : IRequest;
+
+internal sealed class ReviewFlaggedAttemptCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<ReviewFlaggedAttemptCommand>
+{
+    public async Task Handle(ReviewFlaggedAttemptCommand request, CancellationToken cancellationToken)
+    {
+        var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        var attempt = await dbContext.ExamAttempts
+            .SingleOrDefaultAsync(a => a.Id == request.AttemptId, cancellationToken)
+            ?? throw NotFoundException.For<ExamAttempt>(request.AttemptId);
+
+        attempt.MarkReviewed(teacherId, request.Notes, timeProvider.GetUtcNow());
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+}

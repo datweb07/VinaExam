@@ -105,6 +105,27 @@ public sealed class ExamsController(ISender sender) : ControllerBase
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetExamQuestionAnalyticsQuery(id), cancellationToken));
 
+    /// <summary>
+    /// Returns psychometric item analysis (Difficulty Index p, Discrimination Index D, and ShouldReview flag).
+    /// </summary>
+    [HttpGet("{id:guid}/item-analysis")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<ExamItemAnalysisDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ExamItemAnalysisDto>> GetItemAnalysis(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetExamItemAnalysisQuery(id), cancellationToken));
+
+    /// <summary>Exports submitted exam results as a UTF-8 CSV report.</summary>
+    [HttpGet("{id:guid}/report/csv")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [Produces("text/csv")]
+    public async Task<IActionResult> ExportReportCsv(Guid id, CancellationToken cancellationToken)
+    {
+        var (fileName, content) = await sender.Send(new ExportExamReportCsvQuery(id), cancellationToken);
+        return File(content, "text/csv; charset=utf-8", fileName);
+    }
+
     /// <summary>Lists per-student accommodations (extra time / attempts) for an exam.</summary>
     [HttpGet("{id:guid}/accommodations")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]

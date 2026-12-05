@@ -24,6 +24,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 017 | Design System tối giản kiểu Google (CSS Tokens + Radix UI) & Đa ngôn ngữ `react-i18next` (`/:lang/...`) | 9 |
 | 018 | Transactional Outbox cho Email, Thông báo Polling 30s, SHA-256 Reset Token & Ranh giới `.env` Frontend | 11 |
 | 019 | Strategy Pattern cho Chấm điểm 7 Loại Câu hỏi (`IQuestionGradingStrategy`) & Cấu hình Kỳ thi Mở rộng | 12 |
+| 020 | Psychometric Item Analysis (Nhóm 27% Cao/Thấp), Điểm Nghi ngờ Có Trọng số & Phúc khảo Audited | 13 |
 
 ---
 
@@ -174,3 +175,12 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - `ExamGrader` tra cứu strategy theo `Dictionary<QuestionType, IQuestionGradingStrategy>`, áp dụng điểm âm tùy chọn và kẹp tổng điểm tối thiểu `0`. Overload cũ `Grade(questions, selectedAnswers)` được giữ nguyên để đảm bảo tương thích ngược 100%.
 - `FillInTheBlankGradingStrategy` chuẩn hóa chuỗi bằng Unicode `FormD` để bỏ dấu tiếng Việt (kể cả `đ`/`Đ`) khi bật chế độ không phân biệt hoa thường/dấu.
 - `ExamAccommodation` tách thành bảng riêng `(ExamId, StudentId)` có unique index để cấp thêm thời gian/số lượt thi cho học sinh đặc biệt mà không làm phình bảng `Exams`.
+
+## ADR-020: Item Analysis (27% Upper/Lower), Weighted Suspicion Score & Audited Grade Appeals
+
+**Bối cảnh.** Giáo viên cần đánh giá chất lượng câu hỏi (không chỉ tỉ lệ đúng đơn thuần), chấm tự luận an toàn, xử lý phúc khảo có dấu vết kiểm toán và ưu tiên xem xét các bài thi đáng ngờ nhất.
+
+**Quyết định.**
+- **Item Analysis (`ItemAnalysisCalculator`):** Dùng chuẩn trắc nghiệm học (Kelley 27%): Độ khó $p = \frac{\text{số đúng}}{N}$, Độ phân biệt $D = p_{\text{top }27\%} - p_{\text{bottom }27\%}$. Câu hỏi có $D < 0.15$ (không phân loại được học sinh giỏi/yếu) hoặc $p < 0.25$ / $p > 0.90$ tự động gắn cờ `ShouldReview`.
+- **Weighted Suspicion Score:** Mỗi sự kiện chống gian lận có trọng số riêng (`ConcurrentSession` +40, `DeviceOrIpChanged` +30, `CopyPasteAttempt` +20, `TabSwitch` +15, `WindowBlur` +10, `RightClick`/`WindowResize` +5) thay vì đếm cào bằng, giúp giáo viên sắp xếp ưu tiên bài rủi ro cao nhất.
+- **Chấm tay & Phúc khảo:** Mọi cập nhật điểm tự luận và quyết định phúc khảo đều chạy trong cùng transaction tính lại `ExamAttempt.Score`, ghi `AuditLog` và tạo `Notification` cho học sinh.

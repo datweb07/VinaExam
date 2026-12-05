@@ -59,6 +59,15 @@ public sealed class ExamAttempt : Entity, IAuditableEntity
 
     public int SuspiciousEventCount { get; private set; }
 
+    /// <summary>Weighted anti-cheat suspicion score computed from recorded suspicious events.</summary>
+    public int SuspicionScore { get; private set; }
+
+    public string? ReviewNotes { get; private set; }
+
+    public Guid? ReviewedByTeacherId { get; private set; }
+
+    public DateTimeOffset? ReviewedAt { get; private set; }
+
     /// <summary>Optimistic concurrency token protecting concurrent submit / auto-submit races.</summary>
 #pragma warning disable CA1819 // EF Core rowversion token must be a byte[]
     public byte[] RowVersion { get; private set; } = [];
@@ -152,6 +161,38 @@ public sealed class ExamAttempt : Entity, IAuditableEntity
         ActiveSlot = Id == Guid.Empty ? Guid.NewGuid() : Id;
     }
 
+    public void RecalculateScore(decimal newScore, decimal passScore)
+    {
+        if (newScore < 0m)
+        {
+            throw new DomainException("Score cannot be negative.");
+        }
+
+        Score = newScore;
+        IsPassed = newScore >= passScore;
+    }
+
+    public void MarkReviewed(Guid teacherId, string? notes, DateTimeOffset now)
+    {
+        ReviewedByTeacherId = teacherId;
+        ReviewNotes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+        ReviewedAt = now;
+    }
+
+    public static int GetEventWeight(SuspiciousEventType eventType) =>
+        eventType switch
+        {
+            SuspiciousEventType.ConcurrentSession => 40,
+            SuspiciousEventType.DeviceOrIpChanged => 30,
+            SuspiciousEventType.CopyPasteAttempt => 20,
+            SuspiciousEventType.TabSwitch => 15,
+            SuspiciousEventType.FullscreenExit => 15,
+            SuspiciousEventType.WindowBlur => 10,
+            SuspiciousEventType.RightClick => 5,
+            SuspiciousEventType.WindowResize => 5,
+            _ => 10,
+        };
+
     public SuspiciousActivityLog RecordSuspiciousActivity(
         SuspiciousEventType eventType,
         string? details,
@@ -161,7 +202,8 @@ public sealed class ExamAttempt : Entity, IAuditableEntity
         var log = SuspiciousActivityLog.Create(Id, eventType, details, occurredAt);
         _suspiciousActivities.Add(log);
         SuspiciousEventCount++;
-        if (SuspiciousEventCount >= Math.Max(1, flagThreshold))
+        SuspicionScore += GetEventWeight(eventType);
+        if (SuspiciousEventCount >= Math.Max(1, flagThreshold) || SuspicionScore >= 40)
         {
             FlaggedForReview = true;
         }

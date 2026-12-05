@@ -405,3 +405,79 @@ export interface DeletedRecordDto {
   label: string;
   deletedAt?: string | null;
 }
+
+export interface ManualGradingItemDto {
+  answerId: string;
+  attemptId: string;
+  examId: string;
+  examTitle: string;
+  studentId: string;
+  studentName: string;
+  questionId: string;
+  questionContent: string;
+  studentTextAnswer?: string | null;
+  maxPoints: number;
+  earnedPoints?: number | null;
+  teacherComment?: string | null;
+  requiresManualGrading: boolean;
+  submittedAt?: string | null;
+}
+
+export interface ManualGradingQueueResponse {
+  pendingCount: number;
+  gradedCount: number;
+  items: ManualGradingItemDto[];
+}
+
+export type AppealStatus = 'Pending' | 'Approved' | 'Rejected';
+
+export interface GradeAppealDto {
+  id: string;
+  attemptId: string;
+  examTitle: string;
+  questionId?: string | null;
+  studentId: string;
+  studentName: string;
+  reason: string;
+  status: AppealStatus;
+  originalScore: number;
+  adjustedScore?: number | null;
+  teacherResponse?: string | null;
+  createdAt: string;
+  resolvedAt?: string | null;
+}
+
+export interface FlaggedAttemptDto {
+  attemptId: string;
+  examId: string;
+  examTitle: string;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  score: number;
+  maxScore: number;
+  suspiciousEventCount: number;
+  suspicionScore: number;
+  flaggedForReview: boolean;
+  reviewNotes?: string | null;
+  reviewedAt?: string | null;
+  submittedAt?: string | null;
+}
+
+export interface ItemAnalysisRowDto {
+  questionId: string;
+  topicName: string;
+  content: string;
+  sampleSize: number;
+  difficultyIndex: number;
+  discriminationIndex: number;
+  shouldReview: boolean;
+  recommendation: string;
+}
+
+export interface ExamItemAnalysisDto {
+  examId: string;
+  examTitle: string;
+  totalAttempts: number;
+  items: ItemAnalysisRowDto[];
+}

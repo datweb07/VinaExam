@@ -53,6 +53,8 @@ public interface IAppDbContext
 
     DbSet<SuspiciousActivityLog> SuspiciousActivityLogs { get; }
 
+    DbSet<GradeAppeal> GradeAppeals { get; }
+
     DbSet<Course> Courses { get; }
 
     DbSet<Classroom> Classrooms { get; }

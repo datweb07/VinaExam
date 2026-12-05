@@ -176,22 +176,41 @@ export function TakeExamPage() {
     return () => clearInterval(interval);
   }, [saveAnswers]);
 
-  // Anti-cheat: report tab switches to server.
+  // Anti-cheat: report tab switches, copy/paste attempts, and right-click context menu to server.
   useEffect(() => {
     if (!attemptId) return;
+    const reportEvent = (eventType: string, details: string) => {
+      api
+        .post<{ suspiciousEventCount: number }>(`/attempts/${attemptId}/suspicious-events`, {
+          eventType,
+          details,
+        })
+        .then((res) => setTabWarnings(res.data.suspiciousEventCount))
+        .catch(() => {});
+    };
+
     function onVisibilityChange() {
-      if (document.hidden) {
-        api
-          .post<{ suspiciousEventCount: number }>(`/attempts/${attemptId}/suspicious-events`, {
-            eventType: 'TabSwitch',
-            details: 'Student switched browser tab',
-          })
-          .then((res) => setTabWarnings(res.data.suspiciousEventCount))
-          .catch(() => {});
-      }
+      if (document.hidden) reportEvent('TabSwitch', 'Student switched browser tab');
     }
+    function onCopyOrPaste(e: ClipboardEvent) {
+      e.preventDefault();
+      reportEvent('CopyPasteAttempt', `Attempted ${e.type} during exam`);
+    }
+    function onContextMenu(e: MouseEvent) {
+      e.preventDefault();
+      reportEvent('RightClick', 'Opened context menu during exam');
+    }
+
     document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('copy', onCopyOrPaste);
+    document.addEventListener('paste', onCopyOrPaste);
+    document.addEventListener('contextmenu', onContextMenu);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      document.removeEventListener('copy', onCopyOrPaste);
+      document.removeEventListener('paste', onCopyOrPaste);
+      document.removeEventListener('contextmenu', onContextMenu);
+    };
   }, [attemptId]);
 
   const questions = paper?.questions ?? [];
