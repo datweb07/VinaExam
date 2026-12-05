@@ -70,6 +70,7 @@ internal static class DependencyInjection
 
     public static WebApplication UsePresentation(this WebApplication app)
     {
+        app.UseSecurityHeaders();
         app.UseExceptionHandler();
         app.UseStatusCodePages(); // empty 401/403/404/405... responses become ProblemDetails too
         app.UseSerilogRequestLogging();
