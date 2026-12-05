@@ -6,7 +6,8 @@ public sealed record AuthUserDto(
     Guid Id,
     string Email,
     string FullName,
-    UserRole Role);
+    UserRole Role,
+    string? AvatarUrl = null);
 
 public sealed record AuthResponse(
     string AccessToken,

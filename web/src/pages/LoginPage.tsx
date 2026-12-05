@@ -1,7 +1,7 @@
 import { AlertCircle, Eye, EyeOff, GraduationCap, Moon, Sun } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { defaultRouteForRole } from '../components/RoleGuard';
 import { Button, Card, IconButton, Input } from '../components/ui';
 import { useLocale } from '../i18n/useLocale';
@@ -150,6 +150,12 @@ export function LoginPage() {
             <Button type="submit" loading={loading} className="w-full mt-2">
               {loading ? t('auth.signingIn') : t('auth.signInButton')}
             </Button>
+
+            <div className="text-center pt-1">
+              <Link to={to('/forgot-password')} className="text-ds-xs font-medium text-info hover:underline">
+                {t('auth.forgotPassword')}
+              </Link>
+            </div>
           </form>
         </Card>
       </main>

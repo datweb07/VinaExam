@@ -61,4 +61,23 @@ public sealed class UsersController(
         var created = await sender.Send(command, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = created.Id, version = "1" }, created);
     }
+
+    /// <summary>Bulk imports users from a CSV file (columns: Email,FullName,Password,Role). Atomic validation.</summary>
+    [HttpPost("import")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [RequestSizeLimit(5 * 1024 * 1024)]
+    [ProducesResponseType<ImportUsersResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<ImportUsersResult>> ImportCsv(
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new ProblemDetails { Status = 400, Title = "CSV file is required." });
+        }
+
+        await using var stream = file.OpenReadStream();
+        return Ok(await sender.Send(new ImportUsersCsvCommand(stream), cancellationToken));
+    }
 }

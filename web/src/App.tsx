@@ -5,15 +5,18 @@ import { defaultRouteForRole, RoleGuard } from './components/RoleGuard';
 import { buildLocalePath, getStoredLocale } from './i18n';
 import { useLocale } from './i18n/useLocale';
 import { useAuth } from './lib/auth';
+import { AdminAuditLogsPage } from './pages/AdminAuditLogsPage';
 import { AdminClassesPage } from './pages/AdminClassesPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminInvoicesPage } from './pages/AdminInvoicesPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
 import { AttemptResultPage } from './pages/AttemptResultPage';
 import { DesignSystemPage } from './pages/DesignSystemPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { ParentDashboardPage } from './pages/ParentDashboardPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { StudentExamsPage } from './pages/StudentExamsPage';
 import { TakeExamPage } from './pages/TakeExamPage';
@@ -53,6 +56,8 @@ export function App() {
 
       <Route path="/:lang" element={<LocaleWrapper />}>
         <Route path="login" element={<LoginRoute />} />
+        <Route path="forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="reset-password" element={<ResetPasswordPage />} />
 
         {/* Focused Exam Taking Mode (no distracting sidebar/top-nav) */}
         <Route
@@ -157,6 +162,14 @@ export function App() {
             element={
               <RoleGuard allowedRoles={['Admin']}>
                 <AdminInvoicesPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="admin/audit-logs"
+            element={
+              <RoleGuard allowedRoles={['Admin']}>
+                <AdminAuditLogsPage />
               </RoleGuard>
             }
           />

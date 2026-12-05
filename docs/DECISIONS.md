@@ -22,6 +22,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 015 | An toàn đồng thời khi làm/nộp bài: `ActiveSlot`, `RowVersion` và chấm điểm một phần | 3 |
 | 016 | Sổ cái học phí bất biến (Append-only Ledger) & Webhook SePay Idempotent | 6 |
 | 017 | Design System tối giản kiểu Google (CSS Tokens + Radix UI) & Đa ngôn ngữ `react-i18next` (`/:lang/...`) | 9 |
+| 018 | Transactional Outbox cho Email, Thông báo Polling 30s, SHA-256 Reset Token & Ranh giới `.env` Frontend | 11 |
 
 ---
 
@@ -152,3 +153,13 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Đa ngôn ngữ với `react-i18next` & URL Prefix `/:lang/...`:** Lưu từ điển tập trung tại `web/src/messages/vi.json` và `web/src/messages/en.json`. `LocaleWrapper` đồng bộ `:lang` giữa URL, `i18n.language`, `document.documentElement.lang` và `localStorage`; mọi đường dẫn cũ không có prefix (ví dụ `/student/exams`) tự động chuyển hướng sang `/vi/student/exams` để giữ tương thích ngược 100%.
 
 **Đánh đổi.** Thêm một lớp bọc route `/:lang` nên các liên kết nội bộ dùng helper `useLocale().to(...)`. Đổi lại URL rõ ràng, chia sẻ link giữ đúng ngôn ngữ và sẵn sàng cho SEO/đa khu vực.
+
+## ADR-018: Transactional Outbox cho Email, Thông báo Polling 30s & Ranh giới `.env` Frontend
+
+**Bối cảnh.** Chức năng Quên mật khẩu và Thông báo cần gửi email đáng tin cậy qua Mailpit/SMTP mà không làm chậm hoặc gây lỗi transaction chính; đồng thời cần hiển thị thông báo in-app ở top bar mà không over-engineer.
+
+**Quyết định.**
+- **Transactional Outbox (`OutboxMessages` + `OutboxEmailWorker`):** Thay vì gọi SMTP trực tiếp trong HTTP request handler, handler lưu `OutboxMessage` trong cùng transaction DB với thay đổi nghiệp vụ. `OutboxEmailWorker` (`BackgroundService`) quét định kỳ mỗi 10 giây, gửi qua `IEmailSender` và retry tối đa 5 lần nếu SMTP tạm thời gián đoạn.
+- **Thông báo Polling 30s thay vì SignalR/SSE:** Ở quy mô trung tâm đào tạo, polling `GET /api/v1/notifications` mỗi 30 giây qua TanStack Query (`refetchInterval: 30000`) đơn giản, stateless, không cần sticky session hay Redis backplane khi scale ngang API. Khi cần real-time dưới 1 giây có thể bổ sung SSE sau.
+- **Password Reset Token chỉ lưu SHA-256 hash:** Áp dụng cùng nguyên tắc với `RefreshToken` (ADR-012) — token gốc gửi qua email, DB chỉ giữ hash + hạn 30 phút, dùng 1 lần và thu hồi toàn bộ refresh token đang hoạt động sau khi đặt lại mật khẩu; `POST /auth/forgot-password` luôn trả 204 để chống dò email (email enumeration).
+- **Ranh giới bảo mật `.env` Frontend:** Mọi API key/secret (`SePay`, `SMTP`, `Cloudinary`, `JWT`, `SQL Server`) chỉ tồn tại ở backend (`D:\VinaExam\.env`). `web/.env.example` chỉ chứa cấu hình công khai `VITE_API_BASE_URL=/api/v1` vì Vite nhúng mọi biến `VITE_*` thẳng vào JS bundle trình duyệt.

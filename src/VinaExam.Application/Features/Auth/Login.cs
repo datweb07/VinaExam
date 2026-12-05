@@ -109,6 +109,6 @@ internal sealed class LoginCommandHandler(
             accessToken.ExpiresAt,
             refreshToken.RawToken,
             refreshToken.ExpiresAt,
-            new AuthUserDto(user.Id, user.Email, user.FullName, user.Role));
+            new AuthUserDto(user.Id, user.Email, user.FullName, user.Role, user.AvatarUrl));
     }
 }

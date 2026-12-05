@@ -21,6 +21,8 @@ public sealed class User : Entity, IAuditableEntity, ISoftDeletable, IAuditLogge
 
     public string FullName { get; private set; } = string.Empty;
 
+    public string? AvatarUrl { get; private set; }
+
     [AuditMasked]
     public string PasswordHash { get; private set; } = string.Empty;
 
@@ -98,6 +100,11 @@ public sealed class User : Entity, IAuditableEntity, ISoftDeletable, IAuditLogge
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fullName);
         FullName = fullName.Trim();
+    }
+
+    public void SetAvatarUrl(string? avatarUrl)
+    {
+        AvatarUrl = string.IsNullOrWhiteSpace(avatarUrl) ? null : avatarUrl.Trim();
     }
 
     public void Deactivate() => IsActive = false;

@@ -63,6 +63,7 @@
     "adminClasses": "Lớp & Lịch học",
     "adminInvoices": "Học phí & VietQR",
     "adminUsers": "Người dùng",
+    "adminAuditLogs": "Nhật ký & Khôi phục",
     "parentChildren": "Theo dõi con",
     "parentInvoices": "Học phí của con",
     "profile": "Hồ sơ cá nhân",
@@ -81,7 +82,18 @@
     "emailRequired": "Vui lòng nhập địa chỉ email hợp lệ.",
     "passwordRequired": "Vui lòng nhập mật khẩu.",
     "signedOut": "Đã đăng xuất khỏi hệ thống.",
-    "sessionExpired": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+    "sessionExpired": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+    "forgotPassword": "Quên mật khẩu?",
+    "forgotTitle": "Khôi phục mật khẩu",
+    "forgotSubtitle": "Nhập email tài khoản của bạn để nhận liên kết đặt lại mật khẩu.",
+    "sendResetLink": "Gửi liên kết đặt lại",
+    "resetLinkSent": "Nếu email tồn tại trong hệ thống, liên kết đặt lại mật khẩu đã được gửi vào hộp thư của bạn.",
+    "resetTitle": "Đặt lại mật khẩu",
+    "resetSubtitle": "Nhập mật khẩu mới cho tài khoản của bạn.",
+    "resetButton": "Đặt lại mật khẩu",
+    "resetSuccess": "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.",
+    "backToLogin": "Quay lại đăng nhập",
+    "invalidResetLink": "Liên kết đặt lại mật khẩu không hợp lệ hoặc bị thiếu token."
   },
   "profile": {
     "title": "Hồ sơ cá nhân",
@@ -100,7 +112,15 @@
     "updatePassword": "Cập nhật mật khẩu",
     "passwordMismatch": "Mật khẩu xác nhận không khớp.",
     "passwordTooShort": "Mật khẩu mới phải có ít nhất 8 ký tự.",
-    "passwordChanged": "Đã cập nhật mật khẩu thành công."
+    "passwordChanged": "Đã cập nhật mật khẩu thành công.",
+    "profileUpdated": "Đã cập nhật thông tin hồ sơ.",
+    "avatarUpdated": "Đã cập nhật ảnh đại diện.",
+    "uploadAvatar": "Đổi ảnh đại diện",
+    "notifPrefsTitle": "Tùy chọn thông báo",
+    "notifPrefsSubtitle": "Chọn các loại thông báo bạn muốn nhận trong ứng dụng và qua email.",
+    "inApp": "Trong ứng dụng",
+    "emailChannel": "Email",
+    "prefsSaved": "Đã lưu tùy chọn thông báo."
   },
   "dashboard": {
     "welcome": "Xin chào, {{name}}",
@@ -411,8 +431,43 @@
     "createdAt": "Ngày tạo",
     "password": "Mật khẩu khởi tạo",
     "userCreated": "Đã tạo tài khoản người dùng mới.",
+    "importCsv": "Import CSV",
+    "importCsvSuccess": "Đã import thành công {{count}} người dùng.",
+    "importCsvErrors": "Import thất bại ({{count}} dòng lỗi)",
     "searchPlaceholder": "Tìm theo tên hoặc email...",
     "noUsers": "Không tìm thấy người dùng nào."
+  },
+  "notifications": {
+    "markAllRead": "Đánh dấu tất cả đã đọc",
+    "unreadCount": "{{count}} chưa đọc",
+    "types": {
+      "System": "Thông báo hệ thống",
+      "ExamUpcoming": "Kỳ thi sắp mở",
+      "GradePublished": "Công bố điểm",
+      "AssignmentDue": "Bài tập sắp đến hạn",
+      "InvoiceIssued": "Hóa đơn mới",
+      "InvoiceOverdue": "Hóa đơn quá hạn",
+      "PaymentSucceeded": "Thanh toán thành công",
+      "AppealResolved": "Phúc khảo được xử lý"
+    }
+  },
+  "audit": {
+    "title": "Nhật ký hệ thống & Khôi phục",
+    "subtitle": "Theo dõi toàn bộ thao tác nhạy cảm (Audit Log) và khôi phục các bản ghi đã xóa mềm.",
+    "logsTab": "Nhật ký kiểm toán",
+    "recycleTab": "Bản ghi đã xóa mềm",
+    "entity": "Đối tượng",
+    "action": "Hành động",
+    "actor": "Người thực hiện",
+    "time": "Thời gian",
+    "changes": "Thay đổi (Trước / Sau)",
+    "noLogs": "Không có bản ghi nhật ký nào.",
+    "restore": "Khôi phục",
+    "restoreConfirmTitle": "Khôi phục bản ghi này?",
+    "restoreConfirmDesc": "Bản ghi sẽ hiển thị trở lại trong hệ thống và thao tác khôi phục sẽ được ghi vào Audit Log.",
+    "restoredSuccess": "Đã khôi phục bản ghi thành công.",
+    "noDeletedRecords": "Không có bản ghi nào đã xóa mềm trong mục này.",
+    "deletedAt": "Thời điểm xóa"
   },
   "difficulty": {
     "Easy": "Dễ",
