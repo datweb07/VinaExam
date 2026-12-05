@@ -5,6 +5,7 @@ export interface AuthUser {
   email: string;
   fullName: string;
   role: UserRole;
+  avatarUrl?: string | null;
 }
 
 export interface UserDto {
@@ -320,4 +321,57 @@ export interface ChildOverviewDto {
     isPassed: boolean;
     submittedAt?: string | null;
   }>;
+}
+
+export type NotificationType =
+  | 'System'
+  | 'ExamUpcoming'
+  | 'GradePublished'
+  | 'AssignmentDue'
+  | 'InvoiceIssued'
+  | 'InvoiceOverdue'
+  | 'PaymentSucceeded'
+  | 'AppealResolved';
+
+export interface NotificationDto {
+  id: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  linkUrl?: string | null;
+  isRead: boolean;
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export interface NotificationFeedResponse {
+  unreadCount: number;
+  page: PagedResult<NotificationDto>;
+}
+
+export interface NotificationPreferenceDto {
+  type: NotificationType;
+  inAppEnabled: boolean;
+  emailEnabled: boolean;
+}
+
+export interface AuditLogDto {
+  id: string;
+  userId?: string | null;
+  userEmail?: string | null;
+  action: string;
+  entityName: string;
+  entityId: string;
+  oldValues?: string | null;
+  newValues?: string | null;
+  ipAddress?: string | null;
+  traceId?: string | null;
+  occurredAt: string;
+}
+
+export interface DeletedRecordDto {
+  id: string;
+  entityType: string;
+  label: string;
+  deletedAt?: string | null;
 }

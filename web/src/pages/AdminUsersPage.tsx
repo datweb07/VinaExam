@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Search, UserPlus, Users, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Search, Upload, UserPlus, Users, XCircle } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -7,6 +7,7 @@ import {
   Badge,
   Breadcrumb,
   Button,
+  Card,
   Chip,
   DataTable,
   Dialog,
@@ -39,6 +40,29 @@ export function AdminUsersPage() {
   const [role, setRole] = useState<UserRole>('Student');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [importErrors, setImportErrors] = useState<Array<{ rowNumber: number; message: string }>>([]);
+
+  async function handleImportCsv(file: File | undefined) {
+    if (!file) return;
+    setImportErrors([]);
+    const form = new FormData();
+    form.append('file', file);
+    try {
+      const { data } = await api.post<{
+        importedCount: number;
+        failedCount: number;
+        errors: Array<{ rowNumber: number; message: string }>;
+      }>('/users/import', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      if (data.failedCount > 0) {
+        setImportErrors(data.errors);
+      } else {
+        toast({ tone: 'success', title: t('users.importCsvSuccess', { count: data.importedCount }) });
+        void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      }
+    } catch (err) {
+      toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) });
+    }
+  }
 
   const usersQuery = useQuery({
     queryKey: ['admin-users', page, roleFilter, search],
@@ -149,19 +173,56 @@ export function AdminUsersPage() {
           <p className="mt-1 text-ds-sm text-fg-secondary">{t('users.subtitle')}</p>
         </div>
 
-        <Button
-          variant="primary"
-          size="sm"
-          leftIcon={<UserPlus className="h-4 w-4" />}
-          onClick={() => {
-            setFieldErrors({});
-            setFormError(null);
-            setCreateOpen(true);
-          }}
-        >
-          {t('users.createUser')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-pill border border-border bg-bg px-3.5 text-ds-xs font-medium text-fg hover:bg-surface-hover transition-colors">
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t('users.importCsv')}</span>
+            <input
+              type="file"
+              accept=".csv"
+              className="hidden"
+              onChange={(e) => {
+                void handleImportCsv(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          <Button
+            variant="primary"
+            size="sm"
+            leftIcon={<UserPlus className="h-4 w-4" />}
+            onClick={() => {
+              setFieldErrors({});
+              setFormError(null);
+              setCreateOpen(true);
+            }}
+          >
+            {t('users.createUser')}
+          </Button>
+        </div>
       </div>
+
+      {importErrors.length > 0 && (
+        <Card className="border-danger/40 bg-danger-bg/40 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-ds-sm font-semibold text-danger">
+              <AlertCircle className="h-4 w-4" aria-hidden="true" />
+              {t('users.importCsvErrors', { count: importErrors.length })}
+            </div>
+            <Button variant="text" size="sm" onClick={() => setImportErrors([])}>
+              {t('common.close')}
+            </Button>
+          </div>
+          <ul className="max-h-40 overflow-y-auto space-y-1 text-ds-xs text-fg">
+            {importErrors.map((err, idx) => (
+              <li key={`${err.rowNumber}-${idx}`}>
+                <strong className="text-danger">{t('questions.rowNumber', { row: err.rowNumber })}:</strong>{' '}
+                {err.message}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

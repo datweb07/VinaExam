@@ -7,6 +7,7 @@ using VinaExam.Domain.Billing;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
+using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Questions;
 using VinaExam.Domain.Users;
 
@@ -23,7 +24,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
+
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
+    public DbSet<Notification> Notifications => Set<Notification>();
+
+    public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
+
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     public DbSet<Subject> Subjects => Set<Subject>();
 
@@ -66,6 +75,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
 
     public void ClearChangeTracker() => ChangeTracker.Clear();
+
+    public void RestoreSoftDeleted(ISoftDeletable entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        var entry = Entry(entity);
+        entry.Property(nameof(ISoftDeletable.IsDeleted)).CurrentValue = false;
+        entry.Property(nameof(ISoftDeletable.DeletedAt)).CurrentValue = null;
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

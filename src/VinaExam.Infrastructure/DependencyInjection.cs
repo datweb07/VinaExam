@@ -61,6 +61,7 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.AddHostedService<AutoSubmitExpiredAttemptsWorker>();
+        services.AddHostedService<OutboxEmailWorker>();
 
         services.AddSingleton<IFileStorageService>(sp =>
         {

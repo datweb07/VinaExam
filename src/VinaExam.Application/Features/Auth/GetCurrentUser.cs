@@ -18,7 +18,7 @@ internal sealed class GetCurrentUserQueryHandler(
         return await dbContext.Users
             .AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => new AuthUserDto(u.Id, u.Email, u.FullName, u.Role))
+            .Select(u => new AuthUserDto(u.Id, u.Email, u.FullName, u.Role, u.AvatarUrl))
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new UnauthorizedException("User not found.");
     }

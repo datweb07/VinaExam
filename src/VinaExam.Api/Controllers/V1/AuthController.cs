@@ -87,4 +87,61 @@ public sealed class AuthController(ISender sender) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<AuthUserDto>> Me(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetCurrentUserQuery(), cancellationToken));
+
+    /// <summary>Updates the authenticated user's profile name.</summary>
+    [HttpPut("me")]
+    [Authorize]
+    [ProducesResponseType<AuthUserDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AuthUserDto>> UpdateProfile(
+        [FromBody] UpdateProfileCommand command,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(command, cancellationToken));
+
+    /// <summary>Uploads a profile avatar image for the authenticated user.</summary>
+    [HttpPost("me/avatar")]
+    [Authorize]
+    [RequestSizeLimit(5 * 1024 * 1024)]
+    [ProducesResponseType<AuthUserDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<AuthUserDto>> UploadAvatar(
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new ProblemDetails { Status = 400, Title = "Avatar file is required." });
+        }
+
+        await using var stream = file.OpenReadStream();
+        return Ok(await sender.Send(
+            new UploadAvatarCommand(stream, file.FileName, file.ContentType),
+            cancellationToken));
+    }
+
+    /// <summary>Initiates a password reset flow and enqueues a reset email via the transactional outbox.</summary>
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitSettings.AuthPolicyName)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ForgotPassword(
+        [FromBody] ForgotPasswordCommand command,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(command, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Resets a user's password using a valid one-time reset token and revokes active sessions.</summary>
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitSettings.AuthPolicyName)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordCommand command,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(command, cancellationToken);
+        return NoContent();
+    }
 }

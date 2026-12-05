@@ -63,6 +63,7 @@
     "adminClasses": "Classes & Schedule",
     "adminInvoices": "Tuition & VietQR",
     "adminUsers": "Users",
+    "adminAuditLogs": "Audit Logs & Restore",
     "parentChildren": "My Children",
     "parentInvoices": "Tuition & Invoices",
     "profile": "Profile",
@@ -81,7 +82,18 @@
     "emailRequired": "Please enter a valid email address.",
     "passwordRequired": "Please enter your password.",
     "signedOut": "You have been signed out.",
-    "sessionExpired": "Your session has expired. Please sign in again."
+    "sessionExpired": "Your session has expired. Please sign in again.",
+    "forgotPassword": "Forgot password?",
+    "forgotTitle": "Reset your password",
+    "forgotSubtitle": "Enter your account email and we will send you a password reset link.",
+    "sendResetLink": "Send reset link",
+    "resetLinkSent": "If an account exists for that email, a password reset link has been sent.",
+    "resetTitle": "Set new password",
+    "resetSubtitle": "Choose a strong new password for your account.",
+    "resetButton": "Reset password",
+    "resetSuccess": "Your password has been reset. You can now sign in with your new password.",
+    "backToLogin": "Back to sign in",
+    "invalidResetLink": "The password reset link is invalid or missing a token."
   },
   "profile": {
     "title": "Profile",
@@ -100,7 +112,15 @@
     "updatePassword": "Update password",
     "passwordMismatch": "Confirmation password does not match.",
     "passwordTooShort": "New password must be at least 8 characters.",
-    "passwordChanged": "Password updated successfully."
+    "passwordChanged": "Password updated successfully.",
+    "profileUpdated": "Profile updated successfully.",
+    "avatarUpdated": "Avatar updated successfully.",
+    "uploadAvatar": "Change avatar",
+    "notifPrefsTitle": "Notification preferences",
+    "notifPrefsSubtitle": "Choose which notifications you receive in-app and by email.",
+    "inApp": "In-app",
+    "emailChannel": "Email",
+    "prefsSaved": "Notification preferences saved."
   },
   "dashboard": {
     "welcome": "Welcome, {{name}}",
@@ -411,8 +431,43 @@
     "createdAt": "Created at",
     "password": "Initial password",
     "userCreated": "User account created.",
+    "importCsv": "Import CSV",
+    "importCsvSuccess": "Successfully imported {{count}} users.",
+    "importCsvErrors": "Import failed ({{count}} invalid rows)",
     "searchPlaceholder": "Search by name or email...",
     "noUsers": "No users found."
+  },
+  "notifications": {
+    "markAllRead": "Mark all as read",
+    "unreadCount": "{{count}} unread",
+    "types": {
+      "System": "System updates",
+      "ExamUpcoming": "Upcoming exams",
+      "GradePublished": "Published grades",
+      "AssignmentDue": "Assignment deadlines",
+      "InvoiceIssued": "New invoices",
+      "InvoiceOverdue": "Overdue invoices",
+      "PaymentSucceeded": "Payment confirmations",
+      "AppealResolved": "Appeal outcomes"
+    }
+  },
+  "audit": {
+    "title": "Audit Logs & Recovery",
+    "subtitle": "Inspect the immutable audit trail and restore soft-deleted records.",
+    "logsTab": "Audit Logs",
+    "recycleTab": "Deleted Records",
+    "entity": "Entity",
+    "action": "Action",
+    "actor": "Actor",
+    "time": "Timestamp",
+    "changes": "Changes (Before / After)",
+    "noLogs": "No audit log entries found.",
+    "restore": "Restore",
+    "restoreConfirmTitle": "Restore this record?",
+    "restoreConfirmDesc": "The record will become active again and the restore action will be logged.",
+    "restoredSuccess": "Record restored successfully.",
+    "noDeletedRecords": "No soft-deleted records found in this category.",
+    "deletedAt": "Deleted at"
   },
   "difficulty": {
     "Easy": "Easy",

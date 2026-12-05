@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Billing;
+using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
+using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Questions;
 using VinaExam.Domain.Users;
 
@@ -19,7 +21,15 @@ public interface IAppDbContext
 
     DbSet<RefreshToken> RefreshTokens { get; }
 
+    DbSet<PasswordResetToken> PasswordResetTokens { get; }
+
     DbSet<AuditLog> AuditLogs { get; }
+
+    DbSet<Notification> Notifications { get; }
+
+    DbSet<NotificationPreference> NotificationPreferences { get; }
+
+    DbSet<OutboxMessage> OutboxMessages { get; }
 
     DbSet<Subject> Subjects { get; }
 
@@ -62,6 +72,8 @@ public interface IAppDbContext
     DbSet<LedgerEntry> LedgerEntries { get; }
 
     void ClearChangeTracker();
+
+    void RestoreSoftDeleted(ISoftDeletable entity);
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

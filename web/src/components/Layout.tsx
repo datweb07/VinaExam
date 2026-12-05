@@ -1,7 +1,9 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   BookOpen,
   CalendarDays,
+  CheckCheck,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -14,6 +16,7 @@ import {
   Palette,
   Receipt,
   Search,
+  ShieldCheck,
   Sun,
   User as UserIcon,
   Users,
@@ -22,10 +25,11 @@ import { FormEvent, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useLocale } from '../i18n/useLocale';
+import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/cn';
 import { useTheme } from '../lib/theme';
-import type { UserRole } from '../lib/types';
+import type { NotificationFeedResponse, UserRole } from '../lib/types';
 import { Avatar, Drawer, DropdownMenu, IconButton, Tooltip, useToast } from './ui';
 import { defaultRouteForRole } from './RoleGuard';
 
@@ -53,10 +57,32 @@ export function Layout() {
   const { resolvedTheme, toggleTheme } = useTheme();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const [collapsed, setCollapsed] = useState<boolean>(getInitialCollapsed);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const notifQuery = useQuery({
+    queryKey: ['my-notifications'],
+    queryFn: async () => (await api.get<NotificationFeedResponse>('/notifications?page=1&pageSize=8')).data,
+    enabled: Boolean(user),
+    refetchInterval: 30000,
+  });
+
+  const markReadMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await api.post(`/notifications/${id}/read`);
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['my-notifications'] }),
+  });
+
+  const markAllReadMutation = useMutation({
+    mutationFn: async () => {
+      await api.post('/notifications/read-all');
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['my-notifications'] }),
+  });
 
   function toggleCollapsed() {
     setCollapsed((prev) => {
@@ -101,13 +127,15 @@ export function Layout() {
         { label: t('nav.adminClasses'), to: to('/admin/classes'), icon: <CalendarDays className="h-4 w-4" /> },
         { label: t('nav.adminInvoices'), to: to('/admin/invoices'), icon: <Receipt className="h-4 w-4" /> },
         { label: t('nav.teacherQuestions'), to: to('/teacher/questions'), icon: <FileQuestion className="h-4 w-4" /> },
-        { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> }
+        { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> },
+        { label: t('nav.adminAuditLogs'), to: to('/admin/audit-logs'), icon: <ShieldCheck className="h-4 w-4" /> }
       );
     } else if (role === 'Teacher') {
       items.push(
         { label: t('nav.dashboard'), to: to('/teacher'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
         { label: t('nav.teacherQuestions'), to: to('/teacher/questions'), icon: <FileQuestion className="h-4 w-4" /> },
-        { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> }
+        { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> },
+        { label: t('nav.adminAuditLogs'), to: to('/admin/audit-logs'), icon: <ShieldCheck className="h-4 w-4" /> }
       );
     } else if (role === 'Student') {
       items.push(
@@ -258,23 +286,46 @@ export function Layout() {
               </IconButton>
             </Tooltip>
 
-            {/* Notifications */}
+            {/* Live Notifications Bell */}
             <DropdownMenu
               trigger={
-                <IconButton aria-label={t('common.notifications')}>
-                  <Bell className="h-4 w-4" aria-hidden="true" />
-                </IconButton>
+                <div className="relative">
+                  <IconButton aria-label={t('common.notifications')}>
+                    <Bell className="h-4 w-4" aria-hidden="true" />
+                  </IconButton>
+                  {(notifQuery.data?.unreadCount ?? 0) > 0 && (
+                    <span className="pointer-events-none absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
+                      {notifQuery.data!.unreadCount > 9 ? '9+' : notifQuery.data!.unreadCount}
+                    </span>
+                  )}
+                </div>
               }
               header={
-                <div className="text-ds-sm font-semibold text-fg">{t('common.notifications')}</div>
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-ds-sm font-semibold text-fg">{t('common.notifications')}</span>
+                  {(notifQuery.data?.unreadCount ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => markAllReadMutation.mutate()}
+                      className="inline-flex items-center gap-1 text-ds-xs font-medium text-info hover:underline"
+                    >
+                      <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t('notifications.markAllRead')}
+                    </button>
+                  )}
+                </div>
               }
-              items={[
-                {
-                  label: t('common.noNotifications'),
-                  disabled: true,
-                  onSelect: () => {},
-                },
-              ]}
+              items={
+                (notifQuery.data?.page.items.length ?? 0) === 0
+                  ? [{ label: t('common.noNotifications'), disabled: true, onSelect: () => {} }]
+                  : notifQuery.data!.page.items.map((n) => ({
+                      label: `${n.isRead ? '' : '• '}${n.title}`,
+                      onSelect: () => {
+                        if (!n.isRead) markReadMutation.mutate(n.id);
+                        if (n.linkUrl) navigate(n.linkUrl);
+                      },
+                    }))
+              }
             />
 
             {/* User Avatar Menu */}
@@ -286,7 +337,7 @@ export function Layout() {
                     aria-label={user.fullName}
                     className="ml-1 flex items-center gap-2 rounded-pill p-0.5 pr-2 hover:bg-surface-hover transition-colors"
                   >
-                    <Avatar name={user.fullName} size="sm" />
+                    <Avatar name={user.fullName} src={user.avatarUrl} size="sm" />
                     <span className="hidden sm:block text-left leading-tight max-w-[140px]">
                       <span className="block truncate text-ds-xs font-medium text-fg">{user.fullName}</span>
                       <span className="block truncate text-[11px] text-fg-secondary">
