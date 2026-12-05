@@ -165,3 +165,13 @@ sequenceDiagram
 | **Auth & Session (A07)** | JWT ngắn hạn + Refresh Token Rotation + **Family Reuse Detection** + Account Lockout (5 lần sai) + Rate Limiting theo IP trên `/auth/login`, `/auth/refresh`. |
 | **Security Misconfiguration (A05)** | Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), `ProblemDetails` không lộ stack trace, Docker chạy non-root user (`UID 1654`) trên ảnh chiseled không shell, Swagger tắt mặc định ở Production. |
 | **Logging & Monitoring (A09)** | Serilog structured logging kèm `traceId`, bảng `AuditLogs` ghi nhận trước/sau thao tác nhạy cảm và tự động che `[AuditMasked]` (không bao giờ lộ `PasswordHash`). |
+
+
+---
+
+## 6. Mở rộng Kiến trúc Giai đoạn 9–16
+
+- **Frontend Production Architecture (`web/`):** Design System CSS variables (Light/Dark) + Radix UI primitives + `react-i18next` định tuyến `/:lang/...` (`/vi/...`, `/en/...`) + `React.lazy` route code-splitting + Focus Mode cho màn hình làm bài. Toàn bộ secret được giữ tuyệt đối ở backend (`.env` gốc).
+- **Strategy Grading & Psychometrics:** 7 loại câu hỏi (`IQuestionGradingStrategy`), chấm tay tự luận + phúc khảo có `AuditLog`, chống gian lận có trọng số (`SuspicionScore`), và `ItemAnalysisCalculator` (độ khó $p$, độ phân biệt $D$ theo nhóm 27%).
+- **LMS Learning & Gradebook:** Thông báo lớp, Tài liệu theo chương, Bài tập + nộp bài/chấm điểm, Sổ điểm tổng hợp tính theo trọng số (`GradebookCalculator`), Waitlist và xuất lịch RFC 5545 `.ics`.
+- **Financial & Platform Reliability:** Kế hoạch trả góp exact-sum (`InvoiceInstallment`), `OverdueInvoiceReminderWorker` (nhắc hạn quá hạn idempotent), `OutboxEmailWorker` (Transactional Outbox), quy trình duyệt hoàn tiền hai bước vẫn bảo toàn `LedgerEntries` append-only, và công cụ Admin khôi phục bản ghi soft-delete.

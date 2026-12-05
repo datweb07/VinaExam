@@ -1,30 +1,41 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { LocaleWrapper } from './components/LocaleWrapper';
 import { defaultRouteForRole, RoleGuard } from './components/RoleGuard';
+import { CardSkeleton } from './components/ui';
 import { buildLocalePath, getStoredLocale } from './i18n';
 import { useLocale } from './i18n/useLocale';
 import { useAuth } from './lib/auth';
-import { AdminAuditLogsPage } from './pages/AdminAuditLogsPage';
-import { AdminClassesPage } from './pages/AdminClassesPage';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
-import { AdminInvoicesPage } from './pages/AdminInvoicesPage';
-import { AdminUsersPage } from './pages/AdminUsersPage';
-import { AttemptResultPage } from './pages/AttemptResultPage';
-import { ClassWorkspacePage } from './pages/ClassWorkspacePage';
-import { DesignSystemPage } from './pages/DesignSystemPage';
-import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
-import { LoginPage } from './pages/LoginPage';
-import { ParentDashboardPage } from './pages/ParentDashboardPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { ResetPasswordPage } from './pages/ResetPasswordPage';
-import { StudentDashboardPage } from './pages/StudentDashboardPage';
-import { StudentExamsPage } from './pages/StudentExamsPage';
-import { TakeExamPage } from './pages/TakeExamPage';
-import { TeacherDashboardPage } from './pages/TeacherDashboardPage';
-import { TeacherExamsPage } from './pages/TeacherExamsPage';
-import { TeacherGradingPage } from './pages/TeacherGradingPage';
-import { TeacherQuestionsPage } from './pages/TeacherQuestionsPage';
+
+const AdminAuditLogsPage = lazy(() => import('./pages/AdminAuditLogsPage').then((m) => ({ default: m.AdminAuditLogsPage })));
+const AdminClassesPage = lazy(() => import('./pages/AdminClassesPage').then((m) => ({ default: m.AdminClassesPage })));
+const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
+const AdminInvoicesPage = lazy(() => import('./pages/AdminInvoicesPage').then((m) => ({ default: m.AdminInvoicesPage })));
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })));
+const AttemptResultPage = lazy(() => import('./pages/AttemptResultPage').then((m) => ({ default: m.AttemptResultPage })));
+const ClassWorkspacePage = lazy(() => import('./pages/ClassWorkspacePage').then((m) => ({ default: m.ClassWorkspacePage })));
+const DesignSystemPage = lazy(() => import('./pages/DesignSystemPage').then((m) => ({ default: m.DesignSystemPage })));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
+const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const ParentDashboardPage = lazy(() => import('./pages/ParentDashboardPage').then((m) => ({ default: m.ParentDashboardPage })));
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
+const StudentDashboardPage = lazy(() => import('./pages/StudentDashboardPage').then((m) => ({ default: m.StudentDashboardPage })));
+const StudentExamsPage = lazy(() => import('./pages/StudentExamsPage').then((m) => ({ default: m.StudentExamsPage })));
+const TakeExamPage = lazy(() => import('./pages/TakeExamPage').then((m) => ({ default: m.TakeExamPage })));
+const TeacherDashboardPage = lazy(() => import('./pages/TeacherDashboardPage').then((m) => ({ default: m.TeacherDashboardPage })));
+const TeacherExamsPage = lazy(() => import('./pages/TeacherExamsPage').then((m) => ({ default: m.TeacherExamsPage })));
+const TeacherGradingPage = lazy(() => import('./pages/TeacherGradingPage').then((m) => ({ default: m.TeacherGradingPage })));
+const TeacherQuestionsPage = lazy(() => import('./pages/TeacherQuestionsPage').then((m) => ({ default: m.TeacherQuestionsPage })));
+
+function PageLoader() {
+  return (
+    <div className="p-6 max-w-4xl mx-auto">
+      <CardSkeleton rows={4} />
+    </div>
+  );
+}
 
 function RootLocaleRedirect() {
   const location = useLocation();
@@ -53,175 +64,177 @@ function RoleIndexRedirect() {
 
 export function App() {
   return (
-    <Routes>
-      <Route path="/" element={<RootLocaleRedirect />} />
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
+        <Route path="/" element={<RootLocaleRedirect />} />
 
-      <Route path="/:lang" element={<LocaleWrapper />}>
-        <Route path="login" element={<LoginRoute />} />
-        <Route path="forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="reset-password" element={<ResetPasswordPage />} />
+        <Route path="/:lang" element={<LocaleWrapper />}>
+          <Route path="login" element={<LoginRoute />} />
+          <Route path="forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="reset-password" element={<ResetPasswordPage />} />
 
-        {/* Focused Exam Taking Mode (no distracting sidebar/top-nav) */}
-        <Route
-          path="student/attempts/:attemptId"
-          element={
-            <RoleGuard allowedRoles={['Student']}>
-              <TakeExamPage />
-            </RoleGuard>
-          }
-        />
-
-        <Route element={<AuthenticatedShell />}>
-          <Route index element={<RoleIndexRedirect />} />
-
-          {/* Student */}
+          {/* Focused Exam Taking Mode (no distracting sidebar/top-nav) */}
           <Route
-            path="student"
+            path="student/attempts/:attemptId"
             element={
               <RoleGuard allowedRoles={['Student']}>
-                <StudentDashboardPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="student/exams"
-            element={
-              <RoleGuard allowedRoles={['Student']}>
-                <StudentExamsPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="student/invoices"
-            element={
-              <RoleGuard allowedRoles={['Student']}>
-                <AdminInvoicesPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="student/attempts/:attemptId/result"
-            element={
-              <RoleGuard allowedRoles={['Student', 'Teacher', 'Admin']}>
-                <AttemptResultPage />
+                <TakeExamPage />
               </RoleGuard>
             }
           />
 
-          {/* Teacher */}
-          <Route
-            path="teacher"
-            element={
-              <RoleGuard allowedRoles={['Teacher', 'Admin']}>
-                <TeacherDashboardPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="teacher/questions"
-            element={
-              <RoleGuard allowedRoles={['Teacher', 'Admin']}>
-                <TeacherQuestionsPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="teacher/exams"
-            element={
-              <RoleGuard allowedRoles={['Teacher', 'Admin']}>
-                <TeacherExamsPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="teacher/grading"
-            element={
-              <RoleGuard allowedRoles={['Teacher', 'Admin']}>
-                <TeacherGradingPage />
-              </RoleGuard>
-            }
-          />
+          <Route element={<AuthenticatedShell />}>
+            <Route index element={<RoleIndexRedirect />} />
 
-          {/* Admin */}
-          <Route
-            path="admin"
-            element={
-              <RoleGuard allowedRoles={['Admin']}>
-                <AdminDashboardPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/users"
-            element={
-              <RoleGuard allowedRoles={['Admin']}>
-                <AdminUsersPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/classes"
-            element={
-              <RoleGuard allowedRoles={['Admin']}>
-                <AdminClassesPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/invoices"
-            element={
-              <RoleGuard allowedRoles={['Admin']}>
-                <AdminInvoicesPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/audit-logs"
-            element={
-              <RoleGuard allowedRoles={['Admin']}>
-                <AdminAuditLogsPage />
-              </RoleGuard>
-            }
-          />
+            {/* Student */}
+            <Route
+              path="student"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <StudentDashboardPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="student/exams"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <StudentExamsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="student/invoices"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <AdminInvoicesPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="student/attempts/:attemptId/result"
+              element={
+                <RoleGuard allowedRoles={['Student', 'Teacher', 'Admin']}>
+                  <AttemptResultPage />
+                </RoleGuard>
+              }
+            />
 
-          {/* Parent */}
-          <Route
-            path="parent"
-            element={
-              <RoleGuard allowedRoles={['Parent']}>
-                <ParentDashboardPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="parent/invoices"
-            element={
-              <RoleGuard allowedRoles={['Parent']}>
-                <AdminInvoicesPage />
-              </RoleGuard>
-            }
-          />
+            {/* Teacher */}
+            <Route
+              path="teacher"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherDashboardPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="teacher/questions"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherQuestionsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="teacher/exams"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherExamsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="teacher/grading"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherGradingPage />
+                </RoleGuard>
+              }
+            />
 
-          {/* Common */}
-          <Route
-            path="classes/workspace"
-            element={
-              <RoleGuard allowedRoles={['Admin', 'Teacher', 'Student']}>
-                <ClassWorkspacePage />
-              </RoleGuard>
-            }
-          />
-          <Route path="profile" element={<ProfilePage />} />
+            {/* Admin */}
+            <Route
+              path="admin"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminDashboardPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/users"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminUsersPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/classes"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminClassesPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/invoices"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminInvoicesPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/audit-logs"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminAuditLogsPage />
+                </RoleGuard>
+              }
+            />
 
-          {/* Dev-only Design System showcase */}
-          {import.meta.env.DEV && <Route path="design-system" element={<DesignSystemPage />} />}
+            {/* Parent */}
+            <Route
+              path="parent"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentDashboardPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="parent/invoices"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <AdminInvoicesPage />
+                </RoleGuard>
+              }
+            />
+
+            {/* Common */}
+            <Route
+              path="classes/workspace"
+              element={
+                <RoleGuard allowedRoles={['Admin', 'Teacher', 'Student']}>
+                  <ClassWorkspacePage />
+                </RoleGuard>
+              }
+            />
+            <Route path="profile" element={<ProfilePage />} />
+
+            {/* Dev-only Design System showcase */}
+            {import.meta.env.DEV && <Route path="design-system" element={<DesignSystemPage />} />}
+          </Route>
+
+          <Route path="*" element={<Navigate to={buildLocalePath(getStoredLocale(), '/')} replace />} />
         </Route>
 
-        <Route path="*" element={<Navigate to={buildLocalePath(getStoredLocale(), '/')} replace />} />
-      </Route>
-
-      {/* Legacy unprefixed URLs automatically redirect to /:lang/... */}
-      <Route path="*" element={<RootLocaleRedirect />} />
-    </Routes>
+        {/* Legacy unprefixed URLs automatically redirect to /:lang/... */}
+        <Route path="*" element={<RootLocaleRedirect />} />
+      </Routes>
+    </Suspense>
   );
 }
