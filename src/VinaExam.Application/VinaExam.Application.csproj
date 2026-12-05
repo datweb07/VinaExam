@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Application: use cases (commands/queries), validation, abstractions implemented by Infrastructure. -->
+  <PropertyGroup>
+    <RootNamespace>VinaExam.Application</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\VinaExam.Domain\VinaExam.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MediatR" />
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="VinaExam.UnitTests" />
+  </ItemGroup>
+
+</Project>

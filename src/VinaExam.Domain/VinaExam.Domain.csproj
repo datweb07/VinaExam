@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Domain: entities, value objects, domain rules. No dependency on any framework or other layer. -->
+  <PropertyGroup>
+    <RootNamespace>VinaExam.Domain</RootNamespace>
+  </PropertyGroup>
+
+</Project>

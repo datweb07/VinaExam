@@ -1,0 +1,47 @@
+# Build output
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+publish/
+artifacts/
+
+# Tests & coverage
+TestResults/
+coverage/
+*.trx
+*.coverage
+coverage*.json
+coverage*.xml
+
+# IDEs
+.vs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+
+# Logs
+logs/
+*.log
+
+# Secrets & local env (NEVER commit real secrets)
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+secrets.json
+
+# Frontend
+node_modules/
+dist/
+.vite/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# k6 output
+loadtests/results/*.json

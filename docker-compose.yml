@@ -1,0 +1,35 @@
+# Base compose file: service topology only (images, dependencies, healthchecks, volumes).
+# Environment-specific settings live in:
+#   docker-compose.override.yml  -> auto-loaded by `docker compose up` (local development)
+#   docker-compose.prod.yml      -> production template:
+#       docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env up -d
+name: vinaexam
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+    volumes:
+      - mssql-data:/var/opt/mssql
+    healthcheck:
+      # MSSQL_SA_PASSWORD is the container's own env var ($$ escapes compose interpolation).
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -b -Q 'SELECT 1' -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  api:
+    image: vinaexam-api:${API_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: src/VinaExam.Api/Dockerfile
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  mssql-data:

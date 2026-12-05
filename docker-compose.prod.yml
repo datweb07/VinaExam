@@ -1,0 +1,43 @@
+# PRODUCTION TEMPLATE (not deployed — reference for a VPS / single Docker host).
+# Usage:
+#   cp .env.example .env   # fill in real values
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env up -d
+# Every required variable uses ${VAR:?message}: compose refuses to start if it is missing.
+# Migrations are NOT applied on startup in Production — run the migration bundle first (docs/DEPLOYMENT.md).
+
+services:
+  sqlserver:
+    environment:
+      MSSQL_PID: ${MSSQL_PID:-Express}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD is required}
+    # No published port: the database is only reachable on the internal compose network.
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+
+  api:
+    image: ${API_IMAGE:-vinaexam-api}:${API_IMAGE_TAG:-latest}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Database: ${DB_CONNECTION_STRING:?DB_CONNECTION_STRING is required}
+      Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:?CORS_ALLOWED_ORIGIN is required}
+      Swagger__Enabled: ${SWAGGER_ENABLED:-false}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    # Hardening: immutable root filesystem, no privilege escalation; only logs/tmp are writable.
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - api-logs:/app/logs
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
+
+volumes:
+  api-logs:

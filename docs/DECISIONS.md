@@ -1,0 +1,88 @@
+# Architecture Decision Records (ADR)
+
+Mỗi quyết định thiết kế quan trọng được ghi lại ngắn gọn: **bối cảnh → quyết định → đánh đổi**.
+Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *vì sao*, không chỉ *cái gì*.
+
+| #   | Quyết định                                              | Giai đoạn |
+| --- | ------------------------------------------------------- | --------- |
+| 001 | Clean Architecture 4 project                            | 0         |
+| 002 | CQRS nhẹ với MediatR 12.x (bản Apache-2.0 cuối cùng)    | 0         |
+| 003 | Tự quản lý User + `PasswordHasher<T>` thay vì Identity  | 0 (áp dụng ở GĐ1) |
+| 004 | Mapster thay vì AutoMapper                              | 0         |
+| 005 | SQL Server, nhưng giữ EF Core độc lập provider          | 0         |
+| 006 | `TimeProvider` thay vì `DateTime.UtcNow`                | 0         |
+| 007 | Migration: tự động ở Dev, tách bước ở Production        | 0         |
+| 008 | Controllers thay vì Minimal APIs                        | 0         |
+| 009 | Ảnh runtime chiseled, chạy non-root                     | 0         |
+| 010 | Central Package Management + analyzers + warnings-as-errors ở CI | 0 |
+
+---
+
+## ADR-001: Clean Architecture 4 project
+
+**Bối cảnh.** Dự án có nhiều nghiệp vụ (thi, LMS, học phí) và nhiều dịch vụ ngoài (Cloudinary, SePay, SMTP). Cần tách logic nghiệp vụ khỏi framework để test dễ và thay dịch vụ ngoài không ảnh hưởng lõi.
+
+**Quyết định.** `Domain` ← `Application` ← `Infrastructure` ← `Api`. Phụ thuộc chỉ hướng vào trong. Luật này được **kiểm tra tự động** bằng `tests/VinaExam.ArchitectureTests` (NetArchTest) — vi phạm là CI đỏ.
+
+**Đánh đổi.** Nhiều project/file hơn một Web API đơn khối. Chấp nhận vì đây là portfolio thể hiện tư duy phân lớp; nhưng **không** tách thêm (không có project `Contracts`, `Shared`... khi chưa cần).
+
+## ADR-002: CQRS nhẹ với MediatR 12.x
+
+**Bối cảnh.** Cần chỗ thống nhất cho cross-cutting (validation, logging, transaction) quanh mỗi use case. MediatR từ v13 (2025) chuyển sang license thương mại.
+
+**Quyết định.** Dùng **MediatR 12.4.1** (Apache-2.0, pin trong `Directory.Packages.props`). Mỗi use case = 1 command/query + 1 handler (`internal sealed`, được architecture test kiểm tra). Cross-cutting bằng `IPipelineBehavior` (hiện có `ValidationBehavior`).
+
+"CQRS nhẹ" nghĩa là: **tách model đọc/ghi ở mức code**, *không* tách database đọc/ghi, *không* event sourcing.
+
+**Đánh đổi.** Thêm một tầng gián tiếp (controller không gọi thẳng service). Lợi ích: controller rất mỏng, handler test độc lập, behavior áp dụng đồng loạt. Nếu sau này cần bỏ MediatR, mỗi handler vốn là một class thuần nên dễ chuyển thành service.
+
+## ADR-003: Tự quản lý User + `PasswordHasher<T>`
+
+**Bối cảnh.** ASP.NET Core Identity rất đầy đủ nhưng kéo theo `IdentityDbContext`, nhiều bảng (`AspNetUserClaims`, `AspNetUserLogins`...) và cách dùng riêng (`UserManager`), lấn vào domain.
+
+**Quyết định.** Tự định nghĩa entity `User`/`Role` gọn trong Domain; băm mật khẩu bằng `PasswordHasher<T>` của Identity (PBKDF2-HMAC-SHA512, salt ngẫu nhiên, có version để nâng cấp thuật toán). Không tự viết thuật toán băm.
+
+**Đánh đổi.** Phải tự làm lockout, đổi mật khẩu, refresh token. Đổi lại domain sạch và mọi bước auth đều hiểu/giải thích được.
+
+## ADR-004: Mapster
+
+**Quyết định.** Mapster (MIT, nhanh, gần như không cần cấu hình). AutoMapper từ v15 đã thương mại hóa. Với truy vấn đọc, ưu tiên **projection LINQ (`Select`/`ProjectToType`)** để EF chỉ SELECT các cột cần.
+
+## ADR-005: SQL Server, nhưng EF Core độc lập provider
+
+**Bối cảnh.** Đa số doanh nghiệp .NET tại VN dùng SQL Server; nhưng hosting miễn phí thường là PostgreSQL.
+
+**Quyết định.**
+- Chỉ **một chỗ** biết provider: `UseSqlServer(...)` trong `Infrastructure/DependencyInjection.cs`.
+- Mapping bằng Fluent API, không dùng kiểu cột đặc thù (`nvarchar(max)`, `datetime2`...) nếu không cần; dùng `HasMaxLength`, `IsRowVersion`... để EF tự chọn kiểu phù hợp từng provider.
+- Nếu bắt buộc raw SQL: gói trong một lớp riêng (sẽ có ở giai đoạn sau) và ghi chú rõ.
+
+**Đổi sang PostgreSQL cần:** thay package + `UseNpgsql`, tạo lại migrations, thay cơ chế `RowVersion` (`xmin` của Postgres), rà lại raw SQL. Chi tiết trong `docs/DEPLOYMENT.md` (GĐ8).
+
+## ADR-006: `TimeProvider` thay vì `DateTime.UtcNow`
+
+**Bối cảnh.** Hệ thống thi phụ thuộc nặng vào thời gian (`ExpiresAt`, grace period, auto-submit). Code gọi trực tiếp `DateTime.UtcNow` không test được.
+
+**Quyết định.** Dùng `TimeProvider` có sẵn trong .NET 8 (đăng ký `TimeProvider.System`). Test dùng `FakeTimeProvider` để "đóng băng" hoặc "tua nhanh" thời gian. Không tự tạo interface `IDateTimeProvider` vì framework đã có chuẩn.
+
+## ADR-007: Migration tự động ở Dev, tách bước ở Production
+
+**Quyết định.** Cờ `Database:ApplyMigrationsOnStartup` = `true` chỉ trong `appsettings.Development.json`. Production dùng **EF Core migration bundle** chạy như một bước deploy riêng.
+
+**Lý do.** Ở production, nhiều instance khởi động cùng lúc sẽ tranh nhau migrate; migration lỗi làm app không khởi động được; tài khoản DB của app không nên có quyền DDL.
+
+## ADR-008: Controllers thay vì Minimal APIs
+
+**Quyết định.** Dùng Controllers. Phổ biến nhất trong doanh nghiệp VN, hỗ trợ sẵn filter, model binding, API versioning, XML doc cho Swagger. Minimal APIs gọn hơn nhưng với ~50+ endpoint thì controller tổ chức rõ ràng hơn.
+
+## ADR-009: Ảnh runtime chiseled, non-root
+
+**Quyết định.** Runtime `aspnet:8.0-jammy-chiseled-extra`: không shell, không package manager (bề mặt tấn công nhỏ, ~110 MB), mặc định user non-root `app` (UID 1654). Biến thể `-extra` có ICU + tzdata (cần cho định dạng tiếng Việt và múi giờ `Asia/Ho_Chi_Minh`).
+
+**Đánh đổi.** Không có `curl` trong container ⇒ không dùng `HEALTHCHECK` kiểu `curl` trong Dockerfile; healthcheck do orchestrator gọi HTTP `/health/live`, `/health/ready`. Không `docker exec ... bash` để debug được (dùng log).
+
+## ADR-010: Central Package Management, analyzers, warnings-as-errors ở CI
+
+**Quyết định.** Mọi version NuGet nằm trong `Directory.Packages.props`. Bật .NET analyzers (`AnalysisMode=Recommended`) + code style từ `.editorconfig`. `TreatWarningsAsErrors` chỉ bật khi `CI=true` để local không bị chặn khi đang code dở, nhưng code vào `main` luôn sạch cảnh báo.
+
+Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8 thương mại).
