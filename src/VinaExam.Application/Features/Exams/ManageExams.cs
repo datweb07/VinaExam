@@ -1,0 +1,248 @@
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Pagination;
+using VinaExam.Application.Features.Questions;
+using VinaExam.Domain.Common;
+using VinaExam.Domain.Exams;
+using VinaExam.Domain.Questions;
+using VinaExam.Domain.Users;
+
+namespace VinaExam.Application.Features.Exams;
+
+public sealed record GetExamsQuery : PagedRequest, IRequest<PagedResult<ExamSummaryDto>>
+{
+    public Guid? SubjectId { get; init; }
+
+    public bool? IsPublished { get; init; }
+}
+
+internal sealed class GetExamsQueryHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser) : IRequestHandler<GetExamsQuery, PagedResult<ExamSummaryDto>>
+{
+    public async Task<PagedResult<ExamSummaryDto>> Handle(GetExamsQuery request, CancellationToken cancellationToken)
+    {
+        var query = dbContext.Exams.AsNoTracking();
+
+        // Students and parents only see published exams.
+        if (currentUser.Role is UserRole.Student or UserRole.Parent)
+        {
+            query = query.Where(e => e.IsPublished);
+        }
+        else if (request.IsPublished.HasValue)
+        {
+            query = query.Where(e => e.IsPublished == request.IsPublished.Value);
+        }
+
+        if (request.SubjectId.HasValue)
+        {
+            query = query.Where(e => e.SubjectId == request.SubjectId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var term = request.Search.Trim();
+            query = query.Where(e => e.Title.Contains(term));
+        }
+
+        return await query
+            .OrderByDescending(e => e.CreatedAt)
+            .Select(e => new ExamSummaryDto(
+                e.Id,
+                e.SubjectId,
+                e.Subject.Name,
+                e.Title,
+                e.DurationMinutes,
+                e.StartsAt,
+                e.EndsAt,
+                e.PassScore,
+                e.MatrixRules.Sum(r => r.QuestionCount),
+                e.MatrixRules.Sum(r => r.QuestionCount * r.PointsPerQuestion),
+                e.IsPublished,
+                e.CreatedByTeacherId,
+                e.CreatedAt))
+            .ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
+    }
+}
+
+public sealed record GetExamByIdQuery(Guid Id) : IRequest<ExamDetailDto>;
+
+internal sealed class GetExamByIdQueryHandler(IAppDbContext dbContext)
+    : IRequestHandler<GetExamByIdQuery, ExamDetailDto>
+{
+    public async Task<ExamDetailDto> Handle(GetExamByIdQuery request, CancellationToken cancellationToken) =>
+        await dbContext.Exams
+            .AsNoTracking()
+            .Where(e => e.Id == request.Id)
+            .Select(e => new ExamDetailDto(
+                e.Id,
+                e.SubjectId,
+                e.Subject.Name,
+                e.Title,
+                e.Description,
+                e.DurationMinutes,
+                e.StartsAt,
+                e.EndsAt,
+                e.PassScore,
+                e.ShuffleQuestions,
+                e.ShuffleOptions,
+                e.IsPublished,
+                e.CreatedByTeacherId,
+                e.CreatedAt,
+                e.MatrixRules
+                    .OrderBy(r => r.Topic.Name)
+                    .ThenBy(r => r.Difficulty)
+                    .Select(r => new ExamMatrixRuleDto(
+                        r.Id,
+                        r.TopicId,
+                        r.Topic.Name,
+                        r.Difficulty,
+                        r.QuestionCount,
+                        r.PointsPerQuestion))
+                    .ToList()))
+            .SingleOrDefaultAsync(cancellationToken)
+        ?? throw NotFoundException.For<Exam>(request.Id);
+}
+
+public sealed record CreateExamCommand(
+    Guid SubjectId,
+    string Title,
+    string? Description,
+    int DurationMinutes,
+    DateTimeOffset? StartsAt,
+    DateTimeOffset? EndsAt,
+    decimal PassScore,
+    bool ShuffleQuestions,
+    bool ShuffleOptions,
+    IReadOnlyList<ExamMatrixRuleInput> MatrixRules) : IRequest<ExamDetailDto>;
+
+internal sealed class CreateExamCommandValidator : AbstractValidator<CreateExamCommand>
+{
+    public CreateExamCommandValidator()
+    {
+        RuleFor(x => x.SubjectId).NotEmpty();
+        RuleFor(x => x.Title).NotEmpty().MaximumLength(250);
+        RuleFor(x => x.Description).MaximumLength(2000);
+        RuleFor(x => x.DurationMinutes).InclusiveBetween(1, 480);
+        RuleFor(x => x.PassScore).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.MatrixRules).NotEmpty();
+        RuleForEach(x => x.MatrixRules).ChildRules(r =>
+        {
+            r.RuleFor(x => x.TopicId).NotEmpty();
+            r.RuleFor(x => x.Difficulty).IsInEnum();
+            r.RuleFor(x => x.QuestionCount).InclusiveBetween(1, 200);
+            r.RuleFor(x => x.PointsPerQuestion).GreaterThan(0);
+        });
+    }
+}
+
+internal sealed class CreateExamCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser) : IRequestHandler<CreateExamCommand, ExamDetailDto>
+{
+    public async Task<ExamDetailDto> Handle(CreateExamCommand request, CancellationToken cancellationToken)
+    {
+        var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+
+        var subject = await dbContext.Subjects
+            .AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Id == request.SubjectId, cancellationToken)
+            ?? throw NotFoundException.For<Subject>(request.SubjectId);
+
+        var requestedTopicIds = request.MatrixRules.Select(r => r.TopicId).Distinct().ToList();
+        var validTopics = await dbContext.Topics
+            .AsNoTracking()
+            .Where(t => t.SubjectId == request.SubjectId && requestedTopicIds.Contains(t.Id))
+            .ToDictionaryAsync(t => t.Id, t => t.Name, cancellationToken);
+
+        var missingTopic = requestedTopicIds.FirstOrDefault(id => !validTopics.ContainsKey(id));
+        if (missingTopic != Guid.Empty)
+        {
+            throw new NotFoundException($"Topic '{missingTopic}' does not belong to subject '{subject.Name}'.");
+        }
+
+        var exam = Exam.Create(
+            request.SubjectId,
+            request.Title,
+            request.DurationMinutes,
+            request.PassScore,
+            teacherId,
+            request.MatrixRules,
+            request.Description,
+            request.StartsAt,
+            request.EndsAt,
+            request.ShuffleQuestions,
+            request.ShuffleOptions);
+
+        dbContext.Exams.Add(exam);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return new ExamDetailDto(
+            exam.Id,
+            exam.SubjectId,
+            subject.Name,
+            exam.Title,
+            exam.Description,
+            exam.DurationMinutes,
+            exam.StartsAt,
+            exam.EndsAt,
+            exam.PassScore,
+            exam.ShuffleQuestions,
+            exam.ShuffleOptions,
+            exam.IsPublished,
+            exam.CreatedByTeacherId,
+            exam.CreatedAt,
+            exam.MatrixRules
+                .Select(r => new ExamMatrixRuleDto(
+                    r.Id,
+                    r.TopicId,
+                    validTopics[r.TopicId],
+                    r.Difficulty,
+                    r.QuestionCount,
+                    r.PointsPerQuestion))
+                .ToList());
+    }
+}
+
+public sealed record PublishExamCommand(Guid ExamId) : IRequest;
+
+internal sealed class PublishExamCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser) : IRequestHandler<PublishExamCommand>
+{
+    public async Task Handle(PublishExamCommand request, CancellationToken cancellationToken)
+    {
+        var exam = await dbContext.Exams
+            .Include(e => e.MatrixRules)
+            .SingleOrDefaultAsync(e => e.Id == request.ExamId, cancellationToken)
+            ?? throw NotFoundException.For<Exam>(request.ExamId);
+
+        UpdateQuestionCommandHandler.EnsureOwnerOrAdmin(exam.CreatedByTeacherId, currentUser);
+
+        // Verify the question bank has enough questions to satisfy every matrix rule before publishing.
+        var topicIds = exam.MatrixRules.Select(r => r.TopicId).Distinct().ToList();
+        var availableCounts = await dbContext.Questions
+            .AsNoTracking()
+            .Where(q => q.SubjectId == exam.SubjectId && topicIds.Contains(q.TopicId))
+            .GroupBy(q => new { q.TopicId, q.Difficulty })
+            .Select(g => new { g.Key.TopicId, g.Key.Difficulty, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var countMap = availableCounts.ToDictionary(x => (x.TopicId, x.Difficulty), x => x.Count);
+        foreach (var rule in exam.MatrixRules)
+        {
+            var available = countMap.GetValueOrDefault((rule.TopicId, rule.Difficulty), 0);
+            if (available < rule.QuestionCount)
+            {
+                throw new DomainException(
+                    $"Cannot publish exam: topic '{rule.TopicId}' ({rule.Difficulty}) requires {rule.QuestionCount} questions, " +
+                    $"but only {available} exist in the question bank.");
+            }
+        }
+
+        exam.Publish();
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+}

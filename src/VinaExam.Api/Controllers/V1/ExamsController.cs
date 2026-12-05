@@ -1,0 +1,75 @@
+using Asp.Versioning;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using VinaExam.Api.Auth;
+using VinaExam.Application.Common.Pagination;
+using VinaExam.Application.Features.Exams;
+using VinaExam.Domain.Exams;
+
+namespace VinaExam.Api.Controllers.V1;
+
+/// <summary>Exam definitions, matrix configuration, publishing, and seeded paper preview.</summary>
+[ApiController]
+[ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}/exams")]
+[Produces("application/json")]
+[Authorize]
+public sealed class ExamsController(ISender sender) : ControllerBase
+{
+    /// <summary>Lists exams (Students/Parents only see published exams).</summary>
+    [HttpGet]
+    [ProducesResponseType<PagedResult<ExamSummaryDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<ExamSummaryDto>>> GetExams(
+        [FromQuery] GetExamsQuery query,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(query, cancellationToken));
+
+    /// <summary>Gets exam details including its matrix rules.</summary>
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<ExamDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ExamDetailDto>> GetById(Guid id, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetExamByIdQuery(id), cancellationToken));
+
+    /// <summary>Creates a new exam with matrix rules (Teacher or Admin).</summary>
+    [HttpPost]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<ExamDetailDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<ExamDetailDto>> Create(
+        [FromBody] CreateExamCommand command,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(command, cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = created.Id, version = "1" }, created);
+    }
+
+    /// <summary>
+    /// Validates that the question bank satisfies every matrix rule and publishes the exam.
+    /// </summary>
+    [HttpPost("{id:guid}/publish")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> Publish(Guid id, CancellationToken cancellationToken)
+    {
+        await sender.Send(new PublishExamCommand(id), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Previews a randomly generated exam paper according to the exam matrix (Teacher or Admin).
+    /// Pass the returned <c>seed</c> again to reproduce the exact same paper and option order.
+    /// </summary>
+    [HttpGet("{id:guid}/preview")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<GeneratedExamPaper>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<GeneratedExamPaper>> Preview(
+        Guid id,
+        [FromQuery] int? seed,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new PreviewGeneratedExamQuery(id, seed), cancellationToken));
+}

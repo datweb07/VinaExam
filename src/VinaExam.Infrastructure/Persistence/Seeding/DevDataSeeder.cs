@@ -1,13 +1,15 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Domain.Exams;
+using VinaExam.Domain.Questions;
 using VinaExam.Domain.Users;
 
 namespace VinaExam.Infrastructure.Persistence.Seeding;
 
 /// <summary>
-/// Seeds demo accounts (one per role) in Development so the system is usable immediately
-/// after <c>docker compose up</c>. Idempotent: skips users that already exist.
+/// Seeds demo accounts, a sample question bank, and a published exam in Development so the
+/// system is usable immediately after <c>docker compose up</c>. Idempotent.
 /// </summary>
 internal sealed partial class DevDataSeeder(
     AppDbContext dbContext,
@@ -23,6 +25,12 @@ internal sealed partial class DevDataSeeder(
     ];
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
+    {
+        await SeedUsersAsync(cancellationToken);
+        await SeedQuestionBankAndExamAsync(cancellationToken);
+    }
+
+    private async Task SeedUsersAsync(CancellationToken cancellationToken)
     {
         var existingEmails = (await dbContext.Users
             .IgnoreQueryFilters()
@@ -51,6 +59,108 @@ internal sealed partial class DevDataSeeder(
         }
     }
 
+    private async Task SeedQuestionBankAndExamAsync(CancellationToken cancellationToken)
+    {
+        if (await dbContext.Subjects.IgnoreQueryFilters().AnyAsync(s => s.Code == "IELTS-01", cancellationToken))
+        {
+            return;
+        }
+
+        var teacher = await dbContext.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Role == UserRole.Teacher, cancellationToken);
+        if (teacher is null)
+        {
+            return;
+        }
+
+        var subject = Subject.Create("IELTS-01", "Tiếng Anh IELTS Foundation", "Ngân hàng câu hỏi mẫu cho khóa IELTS Foundation.");
+        dbContext.Subjects.Add(subject);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var grammar = Topic.Create(subject.Id, "Grammar", "Ngữ pháp cơ bản và trung cấp");
+        var vocab = Topic.Create(subject.Id, "Vocabulary", "Từ vựng học thuật");
+        dbContext.Topics.AddRange(grammar, vocab);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        Question[] sampleQuestions =
+        [
+            Question.Create(subject.Id, grammar.Id, Difficulty.Easy, QuestionType.SingleChoice,
+                "She ___ to the library every Sunday.", teacher.Id,
+                [new("go", false), new("goes", true), new("going", false), new("gone", false)],
+                explanation: "Third-person singular in present simple takes -es."),
+            Question.Create(subject.Id, grammar.Id, Difficulty.Easy, QuestionType.SingleChoice,
+                "They ___ dinner when the phone rang.", teacher.Id,
+                [new("were having", true), new("have", false), new("are having", false), new("had", false)],
+                explanation: "Past continuous describes an action in progress interrupted by past simple."),
+            Question.Create(subject.Id, grammar.Id, Difficulty.Easy, QuestionType.SingleChoice,
+                "This book is ___ than that one.", teacher.Id,
+                [new("interesting", false), new("more interesting", true), new("most interesting", false), new("interestinger", false)]),
+            Question.Create(subject.Id, grammar.Id, Difficulty.Medium, QuestionType.SingleChoice,
+                "If I ___ enough money, I would travel to Japan.", teacher.Id,
+                [new("have", false), new("had", true), new("will have", false), new("having", false)],
+                explanation: "Second conditional uses past simple in the if-clause."),
+            Question.Create(subject.Id, grammar.Id, Difficulty.Medium, QuestionType.MultipleChoice,
+                "Which sentences are grammatically correct?", teacher.Id,
+                [
+                    new("Neither the teacher nor the students were late.", true),
+                    new("Each of the students has a laptop.", true),
+                    new("He don't like coffee.", false),
+                    new("She have been here since 2020.", false),
+                ]),
+            Question.Create(subject.Id, grammar.Id, Difficulty.Hard, QuestionType.SingleChoice,
+                "Hardly ___ the station when the train departed.", teacher.Id,
+                [new("we had reached", false), new("had we reached", true), new("we reached", false), new("did we reached", false)],
+                explanation: "Negative adverbial inversion: Hardly + had + S + V3."),
+
+            Question.Create(subject.Id, vocab.Id, Difficulty.Easy, QuestionType.SingleChoice,
+                "Choose the synonym of 'rapid'.", teacher.Id,
+                [new("slow", false), new("fast", true), new("heavy", false), new("quiet", false)]),
+            Question.Create(subject.Id, vocab.Id, Difficulty.Easy, QuestionType.SingleChoice,
+                "Choose the antonym of 'expand'.", teacher.Id,
+                [new("grow", false), new("shrink", true), new("stretch", false), new("increase", false)]),
+            Question.Create(subject.Id, vocab.Id, Difficulty.Medium, QuestionType.SingleChoice,
+                "The new policy had a ___ impact on local businesses.", teacher.Id,
+                [new("significant", true), new("significantly", false), new("significance", false), new("signify", false)]),
+            Question.Create(subject.Id, vocab.Id, Difficulty.Medium, QuestionType.MultipleChoice,
+                "Select all words that mean 'to reduce'.", teacher.Id,
+                [new("diminish", true), new("curtail", true), new("escalate", false), new("amplify", false)]),
+            Question.Create(subject.Id, vocab.Id, Difficulty.Hard, QuestionType.SingleChoice,
+                "Her explanation was so ___ that everyone understood immediately.", teacher.Id,
+                [new("ambiguous", false), new("lucid", true), new("obscure", false), new("cryptic", false)]),
+            Question.Create(subject.Id, vocab.Id, Difficulty.Hard, QuestionType.SingleChoice,
+                "The committee reached a ___ decision after hours of debate.", teacher.Id,
+                [new("unanimous", true), new("redundant", false), new("trivial", false), new("ephemeral", false)]),
+        ];
+
+        dbContext.Questions.AddRange(sampleQuestions);
+
+        var exam = Exam.Create(
+            subject.Id,
+            "IELTS Foundation — Kiểm tra giữa khóa (Demo)",
+            durationMinutes: 15,
+            passScore: 5.0m,
+            createdByTeacherId: teacher.Id,
+            matrixRules:
+            [
+                new(grammar.Id, Difficulty.Easy, 2, 1.0m),
+                new(grammar.Id, Difficulty.Medium, 2, 1.5m),
+                new(grammar.Id, Difficulty.Hard, 1, 2.0m),
+                new(vocab.Id, Difficulty.Easy, 1, 1.0m),
+                new(vocab.Id, Difficulty.Medium, 1, 1.5m),
+                new(vocab.Id, Difficulty.Hard, 1, 1.5m),
+            ],
+            description: "Đề thi mẫu sinh tự động theo ma trận 8 câu (tổng 11 điểm).");
+        exam.Publish();
+
+        dbContext.Exams.Add(exam);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        LogSeededQuestionBank(logger, sampleQuestions.Length);
+    }
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Seeded {Count} development demo users")]
     private static partial void LogSeededUsers(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Seeded sample subject, {Count} questions, and 1 published demo exam")]
+    private static partial void LogSeededQuestionBank(ILogger logger, int count);
 }

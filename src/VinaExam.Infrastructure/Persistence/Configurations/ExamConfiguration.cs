@@ -1,0 +1,56 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using VinaExam.Domain.Exams;
+
+namespace VinaExam.Infrastructure.Persistence.Configurations;
+
+internal sealed class ExamConfiguration : IEntityTypeConfiguration<Exam>
+{
+    public void Configure(EntityTypeBuilder<Exam> builder)
+    {
+        builder.ToTable("Exams");
+        builder.HasKey(e => e.Id);
+
+        builder.Property(e => e.Title).HasMaxLength(250).IsRequired();
+        builder.Property(e => e.Description).HasMaxLength(2000);
+        builder.Property(e => e.PassScore).HasPrecision(10, 2);
+
+        builder.HasIndex(e => new { e.SubjectId, e.IsPublished });
+        builder.HasIndex(e => e.CreatedByTeacherId);
+
+        builder.HasOne(e => e.Subject)
+            .WithMany()
+            .HasForeignKey(e => e.SubjectId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(e => e.MatrixRules)
+            .WithOne()
+            .HasForeignKey(r => r.ExamId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(e => e.MatrixRules).UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+internal sealed class ExamMatrixRuleConfiguration : IEntityTypeConfiguration<ExamMatrixRule>
+{
+    public void Configure(EntityTypeBuilder<ExamMatrixRule> builder)
+    {
+        builder.ToTable("ExamMatrixRules");
+        builder.HasKey(r => r.Id);
+
+        builder.Property(r => r.Difficulty)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired();
+
+        builder.Property(r => r.PointsPerQuestion).HasPrecision(10, 2);
+
+        builder.HasIndex(r => new { r.ExamId, r.TopicId, r.Difficulty }).IsUnique();
+
+        builder.HasOne(r => r.Topic)
+            .WithMany()
+            .HasForeignKey(r => r.TopicId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

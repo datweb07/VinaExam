@@ -1,0 +1,224 @@
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using VinaExam.Application.Common.Interfaces;
+using VinaExam.Domain.Common;
+using VinaExam.Domain.Questions;
+using VinaExam.Domain.Users;
+
+namespace VinaExam.Application.Features.Questions;
+
+public sealed record CreateQuestionCommand(
+    Guid SubjectId,
+    Guid TopicId,
+    Difficulty Difficulty,
+    QuestionType Type,
+    string Content,
+    string? ImageUrl,
+    string? Explanation,
+    IReadOnlyList<QuestionOptionInput> Options) : IRequest<QuestionDto>;
+
+internal sealed class CreateQuestionCommandValidator : AbstractValidator<CreateQuestionCommand>
+{
+    public CreateQuestionCommandValidator()
+    {
+        RuleFor(x => x.SubjectId).NotEmpty();
+        RuleFor(x => x.TopicId).NotEmpty();
+        RuleFor(x => x.Difficulty).IsInEnum();
+        RuleFor(x => x.Type).IsInEnum();
+        RuleFor(x => x.Content).NotEmpty().MaximumLength(4000);
+        RuleFor(x => x.ImageUrl).MaximumLength(1000);
+        RuleFor(x => x.Explanation).MaximumLength(4000);
+        RuleFor(x => x.Options).NotEmpty().Must(o => o.Count >= 2).WithMessage("At least 2 options are required.");
+        RuleForEach(x => x.Options).ChildRules(o =>
+            o.RuleFor(opt => opt.Content).NotEmpty().MaximumLength(1000));
+    }
+}
+
+internal sealed class CreateQuestionCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser) : IRequestHandler<CreateQuestionCommand, QuestionDto>
+{
+    public async Task<QuestionDto> Handle(CreateQuestionCommand request, CancellationToken cancellationToken)
+    {
+        var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+
+        var topic = await dbContext.Topics
+            .AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Id == request.TopicId && t.SubjectId == request.SubjectId, cancellationToken)
+            ?? throw new NotFoundException($"Topic '{request.TopicId}' was not found in subject '{request.SubjectId}'.");
+
+        var question = Question.Create(
+            request.SubjectId,
+            request.TopicId,
+            request.Difficulty,
+            request.Type,
+            request.Content,
+            teacherId,
+            request.Options,
+            request.ImageUrl,
+            request.Explanation);
+
+        dbContext.Questions.Add(question);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return MapToDto(question, topic.Name);
+    }
+
+    internal static QuestionDto MapToDto(Question q, string topicName) =>
+        new(
+            q.Id,
+            q.SubjectId,
+            q.TopicId,
+            topicName,
+            q.Difficulty,
+            q.Type,
+            q.Content,
+            q.ImageUrl,
+            q.Explanation,
+            q.CreatedByTeacherId,
+            q.CreatedAt,
+            q.Options
+                .OrderBy(o => o.DisplayOrder)
+                .Select(o => new QuestionOptionDto(o.Id, o.Content, o.IsCorrect, o.DisplayOrder))
+                .ToList());
+}
+
+public sealed record UpdateQuestionCommand(
+    Guid Id,
+    Guid TopicId,
+    Difficulty Difficulty,
+    QuestionType Type,
+    string Content,
+    string? ImageUrl,
+    string? Explanation,
+    IReadOnlyList<QuestionOptionInput> Options) : IRequest<QuestionDto>;
+
+internal sealed class UpdateQuestionCommandValidator : AbstractValidator<UpdateQuestionCommand>
+{
+    public UpdateQuestionCommandValidator()
+    {
+        RuleFor(x => x.Id).NotEmpty();
+        RuleFor(x => x.TopicId).NotEmpty();
+        RuleFor(x => x.Difficulty).IsInEnum();
+        RuleFor(x => x.Type).IsInEnum();
+        RuleFor(x => x.Content).NotEmpty().MaximumLength(4000);
+        RuleFor(x => x.ImageUrl).MaximumLength(1000);
+        RuleFor(x => x.Explanation).MaximumLength(4000);
+        RuleFor(x => x.Options).NotEmpty().Must(o => o.Count >= 2).WithMessage("At least 2 options are required.");
+    }
+}
+
+internal sealed class UpdateQuestionCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser) : IRequestHandler<UpdateQuestionCommand, QuestionDto>
+{
+    public async Task<QuestionDto> Handle(UpdateQuestionCommand request, CancellationToken cancellationToken)
+    {
+        var question = await dbContext.Questions
+            .Include(q => q.Options)
+            .SingleOrDefaultAsync(q => q.Id == request.Id, cancellationToken)
+            ?? throw NotFoundException.For<Question>(request.Id);
+
+        EnsureOwnerOrAdmin(question.CreatedByTeacherId, currentUser);
+
+        var topic = await dbContext.Topics
+            .AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Id == request.TopicId && t.SubjectId == question.SubjectId, cancellationToken)
+            ?? throw new NotFoundException($"Topic '{request.TopicId}' was not found in subject '{question.SubjectId}'.");
+
+        // Remove old option rows explicitly so EF Core replaces them cleanly.
+        dbContext.QuestionOptions.RemoveRange(question.Options);
+
+        question.Update(
+            request.TopicId,
+            request.Difficulty,
+            request.Type,
+            request.Content,
+            request.Options,
+            request.ImageUrl,
+            request.Explanation);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return CreateQuestionCommandHandler.MapToDto(question, topic.Name);
+    }
+
+    internal static void EnsureOwnerOrAdmin(Guid ownerId, ICurrentUser currentUser)
+    {
+        if (currentUser.Role == UserRole.Admin)
+        {
+            return;
+        }
+
+        if (!currentUser.UserId.HasValue || currentUser.UserId.Value != ownerId)
+        {
+            throw new ForbiddenException("You can only modify resources that you created.");
+        }
+    }
+}
+
+public sealed record DeleteQuestionCommand(Guid Id) : IRequest;
+
+internal sealed class DeleteQuestionCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser) : IRequestHandler<DeleteQuestionCommand>
+{
+    public async Task Handle(DeleteQuestionCommand request, CancellationToken cancellationToken)
+    {
+        var question = await dbContext.Questions
+            .SingleOrDefaultAsync(q => q.Id == request.Id, cancellationToken)
+            ?? throw NotFoundException.For<Question>(request.Id);
+
+        UpdateQuestionCommandHandler.EnsureOwnerOrAdmin(question.CreatedByTeacherId, currentUser);
+
+        dbContext.Questions.Remove(question); // Converted to soft delete by AuditableEntityInterceptor.
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+}
+
+public sealed record UploadQuestionImageCommand(
+    Guid QuestionId,
+    Stream FileStream,
+    string FileName,
+    string ContentType) : IRequest<StoredFileResult>;
+
+internal sealed class UploadQuestionImageCommandHandler(
+    IAppDbContext dbContext,
+    IFileStorageService fileStorage,
+    ICurrentUser currentUser) : IRequestHandler<UploadQuestionImageCommand, StoredFileResult>
+{
+    private static readonly HashSet<string> AllowedContentTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+    };
+
+    public async Task<StoredFileResult> Handle(UploadQuestionImageCommand request, CancellationToken cancellationToken)
+    {
+        if (!AllowedContentTypes.Contains(request.ContentType))
+        {
+            throw new DomainException("Only JPEG, PNG, WEBP, or GIF images are allowed.");
+        }
+
+        var question = await dbContext.Questions
+            .SingleOrDefaultAsync(q => q.Id == request.QuestionId, cancellationToken)
+            ?? throw NotFoundException.For<Question>(request.QuestionId);
+
+        UpdateQuestionCommandHandler.EnsureOwnerOrAdmin(question.CreatedByTeacherId, currentUser);
+
+        var stored = await fileStorage.UploadAsync(
+            request.FileStream,
+            request.FileName,
+            request.ContentType,
+            "questions",
+            cancellationToken);
+
+        question.SetImageUrl(stored.Url);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return stored;
+    }
+}

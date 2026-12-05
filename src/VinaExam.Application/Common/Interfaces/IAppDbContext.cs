@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Domain.Auditing;
+using VinaExam.Domain.Exams;
+using VinaExam.Domain.Questions;
 using VinaExam.Domain.Users;
 
 namespace VinaExam.Application.Common.Interfaces;
@@ -15,6 +17,18 @@ public interface IAppDbContext
     DbSet<RefreshToken> RefreshTokens { get; }
 
     DbSet<AuditLog> AuditLogs { get; }
+
+    DbSet<Subject> Subjects { get; }
+
+    DbSet<Topic> Topics { get; }
+
+    DbSet<Question> Questions { get; }
+
+    DbSet<QuestionOption> QuestionOptions { get; }
+
+    DbSet<Exam> Exams { get; }
+
+    DbSet<ExamMatrixRule> ExamMatrixRules { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

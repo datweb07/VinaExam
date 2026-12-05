@@ -1,0 +1,138 @@
+using Asp.Versioning;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using VinaExam.Api.Auth;
+using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Pagination;
+using VinaExam.Application.Features.Questions;
+using VinaExam.Domain.Questions;
+
+namespace VinaExam.Api.Controllers.V1;
+
+/// <summary>Question bank CRUD, image attachment upload, and bulk Excel/CSV import.</summary>
+[ApiController]
+[ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}/questions")]
+[Produces("application/json")]
+[Authorize(Policy = Policies.TeacherOrAdmin)]
+public sealed class QuestionsController(ISender sender) : ControllerBase
+{
+    public sealed record UpdateQuestionRequest(
+        Guid TopicId,
+        Difficulty Difficulty,
+        QuestionType Type,
+        string Content,
+        string? ImageUrl,
+        string? Explanation,
+        IReadOnlyList<QuestionOptionInput> Options);
+
+    /// <summary>Lists questions with pagination and filtering by subject, topic, difficulty, type, and search.</summary>
+    [HttpGet]
+    [ProducesResponseType<PagedResult<QuestionDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<QuestionDto>>> GetQuestions(
+        [FromQuery] GetQuestionsQuery query,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(query, cancellationToken));
+
+    /// <summary>Gets a single question with all options.</summary>
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<QuestionDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<QuestionDto>> GetById(Guid id, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetQuestionByIdQuery(id), cancellationToken));
+
+    /// <summary>Creates a question with options.</summary>
+    [HttpPost]
+    [ProducesResponseType<QuestionDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<QuestionDto>> Create(
+        [FromBody] CreateQuestionCommand command,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(command, cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = created.Id, version = "1" }, created);
+    }
+
+    /// <summary>Updates a question (only creator Teacher or Admin).</summary>
+    [HttpPut("{id:guid}")]
+    [ProducesResponseType<QuestionDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<QuestionDto>> Update(
+        Guid id,
+        [FromBody] UpdateQuestionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var updated = await sender.Send(
+            new UpdateQuestionCommand(
+                id,
+                request.TopicId,
+                request.Difficulty,
+                request.Type,
+                request.Content,
+                request.ImageUrl,
+                request.Explanation,
+                request.Options),
+            cancellationToken);
+        return Ok(updated);
+    }
+
+    /// <summary>Soft-deletes a question (only creator Teacher or Admin).</summary>
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteQuestionCommand(id), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Uploads an image attachment for a question (Local Fake or Cloudinary via config).</summary>
+    [HttpPost("{id:guid}/image")]
+    [RequestSizeLimit(5 * 1024 * 1024)]
+    [ProducesResponseType<StoredFileResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<StoredFileResult>> UploadImage(
+        Guid id,
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new ProblemDetails { Status = 400, Title = "File is required." });
+        }
+
+        await using var stream = file.OpenReadStream();
+        var result = await sender.Send(
+            new UploadQuestionImageCommand(id, stream, file.FileName, file.ContentType),
+            cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>Bulk imports questions from an Excel (.xlsx) or CSV (.csv) file into a subject.</summary>
+    /// <remarks>
+    /// Expected columns: Topic, Difficulty, Type, Content, OptionA, OptionB, OptionC, OptionD, CorrectAnswers, Explanation, ImageUrl.
+    /// Validation is atomic: if any row fails, no rows are inserted and the error list is returned.
+    /// </remarks>
+    [HttpPost("import")]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    [ProducesResponseType<ImportQuestionsResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<ImportQuestionsResult>> Import(
+        [FromQuery] Guid subjectId,
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new ProblemDetails { Status = 400, Title = "Import file is required." });
+        }
+
+        await using var stream = file.OpenReadStream();
+        var result = await sender.Send(new ImportQuestionsCommand(subjectId, stream, file.FileName), cancellationToken);
+        return Ok(result);
+    }
+}

@@ -18,6 +18,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 011 | `IAppDbContext` thay vì Generic Repository | 1 |
 | 012 | Refresh Token Rotation + Family Reuse Detection (chỉ lưu SHA-256 hash) | 1 |
 | 013 | Tự động ghi `AuditLog` qua EF `SaveChangesInterceptor` + `[AuditMasked]` | 1 |
+| 014 | Sinh đề theo ma trận bằng Fisher-Yates có Seed + Storage Strategy (Local/Cloudinary) | 2 |
 
 ---
 
@@ -110,3 +111,12 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 **Bối cảnh.** Cần biết ai sửa dữ liệu nhạy cảm, lúc nào, giá trị trước/sau là gì — mà không phải lặp code ghi log ở từng handler.
 
 **Quyết định.** Dùng EF Core `AuditableEntityInterceptor` tự động: (1) điền `CreatedAt`/`CreatedBy`/`UpdatedAt`/`UpdatedBy`, (2) biến `Delete` trên `ISoftDeletable` thành soft delete (`IsDeleted = true`), (3) với entity đánh dấu `IAuditLogged`, chụp JSON `OldValues`/`NewValues` vào `AuditLogs` trong cùng transaction. Thuộc tính nhạy cảm như `PasswordHash` được gắn `[AuditMasked]` để luôn ghi `***`.
+
+## ADR-014: Sinh đề theo ma trận bằng Fisher-Yates có Seed + Storage Strategy
+
+**Bối cảnh.** Mỗi học sinh cần nhận một đề ngẫu nhiên đúng tỉ lệ `(Topic, Difficulty)` theo ma trận và đảo thứ tự câu/đáp án, nhưng vẫn phải tái hiện lại chính xác đề đó khi cần phúc khảo hoặc tiếp tục làm bài. Ảnh đính kèm câu hỏi cần chạy được hoàn toàn offline ở local (Docker) nhưng đổi sang Cloudinary không sửa code nghiệp vụ.
+
+**Quyết định.**
+- `ExamPaperGenerator` là **Pure Domain Service** (không phụ thuộc DB/EF): sắp xếp cố định `matrixRules`, tập câu hỏi theo `(Id, Content)` và đáp án theo `(DisplayOrder, Id)` trước khi xáo trộn bằng **Fisher-Yates** với `Random(seed)`. Cùng `seed` luôn cho ra đúng một đề và đúng thứ tự đáp án bất kể thứ tự dòng SQL trả về.
+- `IFileStorageService` áp dụng Strategy pattern: `Storage:Provider = Local` dùng `LocalFileStorageService` (lưu file cục bộ), `Storage:Provider = Cloudinary` dùng `CloudinaryFileStorageService`.
+- Import câu hỏi từ `.xlsx` (ClosedXML) và `.csv` chạy **atomic**: validate toàn bộ dòng trước, nếu có lỗi trả danh sách lỗi theo số dòng mà không ghi dở dang vào DB.

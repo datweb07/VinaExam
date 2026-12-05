@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Common;
+using VinaExam.Domain.Exams;
+using VinaExam.Domain.Questions;
 using VinaExam.Domain.Users;
 
 namespace VinaExam.Infrastructure.Persistence;
@@ -19,6 +21,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
+    public DbSet<Subject> Subjects => Set<Subject>();
+
+    public DbSet<Topic> Topics => Set<Topic>();
+
+    public DbSet<Question> Questions => Set<Question>();
+
+    public DbSet<QuestionOption> QuestionOptions => Set<QuestionOption>();
+
+    public DbSet<Exam> Exams => Set<Exam>();
+
+    public DbSet<ExamMatrixRule> ExamMatrixRules => Set<ExamMatrixRule>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
