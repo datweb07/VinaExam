@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VinaExam.Api.Auth;
 using VinaExam.Application.Common.Pagination;
+using VinaExam.Application.Features.Analytics;
 using VinaExam.Application.Features.Exams;
 using VinaExam.Domain.Exams;
 
@@ -72,4 +73,29 @@ public sealed class ExamsController(ISender sender) : ControllerBase
         [FromQuery] int? seed,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new PreviewGeneratedExamQuery(id, seed), cancellationToken));
+
+    /// <summary>
+    /// Returns score statistics (mean, median, min/max, pass rate, 10-bucket histogram, leaderboard) for an exam.
+    /// </summary>
+    [HttpGet("{id:guid}/statistics")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<ExamStatisticsDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ExamStatisticsDto>> GetStatistics(
+        Guid id,
+        [FromQuery] int topLeaderboard = 20,
+        CancellationToken cancellationToken = default) =>
+        Ok(await sender.Send(new GetExamStatisticsQuery(id, topLeaderboard), cancellationToken));
+
+    /// <summary>
+    /// Returns per-question accuracy and difficulty assessment (TooEasy &gt;= 90%, TooHard &lt;= 25%) via SQL GroupBy.
+    /// </summary>
+    [HttpGet("{id:guid}/question-analytics")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<ExamQuestionAnalyticsDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ExamQuestionAnalyticsDto>> GetQuestionAnalytics(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetExamQuestionAnalyticsQuery(id), cancellationToken));
 }

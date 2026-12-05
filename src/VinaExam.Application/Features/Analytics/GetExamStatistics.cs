@@ -1,0 +1,147 @@
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using VinaExam.Application.Common.Interfaces;
+using VinaExam.Domain.Attempts;
+using VinaExam.Domain.Common;
+using VinaExam.Domain.Exams;
+
+namespace VinaExam.Application.Features.Analytics;
+
+public sealed record LeaderboardEntryDto(
+    int Rank,
+    Guid AttemptId,
+    Guid StudentId,
+    string StudentName,
+    string StudentEmail,
+    decimal Score,
+    decimal MaxScore,
+    bool IsPassed,
+    int DurationSeconds,
+    DateTimeOffset? SubmittedAt,
+    bool FlaggedForReview);
+
+public sealed record ExamStatisticsDto(
+    Guid ExamId,
+    string ExamTitle,
+    int TotalSubmittedAttempts,
+    int PassedCount,
+    decimal PassRatePercent,
+    decimal MeanScore,
+    decimal MedianScore,
+    decimal MinScore,
+    decimal MaxScore,
+    int AverageDurationSeconds,
+    int FlaggedForReviewCount,
+    IReadOnlyList<ScoreHistogramBucket> Histogram,
+    IReadOnlyList<LeaderboardEntryDto> Leaderboard);
+
+public sealed record GetExamStatisticsQuery(Guid ExamId, int TopLeaderboard = 20)
+    : IRequest<ExamStatisticsDto>;
+
+internal sealed class GetExamStatisticsQueryHandler(IAppDbContext dbContext)
+    : IRequestHandler<GetExamStatisticsQuery, ExamStatisticsDto>
+{
+    public async Task<ExamStatisticsDto> Handle(GetExamStatisticsQuery request, CancellationToken cancellationToken)
+    {
+        var examTitle = await dbContext.Exams
+            .AsNoTracking()
+            .Where(e => e.Id == request.ExamId)
+            .Select(e => e.Title)
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw NotFoundException.For<Exam>(request.ExamId);
+
+        // Single flat SQL JOIN projection (no entity tracking, no N+1).
+        var rows = await (
+            from a in dbContext.ExamAttempts.AsNoTracking()
+            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on a.StudentId equals u.Id
+            where a.ExamId == request.ExamId && a.Status != AttemptStatus.InProgress
+            select new
+            {
+                a.Id,
+                a.StudentId,
+                u.FullName,
+                u.Email,
+                Score = a.Score ?? 0m,
+                a.MaxScore,
+                IsPassed = a.IsPassed ?? false,
+                a.FlaggedForReview,
+                a.StartedAt,
+                a.SubmittedAt,
+            })
+            .ToListAsync(cancellationToken);
+
+        var total = rows.Count;
+        if (total == 0)
+        {
+            return new ExamStatisticsDto(
+                request.ExamId,
+                examTitle,
+                TotalSubmittedAttempts: 0,
+                PassedCount: 0,
+                PassRatePercent: 0m,
+                MeanScore: 0m,
+                MedianScore: 0m,
+                MinScore: 0m,
+                MaxScore: 0m,
+                AverageDurationSeconds: 0,
+                FlaggedForReviewCount: 0,
+                Histogram: ExamStatisticsCalculator.BuildHistogram([]),
+                Leaderboard: []);
+        }
+
+        var scores = rows.Select(r => r.Score).ToList();
+        var passedCount = rows.Count(r => r.IsPassed);
+        var passRate = Math.Round(passedCount * 100m / total, 2, MidpointRounding.AwayFromZero);
+        var mean = Math.Round(scores.Average(), 2, MidpointRounding.AwayFromZero);
+        var median = ExamStatisticsCalculator.ComputeMedian(scores);
+        var min = scores.Min();
+        var max = scores.Max();
+        var flaggedCount = rows.Count(r => r.FlaggedForReview);
+
+        var durations = rows
+            .Select(r => r.SubmittedAt.HasValue
+                ? Math.Max(0, (int)Math.Round((r.SubmittedAt.Value - r.StartedAt).TotalSeconds))
+                : 0)
+            .ToList();
+        var avgDuration = (int)Math.Round(durations.Average());
+
+        var histogram = ExamStatisticsCalculator.BuildHistogram(
+            rows.Select(r => (r.Score, r.MaxScore)).ToList());
+
+        var topLimit = Math.Clamp(request.TopLeaderboard, 1, 100);
+        var leaderboard = rows
+            .Select((r, idx) => new { Row = r, DurationSeconds = durations[idx] })
+            .OrderByDescending(x => x.Row.Score)
+            .ThenBy(x => x.DurationSeconds)
+            .ThenBy(x => x.Row.SubmittedAt)
+            .Take(topLimit)
+            .Select((x, idx) => new LeaderboardEntryDto(
+                idx + 1,
+                x.Row.Id,
+                x.Row.StudentId,
+                x.Row.FullName,
+                x.Row.Email,
+                x.Row.Score,
+                x.Row.MaxScore,
+                x.Row.IsPassed,
+                x.DurationSeconds,
+                x.Row.SubmittedAt,
+                x.Row.FlaggedForReview))
+            .ToList();
+
+        return new ExamStatisticsDto(
+            request.ExamId,
+            examTitle,
+            total,
+            passedCount,
+            passRate,
+            mean,
+            median,
+            min,
+            max,
+            avgDuration,
+            flaggedCount,
+            histogram,
+            leaderboard);
+    }
+}
