@@ -62,6 +62,7 @@ public static class DependencyInjection
 
         services.AddHostedService<AutoSubmitExpiredAttemptsWorker>();
         services.AddHostedService<OutboxEmailWorker>();
+        services.AddHostedService<OverdueInvoiceReminderWorker>();
 
         services.AddSingleton<IFileStorageService>(sp =>
         {

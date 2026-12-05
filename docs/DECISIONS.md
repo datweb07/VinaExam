@@ -26,6 +26,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 019 | Strategy Pattern cho Chấm điểm 7 Loại Câu hỏi (`IQuestionGradingStrategy`) & Cấu hình Kỳ thi Mở rộng | 12 |
 | 020 | Psychometric Item Analysis (Nhóm 27% Cao/Thấp), Điểm Nghi ngờ Có Trọng số & Phúc khảo Audited | 13 |
 | 021 | Sổ điểm Tổng hợp (Gradebook) Tính theo Trọng số, Học tập Lớp học & Xuất lịch RFC 5545 iCal (`.ics`) | 14 |
+| 022 | Kế hoạch Trả góp Exact-Sum, Worker Nhắc hạn Quá hạn Idempotent & Quy trình Duyệt Hoàn tiền | 15 |
 
 ---
 
@@ -193,3 +194,13 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 **Quyết định.**
 - **Gradebook On-Read Aggregation (`GradebookCalculator`):** Thay vì đồng bộ/nhân bản điểm tổng kết vào cột cache dễ lệch khi giáo viên sửa điểm thành phần, sổ điểm tổng hợp chuẩn hóa 4 thành phần về thang `0–10` và nhân trọng số cấu hình trong `GradebookWeightConfigs` (bắt buộc tổng bằng 100%).
 - **RFC 5545 iCalendar (`.ics`):** Sinh trực tiếp chuỗi chuẩn `VCALENDAR` / `VEVENT` (UTC `DTSTART`/`DTEND`) không cần thư viện ngoài, tương thích Google Calendar, Outlook và Apple Calendar.
+
+## ADR-022: Kế hoạch Trả góp, Worker Quá hạn Idempotent & Quy trình Duyệt Hoàn tiền
+
+**Bối cảnh.** Trung tâm cần hỗ trợ đóng học phí nhiều đợt (trả góp), tự động đánh dấu quá hạn + gửi nhắc nhở, xem báo cáo doanh thu/công nợ và kiểm soát duyệt hoàn tiền mà vẫn giữ nguyên nguyên tắc sổ cái bất biến (ADR-016).
+
+**Quyết định.**
+- **Exact-Sum Installment Split (`InvoiceInstallment.GeneratePlan`):** Làm tròn xuống mỗi kỳ và cộng phần dư vào kỳ cuối để `SUM(Installments) == BalanceDue` chính xác tuyệt đối đến từng đồng VND.
+- **Idempotent Overdue Worker (`OverdueInvoiceReminderWorker`):** Quét định kỳ 15 phút, đánh dấu hóa đơn/kỳ trả góp quá hạn, tạo `Notification` và đẩy email nhắc hạn qua `OutboxMessages`. Cờ `ReminderSentAt` đảm bảo mỗi kỳ quá hạn không gửi trùng email.
+- **Two-Step Refund Approval (`RefundApprovalRequest`):** Khi Admin duyệt hoàn tiền, hệ thống gọi `Invoice.RecordRefund(...)` ghi thêm dòng `Refund` mới vào `LedgerEntries` trong cùng transaction, không bao giờ sửa hay xóa dòng thanh toán cũ.
+- **Biên lai PDF phía Client (`window.print()` + `@media print`):** Tạo bản in/lưu PDF sắc nét trực tiếp từ layout hóa đơn thật mà không kéo thêm thư viện render PDF nặng ở backend.

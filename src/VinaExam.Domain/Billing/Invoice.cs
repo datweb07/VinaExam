@@ -301,6 +301,14 @@ public sealed class Invoice : Entity, IAuditableEntity, IAuditLogged
         Status = InvoiceStatus.Cancelled;
     }
 
+    public void MarkOverdue()
+    {
+        if (BalanceDue > 0m && Status is InvoiceStatus.Issued or InvoiceStatus.PartiallyPaid)
+        {
+            Status = InvoiceStatus.Overdue;
+        }
+    }
+
     private void RecalculateStatus()
     {
         var netPaid = PaidAmount - RefundedAmount;

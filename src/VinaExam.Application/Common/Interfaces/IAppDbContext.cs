@@ -85,6 +85,10 @@ public interface IAppDbContext
 
     DbSet<LedgerEntry> LedgerEntries { get; }
 
+    DbSet<InvoiceInstallment> InvoiceInstallments { get; }
+
+    DbSet<RefundApprovalRequest> RefundApprovalRequests { get; }
+
     void ClearChangeTracker();
 
     void RestoreSoftDeleted(ISoftDeletable entity);

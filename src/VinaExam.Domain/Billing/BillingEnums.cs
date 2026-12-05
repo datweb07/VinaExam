@@ -7,6 +7,7 @@ public enum InvoiceStatus
     Paid = 3,
     Refunded = 4,
     Cancelled = 5,
+    Overdue = 6,
 }
 
 public enum LedgerEntryType
@@ -15,4 +16,18 @@ public enum LedgerEntryType
     Discount = 2,
     Payment = 3,
     Refund = 4,
+}
+
+public enum InstallmentStatus
+{
+    Pending = 1,
+    Paid = 2,
+    Overdue = 3,
+}
+
+public enum RefundRequestStatus
+{
+    Pending = 1,
+    Approved = 2,
+    Rejected = 3,
 }
