@@ -40,6 +40,7 @@ export default {
         danger: {
           DEFAULT: 'var(--danger)',
           bg: 'var(--danger-bg)',
+          fg: 'var(--danger-fg)',
         },
         info: {
           DEFAULT: 'var(--info)',

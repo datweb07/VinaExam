@@ -299,7 +299,7 @@ export function Layout() {
                     <Bell className="h-4 w-4" aria-hidden="true" />
                   </IconButton>
                   {(notifQuery.data?.unreadCount ?? 0) > 0 && (
-                    <span className="pointer-events-none absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
+                    <span className="pointer-events-none absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-danger-fg">
                       {notifQuery.data!.unreadCount > 9 ? '9+' : notifQuery.data!.unreadCount}
                     </span>
                   )}
