@@ -6,11 +6,13 @@ namespace VinaExam.Domain.Attempts;
 /// <summary>
 /// Immutable snapshot of a question's order, points, and shuffled option IDs for a specific attempt.
 /// </summary>
-public sealed class AttemptQuestion : Entity
+public sealed class AttemptQuestion : Entity, ITenantEntity
 {
     private AttemptQuestion()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid AttemptId { get; private set; }
 
@@ -53,11 +55,13 @@ public sealed class AttemptQuestion : Entity
 }
 
 /// <summary>Autosaved answer for one question in an attempt, plus graded outcome after submission.</summary>
-public sealed class AttemptAnswer : Entity
+public sealed class AttemptAnswer : Entity, ITenantEntity
 {
     private AttemptAnswer()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid AttemptId { get; private set; }
 
@@ -143,11 +147,13 @@ public sealed class AttemptAnswer : Entity
 }
 
 /// <summary>Server-timestamped anti-cheat signal reported by the client during an exam attempt.</summary>
-public sealed class SuspiciousActivityLog : Entity
+public sealed class SuspiciousActivityLog : Entity, ITenantEntity
 {
     private SuspiciousActivityLog()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid AttemptId { get; private set; }
 

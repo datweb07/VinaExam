@@ -18,8 +18,8 @@ internal sealed class ExamConfiguration : IEntityTypeConfiguration<Exam>
         builder.Property(e => e.ResultPolicy).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(e => e.AccessCode).HasMaxLength(64);
 
-        builder.HasIndex(e => new { e.SubjectId, e.IsPublished });
-        builder.HasIndex(e => e.CreatedByTeacherId);
+        builder.HasIndex(e => new { e.TenantId, e.SubjectId, e.IsPublished });
+        builder.HasIndex(e => new { e.TenantId, e.CreatedByTeacherId });
 
         builder.HasOne(e => e.Subject)
             .WithMany()
@@ -49,7 +49,7 @@ internal sealed class ExamMatrixRuleConfiguration : IEntityTypeConfiguration<Exa
 
         builder.Property(r => r.PointsPerQuestion).HasPrecision(10, 2);
 
-        builder.HasIndex(r => new { r.ExamId, r.TopicId, r.Difficulty }).IsUnique();
+        builder.HasIndex(r => new { r.TenantId, r.ExamId, r.TopicId, r.Difficulty }).IsUnique();
 
         builder.HasOne(r => r.Topic)
             .WithMany()
@@ -66,6 +66,6 @@ internal sealed class ExamAccommodationConfiguration : IEntityTypeConfiguration<
         builder.HasKey(a => a.Id);
 
         builder.Property(a => a.Reason).HasMaxLength(500);
-        builder.HasIndex(a => new { a.ExamId, a.StudentId }).IsUnique();
+        builder.HasIndex(a => new { a.TenantId, a.ExamId, a.StudentId }).IsUnique();
     }
 }

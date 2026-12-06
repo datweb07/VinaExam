@@ -4,9 +4,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Features.Auth;
 using VinaExam.Domain.Billing;
 using VinaExam.Domain.Notifications;
+using VinaExam.Domain.Tenancy;
 
 namespace VinaExam.Infrastructure.BackgroundServices;
 
@@ -58,68 +60,90 @@ internal sealed partial class OverdueInvoiceReminderWorker(
 
     internal async Task SweepOverdueAsync(CancellationToken cancellationToken)
     {
-        using var scope = scopeFactory.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
+        List<(Guid Id, string Slug, string Name, string DefaultLocale)> activeTenants;
+        using (var tenantScope = scopeFactory.CreateScope())
+        {
+            var db = tenantScope.ServiceProvider.GetRequiredService<IAppDbContext>();
+            activeTenants = (await db.Tenants
+                .AsNoTracking()
+                .Where(t => t.Status == TenantStatus.Active)
+                .Select(t => new { t.Id, t.Slug, t.Name, t.DefaultLocale })
+                .ToListAsync(cancellationToken))
+                .Select(t => (t.Id, t.Slug, t.Name, t.DefaultLocale))
+                .ToList();
+        }
 
         var now = timeProvider.GetUtcNow();
         var today = DateOnly.FromDateTime(now.UtcDateTime);
 
-        var overdueInvoices = await dbContext.Invoices
-            .Where(i => i.DueDate < today && (i.Status == InvoiceStatus.Issued || i.Status == InvoiceStatus.PartiallyPaid))
-            .Take(50)
-            .ToListAsync(cancellationToken);
-
-        foreach (var inv in overdueInvoices)
+        foreach (var (tenantId, tenantSlug, tenantName, defaultLocale) in activeTenants)
         {
-            inv.MarkOverdue();
-            dbContext.Notifications.Add(Notification.Create(
-                inv.StudentId,
-                NotificationType.InvoiceOverdue,
-                $"Invoice {inv.InvoiceCode} is overdue",
-                $"Remaining balance {inv.BalanceDue:N0} VND was due on {inv.DueDate:yyyy-MM-dd}.",
-                now,
-                "/vi/student/invoices"));
-        }
+            using var scope = scopeFactory.CreateScope();
+            var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            tenantContext.SetTenant(tenantId, tenantSlug);
+            var dbContext = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
 
-        var overdueInstallments = await dbContext.InvoiceInstallments
-            .Where(x => x.DueDate < today && x.Status == InstallmentStatus.Pending && x.ReminderSentAt == null)
-            .Take(50)
-            .ToListAsync(cancellationToken);
+            var overdueInvoices = await dbContext.Invoices
+                .Where(i => i.DueDate < today && (i.Status == InvoiceStatus.Issued || i.Status == InvoiceStatus.PartiallyPaid))
+                .Take(50)
+                .ToListAsync(cancellationToken);
 
-        if (overdueInstallments.Count > 0)
-        {
-            var invIds = overdueInstallments.Select(x => x.InvoiceId).Distinct().ToList();
-            var studentInfo = await (
-                from inv in dbContext.Invoices.AsNoTracking()
-                join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on inv.StudentId equals u.Id
-                where invIds.Contains(inv.Id)
-                select new { inv.Id, inv.InvoiceCode, inv.StudentId, u.Email, u.FullName })
-                .ToDictionaryAsync(x => x.Id, cancellationToken);
+            var invoiceLink = string.Equals(tenantSlug, Tenant.DefaultTenantSlug, StringComparison.OrdinalIgnoreCase)
+                ? $"/{defaultLocale}/student/invoices"
+                : $"/t/{tenantSlug}/{defaultLocale}/student/invoices";
 
-            foreach (var inst in overdueInstallments)
+            foreach (var inv in overdueInvoices)
             {
-                inst.MarkOverdue();
-                inst.MarkReminderSent(now);
+                inv.MarkOverdue();
+                dbContext.Notifications.Add(Notification.Create(
+                    inv.StudentId,
+                    NotificationType.InvoiceOverdue,
+                    $"Invoice {inv.InvoiceCode} is overdue",
+                    $"Remaining balance {inv.BalanceDue:N0} VND was due on {inv.DueDate:yyyy-MM-dd}.",
+                    now,
+                    invoiceLink));
+            }
 
-                if (studentInfo.TryGetValue(inst.InvoiceId, out var info))
+            var overdueInstallments = await dbContext.InvoiceInstallments
+                .Where(x => x.DueDate < today && x.Status == InstallmentStatus.Pending && x.ReminderSentAt == null)
+                .Take(50)
+                .ToListAsync(cancellationToken);
+
+            if (overdueInstallments.Count > 0)
+            {
+                var invIds = overdueInstallments.Select(x => x.InvoiceId).Distinct().ToList();
+                var studentInfo = await (
+                    from inv in dbContext.Invoices.AsNoTracking()
+                    join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on inv.StudentId equals u.Id
+                    where invIds.Contains(inv.Id)
+                    select new { inv.Id, inv.InvoiceCode, inv.StudentId, u.Email, u.FullName })
+                    .ToDictionaryAsync(x => x.Id, cancellationToken);
+
+                foreach (var inst in overdueInstallments)
                 {
-                    var emailPayload = new EmailOutboxPayload(
-                        info.Email,
-                        $"VinaExam — Overdue Installment #{inst.InstallmentNumber} ({info.InvoiceCode})",
-                        $"<p>Hello {System.Net.WebUtility.HtmlEncode(info.FullName)},</p>" +
-                        $"<p>Installment #{inst.InstallmentNumber} ({inst.Amount:N0} VND) for invoice <strong>{info.InvoiceCode}</strong> was due on {inst.DueDate:yyyy-MM-dd}.</p>");
+                    inst.MarkOverdue();
+                    inst.MarkReminderSent(now);
 
-                    dbContext.OutboxMessages.Add(OutboxMessage.Create(
-                        EmailOutboxPayload.OutboxType,
-                        JsonSerializer.Serialize(emailPayload),
-                        now));
+                    if (studentInfo.TryGetValue(inst.InvoiceId, out var info))
+                    {
+                        var emailPayload = new EmailOutboxPayload(
+                            info.Email,
+                            $"{tenantName} — Overdue Installment #{inst.InstallmentNumber} ({info.InvoiceCode})",
+                            $"<p>Hello {System.Net.WebUtility.HtmlEncode(info.FullName)},</p>" +
+                            $"<p>Installment #{inst.InstallmentNumber} ({inst.Amount:N0} VND) for invoice <strong>{info.InvoiceCode}</strong> was due on {inst.DueDate:yyyy-MM-dd}.</p>");
+
+                        dbContext.OutboxMessages.Add(OutboxMessage.Create(
+                            EmailOutboxPayload.OutboxType,
+                            JsonSerializer.Serialize(emailPayload),
+                            now));
+                    }
                 }
             }
-        }
 
-        if (overdueInvoices.Count > 0 || overdueInstallments.Count > 0)
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
+            if (overdueInvoices.Count > 0 || overdueInstallments.Count > 0)
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
         }
     }
 }

@@ -16,12 +16,15 @@ internal sealed class JwtTokenService(
 {
     private readonly JwtOptions _options = options.Value;
 
-    public AccessTokenResult GenerateAccessToken(User user)
+    public const string TenantIdClaimType = "tenant_id";
+    public const string TenantSlugClaimType = "tenant_slug";
+
+    public AccessTokenResult GenerateAccessToken(User user, string? tenantSlug = null)
     {
         var now = timeProvider.GetUtcNow();
         var expiresAt = now.AddMinutes(_options.AccessTokenMinutes);
 
-        var claims = new Claim[]
+        var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Email, user.Email),
@@ -30,6 +33,16 @@ internal sealed class JwtTokenService(
             new(JwtRegisteredClaimNames.Iat, now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
             new(ClaimTypes.Role, user.Role.ToString()),
         };
+
+        if (user.TenantId.HasValue)
+        {
+            claims.Add(new Claim(TenantIdClaimType, user.TenantId.Value.ToString()));
+        }
+
+        if (!string.IsNullOrWhiteSpace(tenantSlug))
+        {
+            claims.Add(new Claim(TenantSlugClaimType, tenantSlug.Trim().ToLowerInvariant()));
+        }
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SecretKey));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

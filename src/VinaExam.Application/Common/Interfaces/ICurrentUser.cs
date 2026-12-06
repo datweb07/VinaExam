@@ -7,6 +7,10 @@ public interface ICurrentUser
 {
     Guid? UserId { get; }
 
+    Guid? TenantId { get; }
+
+    string? TenantSlug { get; }
+
     string? Email { get; }
 
     UserRole? Role { get; }

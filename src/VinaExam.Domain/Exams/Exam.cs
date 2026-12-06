@@ -16,13 +16,15 @@ public sealed record ExamMatrixRuleInput(
     int QuestionCount,
     decimal PointsPerQuestion);
 
-public sealed class Exam : Entity, IAuditableEntity, ISoftDeletable, IAuditLogged
+public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable, IAuditLogged
 {
     private readonly List<ExamMatrixRule> _matrixRules = [];
 
     private Exam()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid SubjectId { get; private set; }
 
@@ -204,11 +206,13 @@ public sealed class Exam : Entity, IAuditableEntity, ISoftDeletable, IAuditLogge
 /// <summary>
 /// Per-student accommodation granting extra duration or extra attempts on an exam.
 /// </summary>
-public sealed class ExamAccommodation : Entity, IAuditableEntity, IAuditLogged
+public sealed class ExamAccommodation : Entity, ITenantEntity, IAuditableEntity, IAuditLogged
 {
     private ExamAccommodation()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid ExamId { get; private set; }
 

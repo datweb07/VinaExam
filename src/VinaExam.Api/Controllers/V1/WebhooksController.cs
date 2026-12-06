@@ -4,8 +4,11 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Features.Billing;
+using VinaExam.Domain.Tenancy;
 using VinaExam.Infrastructure.Billing;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -17,6 +20,9 @@ namespace VinaExam.Api.Controllers.V1;
 [Produces("application/json")]
 public sealed class WebhooksController(
     ISender sender,
+    IAppDbContext dbContext,
+    ITenantContext tenantContext,
+    ITenantSecretProtector secretProtector,
     IOptions<BillingOptions> billingOptions) : ControllerBase
 {
     /// <summary>Payload shape sent by SePay when an incoming bank transfer occurs.</summary>
@@ -31,18 +37,57 @@ public sealed class WebhooksController(
         string? ReferenceCode);
 
     /// <summary>
-    /// Receives a SePay bank-transfer webhook. Authenticates via <c>Authorization: Apikey &lt;secret&gt;</c>
-    /// (constant-time comparison) and reconciles the matching invoice idempotently.
+    /// Legacy default-tenant SePay webhook endpoint (kept for backwards compatibility; routes to <c>default</c> tenant).
     /// </summary>
     [HttpPost("sepay")]
     [AllowAnonymous]
     [ProducesResponseType<SePayWebhookResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    public async Task<ActionResult<SePayWebhookResult>> ReceiveSePay(
+    public Task<ActionResult<SePayWebhookResult>> ReceiveSePay(
+        [FromBody] SePayWebhookPayload payload,
+        CancellationToken cancellationToken) =>
+        ReceiveSePayForTenant(Tenant.DefaultTenantSlug, payload, cancellationToken);
+
+    /// <summary>
+    /// Tenant-scoped SePay webhook endpoint. Resolves the tenant by <paramref name="tenantSlug"/>,
+    /// authenticates against that tenant's encrypted SePay API key (constant-time), and reconciles
+    /// only invoices belonging to that tenant.
+    /// </summary>
+    [HttpPost("sepay/{tenantSlug}")]
+    [AllowAnonymous]
+    [ProducesResponseType<SePayWebhookResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SePayWebhookResult>> ReceiveSePayForTenant(
+        string tenantSlug,
         [FromBody] SePayWebhookPayload payload,
         CancellationToken cancellationToken)
     {
-        if (!IsValidSePayApiKey(Request.Headers.Authorization.ToString(), billingOptions.Value.SePayApiKey))
+        var normalizedSlug = string.IsNullOrWhiteSpace(tenantSlug)
+            ? Tenant.DefaultTenantSlug
+            : tenantSlug.Trim().ToLowerInvariant();
+
+        var tenant = await dbContext.Tenants
+            .AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Slug == normalizedSlug, cancellationToken);
+
+        if (tenant is null || !tenant.IsActive)
+        {
+            return Unauthorized(new ProblemDetails
+            {
+                Status = StatusCodes.Status401Unauthorized,
+                Title = "Invalid organization or webhook API key.",
+            });
+        }
+
+        var expectedKey = secretProtector.Unprotect(tenant.SePayApiKeyEncrypted);
+        if (string.IsNullOrWhiteSpace(expectedKey)
+            && string.Equals(tenant.Slug, Tenant.DefaultTenantSlug, StringComparison.OrdinalIgnoreCase))
+        {
+            expectedKey = billingOptions.Value.SePayApiKey;
+        }
+
+        if (!IsValidSePayApiKey(Request.Headers.Authorization.ToString(), expectedKey ?? string.Empty))
         {
             return Unauthorized(new ProblemDetails
             {
@@ -50,6 +95,8 @@ public sealed class WebhooksController(
                 Title = "Invalid webhook API key.",
             });
         }
+
+        tenantContext.SetTenant(tenant.Id, tenant.Slug);
 
         // Only reconcile incoming ("in") transfers; ignore outgoing transfers if present.
         if (!string.IsNullOrWhiteSpace(payload.TransferType)

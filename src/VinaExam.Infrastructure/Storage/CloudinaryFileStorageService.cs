@@ -13,9 +13,11 @@ namespace VinaExam.Infrastructure.Storage;
 internal sealed class CloudinaryFileStorageService : IFileStorageService
 {
     private readonly Cloudinary _cloudinary;
+    private readonly ITenantContext _tenantContext;
 
-    public CloudinaryFileStorageService(IOptions<StorageOptions> options)
+    public CloudinaryFileStorageService(IOptions<StorageOptions> options, ITenantContext tenantContext)
     {
+        _tenantContext = tenantContext;
         var settings = options.Value;
         if (string.IsNullOrWhiteSpace(settings.CloudinaryCloudName)
             || string.IsNullOrWhiteSpace(settings.CloudinaryApiKey)
@@ -39,10 +41,14 @@ internal sealed class CloudinaryFileStorageService : IFileStorageService
         string folder,
         CancellationToken cancellationToken = default)
     {
+        var tenantScope = _tenantContext.CurrentTenantId.HasValue
+            ? $"tenants/{_tenantContext.CurrentTenantId.Value:N}"
+            : "platform";
+
         var uploadParams = new ImageUploadParams
         {
             File = new FileDescription(fileName, content),
-            Folder = $"vinaexam/{folder}",
+            Folder = $"vinaexam/{tenantScope}/{folder}",
             UseFilename = false,
             UniqueFilename = true,
         };
@@ -61,6 +67,15 @@ internal sealed class CloudinaryFileStorageService : IFileStorageService
         if (string.IsNullOrWhiteSpace(publicId))
         {
             return;
+        }
+
+        var expectedPrefix = _tenantContext.CurrentTenantId.HasValue
+            ? $"vinaexam/tenants/{_tenantContext.CurrentTenantId.Value:N}/"
+            : "vinaexam/platform/";
+        if (!_tenantContext.IsBypassed
+            && !publicId.StartsWith(expectedPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ForbiddenException("Cannot delete files belonging to another tenant.");
         }
 
         await _cloudinary.DestroyAsync(new DeletionParams(publicId));

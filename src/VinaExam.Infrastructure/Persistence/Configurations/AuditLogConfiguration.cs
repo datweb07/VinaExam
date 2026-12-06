@@ -35,8 +35,8 @@ internal sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.Property(a => a.TraceId)
             .HasMaxLength(128);
 
-        builder.HasIndex(a => a.OccurredAt);
-        builder.HasIndex(a => new { a.EntityName, a.EntityId });
-        builder.HasIndex(a => a.UserId);
+        builder.HasIndex(a => new { a.TenantId, a.OccurredAt });
+        builder.HasIndex(a => new { a.TenantId, a.EntityName, a.EntityId });
+        builder.HasIndex(a => new { a.TenantId, a.UserId });
     }
 }

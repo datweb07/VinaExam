@@ -59,6 +59,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("TextAnswer")
                         .HasMaxLength(8000)
                         .HasColumnType("character varying(8000)");
@@ -68,7 +71,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AttemptId", "QuestionId")
+                    b.HasIndex("AttemptId");
+
+                    b.HasIndex("TenantId", "AttemptId", "QuestionId")
                         .IsUnique();
 
                     b.ToTable("AttemptAnswers", (string)null);
@@ -98,11 +103,16 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("QuestionId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("AttemptId");
 
                     b.HasIndex("QuestionId");
 
-                    b.HasIndex("AttemptId", "QuestionId")
+                    b.HasIndex("TenantId", "AttemptId", "QuestionId")
                         .IsUnique();
 
                     b.ToTable("AttemptQuestions", (string)null);
@@ -182,6 +192,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<int>("SuspiciousEventCount")
                         .HasColumnType("integer");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -196,11 +209,13 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ExamId", "Status");
+                    b.HasIndex("ExamId");
 
-                    b.HasIndex("Status", "ExpiresAt");
+                    b.HasIndex("TenantId", "ExamId", "Status");
 
-                    b.HasIndex("ExamId", "StudentId", "ActiveSlot")
+                    b.HasIndex("TenantId", "Status", "ExpiresAt");
+
+                    b.HasIndex("TenantId", "ExamId", "StudentId", "ActiveSlot")
                         .IsUnique();
 
                     b.ToTable("ExamAttempts", (string)null);
@@ -255,6 +270,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -263,9 +281,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AttemptId");
+                    b.HasIndex("TenantId", "AttemptId");
 
-                    b.HasIndex("Status", "CreatedAt");
+                    b.HasIndex("TenantId", "Status", "CreatedAt");
 
                     b.ToTable("GradeAppeals", (string)null);
                 });
@@ -291,9 +309,14 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("AttemptId", "OccurredAt");
+                    b.HasIndex("AttemptId");
+
+                    b.HasIndex("TenantId", "AttemptId", "OccurredAt");
 
                     b.ToTable("SuspiciousActivityLogs", (string)null);
                 });
@@ -332,6 +355,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<string>("OldValues")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("TraceId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
@@ -349,11 +375,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OccurredAt");
+                    b.HasIndex("TenantId", "OccurredAt");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("TenantId", "UserId");
 
-                    b.HasIndex("EntityName", "EntityId");
+                    b.HasIndex("TenantId", "EntityName", "EntityId");
 
                     b.ToTable("AuditLogs", (string)null);
                 });
@@ -410,6 +436,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("StudentId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -424,10 +453,12 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("InvoiceCode")
+                    b.HasIndex("TenantId", "InvoiceCode")
                         .IsUnique();
 
-                    b.HasIndex("StudentId", "Status");
+                    b.HasIndex("TenantId", "Status", "DueDate");
+
+                    b.HasIndex("TenantId", "StudentId", "Status");
 
                     b.ToTable("Invoices", (string)null);
                 });
@@ -468,6 +499,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -476,10 +510,10 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("InvoiceId", "InstallmentNumber")
+                    b.HasIndex("TenantId", "InvoiceId", "InstallmentNumber")
                         .IsUnique();
 
-                    b.HasIndex("Status", "DueDate");
+                    b.HasIndex("TenantId", "Status", "DueDate");
 
                     b.ToTable("InvoiceInstallments", (string)null);
                 });
@@ -520,6 +554,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -527,10 +564,12 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IdempotencyKey")
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique();
 
-                    b.HasIndex("InvoiceId", "OccurredAt");
+                    b.HasIndex("TenantId", "InvoiceId", "OccurredAt");
 
                     b.ToTable("LedgerEntries", (string)null);
                 });
@@ -577,6 +616,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -585,9 +627,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("InvoiceId");
+                    b.HasIndex("TenantId", "InvoiceId");
 
-                    b.HasIndex("Status", "CreatedAt");
+                    b.HasIndex("TenantId", "Status", "CreatedAt");
 
                     b.ToTable("RefundApprovalRequests", (string)null);
                 });
@@ -660,6 +702,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("SubjectId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(250)
@@ -677,9 +722,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedByTeacherId");
+                    b.HasIndex("SubjectId");
 
-                    b.HasIndex("SubjectId", "IsPublished");
+                    b.HasIndex("TenantId", "CreatedByTeacherId");
+
+                    b.HasIndex("TenantId", "SubjectId", "IsPublished");
 
                     b.ToTable("Exams", (string)null);
                 });
@@ -712,6 +759,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("StudentId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -720,7 +770,7 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ExamId", "StudentId")
+                    b.HasIndex("TenantId", "ExamId", "StudentId")
                         .IsUnique();
 
                     b.ToTable("ExamAccommodations", (string)null);
@@ -747,14 +797,19 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<int>("QuestionCount")
                         .HasColumnType("integer");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("TopicId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ExamId");
+
                     b.HasIndex("TopicId");
 
-                    b.HasIndex("ExamId", "TopicId", "Difficulty")
+                    b.HasIndex("TenantId", "ExamId", "TopicId", "Difficulty")
                         .IsUnique();
 
                     b.ToTable("ExamMatrixRules", (string)null);
@@ -798,6 +853,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(250)
@@ -811,7 +869,7 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ClassGroupId", "DueAt");
+                    b.HasIndex("TenantId", "ClassGroupId", "DueAt");
 
                     b.ToTable("Assignments", (string)null);
                 });
@@ -860,6 +918,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("SubmittedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("TextContent")
                         .HasMaxLength(8000)
                         .HasColumnType("character varying(8000)");
@@ -872,7 +933,7 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AssignmentId", "StudentId")
+                    b.HasIndex("TenantId", "AssignmentId", "StudentId")
                         .IsUnique();
 
                     b.ToTable("AssignmentSubmissions", (string)null);
@@ -905,6 +966,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("StudentId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -913,9 +977,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StudentId");
+                    b.HasIndex("ClassSessionId");
 
-                    b.HasIndex("ClassSessionId", "StudentId")
+                    b.HasIndex("TenantId", "StudentId");
+
+                    b.HasIndex("TenantId", "ClassSessionId", "StudentId")
                         .IsUnique();
 
                     b.ToTable("AttendanceRecords", (string)null);
@@ -953,6 +1019,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsPinned")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(250)
@@ -966,7 +1035,7 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ClassGroupId", "IsPinned", "CreatedAt");
+                    b.HasIndex("TenantId", "ClassGroupId", "IsPinned", "CreatedAt");
 
                     b.ToTable("ClassAnnouncements", (string)null);
                 });
@@ -1017,6 +1086,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TeacherId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1025,12 +1097,12 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
-                        .IsUnique();
-
                     b.HasIndex("CourseId");
 
-                    b.HasIndex("TeacherId");
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "TeacherId");
 
                     b.ToTable("ClassGroups", (string)null);
                 });
@@ -1072,6 +1144,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TeacherId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("TopicTitle")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -1084,11 +1159,15 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ClassGroupId", "StartsAt");
+                    b.HasIndex("ClassGroupId");
 
-                    b.HasIndex("ClassroomId", "StartsAt", "EndsAt");
+                    b.HasIndex("ClassroomId");
 
-                    b.HasIndex("TeacherId", "StartsAt", "EndsAt");
+                    b.HasIndex("TenantId", "ClassGroupId", "StartsAt");
+
+                    b.HasIndex("TenantId", "ClassroomId", "StartsAt", "EndsAt");
+
+                    b.HasIndex("TenantId", "TeacherId", "StartsAt", "EndsAt");
 
                     b.ToTable("ClassSessions", (string)null);
                 });
@@ -1128,6 +1207,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1136,7 +1218,7 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
+                    b.HasIndex("TenantId", "Code")
                         .IsUnique();
 
                     b.ToTable("Classrooms", (string)null);
@@ -1174,6 +1256,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("TotalSessions")
                         .HasColumnType("integer");
 
@@ -1189,7 +1274,7 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
+                    b.HasIndex("TenantId", "Code")
                         .IsUnique();
 
                     b.ToTable("Courses", (string)null);
@@ -1221,6 +1306,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("StudentId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1229,10 +1317,12 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ClassGroupId", "StudentId")
+                    b.HasIndex("ClassGroupId");
+
+                    b.HasIndex("TenantId", "ClassGroupId", "StudentId")
                         .IsUnique();
 
-                    b.HasIndex("StudentId", "Status");
+                    b.HasIndex("TenantId", "StudentId", "Status");
 
                     b.ToTable("Enrollments", (string)null);
                 });
@@ -1268,6 +1358,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1276,7 +1369,7 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ClassGroupId")
+                    b.HasIndex("TenantId", "ClassGroupId")
                         .IsUnique();
 
                     b.ToTable("GradebookWeightConfigs", (string)null);
@@ -1312,6 +1405,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(250)
@@ -1338,7 +1434,7 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ClassGroupId", "ChapterName");
+                    b.HasIndex("TenantId", "ClassGroupId", "ChapterName");
 
                     b.ToTable("LearningMaterials", (string)null);
                 });
@@ -1366,6 +1462,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("StudentId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1374,9 +1473,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StudentId");
+                    b.HasIndex("TenantId", "StudentId");
 
-                    b.HasIndex("ParentId", "StudentId")
+                    b.HasIndex("TenantId", "ParentId", "StudentId")
                         .IsUnique();
 
                     b.ToTable("ParentStudentLinks", (string)null);
@@ -1418,6 +1517,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("StudentId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1435,9 +1537,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StudentId");
+                    b.HasIndex("ClassGroupId");
 
-                    b.HasIndex("ClassGroupId", "StudentId");
+                    b.HasIndex("TenantId", "StudentId");
+
+                    b.HasIndex("TenantId", "ClassGroupId", "StudentId");
 
                     b.ToTable("ProgressGrades", (string)null);
                 });
@@ -1466,6 +1570,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ReadAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1481,7 +1588,7 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "IsRead", "CreatedAt");
+                    b.HasIndex("TenantId", "UserId", "IsRead", "CreatedAt");
 
                     b.ToTable("Notifications", (string)null);
                 });
@@ -1498,6 +1605,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<bool>("InAppEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -1511,7 +1621,7 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "Type")
+                    b.HasIndex("TenantId", "UserId", "Type")
                         .IsUnique();
 
                     b.ToTable("NotificationPreferences", (string)null);
@@ -1540,6 +1650,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ProcessedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1547,7 +1660,7 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProcessedAt", "OccurredAt");
+                    b.HasIndex("TenantId", "ProcessedAt", "OccurredAt");
 
                     b.ToTable("OutboxMessages", (string)null);
                 });
@@ -1602,6 +1715,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("TopicId")
                         .HasColumnType("uuid");
 
@@ -1621,11 +1737,13 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedByTeacherId");
+                    b.HasIndex("SubjectId");
 
                     b.HasIndex("TopicId");
 
-                    b.HasIndex("SubjectId", "TopicId", "Difficulty");
+                    b.HasIndex("TenantId", "CreatedByTeacherId");
+
+                    b.HasIndex("TenantId", "SubjectId", "TopicId", "Difficulty");
 
                     b.ToTable("Questions", (string)null);
                 });
@@ -1650,9 +1768,14 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("QuestionId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("QuestionId", "DisplayOrder");
+                    b.HasIndex("QuestionId");
+
+                    b.HasIndex("TenantId", "QuestionId", "DisplayOrder");
 
                     b.ToTable("QuestionOptions", (string)null);
                 });
@@ -1689,6 +1812,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1697,7 +1823,7 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
+                    b.HasIndex("TenantId", "Code")
                         .IsUnique();
 
                     b.ToTable("Subjects", (string)null);
@@ -1733,6 +1859,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("SubjectId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1741,9 +1870,128 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SubjectId", "Name");
+                    b.HasIndex("SubjectId");
+
+                    b.HasIndex("TenantId", "SubjectId", "Name");
 
                     b.ToTable("Topics", (string)null);
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Tenancy.Tenant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AccentColor")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool>("AllowSelfRegistration")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("AllowedEmailDomains")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("AllowedSelfRegRoles")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("ContactPhone")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DefaultLocale")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("FromName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("LogoUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long>("MaxStorageBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("MaxUsers")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("RequireApproval")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("SePayApiKeyEncrypted")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<long>("StorageUsedBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Timezone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("VietQrAccountName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("VietQrAccountNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("VietQrBankCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("VietQrTemplate")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("Tenants", (string)null);
                 });
 
             modelBuilder.Entity("VinaExam.Domain.Users.PasswordResetToken", b =>
@@ -1757,6 +2005,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("TokenHash")
                         .IsRequired()
@@ -1774,7 +2025,7 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasIndex("TokenHash")
                         .IsUnique();
 
-                    b.HasIndex("UserId", "ExpiresAt");
+                    b.HasIndex("TenantId", "UserId", "ExpiresAt");
 
                     b.ToTable("PasswordResetTokens", (string)null);
                 });
@@ -1813,6 +2064,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -1826,7 +2080,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasIndex("TokenHash")
                         .IsUnique();
 
-                    b.HasIndex("UserId", "FamilyId");
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("TenantId", "UserId", "FamilyId");
 
                     b.ToTable("RefreshTokens", (string)null);
                 });
@@ -1890,6 +2146,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1899,9 +2158,14 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("NormalizedEmail")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"TenantId\" IS NULL");
 
-                    b.HasIndex("Role");
+                    b.HasIndex("TenantId", "NormalizedEmail")
+                        .IsUnique()
+                        .HasFilter("\"TenantId\" IS NOT NULL");
+
+                    b.HasIndex("TenantId", "Role");
 
                     b.ToTable("Users", (string)null);
                 });

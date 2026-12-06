@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Users;
 
 namespace VinaExam.Application.Features.Users;
@@ -17,7 +18,8 @@ public sealed record ImportUsersCsvCommand(Stream CsvStream) : IRequest<ImportUs
 
 internal sealed partial class ImportUsersCsvCommandHandler(
     IAppDbContext dbContext,
-    IPasswordHasher passwordHasher) : IRequestHandler<ImportUsersCsvCommand, ImportUsersResult>
+    IPasswordHasher passwordHasher,
+    ITenantContext tenantContext) : IRequestHandler<ImportUsersCsvCommand, ImportUsersResult>
 {
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.CultureInvariant)]
     private static partial Regex EmailRegex();
@@ -30,7 +32,7 @@ internal sealed partial class ImportUsersCsvCommandHandler(
         var seenEmails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var existingEmailsList = await dbContext.Users
-            .IgnoreQueryFilters()
+            .IncludeSoftDeletedForTenant(tenantContext)
             .AsNoTracking()
             .Select(u => u.NormalizedEmail)
             .ToListAsync(cancellationToken);

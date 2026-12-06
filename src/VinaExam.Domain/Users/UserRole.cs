@@ -6,4 +6,5 @@ public enum UserRole
     Teacher = 2,
     Student = 3,
     Parent = 4,
+    SuperAdmin = 5,
 }

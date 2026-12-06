@@ -6,11 +6,13 @@ namespace VinaExam.Domain.Attempts;
 /// Student grade appeal for an attempt (or a specific question within an attempt).
 /// Audited automatically via <see cref="IAuditLogged"/>.
 /// </summary>
-public sealed class GradeAppeal : Entity, IAuditableEntity, IAuditLogged
+public sealed class GradeAppeal : Entity, ITenantEntity, IAuditableEntity, IAuditLogged
 {
     private GradeAppeal()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid AttemptId { get; private set; }
 

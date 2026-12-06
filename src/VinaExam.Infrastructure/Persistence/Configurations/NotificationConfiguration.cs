@@ -21,7 +21,7 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
         builder.Property(n => n.Message).HasMaxLength(1000).IsRequired();
         builder.Property(n => n.LinkUrl).HasMaxLength(500);
 
-        builder.HasIndex(n => new { n.UserId, n.IsRead, n.CreatedAt });
+        builder.HasIndex(n => new { n.TenantId, n.UserId, n.IsRead, n.CreatedAt });
     }
 }
 
@@ -37,7 +37,7 @@ internal sealed class NotificationPreferenceConfiguration : IEntityTypeConfigura
             .HasMaxLength(40)
             .IsRequired();
 
-        builder.HasIndex(p => new { p.UserId, p.Type }).IsUnique();
+        builder.HasIndex(p => new { p.TenantId, p.UserId, p.Type }).IsUnique();
     }
 }
 
@@ -52,7 +52,7 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
         builder.Property(m => m.PayloadJson).IsRequired();
         builder.Property(m => m.LastError).HasMaxLength(1000);
 
-        builder.HasIndex(m => new { m.ProcessedAt, m.OccurredAt });
+        builder.HasIndex(m => new { m.TenantId, m.ProcessedAt, m.OccurredAt });
     }
 }
 
@@ -65,6 +65,6 @@ internal sealed class PasswordResetTokenConfiguration : IEntityTypeConfiguration
 
         builder.Property(t => t.TokenHash).HasMaxLength(128).IsRequired();
         builder.HasIndex(t => t.TokenHash).IsUnique();
-        builder.HasIndex(t => new { t.UserId, t.ExpiresAt });
+        builder.HasIndex(t => new { t.TenantId, t.UserId, t.ExpiresAt });
     }
 }

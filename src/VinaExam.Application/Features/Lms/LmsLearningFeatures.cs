@@ -4,6 +4,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
@@ -24,7 +25,9 @@ public sealed record ClassAnnouncementDto(
 
 public sealed record GetClassAnnouncementsQuery(Guid ClassGroupId) : IRequest<IReadOnlyList<ClassAnnouncementDto>>;
 
-internal sealed class GetClassAnnouncementsQueryHandler(IAppDbContext dbContext)
+internal sealed class GetClassAnnouncementsQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<GetClassAnnouncementsQuery, IReadOnlyList<ClassAnnouncementDto>>
 {
     public async Task<IReadOnlyList<ClassAnnouncementDto>> Handle(
@@ -32,7 +35,7 @@ internal sealed class GetClassAnnouncementsQueryHandler(IAppDbContext dbContext)
         CancellationToken cancellationToken) =>
         await (
             from a in dbContext.ClassAnnouncements.AsNoTracking()
-            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on a.AuthorUserId equals u.Id
+            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on a.AuthorUserId equals u.Id
             where a.ClassGroupId == request.ClassGroupId
             orderby a.IsPinned descending, a.CreatedAt descending
             select new ClassAnnouncementDto(a.Id, a.ClassGroupId, u.FullName, a.Title, a.Content, a.IsPinned, a.CreatedAt))
@@ -312,7 +315,9 @@ internal sealed class SubmitAssignmentCommandHandler(
 public sealed record GetAssignmentSubmissionsQuery(Guid AssignmentId)
     : IRequest<IReadOnlyList<AssignmentSubmissionDto>>;
 
-internal sealed class GetAssignmentSubmissionsQueryHandler(IAppDbContext dbContext)
+internal sealed class GetAssignmentSubmissionsQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<GetAssignmentSubmissionsQuery, IReadOnlyList<AssignmentSubmissionDto>>
 {
     public async Task<IReadOnlyList<AssignmentSubmissionDto>> Handle(
@@ -320,7 +325,7 @@ internal sealed class GetAssignmentSubmissionsQueryHandler(IAppDbContext dbConte
         CancellationToken cancellationToken) =>
         await (
             from s in dbContext.AssignmentSubmissions.AsNoTracking()
-            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on s.StudentId equals u.Id
+            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on s.StudentId equals u.Id
             where s.AssignmentId == request.AssignmentId
             orderby s.SubmittedAt
             select new AssignmentSubmissionDto(
@@ -387,7 +392,9 @@ public sealed record ClassGradebookDto(
 
 public sealed record GetClassGradebookQuery(Guid ClassGroupId) : IRequest<ClassGradebookDto>;
 
-internal sealed class GetClassGradebookQueryHandler(IAppDbContext dbContext)
+internal sealed class GetClassGradebookQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<GetClassGradebookQuery, ClassGradebookDto>
 {
     public async Task<ClassGradebookDto> Handle(GetClassGradebookQuery request, CancellationToken cancellationToken)
@@ -409,7 +416,7 @@ internal sealed class GetClassGradebookQueryHandler(IAppDbContext dbContext)
 
         var students = await (
             from e in dbContext.Enrollments.AsNoTracking()
-            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on e.StudentId equals u.Id
+            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on e.StudentId equals u.Id
             where e.ClassGroupId == request.ClassGroupId && e.Status == EnrollmentStatus.Active
             orderby u.FullName
             select new { e.StudentId, u.FullName, u.Email })

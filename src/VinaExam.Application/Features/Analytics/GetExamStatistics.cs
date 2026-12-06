@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
@@ -38,7 +39,9 @@ public sealed record ExamStatisticsDto(
 public sealed record GetExamStatisticsQuery(Guid ExamId, int TopLeaderboard = 20)
     : IRequest<ExamStatisticsDto>;
 
-internal sealed class GetExamStatisticsQueryHandler(IAppDbContext dbContext)
+internal sealed class GetExamStatisticsQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<GetExamStatisticsQuery, ExamStatisticsDto>
 {
     public async Task<ExamStatisticsDto> Handle(GetExamStatisticsQuery request, CancellationToken cancellationToken)
@@ -53,7 +56,7 @@ internal sealed class GetExamStatisticsQueryHandler(IAppDbContext dbContext)
         // Single flat SQL JOIN projection (no entity tracking, no N+1).
         var rows = await (
             from a in dbContext.ExamAttempts.AsNoTracking()
-            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on a.StudentId equals u.Id
+            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on a.StudentId equals u.Id
             where a.ExamId == request.ExamId && a.Status != AttemptStatus.InProgress
             select new
             {

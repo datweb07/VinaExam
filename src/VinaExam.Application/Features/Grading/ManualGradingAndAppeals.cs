@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Common;
@@ -36,7 +37,9 @@ public sealed record ManualGradingQueueResponse(
 public sealed record GetManualGradingQueueQuery(Guid? ExamId = null, bool IncludeGraded = false)
     : IRequest<ManualGradingQueueResponse>;
 
-internal sealed class GetManualGradingQueueQueryHandler(IAppDbContext dbContext)
+internal sealed class GetManualGradingQueueQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<GetManualGradingQueueQuery, ManualGradingQueueResponse>
 {
     public async Task<ManualGradingQueueResponse> Handle(
@@ -48,8 +51,8 @@ internal sealed class GetManualGradingQueueQueryHandler(IAppDbContext dbContext)
             join att in dbContext.ExamAttempts.AsNoTracking() on ans.AttemptId equals att.Id
             join aq in dbContext.AttemptQuestions.AsNoTracking()
                 on new { ans.AttemptId, ans.QuestionId } equals new { aq.AttemptId, aq.QuestionId }
-            join q in dbContext.Questions.AsNoTracking().IgnoreQueryFilters() on ans.QuestionId equals q.Id
-            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on att.StudentId equals u.Id
+            join q in dbContext.Questions.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on ans.QuestionId equals q.Id
+            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on att.StudentId equals u.Id
             where att.Status != AttemptStatus.InProgress
                 && (ans.RequiresManualGrading || ans.ManuallyGradedAt != null)
             select new
@@ -259,7 +262,8 @@ public sealed record GetGradeAppealsQuery(AppealStatus? Status = null) : IReques
 
 internal sealed class GetGradeAppealsQueryHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<GetGradeAppealsQuery, IReadOnlyList<GradeAppealDto>>
+    ICurrentUser currentUser,
+    ITenantContext tenantContext) : IRequestHandler<GetGradeAppealsQuery, IReadOnlyList<GradeAppealDto>>
 {
     public async Task<IReadOnlyList<GradeAppealDto>> Handle(
         GetGradeAppealsQuery request,
@@ -268,7 +272,7 @@ internal sealed class GetGradeAppealsQueryHandler(
         var query =
             from ap in dbContext.GradeAppeals.AsNoTracking()
             join att in dbContext.ExamAttempts.AsNoTracking() on ap.AttemptId equals att.Id
-            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on ap.StudentId equals u.Id
+            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on ap.StudentId equals u.Id
             select new { Appeal = ap, ExamTitle = att.Exam.Title, StudentName = u.FullName };
 
         if (currentUser.Role == UserRole.Student && currentUser.UserId.HasValue)
@@ -367,7 +371,9 @@ public sealed record FlaggedAttemptDto(
 public sealed record GetFlaggedAttemptsQuery(Guid? ExamId = null, bool OnlyUnreviewed = false)
     : IRequest<IReadOnlyList<FlaggedAttemptDto>>;
 
-internal sealed class GetFlaggedAttemptsQueryHandler(IAppDbContext dbContext)
+internal sealed class GetFlaggedAttemptsQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<GetFlaggedAttemptsQuery, IReadOnlyList<FlaggedAttemptDto>>
 {
     public async Task<IReadOnlyList<FlaggedAttemptDto>> Handle(
@@ -376,7 +382,7 @@ internal sealed class GetFlaggedAttemptsQueryHandler(IAppDbContext dbContext)
     {
         var query =
             from att in dbContext.ExamAttempts.AsNoTracking()
-            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on att.StudentId equals u.Id
+            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on att.StudentId equals u.Id
             where att.FlaggedForReview || att.SuspiciousEventCount > 0
             select new { Attempt = att, ExamTitle = att.Exam.Title, StudentName = u.FullName, StudentEmail = u.Email };
 

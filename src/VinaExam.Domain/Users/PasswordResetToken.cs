@@ -6,11 +6,13 @@ namespace VinaExam.Domain.Users;
 /// One-time password reset token. Only the SHA-256 hash is persisted so a database leak
 /// cannot be used to hijack accounts.
 /// </summary>
-public sealed class PasswordResetToken : Entity
+public sealed class PasswordResetToken : Entity, IOptionalTenantEntity
 {
     private PasswordResetToken()
     {
     }
+
+    public Guid? TenantId { get; private set; }
 
     public Guid UserId { get; private set; }
 

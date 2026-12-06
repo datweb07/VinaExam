@@ -3,6 +3,7 @@ using System.Text;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
@@ -27,7 +28,9 @@ public sealed record ExamItemAnalysisDto(
 
 public sealed record GetExamItemAnalysisQuery(Guid ExamId) : IRequest<ExamItemAnalysisDto>;
 
-internal sealed class GetExamItemAnalysisQueryHandler(IAppDbContext dbContext)
+internal sealed class GetExamItemAnalysisQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<GetExamItemAnalysisQuery, ExamItemAnalysisDto>
 {
     public async Task<ExamItemAnalysisDto> Handle(GetExamItemAnalysisQuery request, CancellationToken cancellationToken)
@@ -42,7 +45,7 @@ internal sealed class GetExamItemAnalysisQueryHandler(IAppDbContext dbContext)
         var rows = await (
             from att in dbContext.ExamAttempts.AsNoTracking()
             join aq in dbContext.AttemptQuestions.AsNoTracking() on att.Id equals aq.AttemptId
-            join q in dbContext.Questions.AsNoTracking().IgnoreQueryFilters() on aq.QuestionId equals q.Id
+            join q in dbContext.Questions.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on aq.QuestionId equals q.Id
             join ans in dbContext.AttemptAnswers.AsNoTracking()
                 on new { aq.AttemptId, aq.QuestionId } equals new { ans.AttemptId, ans.QuestionId } into ansGroup
             from ans in ansGroup.DefaultIfEmpty()
@@ -92,7 +95,9 @@ internal sealed class GetExamItemAnalysisQueryHandler(IAppDbContext dbContext)
 
 public sealed record ExportExamReportCsvQuery(Guid ExamId) : IRequest<(string FileName, byte[] Content)>;
 
-internal sealed class ExportExamReportCsvQueryHandler(IAppDbContext dbContext)
+internal sealed class ExportExamReportCsvQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<ExportExamReportCsvQuery, (string FileName, byte[] Content)>
 {
     public async Task<(string FileName, byte[] Content)> Handle(
@@ -108,7 +113,7 @@ internal sealed class ExportExamReportCsvQueryHandler(IAppDbContext dbContext)
 
         var attempts = await (
             from att in dbContext.ExamAttempts.AsNoTracking()
-            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on att.StudentId equals u.Id
+            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on att.StudentId equals u.Id
             where att.ExamId == request.ExamId && att.Status != AttemptStatus.InProgress
             orderby att.Score descending, att.SubmittedAt
             select new

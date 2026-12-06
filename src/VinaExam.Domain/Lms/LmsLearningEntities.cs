@@ -2,11 +2,13 @@ using VinaExam.Domain.Common;
 
 namespace VinaExam.Domain.Lms;
 
-public sealed class ClassAnnouncement : Entity, IAuditableEntity, ISoftDeletable
+public sealed class ClassAnnouncement : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable
 {
     private ClassAnnouncement()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid ClassGroupId { get; private set; }
 
@@ -51,11 +53,13 @@ public sealed class ClassAnnouncement : Entity, IAuditableEntity, ISoftDeletable
     }
 }
 
-public sealed class LearningMaterial : Entity, IAuditableEntity, ISoftDeletable
+public sealed class LearningMaterial : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable
 {
     private LearningMaterial()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid ClassGroupId { get; private set; }
 
@@ -109,11 +113,13 @@ public sealed class LearningMaterial : Entity, IAuditableEntity, ISoftDeletable
     }
 }
 
-public sealed class Assignment : Entity, IAuditableEntity, ISoftDeletable
+public sealed class Assignment : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable
 {
     private Assignment()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid ClassGroupId { get; private set; }
 
@@ -169,11 +175,13 @@ public sealed class Assignment : Entity, IAuditableEntity, ISoftDeletable
     }
 }
 
-public sealed class AssignmentSubmission : Entity, IAuditableEntity, IAuditLogged
+public sealed class AssignmentSubmission : Entity, ITenantEntity, IAuditableEntity, IAuditLogged
 {
     private AssignmentSubmission()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid AssignmentId { get; private set; }
 
@@ -252,11 +260,13 @@ public sealed class AssignmentSubmission : Entity, IAuditableEntity, IAuditLogge
 /// <summary>
 /// Configurable per-class gradebook weights (must sum to 100%).
 /// </summary>
-public sealed class GradebookWeightConfig : Entity, IAuditableEntity
+public sealed class GradebookWeightConfig : Entity, ITenantEntity, IAuditableEntity
 {
     private GradebookWeightConfig()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid ClassGroupId { get; private set; }
 

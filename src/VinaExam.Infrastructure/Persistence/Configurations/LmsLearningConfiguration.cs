@@ -12,7 +12,7 @@ internal sealed class ClassAnnouncementConfiguration : IEntityTypeConfiguration<
         builder.HasKey(a => a.Id);
         builder.Property(a => a.Title).HasMaxLength(250).IsRequired();
         builder.Property(a => a.Content).HasMaxLength(4000).IsRequired();
-        builder.HasIndex(a => new { a.ClassGroupId, a.IsPinned, a.CreatedAt });
+        builder.HasIndex(a => new { a.TenantId, a.ClassGroupId, a.IsPinned, a.CreatedAt });
     }
 }
 
@@ -27,7 +27,7 @@ internal sealed class LearningMaterialConfiguration : IEntityTypeConfiguration<L
         builder.Property(m => m.Type).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(m => m.Url).HasMaxLength(1000).IsRequired();
         builder.Property(m => m.Description).HasMaxLength(1000);
-        builder.HasIndex(m => new { m.ClassGroupId, m.ChapterName });
+        builder.HasIndex(m => new { m.TenantId, m.ClassGroupId, m.ChapterName });
     }
 }
 
@@ -40,7 +40,7 @@ internal sealed class AssignmentConfiguration : IEntityTypeConfiguration<Assignm
         builder.Property(a => a.Title).HasMaxLength(250).IsRequired();
         builder.Property(a => a.Description).HasMaxLength(4000);
         builder.Property(a => a.MaxScore).HasPrecision(10, 2);
-        builder.HasIndex(a => new { a.ClassGroupId, a.DueAt });
+        builder.HasIndex(a => new { a.TenantId, a.ClassGroupId, a.DueAt });
     }
 }
 
@@ -55,7 +55,7 @@ internal sealed class AssignmentSubmissionConfiguration : IEntityTypeConfigurati
         builder.Property(s => s.Feedback).HasMaxLength(2000);
         builder.Property(s => s.Score).HasPrecision(10, 2);
         builder.Property(s => s.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
-        builder.HasIndex(s => new { s.AssignmentId, s.StudentId }).IsUnique();
+        builder.HasIndex(s => new { s.TenantId, s.AssignmentId, s.StudentId }).IsUnique();
     }
 }
 
@@ -69,6 +69,6 @@ internal sealed class GradebookWeightConfigConfiguration : IEntityTypeConfigurat
         builder.Property(w => w.AssignmentWeight).HasPrecision(5, 2);
         builder.Property(w => w.ExamWeight).HasPrecision(5, 2);
         builder.Property(w => w.ProgressWeight).HasPrecision(5, 2);
-        builder.HasIndex(w => w.ClassGroupId).IsUnique();
+        builder.HasIndex(w => new { w.TenantId, w.ClassGroupId }).IsUnique();
     }
 }

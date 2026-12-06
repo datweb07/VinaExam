@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 
@@ -54,13 +55,15 @@ internal sealed class CreateCourseCommandValidator : AbstractValidator<CreateCou
     }
 }
 
-internal sealed class CreateCourseCommandHandler(IAppDbContext dbContext)
+internal sealed class CreateCourseCommandHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<CreateCourseCommand, CourseDto>
 {
     public async Task<CourseDto> Handle(CreateCourseCommand request, CancellationToken cancellationToken)
     {
         var normalized = Course.NormalizeCode(request.Code);
-        if (await dbContext.Courses.IgnoreQueryFilters().AnyAsync(c => c.Code == normalized, cancellationToken))
+        if (await dbContext.Courses.IncludeSoftDeletedForTenant(tenantContext).AnyAsync(c => c.Code == normalized, cancellationToken))
         {
             throw new ConflictException($"Course with code '{normalized}' already exists.");
         }
@@ -103,13 +106,15 @@ internal sealed class CreateClassroomCommandValidator : AbstractValidator<Create
     }
 }
 
-internal sealed class CreateClassroomCommandHandler(IAppDbContext dbContext)
+internal sealed class CreateClassroomCommandHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<CreateClassroomCommand, ClassroomDto>
 {
     public async Task<ClassroomDto> Handle(CreateClassroomCommand request, CancellationToken cancellationToken)
     {
         var normalized = request.Code.Trim().ToUpperInvariant();
-        if (await dbContext.Classrooms.IgnoreQueryFilters().AnyAsync(r => r.Code == normalized, cancellationToken))
+        if (await dbContext.Classrooms.IncludeSoftDeletedForTenant(tenantContext).AnyAsync(r => r.Code == normalized, cancellationToken))
         {
             throw new ConflictException($"Classroom with code '{normalized}' already exists.");
         }

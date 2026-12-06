@@ -3,6 +3,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Features.Questions;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
@@ -120,7 +121,8 @@ public sealed record RecordAttendanceCommand(
 
 internal sealed class RecordAttendanceCommandHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<RecordAttendanceCommand, IReadOnlyList<AttendanceRecordDto>>
+    ICurrentUser currentUser,
+    ITenantContext tenantContext) : IRequestHandler<RecordAttendanceCommand, IReadOnlyList<AttendanceRecordDto>>
 {
     public async Task<IReadOnlyList<AttendanceRecordDto>> Handle(
         RecordAttendanceCommand request,
@@ -155,7 +157,7 @@ internal sealed class RecordAttendanceCommandHandler(
 
         return await (
             from a in dbContext.AttendanceRecords.AsNoTracking()
-            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on a.StudentId equals u.Id
+            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on a.StudentId equals u.Id
             where a.ClassSessionId == request.ClassSessionId
             orderby u.FullName
             select new AttendanceRecordDto(a.Id, a.ClassSessionId, a.StudentId, u.FullName, a.Status, a.Note))

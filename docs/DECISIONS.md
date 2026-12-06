@@ -27,6 +27,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 020 | Psychometric Item Analysis (Nhóm 27% Cao/Thấp), Điểm Nghi ngờ Có Trọng số & Phúc khảo Audited | 13 |
 | 021 | Sổ điểm Tổng hợp (Gradebook) Tính theo Trọng số, Học tập Lớp học & Xuất lịch RFC 5545 iCal (`.ics`) | 14 |
 | 022 | Kế hoạch Trả góp Exact-Sum, Worker Nhắc hạn Quá hạn Idempotent & Quy trình Duyệt Hoàn tiền | 15 |
+| 023 | Kiến trúc Multi-Tenant Shared-DB + `TenantId`, Global Query Filter, SuperAdmin & Background Jobs | 17a |
 
 ---
 
@@ -204,3 +205,17 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Idempotent Overdue Worker (`OverdueInvoiceReminderWorker`):** Quét định kỳ 15 phút, đánh dấu hóa đơn/kỳ trả góp quá hạn, tạo `Notification` và đẩy email nhắc hạn qua `OutboxMessages`. Cờ `ReminderSentAt` đảm bảo mỗi kỳ quá hạn không gửi trùng email.
 - **Two-Step Refund Approval (`RefundApprovalRequest`):** Khi Admin duyệt hoàn tiền, hệ thống gọi `Invoice.RecordRefund(...)` ghi thêm dòng `Refund` mới vào `LedgerEntries` trong cùng transaction, không bao giờ sửa hay xóa dòng thanh toán cũ.
 - **Biên lai PDF phía Client (`window.print()` + `@media print`):** Tạo bản in/lưu PDF sắc nét trực tiếp từ layout hóa đơn thật mà không kéo thêm thư viện render PDF nặng ở backend.
+
+## ADR-023: Kiến trúc Multi-Tenant Shared-DB + `TenantId`, Global Query Filter, SuperAdmin & Background Jobs
+
+**Bối cảnh.** VinaExam chuyển sang mô hình SaaS cho nhiều trung tâm/trường thuê lại trên cùng hạ tầng (bao gồm môi trường free-tier PostgreSQL như Neon.tech / Supabase và Docker Compose 1 lệnh), nhưng phải đảm bảo cô lập dữ liệu tuyệt đối giữa các tenant, giữ nguyên toàn bộ dữ liệu/chức năng cũ, và không làm suy giảm đáng kể hiệu năng truy vấn.
+
+**Quyết định.**
+- **Shared Database, Shared Schema + Cột `TenantId` (Denormalized):** Mọi bảng nghiệp vụ (kể cả bảng con bị truy vấn trực tiếp qua `DbSet<T>`) đều có cột `TenantId` làm cột dẫn đầu trong các composite/unique index. 5 bảng có thể tồn tại ở cấp nền tảng (`Users`, `RefreshTokens`, `PasswordResetTokens`, `AuditLogs`, `OutboxMessages`) dùng `Guid? TenantId` (`IOptionalTenantEntity`); 31 bảng thuần tenant dùng `Guid TenantId` (`ITenantEntity`); bảng `Tenants` là bảng toàn cục.
+- **Kết hợp Global Query Filter (`IsDeleted` + `TenantId`) & Interceptor:** EF Core 8 chỉ cho phép 1 `HasQueryFilter` mỗi entity nên `AppDbContext` gộp cả 2 điều kiện vào một biểu thức tham số hóa theo `ITenantContext` (fail-closed: nếu chưa resolve được tenant thì trả 0 dòng). `TenantSaveChangesInterceptor` tự động gán `TenantId` khi `Added` và chặn mọi ghi/sửa/xóa chéo tenant ở tầng persistence.
+- **Tránh bẫy `.IgnoreQueryFilters()`:** Cấm gọi `.IgnoreQueryFilters()` trần trong các handler nghiệp vụ (vì sẽ vô tình tắt luôn lọc tenant); thay bằng extension `IncludeSoftDeletedForTenant(tenantContext)` và bảo vệ bằng **Architecture Test tự động** (`TenancyFilterCoverageTests` + `NoRawIgnoreQueryFiltersOutsideApprovedFiles`).
+- **Trùng Email giữa các Tenant & Bẫy `NULL` của PostgreSQL:** Dùng **2 partial unique index** trên `Users`: `(TenantId, NormalizedEmail) WHERE "TenantId" IS NOT NULL` và `(NormalizedEmail) WHERE "TenantId" IS NULL` (chặn 2 SuperAdmin trùng email). Tenant khi đăng nhập được resolve từ subdomain hoặc `/t/{slug}` / `X-Tenant-Slug` (mặc định `default`); sau khi đăng nhập, `TenantId` chỉ lấy từ signed JWT claim `tenant_id`.
+- **SuperAdmin & Background Jobs:** `SuperAdmin` nằm ngoài mọi tenant (`TenantId == null`), chỉ bypass filter trong `using (tenantContext.BeginBypassScope("reason"))` tường minh có log. Các `BackgroundService` (`AutoSubmitExpiredAttemptsWorker`, `OverdueInvoiceReminderWorker`, `OutboxEmailWorker`) lặp qua danh sách tenant `Active`, bỏ qua tenant `Suspended`, và tạo DI scope + `SetTenant` riêng cho từng tenant.
+
+**Đánh đổi.**
+- *So với Database-per-Tenant:* Tiết kiệm chi phí hạ tầng, migration 1 lần cho toàn nền tảng, chạy mượt với 1 DB PostgreSQL free-tier và `docker compose up`. Đánh đổi là cô lập ở tầng logic ứng dụng (phải có test cô lập + architecture test bắt buộc làm lưới an toàn thay cho cô lập vật lý; nếu sau này cần mức cô lập cao hơn có thể bật thêm PostgreSQL Row-Level Security trên chính cột `TenantId` đã có).

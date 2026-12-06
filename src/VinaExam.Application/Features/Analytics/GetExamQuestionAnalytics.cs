@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
@@ -30,7 +31,9 @@ public sealed record ExamQuestionAnalyticsDto(
 
 public sealed record GetExamQuestionAnalyticsQuery(Guid ExamId) : IRequest<ExamQuestionAnalyticsDto>;
 
-internal sealed class GetExamQuestionAnalyticsQueryHandler(IAppDbContext dbContext)
+internal sealed class GetExamQuestionAnalyticsQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<GetExamQuestionAnalyticsQuery, ExamQuestionAnalyticsDto>
 {
     public async Task<ExamQuestionAnalyticsDto> Handle(
@@ -88,7 +91,7 @@ internal sealed class GetExamQuestionAnalyticsQueryHandler(IAppDbContext dbConte
         // SQL Query #3: question metadata in a single batch (no N+1).
         var questionMetadata = await dbContext.Questions
             .AsNoTracking()
-            .IgnoreQueryFilters()
+            .IncludeSoftDeletedForTenant(tenantContext)
             .Where(q => questionIds.Contains(q.Id))
             .Select(q => new
             {

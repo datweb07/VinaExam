@@ -2,11 +2,13 @@ using VinaExam.Domain.Common;
 
 namespace VinaExam.Domain.Questions;
 
-public sealed class QuestionOption : Entity
+public sealed class QuestionOption : Entity, ITenantEntity
 {
     private QuestionOption()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid QuestionId { get; private set; }
 

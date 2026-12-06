@@ -7,7 +7,9 @@ public sealed record AuthUserDto(
     string Email,
     string FullName,
     UserRole Role,
-    string? AvatarUrl = null);
+    string? AvatarUrl = null,
+    Guid? TenantId = null,
+    string? TenantSlug = null);
 
 public sealed record AuthResponse(
     string AccessToken,

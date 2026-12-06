@@ -67,6 +67,11 @@ export function App() {
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/" element={<RootLocaleRedirect />} />
+        <Route path="/t/:tenantSlug/:lang" element={<LocaleWrapper />}>
+          <Route path="login" element={<LoginRoute />} />
+          <Route path="forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="reset-password" element={<ResetPasswordPage />} />
+        </Route>
 
         <Route path="/:lang" element={<LocaleWrapper />}>
           <Route path="login" element={<LoginRoute />} />

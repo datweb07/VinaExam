@@ -1,24 +1,30 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Billing;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Questions;
+using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
 
 namespace VinaExam.Infrastructure.Persistence.Seeding;
 
 /// <summary>
-/// Seeds demo accounts, a sample question bank, and a published exam in Development so the
-/// system is usable immediately after <c>docker compose up</c>. Idempotent.
+/// Seeds platform SuperAdmin, two isolated demo tenants (<c>default</c> and <c>sunshine</c>),
+/// demo accounts, sample question banks, exams, LMS classes, and invoices in Development so
+/// the system is usable immediately after <c>docker compose up</c>. Idempotent.
 /// </summary>
 internal sealed partial class DevDataSeeder(
     AppDbContext dbContext,
     IPasswordHasher passwordHasher,
+    ITenantContext tenantContext,
     ILogger<DevDataSeeder> logger)
 {
+    public static readonly Guid SunshineTenantId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+
     private static readonly (string Email, string FullName, string Password, UserRole Role)[] DemoUsers =
     [
         ("admin@vinaexam.vn", "Quản trị viên Hệ thống", "Admin@123", UserRole.Admin),
@@ -27,23 +33,105 @@ internal sealed partial class DevDataSeeder(
         ("parent@vinaexam.vn", "Trần Văn Phụ Huynh", "Parent@123", UserRole.Parent),
     ];
 
+    private static readonly (string Email, string FullName, string Password, UserRole Role)[] SunshineDemoUsers =
+    [
+        ("admin@sunshine.edu.vn", "Admin Sunshine Academy", "Admin@123", UserRole.Admin),
+        ("teacher@sunshine.edu.vn", "Lê Minh Giáo Viên (Sunshine)", "Teacher@123", UserRole.Teacher),
+        // Intentionally shares the same email as default tenant student to demonstrate cross-tenant email independence.
+        ("student@vinaexam.vn", "Trần Thị Học Viên (Sunshine)", "Student@123", UserRole.Student),
+    ];
+
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
-        await SeedUsersAsync(cancellationToken);
+        var (defaultTenant, sunshineTenant) = await SeedTenantsAsync(cancellationToken);
+        await SeedSuperAdminAsync(cancellationToken);
+
+        // Tenant 1: default
+        tenantContext.SetTenant(defaultTenant.Id, defaultTenant.Slug);
+        await SeedUsersAsync(DemoUsers, cancellationToken);
         await SeedQuestionBankAndExamAsync(cancellationToken);
         await SeedMiniLmsAsync(cancellationToken);
+
+        // Tenant 2: sunshine
+        tenantContext.SetTenant(sunshineTenant.Id, sunshineTenant.Slug);
+        await SeedUsersAsync(SunshineDemoUsers, cancellationToken);
+        await SeedSunshineSampleDataAsync(cancellationToken);
+
+        tenantContext.ClearTenant();
     }
 
-    private async Task SeedUsersAsync(CancellationToken cancellationToken)
+    private async Task<(Tenant DefaultTenant, Tenant SunshineTenant)> SeedTenantsAsync(CancellationToken cancellationToken)
+    {
+        var defaultTenant = await dbContext.Tenants
+            .SingleOrDefaultAsync(t => t.Slug == Tenant.DefaultTenantSlug, cancellationToken);
+        if (defaultTenant is null)
+        {
+            defaultTenant = Tenant.Create(
+                "VinaExam Default Center",
+                Tenant.DefaultTenantSlug,
+                contactEmail: "contact@vinaexam.vn",
+                explicitId: Tenant.DefaultTenantId);
+            dbContext.Tenants.Add(defaultTenant);
+        }
+
+        var sunshineTenant = await dbContext.Tenants
+            .SingleOrDefaultAsync(t => t.Slug == "sunshine", cancellationToken);
+        if (sunshineTenant is null)
+        {
+            sunshineTenant = Tenant.Create(
+                "Sunshine English Academy",
+                "sunshine",
+                contactEmail: "hello@sunshine.edu.vn",
+                explicitId: SunshineTenantId);
+            sunshineTenant.UpdateBranding(
+                "Sunshine English Academy",
+                logoUrl: null,
+                accentColor: "#0f766e",
+                timezone: "Asia/Ho_Chi_Minh",
+                defaultLocale: "vi",
+                contactEmail: "hello@sunshine.edu.vn",
+                contactPhone: "028-3888-9999",
+                fromName: "Sunshine Academy");
+            dbContext.Tenants.Add(sunshineTenant);
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return (defaultTenant, sunshineTenant);
+    }
+
+    private async Task SeedSuperAdminAsync(CancellationToken cancellationToken)
+    {
+        tenantContext.ClearTenant();
+        using (tenantContext.BeginBypassScope("Seed platform SuperAdmin"))
+        {
+            var normalized = User.NormalizeEmail("superadmin@vinaexam.vn");
+            var exists = await dbContext.Users
+                .IgnoreQueryFilters()
+                .AnyAsync(u => u.TenantId == null && u.NormalizedEmail == normalized, cancellationToken);
+            if (exists)
+            {
+                return;
+            }
+
+            var superAdmin = User.Create("superadmin@vinaexam.vn", "Platform SuperAdmin", UserRole.SuperAdmin);
+            superAdmin.SetPasswordHash(passwordHasher.Hash(superAdmin, "SuperAdmin@123"));
+            dbContext.Users.Add(superAdmin);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    private async Task SeedUsersAsync(
+        (string Email, string FullName, string Password, UserRole Role)[] usersToSeed,
+        CancellationToken cancellationToken)
     {
         var existingEmails = (await dbContext.Users
-            .IgnoreQueryFilters()
+            .IncludeSoftDeletedForTenant(tenantContext)
             .Select(u => u.NormalizedEmail)
             .ToListAsync(cancellationToken))
             .ToHashSet(StringComparer.Ordinal);
 
         var added = 0;
-        foreach (var (email, fullName, password, role) in DemoUsers)
+        foreach (var (email, fullName, password, role) in usersToSeed)
         {
             if (existingEmails.Contains(User.NormalizeEmail(email)))
             {
@@ -65,7 +153,7 @@ internal sealed partial class DevDataSeeder(
 
     private async Task SeedQuestionBankAndExamAsync(CancellationToken cancellationToken)
     {
-        if (await dbContext.Subjects.IgnoreQueryFilters().AnyAsync(s => s.Code == "IELTS-01", cancellationToken))
+        if (await dbContext.Subjects.IncludeSoftDeletedForTenant(tenantContext).AnyAsync(s => s.Code == "IELTS-01", cancellationToken))
         {
             return;
         }
@@ -164,7 +252,7 @@ internal sealed partial class DevDataSeeder(
 
     private async Task SeedMiniLmsAsync(CancellationToken cancellationToken)
     {
-        if (await dbContext.Courses.IgnoreQueryFilters().AnyAsync(c => c.Code == "IELTS-FND", cancellationToken))
+        if (await dbContext.Courses.IncludeSoftDeletedForTenant(tenantContext).AnyAsync(c => c.Code == "IELTS-FND", cancellationToken))
         {
             return;
         }
@@ -279,6 +367,94 @@ internal sealed partial class DevDataSeeder(
 
         await dbContext.SaveChangesAsync(cancellationToken);
         LogSeededLms(logger);
+    }
+
+    private async Task SeedSunshineSampleDataAsync(CancellationToken cancellationToken)
+    {
+        if (await dbContext.Subjects.IncludeSoftDeletedForTenant(tenantContext).AnyAsync(s => s.Code == "TOEIC-01", cancellationToken))
+        {
+            return;
+        }
+
+        var teacher = await dbContext.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Role == UserRole.Teacher, cancellationToken);
+        var student = await dbContext.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Role == UserRole.Student, cancellationToken);
+        if (teacher is null)
+        {
+            return;
+        }
+
+        var subject = Subject.Create("TOEIC-01", "TOEIC Intensive (Sunshine)", "Ngân hàng câu hỏi riêng của Sunshine English Academy.");
+        dbContext.Subjects.Add(subject);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var topic = Topic.Create(subject.Id, "Business Reading", "Đọc hiểu thương mại TOEIC");
+        dbContext.Topics.Add(topic);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var q1 = Question.Create(
+            subject.Id,
+            topic.Id,
+            Difficulty.Easy,
+            QuestionType.SingleChoice,
+            "The quarterly sales report _____ by the marketing team yesterday.",
+            teacher.Id,
+            [new("was submitted", true), new("submitted", false), new("is submitting", false), new("submits", false)],
+            explanation: "Past simple passive voice.");
+
+        var q2 = Question.Create(
+            subject.Id,
+            topic.Id,
+            Difficulty.Medium,
+            QuestionType.SingleChoice,
+            "All employees must submit their expense forms _____ Friday at 5 PM.",
+            teacher.Id,
+            [new("by", true), new("until", false), new("during", false), new("since", false)],
+            explanation: "Use 'by' for a deadline.");
+
+        dbContext.Questions.AddRange(q1, q2);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var exam = Exam.Create(
+            subject.Id,
+            "Sunshine TOEIC Mini Test #1",
+            durationMinutes: 15,
+            passScore: 1.0m,
+            createdByTeacherId: teacher.Id,
+            matrixRules: [new(topic.Id, Difficulty.Easy, 1, 1m), new(topic.Id, Difficulty.Medium, 1, 1m)],
+            description: "Bài kiểm tra đầu vào riêng của trung tâm Sunshine.");
+        exam.Publish();
+        dbContext.Exams.Add(exam);
+
+        var course = Course.Create("TOEIC-650", "TOEIC Target 650+", 5_200_000m, 20, "Khóa luyện thi TOEIC 650+ tại Sunshine.");
+        var room = Classroom.Create("SUN-201", "Phòng Sunshine 201", 25);
+        dbContext.Courses.Add(course);
+        dbContext.Classrooms.Add(room);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var classGroup = ClassGroup.Create(course.Id, "SUN-K01", "Lớp TOEIC 650+ K01", teacher.Id, 20, DateOnly.FromDateTime(DateTime.UtcNow));
+        dbContext.ClassGroups.Add(classGroup);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (student is not null)
+        {
+            dbContext.Enrollments.Add(Enrollment.Create(classGroup.Id, student.Id, DateTimeOffset.UtcNow));
+            dbContext.Invoices.Add(Invoice.Create(
+                "SUN-INV-001",
+                student.Id,
+                classGroup.Id,
+                "Học phí TOEIC 650+ K01 (Sunshine)",
+                5_200_000m,
+                200_000m,
+                DateOnly.FromDateTime(DateTime.UtcNow.AddDays(10)),
+                teacher.Id,
+                DateTimeOffset.UtcNow));
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Seeded sample Mini LMS course, classrooms, class schedule, and parent link")]

@@ -4,11 +4,12 @@ using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Common;
+using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
 
 namespace VinaExam.Application.Features.Auth;
 
-public sealed record LoginCommand(string Email, string Password) : IRequest<AuthResponse>;
+public sealed record LoginCommand(string Email, string Password, string? TenantSlug = null) : IRequest<AuthResponse>;
 
 internal sealed class LoginCommandValidator : AbstractValidator<LoginCommand>
 {
@@ -24,15 +25,68 @@ internal sealed class LoginCommandHandler(
     IPasswordHasher passwordHasher,
     ITokenService tokenService,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     TimeProvider timeProvider) : IRequestHandler<LoginCommand, AuthResponse>
 {
     public async Task<AuthResponse> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var normalizedEmail = User.NormalizeEmail(request.Email);
+        var requestedSlug = string.IsNullOrWhiteSpace(request.TenantSlug)
+            ? tenantContext.CurrentTenantSlug
+            : request.TenantSlug.Trim().ToLowerInvariant();
 
-        var user = await dbContext.Users
-            .SingleOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, cancellationToken);
+        User? user = null;
+        string? resolvedTenantSlug = null;
+
+        if (string.Equals(requestedSlug, "platform", StringComparison.OrdinalIgnoreCase))
+        {
+            tenantContext.ClearTenant();
+            using (tenantContext.BeginBypassScope("Platform SuperAdmin login lookup"))
+            {
+                user = await dbContext.Users
+                    .SingleOrDefaultAsync(
+                        u => u.TenantId == null && u.Role == UserRole.SuperAdmin && u.NormalizedEmail == normalizedEmail,
+                        cancellationToken);
+            }
+        }
+        else
+        {
+            var effectiveSlug = string.IsNullOrWhiteSpace(requestedSlug) ? Tenant.DefaultTenantSlug : requestedSlug;
+            var tenant = await dbContext.Tenants
+                .AsNoTracking()
+                .SingleOrDefaultAsync(t => t.Slug == effectiveSlug, cancellationToken);
+
+            if (tenant is null)
+            {
+                throw new UnauthorizedException("Invalid email or password.");
+            }
+
+            if (!tenant.IsActive)
+            {
+                throw new UnauthorizedException("This organization has been suspended.");
+            }
+
+            tenantContext.SetTenant(tenant.Id, tenant.Slug);
+            resolvedTenantSlug = tenant.Slug;
+
+            user = await dbContext.Users
+                .SingleOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, cancellationToken);
+
+            // Allow SuperAdmin to sign in from the default login portal without entering "platform".
+            if (user is null && string.Equals(effectiveSlug, Tenant.DefaultTenantSlug, StringComparison.Ordinal))
+            {
+                tenantContext.ClearTenant();
+                resolvedTenantSlug = null;
+                using (tenantContext.BeginBypassScope("Fallback SuperAdmin login lookup on default portal"))
+                {
+                    user = await dbContext.Users
+                        .SingleOrDefaultAsync(
+                            u => u.TenantId == null && u.Role == UserRole.SuperAdmin && u.NormalizedEmail == normalizedEmail,
+                            cancellationToken);
+                }
+            }
+        }
 
         if (user is null)
         {
@@ -77,7 +131,7 @@ internal sealed class LoginCommandHandler(
 
         user.RecordSuccessfulLogin(now);
 
-        var accessToken = tokenService.GenerateAccessToken(user);
+        var accessToken = tokenService.GenerateAccessToken(user, resolvedTenantSlug);
         var refreshToken = tokenService.GenerateRefreshToken();
         var familyId = Guid.NewGuid();
 
@@ -109,6 +163,6 @@ internal sealed class LoginCommandHandler(
             accessToken.ExpiresAt,
             refreshToken.RawToken,
             refreshToken.ExpiresAt,
-            new AuthUserDto(user.Id, user.Email, user.FullName, user.Role, user.AvatarUrl));
+            new AuthUserDto(user.Id, user.Email, user.FullName, user.Role, user.AvatarUrl, user.TenantId, resolvedTenantSlug));
     }
 }

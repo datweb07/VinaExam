@@ -4,13 +4,15 @@ namespace VinaExam.Domain.Questions;
 
 public sealed record QuestionOptionInput(string Content, bool IsCorrect);
 
-public sealed class Question : Entity, IAuditableEntity, ISoftDeletable
+public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable
 {
     private readonly List<QuestionOption> _options = [];
 
     private Question()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid SubjectId { get; private set; }
 

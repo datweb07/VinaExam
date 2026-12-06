@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Users;
 
@@ -32,13 +33,19 @@ internal sealed class CreateUserCommandValidator : AbstractValidator<CreateUserC
 
 internal sealed class CreateUserCommandHandler(
     IAppDbContext dbContext,
-    IPasswordHasher passwordHasher) : IRequestHandler<CreateUserCommand, UserDto>
+    IPasswordHasher passwordHasher,
+    ITenantContext tenantContext) : IRequestHandler<CreateUserCommand, UserDto>
 {
     public async Task<UserDto> Handle(CreateUserCommand request, CancellationToken cancellationToken)
     {
+        if (request.Role == UserRole.SuperAdmin)
+        {
+            throw new ForbiddenException("SuperAdmin accounts cannot be created inside a tenant.");
+        }
+
         var normalizedEmail = User.NormalizeEmail(request.Email);
         var exists = await dbContext.Users
-            .IgnoreQueryFilters()
+            .IncludeSoftDeletedForTenant(tenantContext)
             .AnyAsync(u => u.NormalizedEmail == normalizedEmail, cancellationToken);
 
         if (exists)

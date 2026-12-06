@@ -1,0 +1,128 @@
+using Microsoft.EntityFrameworkCore;
+using VinaExam.Application.Common.Interfaces;
+using VinaExam.Domain.Tenancy;
+using VinaExam.Domain.Users;
+
+namespace VinaExam.Api.Common;
+
+/// <summary>
+/// Resolves <see cref="ITenantContext"/> on every HTTP request (runs after <c>UseAuthentication()</c>
+/// and before <c>UseAuthorization()</c>).
+/// <list type="bullet">
+///   <item>Authenticated tenant users: tenant is taken STRICTLY from the signed JWT <c>tenant_id</c> claim (never from client headers/body). Conflicting <c>X-Tenant-Slug</c> returns 403.</item>
+///   <item>Authenticated SuperAdmins: <c>CurrentTenantId</c> stays <c>null</c> (platform scope).</item>
+///   <item>Anonymous requests (login, forgot-password, public tenant info): resolves slug from route <c>tenantSlug</c>, <c>X-Tenant-Slug</c> header, subdomain, or falls back to <c>default</c>.</item>
+/// </list>
+/// </summary>
+internal sealed class TenantResolutionMiddleware(RequestDelegate next)
+{
+    public const string TenantSlugHeader = "X-Tenant-Slug";
+
+    public async Task InvokeAsync(
+        HttpContext context,
+        ICurrentUser currentUser,
+        ITenantContext tenantContext,
+        IAppDbContext dbContext)
+    {
+        if (currentUser.IsAuthenticated)
+        {
+            if (currentUser.Role == UserRole.SuperAdmin && !currentUser.TenantId.HasValue)
+            {
+                tenantContext.ClearTenant();
+                await next(context);
+                return;
+            }
+
+            if (currentUser.TenantId.HasValue)
+            {
+                var headerSlug = context.Request.Headers[TenantSlugHeader].FirstOrDefault()?.Trim().ToLowerInvariant();
+                if (!string.IsNullOrWhiteSpace(headerSlug)
+                    && !string.IsNullOrWhiteSpace(currentUser.TenantSlug)
+                    && !string.Equals(headerSlug, currentUser.TenantSlug, StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    await context.Response.WriteAsJsonAsync(new
+                    {
+                        status = StatusCodes.Status403Forbidden,
+                        title = "Tenant context mismatch.",
+                        detail = "The requested organization does not match your authenticated session.",
+                    });
+                    return;
+                }
+
+                tenantContext.SetTenant(currentUser.TenantId.Value, currentUser.TenantSlug);
+                await next(context);
+                return;
+            }
+        }
+
+        // Anonymous request: resolve tenant slug from route -> header -> subdomain -> default.
+        var slug = ResolveSlugFromRequest(context);
+        if (!string.IsNullOrWhiteSpace(slug)
+            && !string.Equals(slug, "platform", StringComparison.OrdinalIgnoreCase))
+        {
+            var tenant = await dbContext.Tenants
+                .AsNoTracking()
+                .Where(t => t.Slug == slug)
+                .Select(t => new { t.Id, t.Slug, t.Status })
+                .SingleOrDefaultAsync(context.RequestAborted);
+
+            if (tenant is not null && tenant.Status == TenantStatus.Active)
+            {
+                tenantContext.SetTenant(tenant.Id, tenant.Slug);
+            }
+        }
+
+        await next(context);
+    }
+
+    internal static string ResolveSlugFromRequest(HttpContext context)
+    {
+        if (context.Request.RouteValues.TryGetValue("tenantSlug", out var routeObj)
+            && routeObj is string routeSlug
+            && !string.IsNullOrWhiteSpace(routeSlug))
+        {
+            return routeSlug.Trim().ToLowerInvariant();
+        }
+
+        var headerSlug = context.Request.Headers[TenantSlugHeader].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(headerSlug))
+        {
+            return headerSlug.Trim().ToLowerInvariant();
+        }
+
+        var host = context.Request.Host.Host;
+        var subdomain = ExtractSubdomain(host);
+        if (!string.IsNullOrWhiteSpace(subdomain))
+        {
+            return subdomain;
+        }
+
+        return Tenant.DefaultTenantSlug;
+    }
+
+    internal static string? ExtractSubdomain(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return null;
+        }
+
+        var normalized = host.Trim().ToLowerInvariant();
+        if (normalized == "localhost"
+            || System.Net.IPAddress.TryParse(normalized, out _)
+            || normalized.EndsWith(".onrender.com", StringComparison.Ordinal)
+            || normalized.EndsWith(".vercel.app", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var parts = normalized.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 3 && parts[0] is not ("www" or "api"))
+        {
+            return parts[0];
+        }
+
+        return null;
+    }
+}

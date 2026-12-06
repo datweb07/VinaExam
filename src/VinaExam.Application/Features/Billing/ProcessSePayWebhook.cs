@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Billing;
 
 namespace VinaExam.Application.Features.Billing;
@@ -24,6 +25,7 @@ public sealed record SePayWebhookResult(
 internal sealed partial class SePayWebhookCommandHandler(
     IAppDbContext dbContext,
     IEmailSender emailSender,
+    ITenantContext tenantContext,
     TimeProvider timeProvider,
     ILogger<SePayWebhookCommandHandler> logger) : IRequestHandler<SePayWebhookCommand, SePayWebhookResult>
 {
@@ -87,7 +89,7 @@ internal sealed partial class SePayWebhookCommandHandler(
         // Best-effort payment receipt email (never roll back committed payment if SMTP is temporarily unavailable).
         var studentEmail = await dbContext.Users
             .AsNoTracking()
-            .IgnoreQueryFilters()
+            .IncludeSoftDeletedForTenant(tenantContext)
             .Where(u => u.Id == invoice.StudentId)
             .Select(u => u.Email)
             .SingleOrDefaultAsync(cancellationToken);

@@ -1,0 +1,218 @@
+using System.Text.RegularExpressions;
+using VinaExam.Domain.Common;
+
+namespace VinaExam.Domain.Tenancy;
+
+public enum TenantStatus
+{
+    Active = 1,
+    Suspended = 2,
+}
+
+/// <summary>
+/// Represents an educational center or school renting the platform (multi-tenant root).
+/// Global entity: does NOT implement <see cref="ITenantEntity"/>.
+/// </summary>
+public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
+{
+    /// <summary>Deterministic ID for the default tenant created by migration for existing data.</summary>
+    public static readonly Guid DefaultTenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    /// <summary>Well-known slug for the default tenant.</summary>
+    public const string DefaultTenantSlug = "default";
+
+    private Tenant()
+    {
+    }
+
+    public string Name { get; private set; } = string.Empty;
+
+    public string Slug { get; private set; } = string.Empty;
+
+    public TenantStatus Status { get; private set; } = TenantStatus.Active;
+
+    public string? LogoUrl { get; private set; }
+
+    public string? AccentColor { get; private set; }
+
+    public string Timezone { get; private set; } = "Asia/Ho_Chi_Minh";
+
+    public string DefaultLocale { get; private set; } = "vi";
+
+    public string? ContactEmail { get; private set; }
+
+    public string? ContactPhone { get; private set; }
+
+    public string? FromName { get; private set; }
+
+    // Self-registration settings (configured per tenant, expanded in Phase 17c).
+    public bool AllowSelfRegistration { get; private set; }
+
+    public bool RequireApproval { get; private set; } = true;
+
+    public string AllowedSelfRegRoles { get; private set; } = "Student";
+
+    public string? AllowedEmailDomains { get; private set; }
+
+    // Simple plan limits.
+    public int MaxUsers { get; private set; } = 500;
+
+    public long MaxStorageBytes { get; private set; } = 1_073_741_824L; // 1 GB default
+
+    public long StorageUsedBytes { get; private set; }
+
+    // Per-tenant VietQR / SePay payment configuration (secret stored encrypted).
+    public string? VietQrBankCode { get; private set; }
+
+    public string? VietQrAccountNumber { get; private set; }
+
+    public string? VietQrAccountName { get; private set; }
+
+    public string? VietQrTemplate { get; private set; }
+
+    [AuditMasked]
+    public string? SePayApiKeyEncrypted { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public Guid? CreatedBy { get; private set; }
+
+    public DateTimeOffset? UpdatedAt { get; private set; }
+
+    public Guid? UpdatedBy { get; private set; }
+
+    public bool IsActive => Status == TenantStatus.Active;
+
+    public static string NormalizeSlug(string slug)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(slug);
+        var normalized = slug.Trim().ToLowerInvariant();
+        if (!SlugRegex().IsMatch(normalized))
+        {
+            throw new DomainException("Tenant slug must be 2-64 characters of lowercase letters, digits, or hyphens.");
+        }
+
+        return normalized;
+    }
+
+    public static Tenant Create(
+        string name,
+        string slug,
+        string? contactEmail = null,
+        string? contactPhone = null,
+        string timezone = "Asia/Ho_Chi_Minh",
+        string defaultLocale = "vi",
+        int maxUsers = 500,
+        long maxStorageBytes = 1_073_741_824L,
+        Guid? explicitId = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (maxUsers <= 0)
+        {
+            throw new DomainException("MaxUsers must be greater than zero.");
+        }
+
+        if (maxStorageBytes <= 0)
+        {
+            throw new DomainException("MaxStorageBytes must be greater than zero.");
+        }
+
+        var tenant = new Tenant
+        {
+            Name = name.Trim(),
+            Slug = NormalizeSlug(slug),
+            Status = TenantStatus.Active,
+            ContactEmail = string.IsNullOrWhiteSpace(contactEmail) ? null : contactEmail.Trim(),
+            ContactPhone = string.IsNullOrWhiteSpace(contactPhone) ? null : contactPhone.Trim(),
+            Timezone = string.IsNullOrWhiteSpace(timezone) ? "Asia/Ho_Chi_Minh" : timezone.Trim(),
+            DefaultLocale = string.Equals(defaultLocale, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "vi",
+            MaxUsers = maxUsers,
+            MaxStorageBytes = maxStorageBytes,
+        };
+
+        if (explicitId.HasValue && explicitId.Value != Guid.Empty)
+        {
+            tenant.Id = explicitId.Value;
+        }
+
+        return tenant;
+    }
+
+    public void UpdateBranding(
+        string name,
+        string? logoUrl,
+        string? accentColor,
+        string timezone,
+        string defaultLocale,
+        string? contactEmail,
+        string? contactPhone,
+        string? fromName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Name = name.Trim();
+        LogoUrl = string.IsNullOrWhiteSpace(logoUrl) ? null : logoUrl.Trim();
+        AccentColor = string.IsNullOrWhiteSpace(accentColor) ? null : accentColor.Trim();
+        Timezone = string.IsNullOrWhiteSpace(timezone) ? "Asia/Ho_Chi_Minh" : timezone.Trim();
+        DefaultLocale = string.Equals(defaultLocale, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "vi";
+        ContactEmail = string.IsNullOrWhiteSpace(contactEmail) ? null : contactEmail.Trim();
+        ContactPhone = string.IsNullOrWhiteSpace(contactPhone) ? null : contactPhone.Trim();
+        FromName = string.IsNullOrWhiteSpace(fromName) ? null : fromName.Trim();
+    }
+
+    public void UpdatePaymentConfig(
+        string? bankCode,
+        string? accountNumber,
+        string? accountName,
+        string? qrTemplate,
+        string? encryptedSePayApiKey)
+    {
+        VietQrBankCode = string.IsNullOrWhiteSpace(bankCode) ? null : bankCode.Trim().ToUpperInvariant();
+        VietQrAccountNumber = string.IsNullOrWhiteSpace(accountNumber) ? null : accountNumber.Trim();
+        VietQrAccountName = string.IsNullOrWhiteSpace(accountName) ? null : accountName.Trim();
+        VietQrTemplate = string.IsNullOrWhiteSpace(qrTemplate) ? null : qrTemplate.Trim();
+        if (encryptedSePayApiKey is not null)
+        {
+            SePayApiKeyEncrypted = string.IsNullOrWhiteSpace(encryptedSePayApiKey) ? null : encryptedSePayApiKey;
+        }
+    }
+
+    public void UpdateRegistrationSettings(
+        bool allowSelfRegistration,
+        bool requireApproval,
+        string allowedSelfRegRoles,
+        string? allowedEmailDomains)
+    {
+        AllowSelfRegistration = allowSelfRegistration;
+        RequireApproval = requireApproval;
+        AllowedSelfRegRoles = string.IsNullOrWhiteSpace(allowedSelfRegRoles) ? "Student" : allowedSelfRegRoles.Trim();
+        AllowedEmailDomains = string.IsNullOrWhiteSpace(allowedEmailDomains) ? null : allowedEmailDomains.Trim();
+    }
+
+    public void UpdateLimits(int maxUsers, long maxStorageBytes)
+    {
+        if (maxUsers <= 0)
+        {
+            throw new DomainException("MaxUsers must be greater than zero.");
+        }
+
+        if (maxStorageBytes <= 0)
+        {
+            throw new DomainException("MaxStorageBytes must be greater than zero.");
+        }
+
+        MaxUsers = maxUsers;
+        MaxStorageBytes = maxStorageBytes;
+    }
+
+    public void AddStorageUsage(long deltaBytes)
+    {
+        StorageUsedBytes = Math.Max(0L, StorageUsedBytes + deltaBytes);
+    }
+
+    public void Suspend() => Status = TenantStatus.Suspended;
+
+    public void Activate() => Status = TenantStatus.Active;
+
+    [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$", RegexOptions.Compiled)]
+    private static partial Regex SlugRegex();
+}

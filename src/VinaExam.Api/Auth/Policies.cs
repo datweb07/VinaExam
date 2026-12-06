@@ -6,6 +6,7 @@ namespace VinaExam.Api.Auth;
 
 public static class Policies
 {
+    public const string SuperAdminOnly = "SuperAdminOnly";
     public const string AdminOnly = "AdminOnly";
     public const string TeacherOrAdmin = "TeacherOrAdmin";
     public const string StudentOnly = "StudentOnly";
@@ -13,12 +14,12 @@ public static class Policies
 }
 
 /// <summary>
-/// Resource-based authorization requirement: succeeds if the caller is an Admin or owns the resource.
-/// Reusable across modules (user profile, teacher's class, student's exam attempt).
+/// Resource-based authorization requirement: succeeds if the caller is an Admin or owns the resource
+/// within the same tenant.
 /// </summary>
 public sealed class ResourceOwnerRequirement : IAuthorizationRequirement;
 
-public sealed record OwnedResource(Guid OwnerId);
+public sealed record OwnedResource(Guid OwnerId, Guid? TenantId = null);
 
 internal sealed class ResourceOwnerAuthorizationHandler(ICurrentUser currentUser)
     : AuthorizationHandler<ResourceOwnerRequirement, OwnedResource>
@@ -29,6 +30,11 @@ internal sealed class ResourceOwnerAuthorizationHandler(ICurrentUser currentUser
         OwnedResource resource)
     {
         if (!currentUser.IsAuthenticated || !currentUser.UserId.HasValue)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (resource.TenantId.HasValue && currentUser.TenantId != resource.TenantId)
         {
             return Task.CompletedTask;
         }

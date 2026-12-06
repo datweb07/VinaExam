@@ -4,7 +4,7 @@ import type { AuthResponse, AuthUser } from './types';
 
 interface AuthContextValue {
   user: AuthUser | null;
-  login: (email: string, password: string) => Promise<AuthUser>;
+  login: (email: string, password: string, tenantSlug?: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
   updateUser: (next: AuthUser) => void;
 }
@@ -14,8 +14,13 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(() => getStoredAuth()?.user ?? null);
 
-  async function login(email: string, password: string): Promise<AuthUser> {
-    const { data } = await api.post<AuthResponse>('/auth/login', { email, password });
+  async function login(email: string, password: string, tenantSlug?: string): Promise<AuthUser> {
+    const slug = tenantSlug?.trim().toLowerCase() || undefined;
+    const { data } = await api.post<AuthResponse>(
+      '/auth/login',
+      { email, password, tenantSlug: slug },
+      slug ? { headers: { 'X-Tenant-Slug': slug } } : undefined
+    );
     setStoredAuth(data);
     setUser(data.user);
     return data.user;

@@ -15,7 +15,7 @@ internal sealed class SubjectConfiguration : IEntityTypeConfiguration<Subject>
         builder.Property(s => s.Name).HasMaxLength(200).IsRequired();
         builder.Property(s => s.Description).HasMaxLength(1000);
 
-        builder.HasIndex(s => s.Code).IsUnique();
+        builder.HasIndex(s => new { s.TenantId, s.Code }).IsUnique();
 
         builder.Navigation(s => s.Topics).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
@@ -31,7 +31,7 @@ internal sealed class TopicConfiguration : IEntityTypeConfiguration<Topic>
         builder.Property(t => t.Name).HasMaxLength(200).IsRequired();
         builder.Property(t => t.Description).HasMaxLength(1000);
 
-        builder.HasIndex(t => new { t.SubjectId, t.Name });
+        builder.HasIndex(t => new { t.TenantId, t.SubjectId, t.Name });
 
         builder.HasOne(t => t.Subject)
             .WithMany(s => s.Topics)

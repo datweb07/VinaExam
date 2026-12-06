@@ -20,6 +20,7 @@ internal sealed class RefreshTokenCommandHandler(
     IAppDbContext dbContext,
     ITokenService tokenService,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     TimeProvider timeProvider) : IRequestHandler<RefreshTokenCommand, AuthResponse>
 {
     public async Task<AuthResponse> Handle(RefreshTokenCommand request, CancellationToken cancellationToken)
@@ -27,13 +28,39 @@ internal sealed class RefreshTokenCommandHandler(
         var now = timeProvider.GetUtcNow();
         var incomingHash = tokenService.HashToken(request.RefreshToken);
 
-        var existingToken = await dbContext.RefreshTokens
-            .Include(rt => rt.User)
-            .SingleOrDefaultAsync(rt => rt.TokenHash == incomingHash, cancellationToken);
+        RefreshToken? existingToken;
+        using (tenantContext.BeginBypassScope("Refresh token lookup by opaque SHA-256 hash"))
+        {
+            existingToken = await dbContext.RefreshTokens
+                .Include(rt => rt.User)
+                .SingleOrDefaultAsync(rt => rt.TokenHash == incomingHash, cancellationToken);
+        }
 
         if (existingToken is null)
         {
             throw new UnauthorizedException("Invalid refresh token.");
+        }
+
+        string? tenantSlug = null;
+        if (existingToken.TenantId.HasValue)
+        {
+            var tenant = await dbContext.Tenants
+                .AsNoTracking()
+                .SingleOrDefaultAsync(t => t.Id == existingToken.TenantId.Value, cancellationToken);
+
+            if (tenant is null || !tenant.IsActive)
+            {
+                existingToken.Revoke(now, currentUser.IpAddress, "Tenant suspended");
+                await dbContext.SaveChangesAsync(cancellationToken);
+                throw new UnauthorizedException("This organization has been suspended.");
+            }
+
+            tenantSlug = tenant.Slug;
+            tenantContext.SetTenant(tenant.Id, tenant.Slug);
+        }
+        else
+        {
+            tenantContext.ClearTenant();
         }
 
         // Reuse detection: a previously rotated/revoked token was presented again.
@@ -87,7 +114,7 @@ internal sealed class RefreshTokenCommandHandler(
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        var accessToken = tokenService.GenerateAccessToken(existingToken.User);
+        var accessToken = tokenService.GenerateAccessToken(existingToken.User, tenantSlug);
         return new AuthResponse(
             accessToken.Token,
             accessToken.ExpiresAt,
@@ -97,6 +124,9 @@ internal sealed class RefreshTokenCommandHandler(
                 existingToken.User.Id,
                 existingToken.User.Email,
                 existingToken.User.FullName,
-                existingToken.User.Role));
+                existingToken.User.Role,
+                existingToken.User.AvatarUrl,
+                existingToken.User.TenantId,
+                tenantSlug));
     }
 }
