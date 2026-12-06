@@ -16,6 +16,7 @@ public sealed class TenancyArchitectureTests
     [
         typeof(Tenant),
         typeof(Plan),
+        typeof(PlatformSubscriptionInvoice),
         typeof(TenantSignupRequest),
         typeof(TenantSignupStatusHistory),
     ];

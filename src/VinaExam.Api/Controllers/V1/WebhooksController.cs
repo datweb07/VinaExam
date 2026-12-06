@@ -7,7 +7,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Options;
 using VinaExam.Application.Features.Billing;
+using VinaExam.Application.Features.Tenancy;
 using VinaExam.Domain.Tenancy;
 using VinaExam.Infrastructure.Billing;
 
@@ -23,7 +25,8 @@ public sealed class WebhooksController(
     IAppDbContext dbContext,
     ITenantContext tenantContext,
     ITenantSecretProtector secretProtector,
-    IOptions<BillingOptions> billingOptions) : ControllerBase
+    IOptions<BillingOptions> billingOptions,
+    IOptions<PlatformBillingOptions> platformBillingOptions) : ControllerBase
 {
     /// <summary>Payload shape sent by SePay when an incoming bank transfer occurs.</summary>
     public sealed record SePayWebhookPayload(
@@ -47,6 +50,52 @@ public sealed class WebhooksController(
         [FromBody] SePayWebhookPayload payload,
         CancellationToken cancellationToken) =>
         ReceiveSePayForTenant(Tenant.DefaultTenantSlug, payload, cancellationToken);
+
+    /// <summary>
+    /// Platform-level SePay webhook endpoint for SaaS subscription payments (<c>SUB...</c> reference codes).
+    /// Authenticates against <c>PlatformBilling:SePayApiKey</c> (falling back to <c>Billing:SePayApiKey</c>),
+    /// reconciles the matching <see cref="PlatformSubscriptionInvoice"/>, and auto-activates/unlocks the tenant plan.
+    /// </summary>
+    [HttpPost("sepay/platform")]
+    [AllowAnonymous]
+    [ProducesResponseType<PlatformSePayWebhookResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<PlatformSePayWebhookResult>> ReceivePlatformSePay(
+        [FromBody] SePayWebhookPayload payload,
+        CancellationToken cancellationToken)
+    {
+        var expectedKey = string.IsNullOrWhiteSpace(platformBillingOptions.Value.SePayApiKey)
+            ? billingOptions.Value.SePayApiKey
+            : platformBillingOptions.Value.SePayApiKey;
+
+        if (!IsValidSePayApiKey(Request.Headers.Authorization.ToString(), expectedKey))
+        {
+            return Unauthorized(new ProblemDetails
+            {
+                Status = StatusCodes.Status401Unauthorized,
+                Title = "Invalid platform webhook API key.",
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(payload.TransferType)
+            && !string.Equals(payload.TransferType, "in", StringComparison.OrdinalIgnoreCase))
+        {
+            return Ok(new PlatformSePayWebhookResult(false, false, null, false, "Ignored outgoing transfer."));
+        }
+
+        tenantContext.ClearTenant();
+        var externalId = !string.IsNullOrWhiteSpace(payload.ReferenceCode) ? payload.ReferenceCode : payload.Id;
+        var result = await sender.Send(
+            new ProcessPlatformSePayWebhookCommand(
+                externalId,
+                payload.TransferAmount,
+                payload.Content,
+                payload.Gateway,
+                payload.TransactionDate),
+            cancellationToken);
+
+        return Ok(result);
+    }
 
     /// <summary>
     /// Tenant-scoped SePay webhook endpoint. Resolves the tenant by <paramref name="tenantSlug"/>,

@@ -11,6 +11,7 @@ import { useAuth } from './lib/auth';
 const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })));
 const AdminApprovalsPage = lazy(() => import('./pages/AdminApprovalsPage').then((m) => ({ default: m.AdminApprovalsPage })));
 const AdminAuditLogsPage = lazy(() => import('./pages/AdminAuditLogsPage').then((m) => ({ default: m.AdminAuditLogsPage })));
+const AdminBillingPage = lazy(() => import('./pages/AdminBillingPage').then((m) => ({ default: m.AdminBillingPage })));
 const AdminClassesPage = lazy(() => import('./pages/AdminClassesPage').then((m) => ({ default: m.AdminClassesPage })));
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
 const AdminInvoicesPage = lazy(() => import('./pages/AdminInvoicesPage').then((m) => ({ default: m.AdminInvoicesPage })));
@@ -245,6 +246,14 @@ export function App() {
               element={
                 <RoleGuard allowedRoles={['Admin']}>
                   <AdminTenantSettingsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/billing"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminBillingPage />
                 </RoleGuard>
               }
             />

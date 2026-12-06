@@ -164,6 +164,38 @@ export function PlatformTenantsPage() {
       (await api.get<PagedResult<AuditLogDto>>('/platform/audit-logs?page=1&pageSize=50')).data,
   });
 
+  const platformInvoicesQuery = useQuery({
+    queryKey: ['platform-subscription-invoices'],
+    queryFn: async () =>
+      (await api.get<Array<{
+        id: string;
+        tenantName?: string | null;
+        tenantSlug?: string | null;
+        invoiceCode: string;
+        planName: string;
+        billingCycle: string;
+        amountVnd: number;
+        paidAmountVnd: number;
+        status: string;
+        createdAt: string;
+      }>>('/platform-billing/admin/invoices')).data,
+  });
+
+  const confirmInvoiceMutation = useMutation({
+    mutationFn: async (invoiceId: string) => {
+      await api.post(`/platform-billing/admin/invoices/${invoiceId}/confirm`, {
+        note: 'Manually reconciled by SuperAdmin',
+      });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['platform-subscription-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['platform-tenants'] });
+      void queryClient.invalidateQueries({ queryKey: ['platform-audit-logs'] });
+      toast({ tone: 'success', title: isEn ? 'Invoice confirmed & plan activated!' : 'Đã xác nhận thanh toán & kích hoạt gói!' });
+    },
+    onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
+  });
+
   const createMutation = useMutation({
     mutationFn: async () => {
       const { data } = await api.post<CreateTenantResult>('/platform/tenants', {
@@ -510,6 +542,63 @@ export function PlatformTenantsPage() {
     </div>
   );
 
+  const billingTabContent = !platformInvoicesQuery.data?.length ? (
+    <EmptyState
+      icon={<Building2 className="h-6 w-6" />}
+      title={isEn ? 'No SaaS subscription invoices yet' : 'Chưa có hóa đơn thanh toán gói SaaS nào'}
+    />
+  ) : (
+    <Card padding="none" className="overflow-x-auto">
+      <table className="w-full text-left text-ds-sm">
+        <thead className="border-b border-border bg-surface text-ds-xs uppercase text-fg-secondary">
+          <tr>
+            <th className="px-4 py-3">{isEn ? 'Code' : 'Mã CK'}</th>
+            <th className="px-4 py-3">{isEn ? 'Organization' : 'Trung tâm'}</th>
+            <th className="px-4 py-3">{isEn ? 'Plan' : 'Gói'}</th>
+            <th className="px-4 py-3">{isEn ? 'Amount' : 'Số tiền'}</th>
+            <th className="px-4 py-3">{isEn ? 'Status' : 'Trạng thái'}</th>
+            <th className="px-4 py-3 text-right">{isEn ? 'Actions' : 'Thao tác'}</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {platformInvoicesQuery.data.map((inv) => (
+            <tr key={inv.id} className="hover:bg-surface/60">
+              <td className="px-4 py-2.5 font-mono text-ds-xs font-semibold">{inv.invoiceCode}</td>
+              <td className="px-4 py-2.5 text-ds-xs">
+                {inv.tenantName ?? '—'} {inv.tenantSlug ? `(/t/${inv.tenantSlug})` : ''}
+              </td>
+              <td className="px-4 py-2.5 text-ds-xs">
+                {inv.planName} ({inv.billingCycle})
+              </td>
+              <td className="px-4 py-2.5 text-ds-xs font-medium">
+                {new Intl.NumberFormat('vi-VN').format(inv.amountVnd)} ₫
+              </td>
+              <td className="px-4 py-2.5">
+                <Badge tone={inv.status === 'Paid' ? 'success' : inv.status === 'Pending' ? 'warning' : 'danger'}>
+                  {inv.status}
+                </Badge>
+              </td>
+              <td className="px-4 py-2.5 text-right">
+                {(inv.status === 'Pending' || inv.status === 'PartiallyPaid') ? (
+                  <Button
+                    size="sm"
+                    leftIcon={<Check className="h-3.5 w-3.5" />}
+                    disabled={confirmInvoiceMutation.isPending}
+                    onClick={() => confirmInvoiceMutation.mutate(inv.id)}
+                  >
+                    {isEn ? 'Confirm Paid' : 'Xác nhận đã thu'}
+                  </Button>
+                ) : (
+                  <span className="text-ds-xs text-fg-secondary">—</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
+  );
+
   const auditTabContent = (
     <Card padding="none" className="overflow-x-auto">
       <table className="w-full text-left text-ds-sm">
@@ -590,6 +679,11 @@ export function PlatformTenantsPage() {
             value: 'signups',
             label: `${isEn ? 'Signup Requests' : 'Yêu cầu đăng ký'} (${signupsQuery.data?.pendingCount ?? 0})`,
             content: signupsTabContent,
+          },
+          {
+            value: 'billing',
+            label: `${isEn ? 'SaaS Billing' : 'Hóa đơn SaaS'} (${platformInvoicesQuery.data?.filter((i) => i.status === 'Pending').length ?? 0})`,
+            content: billingTabContent,
           },
           { value: 'audit', label: isEn ? 'Platform Audit Logs' : 'Nhật ký nền tảng', content: auditTabContent },
         ]}
