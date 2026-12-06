@@ -1,8 +1,15 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
+using VinaExam.Application.Features.Auth;
+using VinaExam.Domain.Common;
+using VinaExam.Domain.Notifications;
+using VinaExam.Domain.Onboarding;
+using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
 
 namespace VinaExam.Application.Features.Users;
@@ -12,14 +19,20 @@ public sealed record UserImportRowError(int RowNumber, string Message);
 public sealed record ImportUsersResult(
     int ImportedCount,
     int FailedCount,
-    IReadOnlyList<UserImportRowError> Errors);
+    IReadOnlyList<UserImportRowError> Errors,
+    int InvitedCount = 0);
 
-public sealed record ImportUsersCsvCommand(Stream CsvStream) : IRequest<ImportUsersResult>;
+public sealed record ImportUsersCsvCommand(
+    Stream CsvStream,
+    bool SendInvitations = false,
+    string? PublicBaseUrl = null) : IRequest<ImportUsersResult>;
 
 internal sealed partial class ImportUsersCsvCommandHandler(
     IAppDbContext dbContext,
     IPasswordHasher passwordHasher,
-    ITenantContext tenantContext) : IRequestHandler<ImportUsersCsvCommand, ImportUsersResult>
+    ICurrentUser currentUser,
+    ITenantContext tenantContext,
+    TimeProvider timeProvider) : IRequestHandler<ImportUsersCsvCommand, ImportUsersResult>
 {
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.CultureInvariant)]
     private static partial Regex EmailRegex();
@@ -77,13 +90,13 @@ internal sealed partial class ImportUsersCsvCommandHandler(
                 continue;
             }
 
-            if (password.Length < 8 || !password.Any(char.IsUpper) || !password.Any(char.IsLower) || !password.Any(char.IsDigit))
+            if (!request.SendInvitations && (password.Length < 8 || !password.Any(char.IsUpper) || !password.Any(char.IsLower) || !password.Any(char.IsDigit)))
             {
                 errors.Add(new UserImportRowError(lineNumber, "Password must be >= 8 chars with upper, lower, and digit."));
                 continue;
             }
 
-            if (!Enum.TryParse<UserRole>(roleRaw, ignoreCase: true, out var role) || !Enum.IsDefined(role))
+            if (!Enum.TryParse<UserRole>(roleRaw, ignoreCase: true, out var role) || !Enum.IsDefined(role) || role == UserRole.SuperAdmin)
             {
                 errors.Add(new UserImportRowError(lineNumber, $"Invalid role '{roleRaw}'. Allowed: Admin, Teacher, Student, Parent."));
                 continue;
@@ -107,6 +120,63 @@ internal sealed partial class ImportUsersCsvCommandHandler(
         if (parsedRows.Count == 0)
         {
             return new ImportUsersResult(0, 1, [new UserImportRowError(1, "CSV file contains no user rows.")]);
+        }
+
+        var tenantId = tenantContext.GetRequiredTenantId();
+        var tenant = await dbContext.Tenants
+            .AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken)
+            ?? throw NotFoundException.For<Tenant>(tenantId);
+
+        var activeUserCount = await dbContext.Users.CountAsync(cancellationToken);
+        if (activeUserCount + parsedRows.Count > tenant.MaxUsers)
+        {
+            return new ImportUsersResult(
+                0,
+                parsedRows.Count,
+                [new UserImportRowError(0, $"Importing {parsedRows.Count} user(s) would exceed the organization plan limit ({tenant.MaxUsers} max users; currently {activeUserCount}).")]);
+        }
+
+        if (request.SendInvitations)
+        {
+            var now = timeProvider.GetUtcNow();
+            var baseUrl = string.IsNullOrWhiteSpace(request.PublicBaseUrl)
+                ? "http://localhost:5173"
+                : request.PublicBaseUrl.TrimEnd('/');
+
+            foreach (var row in parsedRows)
+            {
+                var rawToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+                var tokenHash = ForgotPasswordCommandHandler.ComputeSha256(rawToken);
+                var invitation = TenantInvitation.Create(
+                    row.Email,
+                    row.FullName,
+                    row.Role,
+                    tokenHash,
+                    now,
+                    now.AddDays(7),
+                    currentUser.UserId);
+                dbContext.TenantInvitations.Add(invitation);
+
+                var inviteLink = string.Equals(tenant.Slug, Tenant.DefaultTenantSlug, StringComparison.OrdinalIgnoreCase)
+                    ? $"{baseUrl}/{tenant.DefaultLocale}/accept-invite?token={rawToken}"
+                    : $"{baseUrl}/t/{tenant.Slug}/{tenant.DefaultLocale}/accept-invite?token={rawToken}";
+
+                var emailPayload = new EmailOutboxPayload(
+                    row.Email,
+                    $"[{tenant.Name}] Lời mời tham gia / Invitation to join {tenant.Name}",
+                    $"<p>Xin chào {System.Net.WebUtility.HtmlEncode(row.FullName)},</p>" +
+                    $"<p>Bạn được mời tham gia <strong>{System.Net.WebUtility.HtmlEncode(tenant.Name)}</strong> với vai trò <strong>{row.Role}</strong>.</p>" +
+                    $"<p><a href=\"{inviteLink}\">{inviteLink}</a></p>");
+
+                dbContext.OutboxMessages.Add(OutboxMessage.Create(
+                    EmailOutboxPayload.OutboxType,
+                    JsonSerializer.Serialize(emailPayload),
+                    now));
+            }
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return new ImportUsersResult(0, 0, [], InvitedCount: parsedRows.Count);
         }
 
         foreach (var row in parsedRows)

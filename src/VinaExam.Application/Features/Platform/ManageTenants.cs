@@ -1,0 +1,414 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Pagination;
+using VinaExam.Application.Features.AuditLogs;
+using VinaExam.Application.Features.Auth;
+using VinaExam.Domain.Auditing;
+using VinaExam.Domain.Common;
+using VinaExam.Domain.Notifications;
+using VinaExam.Domain.Onboarding;
+using VinaExam.Domain.Tenancy;
+using VinaExam.Domain.Users;
+
+namespace VinaExam.Application.Features.Platform;
+
+public sealed record PlatformTenantSummaryDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    TenantStatus Status,
+    string? ContactEmail,
+    string? ContactPhone,
+    string Timezone,
+    string DefaultLocale,
+    int MaxUsers,
+    long MaxStorageBytes,
+    long StorageUsedBytes,
+    int UserCount,
+    int ExamCount,
+    DateTimeOffset CreatedAt);
+
+public sealed record CreateTenantResultDto(
+    PlatformTenantSummaryDto Tenant,
+    string? InitialAdminInviteLink);
+
+public sealed record GetPlatformTenantsQuery : IRequest<IReadOnlyList<PlatformTenantSummaryDto>>;
+
+internal sealed class GetPlatformTenantsQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext) : IRequestHandler<GetPlatformTenantsQuery, IReadOnlyList<PlatformTenantSummaryDto>>
+{
+    public async Task<IReadOnlyList<PlatformTenantSummaryDto>> Handle(
+        GetPlatformTenantsQuery request,
+        CancellationToken cancellationToken)
+    {
+        using (tenantContext.BeginBypassScope("SuperAdmin listing all tenants with usage counts"))
+        {
+            var tenants = await dbContext.Tenants
+                .AsNoTracking()
+                .OrderBy(t => t.CreatedAt)
+                .ToListAsync(cancellationToken);
+
+            var userCounts = await dbContext.Users
+                .AsNoTracking()
+                .Where(u => u.TenantId != null)
+                .GroupBy(u => u.TenantId!.Value)
+                .Select(g => new { TenantId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.TenantId, x => x.Count, cancellationToken);
+
+            var examCounts = await dbContext.Exams
+                .AsNoTracking()
+                .GroupBy(e => e.TenantId)
+                .Select(g => new { TenantId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.TenantId, x => x.Count, cancellationToken);
+
+            return tenants.Select(t => new PlatformTenantSummaryDto(
+                t.Id,
+                t.Name,
+                t.Slug,
+                t.Status,
+                t.ContactEmail,
+                t.ContactPhone,
+                t.Timezone,
+                t.DefaultLocale,
+                t.MaxUsers,
+                t.MaxStorageBytes,
+                t.StorageUsedBytes,
+                userCounts.GetValueOrDefault(t.Id),
+                examCounts.GetValueOrDefault(t.Id),
+                t.CreatedAt)).ToList();
+        }
+    }
+}
+
+public sealed record CreateTenantCommand(
+    string Name,
+    string Slug,
+    string? ContactEmail,
+    string? ContactPhone,
+    string Timezone = "Asia/Ho_Chi_Minh",
+    string DefaultLocale = "vi",
+    int MaxUsers = 500,
+    long MaxStorageBytes = 1_073_741_824L,
+    string? InitialAdminEmail = null,
+    string? InitialAdminName = null,
+    string? PublicBaseUrl = null) : IRequest<CreateTenantResultDto>;
+
+internal sealed class CreateTenantCommandValidator : AbstractValidator<CreateTenantCommand>
+{
+    public CreateTenantCommandValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.Slug).NotEmpty().MinimumLength(2).MaximumLength(64);
+        RuleFor(x => x.MaxUsers).GreaterThan(0);
+        RuleFor(x => x.MaxStorageBytes).GreaterThan(0);
+        When(x => !string.IsNullOrWhiteSpace(x.InitialAdminEmail), () =>
+            RuleFor(x => x.InitialAdminEmail!).EmailAddress().MaximumLength(256));
+    }
+}
+
+internal sealed class CreateTenantCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    ITenantContext tenantContext,
+    TimeProvider timeProvider) : IRequestHandler<CreateTenantCommand, CreateTenantResultDto>
+{
+    public async Task<CreateTenantResultDto> Handle(CreateTenantCommand request, CancellationToken cancellationToken)
+    {
+        var normalizedSlug = Tenant.NormalizeSlug(request.Slug);
+        if (normalizedSlug is "platform" or "api" or "www" or "admin")
+        {
+            throw new DomainException($"Slug '{normalizedSlug}' is reserved.");
+        }
+
+        if (await dbContext.Tenants.AnyAsync(t => t.Slug == normalizedSlug, cancellationToken))
+        {
+            throw new ConflictException($"Organization with slug '{normalizedSlug}' already exists.");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var tenant = Tenant.Create(
+            request.Name,
+            normalizedSlug,
+            request.ContactEmail,
+            request.ContactPhone,
+            request.Timezone,
+            request.DefaultLocale,
+            request.MaxUsers,
+            request.MaxStorageBytes);
+
+        dbContext.Tenants.Add(tenant);
+
+        dbContext.AuditLogs.Add(AuditLog.Create(
+            currentUser.UserId,
+            currentUser.Email,
+            "TenantCreated",
+            nameof(Tenant),
+            tenant.Id.ToString(),
+            oldValues: null,
+            newValues: JsonSerializer.Serialize(new { tenant.Name, tenant.Slug, tenant.MaxUsers, tenant.MaxStorageBytes }),
+            currentUser.IpAddress,
+            currentUser.UserAgent,
+            currentUser.TraceId,
+            now));
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        string? inviteLink = null;
+        if (!string.IsNullOrWhiteSpace(request.InitialAdminEmail))
+        {
+            tenantContext.SetTenant(tenant.Id, tenant.Slug);
+            try
+            {
+                var rawToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+                var tokenHash = ForgotPasswordCommandHandler.ComputeSha256(rawToken);
+                var invitation = TenantInvitation.Create(
+                    request.InitialAdminEmail,
+                    request.InitialAdminName ?? $"{tenant.Name} Admin",
+                    UserRole.Admin,
+                    tokenHash,
+                    now,
+                    now.AddDays(7),
+                    currentUser.UserId);
+
+                dbContext.TenantInvitations.Add(invitation);
+
+                var baseUrl = string.IsNullOrWhiteSpace(request.PublicBaseUrl)
+                    ? "http://localhost:5173"
+                    : request.PublicBaseUrl.TrimEnd('/');
+                inviteLink = $"{baseUrl}/t/{tenant.Slug}/{tenant.DefaultLocale}/accept-invite?token={rawToken}";
+
+                var emailPayload = new EmailOutboxPayload(
+                    invitation.Email,
+                    $"[{tenant.Name}] Lời mời quản trị viên / Admin Invitation",
+                    $"<p>Xin chào {System.Net.WebUtility.HtmlEncode(invitation.FullName ?? invitation.Email)},</p>" +
+                    $"<p>Bạn được mời làm Quản trị viên cho trung tâm <strong>{System.Net.WebUtility.HtmlEncode(tenant.Name)}</strong>.</p>" +
+                    $"<p>Nhấn vào liên kết sau để đặt mật khẩu và kích hoạt tài khoản (có hiệu lực 7 ngày):</p>" +
+                    $"<p><a href=\"{inviteLink}\">{inviteLink}</a></p>");
+
+                dbContext.OutboxMessages.Add(OutboxMessage.Create(
+                    EmailOutboxPayload.OutboxType,
+                    JsonSerializer.Serialize(emailPayload),
+                    now));
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            finally
+            {
+                tenantContext.ClearTenant();
+            }
+        }
+
+        return new CreateTenantResultDto(
+            new PlatformTenantSummaryDto(
+                tenant.Id,
+                tenant.Name,
+                tenant.Slug,
+                tenant.Status,
+                tenant.ContactEmail,
+                tenant.ContactPhone,
+                tenant.Timezone,
+                tenant.DefaultLocale,
+                tenant.MaxUsers,
+                tenant.MaxStorageBytes,
+                tenant.StorageUsedBytes,
+                0,
+                0,
+                tenant.CreatedAt),
+            inviteLink);
+    }
+}
+
+public sealed record SuspendTenantCommand(Guid TenantId, string? Reason = null) : IRequest;
+
+internal sealed class SuspendTenantCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    ITenantContext tenantContext,
+    TimeProvider timeProvider) : IRequestHandler<SuspendTenantCommand>
+{
+    public async Task Handle(SuspendTenantCommand request, CancellationToken cancellationToken)
+    {
+        var tenant = await dbContext.Tenants
+            .SingleOrDefaultAsync(t => t.Id == request.TenantId, cancellationToken)
+            ?? throw NotFoundException.For<Tenant>(request.TenantId);
+
+        if (tenant.Status == TenantStatus.Suspended)
+        {
+            return;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        tenant.Suspend();
+
+        // Revoke all active refresh tokens belonging to this tenant immediately.
+        using (tenantContext.BeginBypassScope("Revoke all active refresh tokens on tenant suspension"))
+        {
+            var activeTokens = await dbContext.RefreshTokens
+                .Where(rt => rt.TenantId == tenant.Id && rt.RevokedAt == null)
+                .ToListAsync(cancellationToken);
+
+            foreach (var rt in activeTokens)
+            {
+                rt.Revoke(now, currentUser.IpAddress, $"Tenant suspended: {request.Reason ?? "Platform action"}");
+            }
+        }
+
+        dbContext.AuditLogs.Add(AuditLog.Create(
+            currentUser.UserId,
+            currentUser.Email,
+            "TenantSuspended",
+            nameof(Tenant),
+            tenant.Id.ToString(),
+            oldValues: "{\"Status\":\"Active\"}",
+            newValues: JsonSerializer.Serialize(new { Status = "Suspended", request.Reason }),
+            currentUser.IpAddress,
+            currentUser.UserAgent,
+            currentUser.TraceId,
+            now));
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+}
+
+public sealed record ActivateTenantCommand(Guid TenantId) : IRequest;
+
+internal sealed class ActivateTenantCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<ActivateTenantCommand>
+{
+    public async Task Handle(ActivateTenantCommand request, CancellationToken cancellationToken)
+    {
+        var tenant = await dbContext.Tenants
+            .SingleOrDefaultAsync(t => t.Id == request.TenantId, cancellationToken)
+            ?? throw NotFoundException.For<Tenant>(request.TenantId);
+
+        if (tenant.Status == TenantStatus.Active)
+        {
+            return;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        tenant.Activate();
+
+        dbContext.AuditLogs.Add(AuditLog.Create(
+            currentUser.UserId,
+            currentUser.Email,
+            "TenantActivated",
+            nameof(Tenant),
+            tenant.Id.ToString(),
+            oldValues: "{\"Status\":\"Suspended\"}",
+            newValues: "{\"Status\":\"Active\"}",
+            currentUser.IpAddress,
+            currentUser.UserAgent,
+            currentUser.TraceId,
+            now));
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+}
+
+public sealed record UpdateTenantLimitsCommand(Guid TenantId, int MaxUsers, long MaxStorageBytes) : IRequest;
+
+internal sealed class UpdateTenantLimitsCommandValidator : AbstractValidator<UpdateTenantLimitsCommand>
+{
+    public UpdateTenantLimitsCommandValidator()
+    {
+        RuleFor(x => x.TenantId).NotEmpty();
+        RuleFor(x => x.MaxUsers).GreaterThan(0);
+        RuleFor(x => x.MaxStorageBytes).GreaterThan(0);
+    }
+}
+
+internal sealed class UpdateTenantLimitsCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<UpdateTenantLimitsCommand>
+{
+    public async Task Handle(UpdateTenantLimitsCommand request, CancellationToken cancellationToken)
+    {
+        var tenant = await dbContext.Tenants
+            .SingleOrDefaultAsync(t => t.Id == request.TenantId, cancellationToken)
+            ?? throw NotFoundException.For<Tenant>(request.TenantId);
+
+        var oldLimits = new { tenant.MaxUsers, tenant.MaxStorageBytes };
+        tenant.UpdateLimits(request.MaxUsers, request.MaxStorageBytes);
+
+        dbContext.AuditLogs.Add(AuditLog.Create(
+            currentUser.UserId,
+            currentUser.Email,
+            "TenantLimitsUpdated",
+            nameof(Tenant),
+            tenant.Id.ToString(),
+            oldValues: JsonSerializer.Serialize(oldLimits),
+            newValues: JsonSerializer.Serialize(new { tenant.MaxUsers, tenant.MaxStorageBytes }),
+            currentUser.IpAddress,
+            currentUser.UserAgent,
+            currentUser.TraceId,
+            timeProvider.GetUtcNow()));
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+}
+
+public sealed record GetPlatformAuditLogsQuery : PagedRequest, IRequest<PagedResult<AuditLogDto>>
+{
+    public Guid? TenantId { get; init; }
+
+    public string? Action { get; init; }
+
+    public string? EntityName { get; init; }
+}
+
+internal sealed class GetPlatformAuditLogsQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext) : IRequestHandler<GetPlatformAuditLogsQuery, PagedResult<AuditLogDto>>
+{
+    public async Task<PagedResult<AuditLogDto>> Handle(
+        GetPlatformAuditLogsQuery request,
+        CancellationToken cancellationToken)
+    {
+        using (tenantContext.BeginBypassScope("SuperAdmin viewing platform audit logs"))
+        {
+            var query = dbContext.AuditLogs.AsNoTracking();
+
+            if (request.TenantId.HasValue)
+            {
+                query = query.Where(a => a.TenantId == request.TenantId.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.Action))
+            {
+                var action = request.Action.Trim();
+                query = query.Where(a => a.Action == action);
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.EntityName))
+            {
+                var entityName = request.EntityName.Trim();
+                query = query.Where(a => a.EntityName == entityName);
+            }
+
+            return await query
+                .OrderByDescending(a => a.OccurredAt)
+                .Select(a => new AuditLogDto(
+                    a.Id,
+                    a.UserId,
+                    a.UserEmail,
+                    a.Action,
+                    a.EntityName,
+                    a.EntityId,
+                    a.OldValues,
+                    a.NewValues,
+                    a.IpAddress,
+                    a.TraceId,
+                    a.OccurredAt))
+                .ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
+        }
+    }
+}

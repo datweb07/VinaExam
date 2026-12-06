@@ -62,7 +62,7 @@ public sealed class UsersController(
         return CreatedAtAction(nameof(GetById), new { id = created.Id, version = "1" }, created);
     }
 
-    /// <summary>Bulk imports users from a CSV file (columns: Email,FullName,Password,Role). Atomic validation.</summary>
+    /// <summary>Bulk imports users from a CSV file (columns: Email,FullName,Password,Role). Respects tenant plan limits and optional bulk email invitations.</summary>
     [HttpPost("import")]
     [Authorize(Policy = Policies.AdminOnly)]
     [RequestSizeLimit(5 * 1024 * 1024)]
@@ -70,7 +70,8 @@ public sealed class UsersController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<ImportUsersResult>> ImportCsv(
         IFormFile file,
-        CancellationToken cancellationToken)
+        [FromQuery] bool sendInvitations = false,
+        CancellationToken cancellationToken = default)
     {
         if (file is null || file.Length == 0)
         {
@@ -78,6 +79,6 @@ public sealed class UsersController(
         }
 
         await using var stream = file.OpenReadStream();
-        return Ok(await sender.Send(new ImportUsersCsvCommand(stream), cancellationToken));
+        return Ok(await sender.Send(new ImportUsersCsvCommand(stream, sendInvitations), cancellationToken));
     }
 }

@@ -1,15 +1,19 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Award, CheckCircle2, ClipboardList, Clock, GraduationCap, Users, XCircle } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Avatar,
   Badge,
+  Button,
   Card,
   CardSkeleton,
   EmptyState,
   ErrorState,
+  Input,
   Progress,
   StatCard,
+  useToast,
 } from '../components/ui';
 import { api, extractErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -18,6 +22,22 @@ import type { ChildOverviewDto } from '../lib/types';
 export function ParentDashboardPage() {
   const { user } = useAuth();
   const { t } = useTranslation();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [linkCode, setLinkCode] = useState('');
+
+  const linkMutation = useMutation({
+    mutationFn: async () =>
+      (await api.post<{ studentName: string }>('/onboarding/parent-link', { code: linkCode.trim() })).data,
+    onSuccess: (res) => {
+      setLinkCode('');
+      void queryClient.invalidateQueries({ queryKey: ['parent-children'] });
+      toast({ tone: 'success', title: `Đã liên kết với học viên ${res.studentName}` });
+    },
+    onError: (err) => {
+      toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) });
+    },
+  });
 
   const {
     data: children,
@@ -44,6 +64,25 @@ export function ParentDashboardPage() {
         </h1>
         <p className="mt-1 text-ds-sm text-fg-secondary">{t('dashboard.parent.subtitle')}</p>
       </div>
+
+      <Card padding="sm" className="flex flex-wrap items-end gap-3">
+        <div className="flex-1 min-w-[200px]">
+          <Input
+            label="Mã liên kết học viên / Parent Link Code"
+            placeholder="VD: XY89ZT12"
+            value={linkCode}
+            onChange={(e) => setLinkCode(e.target.value.toUpperCase())}
+          />
+        </div>
+        <Button
+          size="md"
+          disabled={!linkCode.trim()}
+          loading={linkMutation.isPending}
+          onClick={() => linkMutation.mutate()}
+        >
+          Liên kết con
+        </Button>
+      </Card>
 
       {isError ? (
         <ErrorState

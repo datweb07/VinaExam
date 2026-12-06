@@ -9,6 +9,7 @@ using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
+using VinaExam.Domain.Onboarding;
 using VinaExam.Domain.Questions;
 using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
@@ -107,6 +108,12 @@ public sealed class AppDbContext : DbContext, IAppDbContext
     public DbSet<InvoiceInstallment> InvoiceInstallments => Set<InvoiceInstallment>();
 
     public DbSet<RefundApprovalRequest> RefundApprovalRequests => Set<RefundApprovalRequest>();
+
+    public DbSet<TenantInvitation> TenantInvitations => Set<TenantInvitation>();
+
+    public DbSet<ClassJoinCode> ClassJoinCodes => Set<ClassJoinCode>();
+
+    public DbSet<ParentLinkCode> ParentLinkCodes => Set<ParentLinkCode>();
 
     public void ClearChangeTracker() => ChangeTracker.Clear();
 
