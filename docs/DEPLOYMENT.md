@@ -1,4 +1,4 @@
-# Hướng dẫn Chuẩn bị & Triển khai Production — VinaExam
+# Hướng dẫn Chuẩn bị & Triển khai Production - VinaExam
 
 > Dự án được thiết kế để chạy local bằng `docker compose up`, nhưng đóng gói sẵn sàng production: cấu hình 100% qua biến môi trường, ảnh Docker non-root, tách bước migration, healthcheck liveness/readiness.
 
@@ -9,7 +9,7 @@
 - [ ] **Tạo secret mạnh** (tuyệt đối không dùng lại giá trị dev trong `appsettings.Development.json`):
   - `JWT_SECRET_KEY`: chuỗi ngẫu nhiên ≥ 32 ký tự (`openssl rand -base64 48`).
   - `BILLING_SEPAY_API_KEY`: API key khớp cấu hình trên trang quản trị SePay.
-  - Tài khoản DB riêng ít đặc quyền (`db_datareader`, `db_datawriter` — không dùng `sa` cho app).
+  - Tài khoản DB riêng ít đặc quyền (`db_datareader`, `db_datawriter` - không dùng `sa` cho app).
 - [ ] **Tắt auto-migration khi app khởi động**: `Database__ApplyMigrationsOnStartup=false`, `Database__SeedDevData=false`, `Database__EnableSensitiveDataLogging=false`.
 - [ ] **Chạy Migration Bundle như một bước deploy riêng** (xem Mục 3).
 - [ ] **Bật HTTPS / TLS** ở Reverse Proxy (Nginx / Caddy / Cloudflare / Platform load balancer) và đặt `Encrypt=True;TrustServerCertificate=False` trong connection string.
@@ -81,7 +81,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env 
 | --- | --- | --- | :---: | --- |
 | **Database** | **Azure SQL Database (Free Offer)** | Miễn phí (100k vCore-sec/tháng, 32 GB) | ✅ **SQL Server** | Giữ nguyên 100% code & migrations hiện tại. Cần thẻ để tạo tài khoản Azure. |
 | **Database** | **Somee / MonsterASP.NET** | Miễn phí (giới hạn dung lượng nhỏ) | ✅ **SQL Server** | Tốt để demo ngắn hạn cho nhà tuyển dụng; không phù hợp tải lớn. |
-| **Database** | **Supabase / Neon (PostgreSQL)** | Miễn phí vĩnh viễn (500 MB) | ❌ **PostgreSQL** | Ổn định, không ngủ đông đột ngột, dễ dùng nhất — **cần chuyển provider sang Npgsql** (xem Mục 5). |
+| **Database** | **Supabase / Neon (PostgreSQL)** | Miễn phí vĩnh viễn (500 MB) | ❌ **PostgreSQL** | Ổn định, không ngủ đông đột ngột, dễ dùng nhất - **cần chuyển provider sang Npgsql** (xem Mục 5). |
 | **Backend (.NET Docker)** | **Render / Koyeb / Fly.io** | Miễn phí / ~\$5/tháng | Tùy DB chọn | Deploy trực tiếp từ `src/VinaExam.Api/Dockerfile`. Gói free của Render có cold start (~30s). |
 | **Backend + DB (All-in-one)** | **VPS (Hetzner / Vietnix / DigitalOcean)** | ~\$4–6/tháng | ✅ (Docker container) | Chạy thẳng `docker-compose.prod.yml`; toàn quyền kiểm soát, không cold start. |
 | **Frontend (React SPA)** | **Vercel / Cloudflare Pages / Netlify** | Miễn phí | N/A | Build thư mục `web/`, đặt `VITE_API_BASE_URL=https://api.domain.com/api/v1`. |

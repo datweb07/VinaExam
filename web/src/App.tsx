@@ -20,6 +20,8 @@ const AttemptResultPage = lazy(() => import('./pages/AttemptResultPage').then((m
 const ClassWorkspacePage = lazy(() => import('./pages/ClassWorkspacePage').then((m) => ({ default: m.ClassWorkspacePage })));
 const DesignSystemPage = lazy(() => import('./pages/DesignSystemPage').then((m) => ({ default: m.DesignSystemPage })));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
+const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
+const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const ParentDashboardPage = lazy(() => import('./pages/ParentDashboardPage').then((m) => ({ default: m.ParentDashboardPage })));
 const PlatformTenantsPage = lazy(() => import('./pages/PlatformTenantsPage').then((m) => ({ default: m.PlatformTenantsPage })));
@@ -64,18 +66,17 @@ function AuthenticatedShell() {
   return user ? <Layout /> : <Navigate to={to('/login')} replace />;
 }
 
-function RoleIndexRedirect() {
-  const { user } = useAuth();
-  const { to } = useLocale();
-  return <Navigate to={to(user ? defaultRouteForRole(user.role) : '/login')} replace />;
-}
-
 export function App() {
   return (
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/" element={<RootLocaleRedirect />} />
         <Route path="/signup" element={<Navigate to={buildLocalePath(getStoredLocale(), '/signup')} replace />} />
+        <Route path="/terms" element={<Navigate to={buildLocalePath(getStoredLocale(), '/terms')} replace />} />
+        <Route path="/privacy" element={<Navigate to={buildLocalePath(getStoredLocale(), '/privacy')} replace />} />
+        <Route path="/billing-terms" element={<Navigate to={buildLocalePath(getStoredLocale(), '/billing-terms')} replace />} />
+        <Route path="/dpa" element={<Navigate to={buildLocalePath(getStoredLocale(), '/dpa')} replace />} />
+        <Route path="/cookies" element={<Navigate to={buildLocalePath(getStoredLocale(), '/cookies')} replace />} />
         <Route path="/t/:tenantSlug/:lang" element={<LocaleWrapper />}>
           <Route path="login" element={<LoginRoute />} />
           <Route path="register" element={<RegisterPage />} />
@@ -86,9 +87,15 @@ export function App() {
         </Route>
 
         <Route path="/:lang" element={<LocaleWrapper />}>
+          <Route index element={<LandingPage />} />
           <Route path="login" element={<LoginRoute />} />
           <Route path="signup" element={<TenantSignupPage />} />
           <Route path="signup/verify-email" element={<VerifySignupEmailPage />} />
+          <Route path="terms" element={<LegalPage docKey="terms" />} />
+          <Route path="privacy" element={<LegalPage docKey="privacy" />} />
+          <Route path="billing-terms" element={<LegalPage docKey="billing-terms" />} />
+          <Route path="dpa" element={<LegalPage docKey="dpa" />} />
+          <Route path="cookies" element={<LegalPage docKey="cookies" />} />
           <Route path="register" element={<RegisterPage />} />
           <Route path="verify-email" element={<VerifyEmailPage />} />
           <Route path="accept-invite" element={<AcceptInvitePage />} />
@@ -106,8 +113,6 @@ export function App() {
           />
 
           <Route element={<AuthenticatedShell />}>
-            <Route index element={<RoleIndexRedirect />} />
-
             {/* Student */}
             <Route
               path="student"

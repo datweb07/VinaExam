@@ -607,7 +607,7 @@ export function TeacherExamsPage() {
                     : []
                 );
               }}
-              options={subjects.map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` }))}
+              options={subjects.map((s) => ({ value: s.id, label: `${s.code} - ${s.name}` }))}
             />
             <Input
               label={t('exams.teacher.examTitle')}
@@ -690,8 +690,8 @@ export function TeacherExamsPage() {
               label={t('exams.teacher.assignedClass')}
               value={assignedClassId}
               onValueChange={setAssignedClassId}
-              placeholder="—"
-              options={(classesQuery.data ?? []).map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
+              placeholder="-"
+              options={(classesQuery.data ?? []).map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))}
             />
           </div>
 

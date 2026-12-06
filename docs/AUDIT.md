@@ -60,7 +60,7 @@
    - State khởi tạo hardcode sẵn `student@vinaexam.vn` / `Student@123`.
    - **Yêu cầu:** Xóa hoàn toàn khối nút demo và để trống ô email/mật khẩu trên production.
 2. **`AdminInvoicesPage.tsx` (dòng 29–54, 102–111):**
-   - Nút `"Mô phỏng SePay (+1tr)"` gọi thẳng `POST /webhooks/sepay` kèm **API key bí mật hardcode trong bundle client** (`Apikey VinaExam-Local-Dev-SePay-Key`) — lỗ hổng bảo mật nghiêm trọng trên production.
+   - Nút `"Mô phỏng SePay (+1tr)"` gọi thẳng `POST /webhooks/sepay` kèm **API key bí mật hardcode trong bundle client** (`Apikey VinaExam-Local-Dev-SePay-Key`) - lỗ hổng bảo mật nghiêm trọng trên production.
    - Thông báo thành công nhắc `Mailpit http://localhost:8025` và mô tả trang có chữ `"mô phỏng webhook SePay"`.
    - **Yêu cầu:** Xóa hoàn toàn `mockSePayMutation` và nút mô phỏng; thay bằng các thao tác nghiệp vụ thật (`Tạo hóa đơn`, `Áp dụng giảm giá`, `Ghi nhận thanh toán thủ công`, `Hoàn tiền`) đã có sẵn API backend.
 3. **`AdminClassesPage.tsx` (dòng 10–11, 65):**
@@ -117,36 +117,36 @@
 
 Để không phải làm lại hai lần, **`react-i18next` + định tuyến `/vi/...`, `/en/...` (`messages/vi.json`, `messages/en.json`)** và việc **loại bỏ toàn bộ mock UI** sẽ được tích hợp ngay từ **Giai đoạn 9 & 10**:
 
-1. **Giai đoạn 9 — Nền tảng UI, i18n & Production Auth/Dashboard (chưa đổi backend):**
+1. **Giai đoạn 9 - Nền tảng UI, i18n & Production Auth/Dashboard (chưa đổi backend):**
    - Cài đặt `lucide-react`, `@radix-ui/*`, `i18next`, `react-i18next`, `clsx`, `tailwind-merge`.
    - Thiết lập Design System chuẩn Google tối giản (`--bg`, `--surface`, `--border`, `--text`, semantic colors, typography Inter, pill buttons, Dark mode toggle + `prefers-color-scheme`) và thư mục `web/src/components/ui/` đầy đủ các component bắt buộc + trang `/dev/design-system` (chỉ bật ở `import.meta.env.DEV`).
    - Thiết lập `react-i18next` với `web/src/messages/vi.json` và `web/src/messages/en.json`, cấu trúc route `/:lang/...` (`/vi/...`, `/en/...`), tự động redirect `/` → `/vi/...`, giữ nguyên ngôn ngữ khi refresh/401, có nút chuyển đổi `VI / EN` trên top bar.
    - Xây dựng AppShell mới (top app bar tối giản + collapsible sidebar + mobile drawer + role-based menu + `RoleGuard`).
    - Làm lại `LoginPage` (**xóa sạch `DEMO_ACCOUNTS` và credentials hardcode**), xây dựng 4 trang Dashboard riêng theo role (`Admin`, `Teacher`, `Student`, `Parent`) và trang Hồ sơ / Đổi mật khẩu (dùng API `GET /auth/me`, `POST /auth/change-password` có sẵn).
 
-2. **Giai đoạn 10 — Làm lại toàn bộ module hiện có theo Design System & hoàn thiện UI cho các API đã có:**
+2. **Giai đoạn 10 - Làm lại toàn bộ module hiện có theo Design System & hoàn thiện UI cho các API đã có:**
    - **Exam (Student):** Làm lại `StudentExamsPage`, `TakeExamPage` (focus mode không menu thừa, đồng hồ 3 mức màu, lưới điều hướng câu hỏi, đánh dấu xem lại, trạng thái autosave/offline, `ConfirmDialog` tóm tắt câu chưa làm), `AttemptResultPage` (điểm lớn, biểu đồ so sánh, chi tiết câu hỏi + giải thích).
    - **Exam & Question Bank (Teacher):** Hoàn thiện `TeacherQuestionsPage` (tạo/sửa/xóa, `MultipleChoice`, giải thích, upload ảnh, tìm kiếm/lọc/phân trang, quản lý môn/chủ đề, báo cáo lỗi import đầy đủ theo dòng) và `TeacherExamsPage` (cấu hình ma trận nhiều dòng, xem trước đề `preview`, biểu đồ đơn sắc, bảng xếp hạng).
    - **LMS (Admin/Teacher/Parent):** Hoàn thiện quản lý Khóa học, Phòng học, Lớp học, Ghi danh, Xếp lịch đơn & định kỳ (bỏ text demo), Lịch dạng tuần/tháng kiểu Google Calendar, Điểm danh buổi học, Nhập điểm quá trình, Liên kết phụ huynh, và bổ sung điểm quá trình + hóa đơn vào `ParentDashboardPage`.
    - **Billing (Admin/Student/Parent):** **Xóa sạch nút mô phỏng SePay & API key hardcode**, thay bằng UI nghiệp vụ thật (tạo hóa đơn, giảm giá, ghi nhận thanh toán thủ công, hoàn tiền, giao diện hóa đơn chuẩn + VietQR + tự động polling cập nhật trạng thái thanh toán), mở màn hình hóa đơn cho Student & Parent.
    - **Admin Users:** Bổ sung màn hình quản lý người dùng (`GET/POST /users`) đã có sẵn API.
 
-3. **Giai đoạn 11 — B3 P0 Nền tảng:**
+3. **Giai đoạn 11 - B3 P0 Nền tảng:**
    - Hệ thống thông báo (in-app + Outbox + email Mailpit, chuông thông báo, bật/tắt theo loại), Quên mật khẩu / Đặt lại mật khẩu / Xác thực email, Hồ sơ cá nhân + Avatar, Audit Log UI (`GET /audit-logs`), Import người dùng từ CSV, khôi phục bản ghi soft-delete, Dashboard tổng quan số liệu thật cho Admin.
 
-4. **Giai đoạn 12 — B1 Ngân hàng câu hỏi & Cấu hình kỳ thi (P0):**
+4. **Giai đoạn 12 - B1 Ngân hàng câu hỏi & Cấu hình kỳ thi (P0):**
    - Loại câu hỏi mới theo Strategy pattern (`TrueFalse`, `FillInTheBlank`, `Essay`, `Matching`, `Ordering`), Tag/nhãn + đếm số lần sử dụng, cửa sổ mở/đóng đề, số lần làm tối đa, điểm âm tùy chọn, chính sách hiển thị kết quả, gán kỳ thi theo lớp/học sinh + mã truy cập (`accessCode`), thời gian bổ sung (`accommodation`).
 
-5. **Giai đoạn 13 — B1 Chấm tay, Phúc khảo, Chống gian lận & Phân tích (P0 + P1 chọn lọc):**
+5. **Giai đoạn 13 - B1 Chấm tay, Phúc khảo, Chống gian lận & Phân tích (P0 + P1 chọn lọc):**
    - Hàng đợi chấm tự luận + audit log, quy trình phúc khảo (appeal), mở rộng sự kiện chống gian lận + điểm nghi ngờ (suspicion score) + dòng thời gian sự kiện + chặn đăng nhập đồng thời nhiều thiết bị khi làm bài, Item Analysis (độ khó, độ phân biệt, tần suất đáp án nhiễu, thời gian trung bình), báo cáo Excel/PDF, chứng chỉ PDF (P1).
 
-6. **Giai đoạn 14 — B2 Học tập & Lớp học mở rộng (P0):**
+6. **Giai đoạn 14 - B2 Học tập & Lớp học mở rộng (P0):**
    - Thông báo lớp (announcements), tài liệu học tập theo chương (upload Local/Cloudinary), bài tập (assignment) + chấm điểm, Sổ điểm tổng hợp (Gradebook) + xuất Excel, lịch tuần/tháng theo role + xuất `.ics`, giới hạn sĩ số + danh sách chờ (waitlist) + chuyển lớp/bảo lưu/học bù, điểm danh mở rộng + cảnh báo chuyên cần.
 
-7. **Giai đoạn 15 — B2 Tài chính mở rộng (P0 + P1 chọn lọc):**
+7. **Giai đoạn 15 - B2 Tài chính mở rộng (P0 + P1 chọn lọc):**
    - Kế hoạch trả góp (installment plan), BackgroundService nhắc hạn & đánh dấu quá hạn, biên lai/hóa đơn PDF, báo cáo doanh thu theo tháng/lớp/giáo viên + công nợ + dashboard tài chính, quy trình duyệt hoàn tiền (P1).
 
-8. **Giai đoạn 16 — P1/P2 chọn lọc, Tối ưu hiệu năng, Bảo mật & Hoàn thiện tài liệu:**
+8. **Giai đoạn 16 - P1/P2 chọn lọc, Tối ưu hiệu năng, Bảo mật & Hoàn thiện tài liệu:**
    - Tìm kiếm toàn cục, KaTeX/code block, đọc hiểu theo đoạn văn (P1), kiểm tra index/N+1 query, bảo mật, cập nhật đầy đủ `README.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `DEPLOYMENT.md`, seed data demo đầy đủ cho các tính năng mới, chạy lại load test k6.
 
 ---

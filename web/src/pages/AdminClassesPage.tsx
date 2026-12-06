@@ -629,7 +629,7 @@ export function AdminClassesPage() {
                         label={t('lms.classLabel')}
                         value={grClassId || classes[0]?.id || ''}
                         onValueChange={setGrClassId}
-                        options={classes.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
+                        options={classes.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))}
                       />
                       <Select
                         label={t('lms.studentLabel')}
@@ -742,13 +742,13 @@ export function AdminClassesPage() {
             label={t('lms.classLabel')}
             value={sClassId || classes[0]?.id || ''}
             onValueChange={setSClassId}
-            options={classes.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
+            options={classes.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))}
           />
           <Select
             label={t('lms.classroomLabel')}
             value={sRoomId || classrooms[0]?.id || ''}
             onValueChange={setSRoomId}
-            options={classrooms.map((r) => ({ value: r.id, label: `${r.code} — ${r.name}` }))}
+            options={classrooms.map((r) => ({ value: r.id, label: `${r.code} - ${r.name}` }))}
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <Input
@@ -810,13 +810,13 @@ export function AdminClassesPage() {
               label={t('lms.classLabel')}
               value={rClassId || classes[0]?.id || ''}
               onValueChange={setRClassId}
-              options={classes.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
+              options={classes.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))}
             />
             <Select
               label={t('lms.classroomLabel')}
               value={rRoomId || classrooms[0]?.id || ''}
               onValueChange={setRRoomId}
-              options={classrooms.map((r) => ({ value: r.id, label: `${r.code} — ${r.name}` }))}
+              options={classrooms.map((r) => ({ value: r.id, label: `${r.code} - ${r.name}` }))}
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -906,7 +906,7 @@ export function AdminClassesPage() {
             label={t('lms.courseLabel')}
             value={clCourseId || courses[0]?.id || ''}
             onValueChange={setClCourseId}
-            options={courses.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
+            options={courses.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))}
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label={t('lms.code')} required value={clCode} onChange={(e) => setClCode(e.target.value)} />
@@ -1025,7 +1025,7 @@ export function AdminClassesPage() {
             label={t('lms.classLabel')}
             value={enClassId || classes[0]?.id || ''}
             onValueChange={setEnClassId}
-            options={classes.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
+            options={classes.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))}
           />
           <Select
             label={t('lms.studentLabel')}

@@ -618,7 +618,7 @@ export function PlatformTenantsPage() {
       <Dialog
         open={!!approveTarget}
         onOpenChange={(open) => !open && setApproveTarget(null)}
-        title={isEn ? `Approve — ${approveTarget?.centerName ?? ''}` : `Duyệt trung tâm — ${approveTarget?.centerName ?? ''}`}
+        title={isEn ? `Approve - ${approveTarget?.centerName ?? ''}` : `Duyệt trung tâm - ${approveTarget?.centerName ?? ''}`}
       >
         <form
           onSubmit={(e) => {
@@ -667,7 +667,7 @@ export function PlatformTenantsPage() {
       <Dialog
         open={!!rejectTarget}
         onOpenChange={(open) => !open && setRejectTarget(null)}
-        title={isEn ? `Reject — ${rejectTarget?.centerName ?? ''}` : `Từ chối — ${rejectTarget?.centerName ?? ''}`}
+        title={isEn ? `Reject - ${rejectTarget?.centerName ?? ''}` : `Từ chối - ${rejectTarget?.centerName ?? ''}`}
       >
         <form
           onSubmit={(e) => {
@@ -697,7 +697,7 @@ export function PlatformTenantsPage() {
       <Dialog
         open={!!limitsTarget}
         onOpenChange={(open) => !open && setLimitsTarget(null)}
-        title={isEn ? `Plan Limits — ${limitsTarget?.name ?? ''}` : `Chỉnh giới hạn gói — ${limitsTarget?.name ?? ''}`}
+        title={isEn ? `Plan Limits - ${limitsTarget?.name ?? ''}` : `Chỉnh giới hạn gói - ${limitsTarget?.name ?? ''}`}
       >
         <form onSubmit={handleUpdateLimits} className="space-y-4">
           <Input

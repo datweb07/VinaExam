@@ -197,6 +197,20 @@ export function LoginPage() {
                 {locale === 'en' ? 'Register a new center?' : 'Đăng ký trung tâm mới?'}
               </Link>
             </div>
+
+            <div className="flex items-center justify-center gap-3 pt-2 border-t border-border text-[11px] text-fg-secondary">
+              <Link to={to('/terms')} className="hover:text-fg">
+                {locale === 'en' ? 'Terms' : 'Điều khoản'}
+              </Link>
+              <span>·</span>
+              <Link to={to('/privacy')} className="hover:text-fg">
+                {locale === 'en' ? 'Privacy' : 'Bảo mật'}
+              </Link>
+              <span>·</span>
+              <Link to={to('/')} className="hover:text-fg">
+                {locale === 'en' ? 'Home' : 'Trang chủ'}
+              </Link>
+            </div>
           </form>
         </Card>
       </main>

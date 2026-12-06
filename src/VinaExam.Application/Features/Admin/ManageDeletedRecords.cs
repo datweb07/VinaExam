@@ -47,13 +47,13 @@ internal sealed class GetDeletedRecordsQueryHandler(
             "courses" => await dbContext.Courses.IncludeSoftDeletedForTenant(tenantContext).AsNoTracking()
                 .Where(x => x.IsDeleted)
                 .OrderByDescending(x => x.DeletedAt)
-                .Select(x => new DeletedRecordDto(x.Id, "Courses", $"{x.Code} — {x.Name}", x.DeletedAt))
+                .Select(x => new DeletedRecordDto(x.Id, "Courses", $"{x.Code} - {x.Name}", x.DeletedAt))
                 .ToListAsync(cancellationToken),
 
             "classes" => await dbContext.ClassGroups.IncludeSoftDeletedForTenant(tenantContext).AsNoTracking()
                 .Where(x => x.IsDeleted)
                 .OrderByDescending(x => x.DeletedAt)
-                .Select(x => new DeletedRecordDto(x.Id, "Classes", $"{x.Code} — {x.Name}", x.DeletedAt))
+                .Select(x => new DeletedRecordDto(x.Id, "Classes", $"{x.Code} - {x.Name}", x.DeletedAt))
                 .ToListAsync(cancellationToken),
 
             _ => throw new DomainException($"Unsupported entity type '{request.EntityType}'."),

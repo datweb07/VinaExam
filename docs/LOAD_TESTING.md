@@ -1,4 +1,4 @@
-# Load Testing (k6) — Mô phỏng 200 học sinh nộp bài đồng thời
+# Load Testing (k6) - Mô phỏng 200 học sinh nộp bài đồng thời
 
 Script: [`loadtests/exam-submit-200vus.js`](../loadtests/exam-submit-200vus.js)
 
@@ -16,7 +16,7 @@ Script: [`loadtests/exam-submit-200vus.js`](../loadtests/exam-submit-200vus.js)
 # (hoặc đặt biến môi trường RateLimiting__AuthPermitLimit=1000 cho service api)
 docker compose up -d
 
-# 2. Chạy k6 (cài đặt: winget install k6) — hỗ trợ biến TENANT_SLUG (mặc định: default)
+# 2. Chạy k6 (cài đặt: winget install k6) - hỗ trợ biến TENANT_SLUG (mặc định: default)
 k6 run -e BASE_URL=http://localhost:8080 -e TENANT_SLUG=default loadtests/exam-submit-200vus.js
 ```
 

@@ -239,9 +239,39 @@ export function TenantSignupPage() {
                   className="mt-0.5"
                 />
                 <span>
-                  {isEn
-                    ? 'I agree to the VinaExam Terms of Service and Privacy Policy (v1.0).'
-                    : 'Tôi đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư của VinaExam (v1.0).'}
+                  {isEn ? (
+                    <>
+                      I agree to the{' '}
+                      <Link to={to('/terms')} target="_blank" className="text-info hover:underline">
+                        Terms of Service
+                      </Link>
+                      ,{' '}
+                      <Link to={to('/privacy')} target="_blank" className="text-info hover:underline">
+                        Privacy Policy
+                      </Link>
+                      , and{' '}
+                      <Link to={to('/dpa')} target="_blank" className="text-info hover:underline">
+                        DPA
+                      </Link>{' '}
+                      (v1.0).
+                    </>
+                  ) : (
+                    <>
+                      Tôi đồng ý với{' '}
+                      <Link to={to('/terms')} target="_blank" className="text-info hover:underline">
+                        Điều khoản sử dụng
+                      </Link>
+                      ,{' '}
+                      <Link to={to('/privacy')} target="_blank" className="text-info hover:underline">
+                        Chính sách bảo mật
+                      </Link>{' '}
+                      và{' '}
+                      <Link to={to('/dpa')} target="_blank" className="text-info hover:underline">
+                        Thỏa thuận xử lý dữ liệu (DPA)
+                      </Link>{' '}
+                      (v1.0).
+                    </>
+                  )}
                 </span>
               </label>
 

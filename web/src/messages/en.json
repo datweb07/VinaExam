@@ -195,7 +195,7 @@
     "take": {
       "saving": "Saving...",
       "savedAt": "Saved at {{time}}",
-      "offline": "Offline — answers will sync automatically when reconnected",
+      "offline": "Offline - answers will sync automatically when reconnected",
       "autoSaveReady": "Autosaves every 15 seconds",
       "tabWarnings": "Tab switches: {{count}}",
       "saveDraft": "Save draft",

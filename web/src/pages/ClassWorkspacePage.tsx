@@ -415,7 +415,7 @@ export function ClassWorkspacePage() {
             label={t('lms.classLabel')}
             value={activeClassId}
             onValueChange={setSelectedClassId}
-            options={classes.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
+            options={classes.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))}
           />
         </div>
       </div>

@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /vi/admin/
+Disallow: /en/admin/
+Disallow: /vi/platform/
+Disallow: /en/platform/
+Sitemap: /sitemap.xml

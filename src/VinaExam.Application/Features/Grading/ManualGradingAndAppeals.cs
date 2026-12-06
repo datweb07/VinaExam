@@ -341,7 +341,7 @@ internal sealed class ResolveGradeAppealCommandHandler(
         dbContext.Notifications.Add(Notification.Create(
             appeal.StudentId,
             NotificationType.AppealResolved,
-            $"Grade appeal {(request.Approve ? "approved" : "reviewed")} — {attempt.Exam.Title}",
+            $"Grade appeal {(request.Approve ? "approved" : "reviewed")} - {attempt.Exam.Title}",
             request.TeacherResponse ?? (request.Approve ? "Your score has been updated." : "Your original score was maintained."),
             now,
             $"/vi/student/attempts/{attempt.Id}/result"));

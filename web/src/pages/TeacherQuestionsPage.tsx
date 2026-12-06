@@ -155,8 +155,8 @@ export function TeacherQuestionsPage() {
       const cleanedOptions = qType === 'Essay'
         ? []
         : qOptions
-            .map((o) => ({ content: o.content.trim(), isCorrect: qType === 'FillInTheBlank' || qType === 'Matching' || qType === 'Ordering' ? true : o.isCorrect }))
-            .filter((o) => o.content.length > 0);
+          .map((o) => ({ content: o.content.trim(), isCorrect: qType === 'FillInTheBlank' || qType === 'Matching' || qType === 'Ordering' ? true : o.isCorrect }))
+          .filter((o) => o.content.length > 0);
       const parsedTags = qTags
         .split(',')
         .map((x) => x.trim())
@@ -379,7 +379,7 @@ export function TeacherQuestionsPage() {
                 setSelectedSubjectId(v);
                 setPage(1);
               }}
-              options={subjects.map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` }))}
+              options={subjects.map((s) => ({ value: s.id, label: `${s.code} - ${s.name}` }))}
               placeholder={t('exams.teacher.subject')}
             />
           </div>

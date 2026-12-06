@@ -21,6 +21,9 @@ export function getStoredLocale(): AppLocale {
   } catch {
     // Ignore storage read errors.
   }
+  if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('en')) {
+    return 'en';
+  }
   return DEFAULT_LOCALE;
 }
 

@@ -195,7 +195,7 @@
     "take": {
       "saving": "Đang lưu...",
       "savedAt": "Đã lưu lúc {{time}}",
-      "offline": "Mất kết nối — sẽ tự lưu lại khi có mạng",
+      "offline": "Mất kết nối - sẽ tự lưu lại khi có mạng",
       "autoSaveReady": "Tự động lưu mỗi 15 giây",
       "tabWarnings": "Rời trang: {{count}} lần",
       "saveDraft": "Lưu nháp",

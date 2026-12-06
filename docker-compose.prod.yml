@@ -1,9 +1,9 @@
-# PRODUCTION TEMPLATE (not deployed — reference for a VPS / single Docker host).
+# PRODUCTION TEMPLATE (not deployed - reference for a VPS / single Docker host).
 # Usage:
 #   cp .env.example .env   # fill in real values
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env up -d
 # Every required variable uses ${VAR:?message}: compose refuses to start if it is missing.
-# Migrations are NOT applied on startup in Production — run the migration bundle first (docs/DEPLOYMENT.md).
+# Migrations are NOT applied on startup in Production - run the migration bundle first (docs/DEPLOYMENT.md).
 
 services:
   sqlserver:

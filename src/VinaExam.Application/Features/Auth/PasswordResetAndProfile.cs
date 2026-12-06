@@ -59,7 +59,7 @@ internal sealed class ForgotPasswordCommandHandler(
 
         var emailPayload = new EmailOutboxPayload(
             user.Email,
-            "VinaExam — Password Reset Request",
+            "VinaExam - Password Reset Request",
             $"<p>Hello {System.Net.WebUtility.HtmlEncode(user.FullName)},</p>" +
             $"<p>We received a request to reset your password. Use the link below within 30 minutes:</p>" +
             $"<p><a href=\"{resetLink}\">{resetLink}</a></p>" +

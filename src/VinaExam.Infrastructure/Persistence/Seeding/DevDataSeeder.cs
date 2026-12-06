@@ -229,7 +229,7 @@ internal sealed partial class DevDataSeeder(
 
         var exam = Exam.Create(
             subject.Id,
-            "IELTS Foundation — Kiểm tra giữa khóa (Demo)",
+            "IELTS Foundation - Kiểm tra giữa khóa (Demo)",
             durationMinutes: 15,
             passScore: 5.0m,
             createdByTeacherId: teacher.Id,
