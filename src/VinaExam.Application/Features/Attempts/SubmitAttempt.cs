@@ -9,7 +9,7 @@ using VinaExam.Domain.Common;
 namespace VinaExam.Application.Features.Attempts;
 
 /// <summary>
-/// Idempotent student submission. Safe under high concurrency via optimistic concurrency (<c>RowVersion</c>).
+/// Idempotent student submission. Safe under high concurrency via optimistic concurrency (PostgreSQL <c>xmin</c>).
 /// </summary>
 public sealed record SubmitAttemptCommand(Guid AttemptId) : IRequest<AttemptResultDto>;
 

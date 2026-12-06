@@ -238,8 +238,8 @@ public sealed class ClassSession : Entity, IAuditableEntity, ISoftDeletable
             ClassGroupId = classGroupId,
             ClassroomId = classroomId,
             TeacherId = teacherId,
-            StartsAt = startsAt,
-            EndsAt = endsAt,
+            StartsAt = startsAt.ToUniversalTime(),
+            EndsAt = endsAt.ToUniversalTime(),
             TopicTitle = string.IsNullOrWhiteSpace(topicTitle) ? null : topicTitle.Trim(),
             Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
         };

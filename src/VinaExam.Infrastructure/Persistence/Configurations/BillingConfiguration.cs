@@ -18,7 +18,7 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(i => i.PaidAmount).HasPrecision(18, 2);
         builder.Property(i => i.RefundedAmount).HasPrecision(18, 2);
         builder.Property(i => i.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
-        builder.Property(i => i.RowVersion).IsRowVersion();
+        builder.Property(i => i.Version).IsRowVersion();
 
         builder.HasIndex(i => i.InvoiceCode).IsUnique();
         builder.HasIndex(i => new { i.StudentId, i.Status });

@@ -68,10 +68,8 @@ public sealed class ExamAttempt : Entity, IAuditableEntity
 
     public DateTimeOffset? ReviewedAt { get; private set; }
 
-    /// <summary>Optimistic concurrency token protecting concurrent submit / auto-submit races.</summary>
-#pragma warning disable CA1819 // EF Core rowversion token must be a byte[]
-    public byte[] RowVersion { get; private set; } = [];
-#pragma warning restore CA1819
+    /// <summary>Optimistic concurrency token mapped to PostgreSQL system column <c>xmin</c>.</summary>
+    public uint Version { get; private set; }
 
     public IReadOnlyCollection<AttemptQuestion> Questions => _questions.AsReadOnly();
 

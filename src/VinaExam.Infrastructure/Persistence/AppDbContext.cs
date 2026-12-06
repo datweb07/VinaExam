@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Auditing;
@@ -102,6 +103,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         entry.Property(nameof(ISoftDeletable.DeletedAt)).CurrentValue = null;
     }
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(configurationBuilder);
+
+        // Npgsql 8 strictly requires Offset == 0 (UTC) when writing DateTimeOffset to PostgreSQL timestamptz.
+        configurationBuilder.Properties<DateTimeOffset>()
+            .HaveConversion<UtcDateTimeOffsetConverter>();
+
+        base.ConfigureConventions(configurationBuilder);
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -130,4 +142,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             modelBuilder.Entity(entityType.ClrType).HasQueryFilter(filter);
         }
     }
+
+    private sealed class UtcDateTimeOffsetConverter()
+        : ValueConverter<DateTimeOffset, DateTimeOffset>(
+            v => v.ToUniversalTime(),
+            v => v.ToUniversalTime());
 }
