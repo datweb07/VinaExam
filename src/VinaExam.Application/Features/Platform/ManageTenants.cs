@@ -32,7 +32,10 @@ public sealed record PlatformTenantSummaryDto(
     int ExamCount,
     DateTimeOffset CreatedAt,
     TenantPlanType PlanType = TenantPlanType.Standard,
-    DateTimeOffset? TrialEndsAt = null);
+    DateTimeOffset? TrialEndsAt = null,
+    string PlanCode = "pro",
+    string PlanName = "Pro",
+    DateTimeOffset? PlanExpiresAt = null);
 
 public sealed record CreateTenantResultDto(
     PlatformTenantSummaryDto Tenant,
@@ -68,23 +71,52 @@ internal sealed class GetPlatformTenantsQueryHandler(
                 .Select(g => new { TenantId = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.TenantId, x => x.Count, cancellationToken);
 
-            return tenants.Select(t => new PlatformTenantSummaryDto(
-                t.Id,
-                t.Name,
-                t.Slug,
-                t.Status,
-                t.ContactEmail,
-                t.ContactPhone,
-                t.Timezone,
-                t.DefaultLocale,
-                t.MaxUsers,
-                t.MaxStorageBytes,
-                t.StorageUsedBytes,
-                userCounts.GetValueOrDefault(t.Id),
-                examCounts.GetValueOrDefault(t.Id),
-                t.CreatedAt,
-                t.PlanType,
-                t.TrialEndsAt)).ToList();
+            var plansById = await dbContext.Plans
+                .AsNoTracking()
+                .ToDictionaryAsync(p => p.Id, cancellationToken);
+
+            return tenants.Select(t =>
+            {
+                Plan? matchedPlan = null;
+                if (t.PlanId.HasValue)
+                {
+                    plansById.TryGetValue(t.PlanId.Value, out matchedPlan);
+                }
+
+                var planCode = matchedPlan?.Code ?? (t.PlanType switch
+                {
+                    TenantPlanType.Trial => "free",
+                    TenantPlanType.Enterprise => "max",
+                    _ => "pro",
+                });
+                var planName = matchedPlan?.Name ?? (t.PlanType switch
+                {
+                    TenantPlanType.Trial => "Free",
+                    TenantPlanType.Enterprise => "Max",
+                    _ => "Pro",
+                });
+
+                return new PlatformTenantSummaryDto(
+                    t.Id,
+                    t.Name,
+                    t.Slug,
+                    t.Status,
+                    t.ContactEmail,
+                    t.ContactPhone,
+                    t.Timezone,
+                    t.DefaultLocale,
+                    t.MaxUsers,
+                    t.MaxStorageBytes,
+                    t.StorageUsedBytes,
+                    userCounts.GetValueOrDefault(t.Id),
+                    examCounts.GetValueOrDefault(t.Id),
+                    t.CreatedAt,
+                    t.PlanType,
+                    t.TrialEndsAt,
+                    planCode,
+                    planName,
+                    t.PlanExpiresAt);
+            }).ToList();
         }
     }
 }

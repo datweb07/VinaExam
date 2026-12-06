@@ -96,4 +96,46 @@ public sealed class PlanAndEntitlementTests
         tenant.SetPreventAutoPurge(false);
         tenant.PreventAutoPurge.Should().BeFalse();
     }
+
+    [Fact]
+    public void Tenant_SwitchToPlan_DowngradeFromMaxToFreeAndReUpgrade_PreservesDataAndUnlocksSafely()
+    {
+        var now = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
+        var freePlan = Plan.Create("free", "Free", TenantPlanType.Trial, 0m, 0m, 0m, 0m, 7, 50, 536_870_912L, 0, "exam.core,lms.core", false, 1, Plan.FreePlanId);
+        var maxPlan = Plan.Create("max", "Max", TenantPlanType.Enterprise, 1_290_000m, 12_384_000m, 49m, 470m, 7, 5000, 107_374_182_400L, 500, "exam.core,lms.core,branding.whitelabel,ai.question_gen", false, 3, Plan.MaxPlanId);
+
+        var tenant = Tenant.Create("Horizon Center", "horizon-center");
+        tenant.UpdateBranding("Horizon Center", "https://cdn/logo.png", "#0f766e", "Asia/Ho_Chi_Minh", "vi", "hi@horizon.vn", "0909", "Horizon");
+        tenant.AddStorageUsage(2_000_000_000L); // 2 GB already stored on Max plan
+
+        // 1. Upgrade to Max (30 days)
+        tenant.SwitchToPlan(maxPlan, durationDays: 30, now);
+        tenant.PlanId.Should().Be(Plan.MaxPlanId);
+        tenant.PlanType.Should().Be(TenantPlanType.Enterprise);
+        tenant.PlanExpiresAt.Should().Be(now.AddDays(30));
+        tenant.TrialEndsAt.Should().BeNull();
+        tenant.MaxUsers.Should().Be(5000);
+
+        // 2. Downgrade Max -> Free (7-day trial): existing branding & 2GB storage MUST remain intact (soft-cap)
+        tenant.SwitchToPlan(freePlan, durationDays: 7, now.AddDays(5));
+        tenant.PlanId.Should().Be(Plan.FreePlanId);
+        tenant.PlanType.Should().Be(TenantPlanType.Trial);
+        tenant.PlanExpiresAt.Should().BeNull();
+        tenant.TrialEndsAt.Should().Be(now.AddDays(12));
+        tenant.MaxUsers.Should().Be(50);
+        tenant.MaxStorageBytes.Should().Be(536_870_912L);
+        tenant.StorageUsedBytes.Should().Be(2_000_000_000L);
+        tenant.LogoUrl.Should().Be("https://cdn/logo.png");
+        tenant.AccentColor.Should().Be("#0f766e");
+
+        // 3. Even if Locked later, re-upgrading to Max restores Active status & full quotas cleanly
+        tenant.Lock("TrialExpired", now.AddDays(13));
+        tenant.SwitchToPlan(maxPlan, durationDays: 365, now.AddDays(14));
+        tenant.Status.Should().Be(TenantStatus.Active);
+        tenant.LockReason.Should().BeNull();
+        tenant.PlanId.Should().Be(Plan.MaxPlanId);
+        tenant.PlanExpiresAt.Should().Be(now.AddDays(379));
+        tenant.MaxUsers.Should().Be(5000);
+        tenant.StorageUsedBytes.Should().Be(2_000_000_000L);
+    }
 }
