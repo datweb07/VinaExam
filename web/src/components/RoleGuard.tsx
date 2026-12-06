@@ -7,6 +7,7 @@ import type { UserRole } from '../lib/types';
 export function defaultRouteForRole(role: UserRole): string {
   switch (role) {
     case 'SuperAdmin':
+      return '/platform/tenants';
     case 'Admin':
       return '/admin';
     case 'Teacher':

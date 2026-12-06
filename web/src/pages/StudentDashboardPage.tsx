@@ -11,6 +11,7 @@ import {
   CardSkeleton,
   EmptyState,
   ErrorState,
+  Input,
   StatCard,
   useToast,
 } from '../components/ui';
@@ -26,6 +27,25 @@ export function StudentDashboardPage() {
   const { toast } = useToast();
   const navigate = useNavigate();
   const [startingExamId, setStartingExamId] = useState<string | null>(null);
+  const [joinCode, setJoinCode] = useState('');
+
+  const joinClassMutation = useMutation({
+    mutationFn: async () =>
+      (await api.post<{ classCode: string; className: string; enrollmentStatus: string }>('/onboarding/join-class', {
+        code: joinCode.trim(),
+      })).data,
+    onSuccess: (res) => {
+      setJoinCode('');
+      toast({
+        tone: 'success',
+        title: `${res.className} (${res.classCode})`,
+        description: res.enrollmentStatus === 'Waitlisted' ? 'Added to waitlist' : 'Enrolled successfully',
+      });
+    },
+    onError: (err) => {
+      toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) });
+    },
+  });
 
   const examsQuery = useQuery({
     queryKey: ['student-dashboard-exams'],
@@ -66,6 +86,25 @@ export function StudentDashboardPage() {
           </Button>
         </Link>
       </div>
+
+      <Card padding="sm" className="flex flex-wrap items-end gap-3">
+        <div className="flex-1 min-w-[200px]">
+          <Input
+            label="Mã tham gia lớp / Class Join Code"
+            placeholder="VD: AB12CD34"
+            value={joinCode}
+            onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+          />
+        </div>
+        <Button
+          size="md"
+          disabled={!joinCode.trim()}
+          loading={joinClassMutation.isPending}
+          onClick={() => joinClassMutation.mutate()}
+        >
+          Tham gia lớp
+        </Button>
+      </Card>
 
       {examsQuery.isError ? (
         <ErrorState

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   BookOpen,
+  Building2,
   CalendarDays,
   CheckCheck,
   ChevronLeft,
@@ -67,7 +68,7 @@ export function Layout() {
   const notifQuery = useQuery({
     queryKey: ['my-notifications'],
     queryFn: async () => (await api.get<NotificationFeedResponse>('/notifications?page=1&pageSize=8')).data,
-    enabled: Boolean(user),
+    enabled: Boolean(user) && user?.role !== 'SuperAdmin',
     refetchInterval: 30000,
   });
 
@@ -121,7 +122,14 @@ export function Layout() {
     const role: UserRole = user.role;
     const items: NavItem[] = [];
 
-    if (role === 'Admin') {
+    if (role === 'SuperAdmin') {
+      items.push({
+        label: locale === 'en' ? 'Organizations' : 'Quản lý Trung tâm',
+        to: to('/platform/tenants'),
+        icon: <Building2 className="h-4 w-4" />,
+        end: true,
+      });
+    } else if (role === 'Admin') {
       items.push(
         { label: t('nav.dashboard'), to: to('/admin'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
         { label: t('nav.adminUsers'), to: to('/admin/users'), icon: <Users className="h-4 w-4" /> },

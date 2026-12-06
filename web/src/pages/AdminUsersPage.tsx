@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, Search, Upload, UserPlus, Users, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Copy, KeyRound, Mail, Search, Upload, UserPlus, Users, XCircle } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -41,6 +41,45 @@ export function AdminUsersPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [importErrors, setImportErrors] = useState<Array<{ rowNumber: number; message: string }>>([]);
+  const [csvSendInvites, setCsvSendInvites] = useState(false);
+
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteName, setInviteName] = useState('');
+  const [inviteRole, setInviteRole] = useState<UserRole>('Student');
+  const [lastInviteLink, setLastInviteLink] = useState<string | null>(null);
+
+  const inviteMutation = useMutation({
+    mutationFn: async () =>
+      (await api.post<{ inviteLink?: string | null }>('/onboarding/invitations', {
+        email: inviteEmail.trim(),
+        fullName: inviteName.trim() || null,
+        role: inviteRole,
+        publicBaseUrl: window.location.origin,
+      })).data,
+    onSuccess: (res) => {
+      setInviteOpen(false);
+      setInviteEmail('');
+      setInviteName('');
+      if (res.inviteLink) setLastInviteLink(res.inviteLink);
+      toast({ tone: 'success', title: locale === 'en' ? 'Invitation sent via email.' : 'Đã gửi thư mời qua email.' });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const parentCodeMutation = useMutation({
+    mutationFn: async (studentId: string) =>
+      (await api.post<{ code: string; studentName: string }>(`/onboarding/students/${studentId}/parent-link-code`)).data,
+    onSuccess: (res) => {
+      navigator.clipboard.writeText(res.code).catch(() => {});
+      toast({
+        tone: 'success',
+        title: `Mã liên kết PH (${res.studentName}): ${res.code}`,
+        description: locale === 'en' ? 'Copied to clipboard (valid 7 days).' : 'Đã sao chép vào clipboard (hiệu lực 7 ngày).',
+      });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
 
   async function handleImportCsv(file: File | undefined) {
     if (!file) return;
@@ -50,13 +89,20 @@ export function AdminUsersPage() {
     try {
       const { data } = await api.post<{
         importedCount: number;
+        invitedCount?: number;
         failedCount: number;
         errors: Array<{ rowNumber: number; message: string }>;
-      }>('/users/import', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      }>(`/users/import?sendInvitations=${csvSendInvites}`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
       if (data.failedCount > 0) {
         setImportErrors(data.errors);
       } else {
-        toast({ tone: 'success', title: t('users.importCsvSuccess', { count: data.importedCount }) });
+        const count = data.invitedCount || data.importedCount;
+        toast({
+          tone: 'success',
+          title: csvSendInvites
+            ? (locale === 'en' ? `Queued ${count} invitation emails.` : `Đã gửi ${count} thư mời hàng loạt.`)
+            : t('users.importCsvSuccess', { count }),
+        });
         void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
       }
     } catch (err) {
@@ -160,6 +206,21 @@ export function AdminUsersPage() {
         </span>
       ),
     },
+    {
+      key: 'actions',
+      header: '',
+      cell: (u) =>
+        u.role === 'Student' ? (
+          <Button
+            size="sm"
+            variant="text"
+            leftIcon={<KeyRound className="h-3.5 w-3.5" />}
+            onClick={() => parentCodeMutation.mutate(u.id)}
+          >
+            {locale === 'en' ? 'Parent Code' : 'Mã PH'}
+          </Button>
+        ) : null,
+    },
   ];
 
   return (
@@ -174,6 +235,15 @@ export function AdminUsersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center gap-1.5 text-ds-xs text-fg-secondary cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={csvSendInvites}
+              onChange={(e) => setCsvSendInvites(e.target.checked)}
+              className="rounded border-border"
+            />
+            <span>{locale === 'en' ? 'CSV Invite mode' : 'CSV gửi thư mời'}</span>
+          </label>
           <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-pill border border-border bg-bg px-3.5 text-ds-xs font-medium text-fg hover:bg-surface-hover transition-colors">
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t('users.importCsv')}</span>
@@ -188,6 +258,14 @@ export function AdminUsersPage() {
             />
           </label>
           <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={<Mail className="h-4 w-4" />}
+            onClick={() => setInviteOpen(true)}
+          >
+            {locale === 'en' ? 'Invite by Email' : 'Gửi thư mời'}
+          </Button>
+          <Button
             variant="primary"
             size="sm"
             leftIcon={<UserPlus className="h-4 w-4" />}
@@ -201,6 +279,28 @@ export function AdminUsersPage() {
           </Button>
         </div>
       </div>
+
+      {lastInviteLink && (
+        <Card className="border-success/40 bg-success-bg/30 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-ds-xs font-semibold text-fg">
+              {locale === 'en' ? 'Invitation link (also sent via email):' : 'Link thư mời (đã gửi qua Outbox email):'}
+            </p>
+            <p className="text-ds-xs text-fg-secondary font-mono break-all">{lastInviteLink}</p>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            leftIcon={<Copy className="h-3.5 w-3.5" />}
+            onClick={() => {
+              navigator.clipboard.writeText(lastInviteLink);
+              toast({ tone: 'success', title: locale === 'en' ? 'Copied.' : 'Đã sao chép.' });
+            }}
+          >
+            {locale === 'en' ? 'Copy' : 'Sao chép'}
+          </Button>
+        </Card>
+      )}
 
       {importErrors.length > 0 && (
         <Card className="border-danger/40 bg-danger-bg/40 space-y-2">
@@ -285,6 +385,54 @@ export function AdminUsersPage() {
       )}
 
       {/* Create User Dialog */}
+      <Dialog
+        open={inviteOpen}
+        onOpenChange={setInviteOpen}
+        title={locale === 'en' ? 'Invite User by Email' : 'Gửi thư mời qua Email'}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            inviteMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          <Input
+            label={t('auth.email')}
+            type="email"
+            required
+            value={inviteEmail}
+            onChange={(e) => setInviteEmail(e.target.value)}
+            placeholder="student@domain.vn"
+          />
+          <Input
+            label={t('users.fullName')}
+            value={inviteName}
+            onChange={(e) => setInviteName(e.target.value)}
+            placeholder="Nguyễn Văn B"
+          />
+          <Select
+            label={t('users.role')}
+            value={inviteRole}
+            onValueChange={(v) => setInviteRole(v as UserRole)}
+            options={[
+              { value: 'Student', label: 'Student' },
+              { value: 'Teacher', label: 'Teacher' },
+              { value: 'Parent', label: 'Parent' },
+              { value: 'Admin', label: 'Admin' },
+            ]}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setInviteOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" loading={inviteMutation.isPending}>
+              {locale === 'en' ? 'Send Invitation' : 'Gửi thư mời'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
       <Dialog open={createOpen} onOpenChange={setCreateOpen} title={t('users.createUser')} size="sm">
         <form onSubmit={handleCreate} className="space-y-4">
           <Input

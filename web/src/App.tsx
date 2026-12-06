@@ -8,6 +8,7 @@ import { buildLocalePath, getStoredLocale } from './i18n';
 import { useLocale } from './i18n/useLocale';
 import { useAuth } from './lib/auth';
 
+const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })));
 const AdminAuditLogsPage = lazy(() => import('./pages/AdminAuditLogsPage').then((m) => ({ default: m.AdminAuditLogsPage })));
 const AdminClassesPage = lazy(() => import('./pages/AdminClassesPage').then((m) => ({ default: m.AdminClassesPage })));
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
@@ -19,6 +20,7 @@ const DesignSystemPage = lazy(() => import('./pages/DesignSystemPage').then((m) 
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const ParentDashboardPage = lazy(() => import('./pages/ParentDashboardPage').then((m) => ({ default: m.ParentDashboardPage })));
+const PlatformTenantsPage = lazy(() => import('./pages/PlatformTenantsPage').then((m) => ({ default: m.PlatformTenantsPage })));
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
 const StudentDashboardPage = lazy(() => import('./pages/StudentDashboardPage').then((m) => ({ default: m.StudentDashboardPage })));
@@ -69,12 +71,14 @@ export function App() {
         <Route path="/" element={<RootLocaleRedirect />} />
         <Route path="/t/:tenantSlug/:lang" element={<LocaleWrapper />}>
           <Route path="login" element={<LoginRoute />} />
+          <Route path="accept-invite" element={<AcceptInvitePage />} />
           <Route path="forgot-password" element={<ForgotPasswordPage />} />
           <Route path="reset-password" element={<ResetPasswordPage />} />
         </Route>
 
         <Route path="/:lang" element={<LocaleWrapper />}>
           <Route path="login" element={<LoginRoute />} />
+          <Route path="accept-invite" element={<AcceptInvitePage />} />
           <Route path="forgot-password" element={<ForgotPasswordPage />} />
           <Route path="reset-password" element={<ResetPasswordPage />} />
 
@@ -155,6 +159,16 @@ export function App() {
               element={
                 <RoleGuard allowedRoles={['Teacher', 'Admin']}>
                   <TeacherGradingPage />
+                </RoleGuard>
+              }
+            />
+
+            {/* SuperAdmin Platform */}
+            <Route
+              path="platform/tenants"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformTenantsPage />
                 </RoleGuard>
               }
             />
