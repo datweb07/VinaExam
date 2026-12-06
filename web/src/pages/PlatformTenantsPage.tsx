@@ -33,6 +33,24 @@ interface PlatformTenantSummary {
   createdAt: string;
   planType?: 'Trial' | 'Standard' | 'Enterprise';
   trialEndsAt?: string | null;
+  planCode?: string;
+  planName?: string;
+  planExpiresAt?: string | null;
+}
+
+interface CatalogPlan {
+  id: string;
+  code: string;
+  name: string;
+  planType: 'Trial' | 'Standard' | 'Enterprise';
+  monthlyPriceVnd: number;
+  yearlyPriceVnd: number;
+  trialDays: number;
+  maxUsers: number;
+  maxStorageBytes: number;
+  aiMonthlyRequests: number;
+  features: string[];
+  isPopular: boolean;
 }
 
 interface TenantSignupItem {
@@ -81,9 +99,10 @@ export function PlatformTenantsPage() {
   const [initialAdminName, setInitialAdminName] = useState('');
   const [lastInviteLink, setLastInviteLink] = useState<string | null>(null);
 
-  const [limitsTarget, setLimitsTarget] = useState<PlatformTenantSummary | null>(null);
-  const [editMaxUsers, setEditMaxUsers] = useState('500');
-  const [editMaxStorageMb, setEditMaxStorageMb] = useState('1024');
+  const [planTarget, setPlanTarget] = useState<PlatformTenantSummary | null>(null);
+  const [selectedPlanCode, setSelectedPlanCode] = useState<string>('pro');
+  const [planDurationDays, setPlanDurationDays] = useState<string>('30');
+  const [planSwitchReason, setPlanSwitchReason] = useState<string>('');
 
   const [signupStatusFilter, setSignupStatusFilter] = useState('PendingApproval');
   const [approveTarget, setApproveTarget] = useState<TenantSignupItem | null>(null);
@@ -96,6 +115,11 @@ export function PlatformTenantsPage() {
   const tenantsQuery = useQuery({
     queryKey: ['platform-tenants'],
     queryFn: async () => (await api.get<PlatformTenantSummary[]>('/platform/tenants')).data,
+  });
+
+  const plansQuery = useQuery({
+    queryKey: ['public-plans'],
+    queryFn: async () => (await api.get<CatalogPlan[]>('/plans')).data,
   });
 
   const signupsQuery = useQuery({
@@ -275,19 +299,31 @@ export function PlatformTenantsPage() {
     onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
   });
 
-  const updateLimitsMutation = useMutation({
+  const switchPlanMutation = useMutation({
     mutationFn: async () => {
-      if (!limitsTarget) return;
-      await api.put(`/platform/tenants/${limitsTarget.id}/limits`, {
-        maxUsers: Number(editMaxUsers) || 500,
-        maxStorageBytes: (Number(editMaxStorageMb) || 1024) * 1024 * 1024,
+      if (!planTarget) return null;
+      const { data } = await api.post<{
+        newPlanName: string;
+        isDowngrade: boolean;
+        warnings: string[];
+      }>(`/platform/tenants/${planTarget.id}/switch-plan`, {
+        planCode: selectedPlanCode,
+        durationDays: Number(planDurationDays) || null,
+        reason: planSwitchReason.trim() || null,
       });
+      return data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['platform-tenants'] });
-      queryClient.invalidateQueries({ queryKey: ['platform-audit-logs'] });
-      setLimitsTarget(null);
-      toast({ tone: 'success', title: isEn ? 'Plan limits updated.' : 'Đã cập nhật giới hạn gói.' });
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['platform-tenants'] });
+      void queryClient.invalidateQueries({ queryKey: ['platform-audit-logs'] });
+      setPlanTarget(null);
+      setPlanSwitchReason('');
+      toast({
+        tone: res?.warnings?.length ? 'info' : 'success',
+        title: isEn
+          ? `Switched plan to ${res?.newPlanName ?? selectedPlanCode}.`
+          : `Đã chuyển sang gói ${res?.newPlanName ?? selectedPlanCode} thành công.`,
+      });
     },
     onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
   });
@@ -297,9 +333,9 @@ export function PlatformTenantsPage() {
     createMutation.mutate();
   }
 
-  function handleUpdateLimits(e: FormEvent) {
+  function handleSwitchPlan(e: FormEvent) {
     e.preventDefault();
-    updateLimitsMutation.mutate();
+    switchPlanMutation.mutate();
   }
 
   const tenantsTabContent = tenantsQuery.isLoading ? (
@@ -334,12 +370,14 @@ export function PlatformTenantsPage() {
                   >
                     {tenant.status}
                   </Badge>
-                  {tenant.planType && (
-                    <Badge tone={tenant.planType === 'Trial' ? 'warning' : 'neutral'}>
-                      {tenant.planType}
+                  {(tenant.planName || tenant.planType) && (
+                    <Badge tone={tenant.planCode === 'free' || tenant.planType === 'Trial' ? 'warning' : 'neutral'}>
+                      {tenant.planName ?? tenant.planType}
                       {tenant.planType === 'Trial' && tenant.trialEndsAt
                         ? ` · ${new Date(tenant.trialEndsAt).toLocaleDateString()}`
-                        : ''}
+                        : tenant.planExpiresAt
+                          ? ` · ${new Date(tenant.planExpiresAt).toLocaleDateString()}`
+                          : ''}
                     </Badge>
                   )}
                 </div>
@@ -364,12 +402,16 @@ export function PlatformTenantsPage() {
                   variant="secondary"
                   leftIcon={<Sliders className="h-3.5 w-3.5" />}
                   onClick={() => {
-                    setLimitsTarget(tenant);
-                    setEditMaxUsers(String(tenant.maxUsers));
-                    setEditMaxStorageMb(String(Math.round(tenant.maxStorageBytes / (1024 * 1024))));
+                    const currentCode =
+                      tenant.planCode ??
+                      (tenant.planType === 'Trial' ? 'free' : tenant.planType === 'Enterprise' ? 'max' : 'pro');
+                    setPlanTarget(tenant);
+                    setSelectedPlanCode(currentCode);
+                    setPlanDurationDays(currentCode === 'free' ? '7' : '30');
+                    setPlanSwitchReason('');
                   }}
                 >
-                  {isEn ? 'Limits' : 'Gói'}
+                  {isEn ? 'Plan' : 'Gói'}
                 </Button>
                 {tenant.status === 'Active' ? (
                   <Button
@@ -842,36 +884,193 @@ export function PlatformTenantsPage() {
       </Dialog>
 
       <Dialog
-        open={!!limitsTarget}
-        onOpenChange={(open) => !open && setLimitsTarget(null)}
-        title={isEn ? `Plan Limits - ${limitsTarget?.name ?? ''}` : `Chỉnh giới hạn gói - ${limitsTarget?.name ?? ''}`}
+        open={!!planTarget}
+        onOpenChange={(open) => !open && setPlanTarget(null)}
+        title={isEn ? `Switch Plan - ${planTarget?.name ?? ''}` : `Chuyển đổi gói - ${planTarget?.name ?? ''}`}
       >
-        <form onSubmit={handleUpdateLimits} className="space-y-4">
-          <Input
-            label={isEn ? 'Max users' : 'Giới hạn người dùng'}
-            type="number"
-            min={1}
-            required
-            value={editMaxUsers}
-            onChange={(e) => setEditMaxUsers(e.target.value)}
-          />
-          <Input
-            label={isEn ? 'Max storage (MB)' : 'Dung lượng tối đa (MB)'}
-            type="number"
-            min={10}
-            required
-            value={editMaxStorageMb}
-            onChange={(e) => setEditMaxStorageMb(e.target.value)}
-          />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setLimitsTarget(null)}>
-              {isEn ? 'Cancel' : 'Hủy'}
-            </Button>
-            <Button type="submit" loading={updateLimitsMutation.isPending}>
-              {isEn ? 'Save Limits' : 'Lưu thay đổi'}
-            </Button>
-          </div>
-        </form>
+        {planTarget && (() => {
+          const catalog = plansQuery.data ?? [];
+          const currentCode =
+            planTarget.planCode ??
+            (planTarget.planType === 'Trial' ? 'free' : planTarget.planType === 'Enterprise' ? 'max' : 'pro');
+          const orderMap: Record<string, number> = { free: 1, pro: 2, max: 3 };
+          const selectedPlan = catalog.find((p) => p.code === selectedPlanCode) ?? catalog[0] ?? null;
+          const isDowngrade = (orderMap[selectedPlanCode] ?? 2) < (orderMap[currentCode] ?? 2);
+          const isUpgrade = (orderMap[selectedPlanCode] ?? 2) > (orderMap[currentCode] ?? 2);
+          const overUserCap = selectedPlan ? planTarget.userCount > selectedPlan.maxUsers : false;
+          const overStorageCap = selectedPlan ? planTarget.storageUsedBytes > selectedPlan.maxStorageBytes : false;
+
+          return (
+            <form onSubmit={handleSwitchPlan} className="space-y-4">
+              <div className="rounded-control bg-surface p-3 text-ds-xs flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {isEn ? 'Current plan:' : 'Gói hiện tại:'}{' '}
+                  <strong className="text-fg uppercase">{planTarget.planName ?? currentCode}</strong>
+                </span>
+                <span className="text-fg-secondary">
+                  {planTarget.userCount} {isEn ? 'users' : 'người dùng'} · {formatMb(planTarget.storageUsedBytes)}
+                </span>
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                {catalog.map((plan) => {
+                  const isSelected = plan.code === selectedPlanCode;
+                  const isCurrent = plan.code === currentCode;
+                  const storageLabel =
+                    plan.maxStorageBytes >= 1024 * 1024 * 1024
+                      ? `${Math.round(plan.maxStorageBytes / (1024 * 1024 * 1024))} GB`
+                      : `${Math.round(plan.maxStorageBytes / (1024 * 1024))} MB`;
+                  return (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPlanCode(plan.code);
+                        setPlanDurationDays(plan.code === 'free' ? String(plan.trialDays || 7) : '30');
+                      }}
+                      className={`rounded-card border p-3 text-left transition-colors space-y-1.5 ${
+                        isSelected
+                          ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                          : 'border-border bg-bg hover:bg-surface'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-ds-sm font-semibold text-fg">{plan.name}</span>
+                        {isCurrent && (
+                          <Badge tone="neutral">{isEn ? 'Current' : 'Hiện tại'}</Badge>
+                        )}
+                      </div>
+                      <p className="text-ds-xs font-medium text-primary">
+                        {plan.monthlyPriceVnd === 0
+                          ? isEn
+                            ? '0 ₫ / 7d trial'
+                            : 'Miễn phí (7 ngày)'
+                          : `${new Intl.NumberFormat('vi-VN').format(plan.monthlyPriceVnd)} ₫/th`}
+                      </p>
+                      <p className="text-[11px] text-fg-secondary">
+                        {plan.maxUsers.toLocaleString()} users · {storageLabel}
+                      </p>
+                      <p className="text-[11px] text-fg-secondary">
+                        {plan.aiMonthlyRequests > 0
+                          ? `AI: ${plan.aiMonthlyRequests}/th`
+                          : isEn
+                            ? 'No AI quota'
+                            : 'Không có AI'}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedPlan && (
+                <div className="rounded-control border border-border bg-surface/60 p-3 space-y-2 text-ds-xs">
+                  <p className="font-semibold text-fg">
+                    {isEn ? `Selected plan details: ${selectedPlan.name}` : `Chi tiết gói ${selectedPlan.name}`}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 text-fg-secondary">
+                    <div>
+                      {isEn ? 'Max users:' : 'Giới hạn người dùng:'}{' '}
+                      <strong className="text-fg">{selectedPlan.maxUsers.toLocaleString()}</strong>
+                    </div>
+                    <div>
+                      {isEn ? 'Max storage:' : 'Dung lượng tối đa:'}{' '}
+                      <strong className="text-fg">{formatMb(selectedPlan.maxStorageBytes)}</strong>
+                    </div>
+                    <div>
+                      {isEn ? 'AI quota / month:' : 'Lượt AI / tháng:'}{' '}
+                      <strong className="text-fg">{selectedPlan.aiMonthlyRequests}</strong>
+                    </div>
+                    <div>
+                      {isEn ? 'Features:' : 'Số tính năng:'}{' '}
+                      <strong className="text-fg">{selectedPlan.features.length}</strong>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {(isDowngrade || overUserCap || overStorageCap) && (
+                <div className="rounded-control border border-warning/40 bg-warning/10 p-3 text-ds-xs space-y-1.5">
+                  <p className="font-semibold text-warning flex items-center gap-1.5">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    {isEn ? 'Safe Downgrade (Soft-Cap) Notice' : 'Lưu ý hạ gói an toàn (Không mất dữ liệu)'}
+                  </p>
+                  <ul className="list-disc pl-4 space-y-1 text-fg">
+                    {overUserCap && selectedPlan && (
+                      <li>
+                        {isEn
+                          ? `Center currently has ${planTarget.userCount} users (limit ${selectedPlan.maxUsers}). Existing users keep working; creating new users is paused until upgraded.`
+                          : `Trung tâm đang có ${planTarget.userCount} người dùng (vượt mức ${selectedPlan.maxUsers}). Tài khoản cũ vẫn hoạt động bình thường; tạm chặn tạo thêm user mới cho đến khi nâng cấp lại.`}
+                      </li>
+                    )}
+                    {overStorageCap && selectedPlan && (
+                      <li>
+                        {isEn
+                          ? `Current storage (${formatMb(planTarget.storageUsedBytes)}) exceeds ${formatMb(selectedPlan.maxStorageBytes)}. Existing files remain intact; new uploads are paused.`
+                          : `Dung lượng đang dùng (${formatMb(planTarget.storageUsedBytes)}) vượt mức ${formatMb(selectedPlan.maxStorageBytes)}. File cũ giữ nguyên; tạm chặn upload mới.`}
+                      </li>
+                    )}
+                    <li>
+                      {isEn
+                        ? 'Branding, payment settings, and historical AI/exam data are preserved and restored automatically when re-upgraded.'
+                        : 'Cấu hình thương hiệu, thanh toán và lịch sử AI/thi được bảo lưu toàn vẹn — trung tâm mua lại hoặc SuperAdmin nâng lại sẽ khôi phục ngay lập tức.'}
+                    </li>
+                  </ul>
+                </div>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Select
+                  label={isEn ? 'Effective duration' : 'Thời hạn hiệu lực'}
+                  value={planDurationDays}
+                  onValueChange={setPlanDurationDays}
+                  options={
+                    selectedPlanCode === 'free'
+                      ? [
+                          { value: '7', label: isEn ? '7 days (Standard Trial)' : '7 ngày (Dùng thử chuẩn)' },
+                          { value: '14', label: isEn ? '14 days' : '14 ngày' },
+                          { value: '30', label: isEn ? '30 days' : '30 ngày' },
+                        ]
+                      : [
+                          { value: '30', label: isEn ? '30 days (1 month)' : '30 ngày (1 tháng)' },
+                          { value: '90', label: isEn ? '90 days (3 months)' : '90 ngày (3 tháng)' },
+                          { value: '365', label: isEn ? '365 days (1 year)' : '365 ngày (1 năm)' },
+                        ]
+                  }
+                />
+                <Input
+                  label={isEn ? 'Audit reason (optional)' : 'Ghi chú / Lý do (tùy chọn)'}
+                  value={planSwitchReason}
+                  onChange={(e) => setPlanSwitchReason(e.target.value)}
+                  placeholder={isEn ? 'E.g. Partner upgrade / Trial reset' : 'VD: Hỗ trợ nâng cấp / Hạ về Free'}
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="secondary" onClick={() => setPlanTarget(null)}>
+                  {isEn ? 'Cancel' : 'Hủy'}
+                </Button>
+                <Button
+                  type="submit"
+                  variant={isDowngrade ? 'danger' : 'primary'}
+                  loading={switchPlanMutation.isPending}
+                  disabled={!selectedPlan}
+                >
+                  {isUpgrade
+                    ? isEn
+                      ? `Confirm Upgrade to ${selectedPlan?.name}`
+                      : `Xác nhận nâng lên ${selectedPlan?.name}`
+                    : isDowngrade
+                      ? isEn
+                        ? `Confirm Downgrade to ${selectedPlan?.name}`
+                        : `Xác nhận hạ xuống ${selectedPlan?.name}`
+                      : isEn
+                        ? `Update ${selectedPlan?.name} Plan`
+                        : `Cập nhật gói ${selectedPlan?.name}`}
+                </Button>
+              </div>
+            </form>
+          );
+        })()}
       </Dialog>
     </div>
   );

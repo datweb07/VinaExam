@@ -320,6 +320,49 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
         Unlock();
     }
 
+    /// <summary>
+    /// Safely switches this tenant to any catalog <see cref="Plan"/> (upgrade or downgrade).
+    /// Non-destructive soft-cap model: existing users, files, branding, payment configs, and AI logs are preserved.
+    /// Higher-tier features are paused until upgraded again; new creations are gated by the new plan quotas.
+    /// </summary>
+    public void SwitchToPlan(
+        Plan targetPlan,
+        int? durationDays,
+        DateTimeOffset now,
+        int? overrideMaxUsers = null,
+        long? overrideMaxStorageBytes = null)
+    {
+        ArgumentNullException.ThrowIfNull(targetPlan);
+
+        var effectiveMaxUsers = overrideMaxUsers ?? targetPlan.MaxUsers;
+        var effectiveMaxStorage = overrideMaxStorageBytes ?? targetPlan.MaxStorageBytes;
+        UpdateLimits(effectiveMaxUsers, effectiveMaxStorage);
+
+        PlanId = targetPlan.Id;
+        PlanType = targetPlan.PlanType;
+        TrialRemindersSentMask = 0;
+        TrialReminderSentAt = null;
+
+        if (targetPlan.PlanType == TenantPlanType.Trial)
+        {
+            PlanExpiresAt = null;
+            var days = durationDays ?? targetPlan.TrialDays;
+            TrialEndsAt = days > 0 ? now.AddDays(days) : null;
+        }
+        else
+        {
+            TrialEndsAt = null;
+            var days = durationDays is > 0 ? durationDays.Value : 30;
+            PlanExpiresAt = now.AddDays(days);
+        }
+
+        // Automatically restore access if the tenant was Locked due to expiry (never silently unban Suspended).
+        if (Status == TenantStatus.Locked)
+        {
+            Unlock();
+        }
+    }
+
     public void SetPreventAutoPurge(bool prevent) => PreventAutoPurge = prevent;
 
     public void AddStorageUsage(long deltaBytes)

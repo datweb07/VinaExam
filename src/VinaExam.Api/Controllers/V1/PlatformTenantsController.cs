@@ -29,6 +29,13 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
 
     public sealed record PreventPurgeBody(bool PreventAutoPurge);
 
+    public sealed record SwitchPlanBody(
+        string PlanCode,
+        int? DurationDays = null,
+        int? OverrideMaxUsers = null,
+        long? OverrideMaxStorageBytes = null,
+        string? Reason = null);
+
     public sealed record ApproveSignupBody(
         TenantPlanType PlanType = TenantPlanType.Trial,
         int? TrialDays = null,
@@ -124,6 +131,22 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
         await sender.Send(new SetTenantPreventAutoPurgeCommand(id, body.PreventAutoPurge), cancellationToken);
         return NoContent();
     }
+
+    [HttpPost("tenants/{id:guid}/switch-plan")]
+    [ProducesResponseType<SwitchTenantPlanResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<SwitchTenantPlanResultDto>> SwitchPlan(
+        Guid id,
+        [FromBody] SwitchPlanBody body,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new SwitchTenantPlanCommand(
+                id,
+                body.PlanCode,
+                body.DurationDays,
+                body.OverrideMaxUsers,
+                body.OverrideMaxStorageBytes,
+                body.Reason),
+            cancellationToken));
 
     [HttpGet("signups")]
     [ProducesResponseType<TenantSignupListResponseDto>(StatusCodes.Status200OK)]
