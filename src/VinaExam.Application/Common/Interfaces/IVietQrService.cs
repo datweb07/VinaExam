@@ -8,8 +8,11 @@ public sealed record VietQrPayload(
     decimal Amount,
     string TransferContent);
 
-/// <summary>Generates VietQR payment payloads for tuition invoices (real VietQR URL or local Fake).</summary>
+/// <summary>Generates VietQR payment payloads for tuition invoices and platform SaaS subscriptions.</summary>
 public interface IVietQrService
 {
     VietQrPayload GenerateQr(string invoiceCode, decimal amount, string? description = null);
+
+    /// <summary>Generates a VietQR payload strictly targeting the Platform's own bank account (never a tenant's account).</summary>
+    VietQrPayload GeneratePlatformQr(string referenceCode, decimal amount, string? description = null);
 }

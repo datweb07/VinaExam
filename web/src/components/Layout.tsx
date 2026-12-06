@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   ClipboardEdit,
   Clock,
+  CreditCard,
   FileQuestion,
   GraduationCap,
   LayoutDashboard,
@@ -199,6 +200,7 @@ export function Layout() {
         { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> },
         { label: t('nav.teacherGrading'), to: to('/teacher/grading'), icon: <ClipboardEdit className="h-4 w-4" /> },
         { label: t('nav.adminAuditLogs'), to: to('/admin/audit-logs'), icon: <ShieldCheck className="h-4 w-4" /> },
+        { label: locale === 'en' ? 'Plan & Billing' : 'Gói dịch vụ & Thanh toán', to: to('/admin/billing'), icon: <CreditCard className="h-4 w-4" /> },
         { label: locale === 'en' ? 'Branding & Payment' : 'Thương hiệu & Thanh toán', to: to('/admin/settings'), icon: <Settings className="h-4 w-4" /> }
       );
     } else if (role === 'Teacher') {
@@ -499,10 +501,10 @@ export function Layout() {
                   </div>
                 </div>
                 <Link
-                  to={`/${locale}#pricing`}
+                  to={to('/admin/billing')}
                   className="inline-flex shrink-0 items-center rounded-pill bg-danger px-3.5 py-1.5 text-ds-xs font-medium text-danger-fg hover:opacity-90 transition-opacity"
                 >
-                  {locale === 'en' ? 'View upgrade plans' : 'Xem gói nâng cấp'}
+                  {locale === 'en' ? 'Upgrade & Unlock' : 'Gia hạn & Mở khóa'}
                 </Link>
               </div>
             </div>
@@ -527,7 +529,7 @@ export function Layout() {
                     </span>
                   </div>
                   <Link
-                    to={`/${locale}#pricing`}
+                    to={to('/admin/billing')}
                     className="inline-flex shrink-0 items-center rounded-pill bg-primary px-3 py-1 text-ds-xs font-medium text-primary-fg hover:opacity-90 transition-opacity"
                   >
                     {locale === 'en' ? 'Upgrade plan' : 'Nâng cấp gói'}

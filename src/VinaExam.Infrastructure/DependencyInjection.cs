@@ -44,6 +44,9 @@ public static class DependencyInjection
         services.AddOptions<BillingOptions>()
             .BindConfiguration(BillingOptions.SectionName);
 
+        services.AddOptions<PlatformBillingOptions>()
+            .BindConfiguration(PlatformBillingOptions.SectionName);
+
         services.AddOptions<EmailOptions>()
             .BindConfiguration(EmailOptions.SectionName);
 

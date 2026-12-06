@@ -21,6 +21,8 @@ public interface IAppDbContext
 {
     DbSet<Plan> Plans { get; }
 
+    DbSet<PlatformSubscriptionInvoice> PlatformSubscriptionInvoices { get; }
+
     DbSet<Tenant> Tenants { get; }
 
     DbSet<TenantSignupRequest> TenantSignupRequests { get; }

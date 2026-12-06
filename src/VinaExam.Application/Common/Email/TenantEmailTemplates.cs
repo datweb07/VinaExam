@@ -213,6 +213,84 @@ public static class TenantEmailTemplates
         return (subject, WrapLayout(tenant, body));
     }
 
+    public static (string Subject, string HtmlBody) SubscriptionPaymentConfirmed(
+        Tenant tenant,
+        PlatformSubscriptionInvoice invoice,
+        DateTimeOffset newExpiresAt)
+    {
+        var isEn = string.Equals(tenant.DefaultLocale, "en", StringComparison.OrdinalIgnoreCase);
+        var amountFormatted = invoice.AmountVnd.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+        var subject = isEn
+            ? $"[{tenant.Name}] Subscription receipt {invoice.InvoiceCode} ({invoice.PlanName})"
+            : $"[{tenant.Name}] Biên lai thanh toán gói {invoice.PlanName} ({invoice.InvoiceCode})";
+        var body = isEn
+            ? $"<p>Thank you! We have received <strong>{amountFormatted} VND</strong> for invoice <strong>{WebUtility.HtmlEncode(invoice.InvoiceCode)}</strong>.</p>" +
+              $"<ul><li><strong>Plan:</strong> {WebUtility.HtmlEncode(invoice.PlanName)} ({invoice.BillingCycle})</li>" +
+              $"<li><strong>Active until:</strong> {newExpiresAt:yyyy-MM-dd}</li>" +
+              $"<li><strong>Reference:</strong> {WebUtility.HtmlEncode(invoice.ExternalTransactionId ?? invoice.InvoiceCode)}</li></ul>"
+            : $"<p>Cảm ơn bạn! Hệ thống đã nhận thanh toán <strong>{amountFormatted} VND</strong> cho hóa đơn <strong>{WebUtility.HtmlEncode(invoice.InvoiceCode)}</strong>.</p>" +
+              $"<ul><li><strong>Gói dịch vụ:</strong> {WebUtility.HtmlEncode(invoice.PlanName)} ({invoice.BillingCycle})</li>" +
+              $"<li><strong>Hiệu lực đến:</strong> {newExpiresAt:yyyy-MM-dd}</li>" +
+              $"<li><strong>Mã giao dịch:</strong> {WebUtility.HtmlEncode(invoice.ExternalTransactionId ?? invoice.InvoiceCode)}</li></ul>";
+        return (subject, WrapLayout(tenant, body));
+    }
+
+    public static string RenderPrintableSubscriptionReceiptHtml(
+        Tenant tenant,
+        PlatformSubscriptionInvoice invoice)
+    {
+        var isEn = string.Equals(tenant.DefaultLocale, "en", StringComparison.OrdinalIgnoreCase);
+        var amountFormatted = invoice.AmountVnd.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+        var paidFormatted = invoice.PaidAmountVnd.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+        var title = isEn ? "VinaExam Subscription Receipt" : "Biên lai thanh toán gói VinaExam";
+
+        return $$"""
+            <!DOCTYPE html>
+            <html lang="{{(isEn ? "en" : "vi")}}">
+            <head>
+              <meta charset="utf-8" />
+              <title>{{WebUtility.HtmlEncode(title)}} - {{WebUtility.HtmlEncode(invoice.InvoiceCode)}}</title>
+              <style>
+                body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1f2937; margin: 0; padding: 32px; background: #f9fafb; }
+                .sheet { max-width: 680px; margin: 0 auto; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 32px; }
+                .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #e5e7eb; padding-bottom: 16px; margin-bottom: 24px; }
+                .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #dcfce7; color: #166534; }
+                table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+                th, td { text-align: left; padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
+                th { color: #6b7280; font-weight: 500; width: 42%; }
+                .actions { margin-top: 24px; text-align: right; }
+                .btn { background: #1a73e8; color: #fff; border: none; border-radius: 999px; padding: 10px 20px; font-size: 14px; cursor: pointer; }
+                @media print { body { background: #fff; padding: 0; } .sheet { border: none; padding: 0; } .actions { display: none; } }
+              </style>
+            </head>
+            <body>
+              <div class="sheet">
+                <div class="header">
+                  <div>
+                    <h1 style="margin:0;font-size:20px;">{{WebUtility.HtmlEncode(title)}}</h1>
+                    <p style="margin:4px 0 0;font-size:13px;color:#6b7280;">VinaExam SaaS Platform · {{WebUtility.HtmlEncode(invoice.InvoiceCode)}}</p>
+                  </div>
+                  <span class="badge">{{WebUtility.HtmlEncode(invoice.Status.ToString())}}</span>
+                </div>
+                <table>
+                  <tr><th>{{(isEn ? "Organization" : "Trung tâm / Đơn vị")}}</th><td><strong>{{WebUtility.HtmlEncode(tenant.Name)}}</strong> (/t/{{WebUtility.HtmlEncode(tenant.Slug)}})</td></tr>
+                  <tr><th>{{(isEn ? "Plan" : "Gói dịch vụ")}}</th><td>{{WebUtility.HtmlEncode(invoice.PlanName)}} ({{WebUtility.HtmlEncode(invoice.BillingCycle.ToString())}})</td></tr>
+                  <tr><th>{{(isEn ? "Invoice Amount" : "Số tiền hóa đơn")}}</th><td><strong>{{amountFormatted}} VND</strong></td></tr>
+                  <tr><th>{{(isEn ? "Amount Paid" : "Đã thanh toán")}}</th><td>{{paidFormatted}} VND</td></tr>
+                  <tr><th>{{(isEn ? "Paid At (UTC)" : "Thời điểm thanh toán (UTC)")}}</th><td>{{(invoice.PaidAt.HasValue ? invoice.PaidAt.Value.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", System.Globalization.CultureInfo.InvariantCulture) : "-")}}</td></tr>
+                  <tr><th>{{(isEn ? "Payment Method" : "Phương thức")}}</th><td>VietQR / {{WebUtility.HtmlEncode(invoice.PaymentGateway ?? "Bank Transfer")}}</td></tr>
+                  <tr><th>{{(isEn ? "Bank Reference" : "Mã giao dịch ngân hàng")}}</th><td><code>{{WebUtility.HtmlEncode(invoice.ExternalTransactionId ?? invoice.InvoiceCode)}}</code></td></tr>
+                  <tr><th>{{(isEn ? "Active Plan Expiry" : "Hạn gói hiện tại")}}</th><td>{{(tenant.PlanExpiresAt.HasValue ? tenant.PlanExpiresAt.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : "-")}}</td></tr>
+                </table>
+                <div class="actions">
+                  <button class="btn" onclick="window.print()">{{(isEn ? "Print / Save as PDF" : "In / Lưu PDF")}}</button>
+                </div>
+              </div>
+            </body>
+            </html>
+            """;
+    }
+
     private static string WrapPlatformLayout(string brand, string innerHtml) =>
         $"<div style=\"font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#202124;\"><h2 style=\"margin:0 0 12px;\">{WebUtility.HtmlEncode(brand)}</h2>{innerHtml}<hr style=\"border:none;border-top:1px solid #e0e0e0;margin:20px 0;\" /><p style=\"font-size:12px;color:#5f6368;\">{WebUtility.HtmlEncode(brand)}</p></div>";
 
