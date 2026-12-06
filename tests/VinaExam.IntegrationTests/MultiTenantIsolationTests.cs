@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Auth;
 using VinaExam.Application.Features.Billing;
@@ -23,7 +24,10 @@ namespace VinaExam.IntegrationTests;
 [Collection(nameof(ApiCollection))]
 public sealed class MultiTenantIsolationTests(ApiFactory factory)
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
 
     [Fact]
     public async Task SameEmailAcrossTenants_LogsIntoDistinctIsolatedAccounts()
