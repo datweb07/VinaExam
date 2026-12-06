@@ -11,10 +11,16 @@ internal sealed class SmtpEmailSender(IOptions<EmailOptions> options) : IEmailSe
 {
     private readonly EmailOptions _options = options.Value;
 
-    public async Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken cancellationToken = default)
+    public async Task SendAsync(
+        string toEmail,
+        string subject,
+        string htmlBody,
+        string? fromNameOverride,
+        CancellationToken cancellationToken = default)
     {
         using var message = new MimeMessage();
-        message.From.Add(new MailboxAddress(_options.FromName, _options.FromEmail));
+        var effectiveFromName = string.IsNullOrWhiteSpace(fromNameOverride) ? _options.FromName : fromNameOverride.Trim();
+        message.From.Add(new MailboxAddress(effectiveFromName, _options.FromEmail));
         message.To.Add(MailboxAddress.Parse(toEmail));
         message.Subject = subject;
         message.Body = new BodyBuilder { HtmlBody = htmlBody }.ToMessageBody();
@@ -35,7 +41,12 @@ internal sealed class SmtpEmailSender(IOptions<EmailOptions> options) : IEmailSe
 
 internal sealed partial class FakeEmailSender(ILogger<FakeEmailSender> logger) : IEmailSender
 {
-    public Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken cancellationToken = default)
+    public Task SendAsync(
+        string toEmail,
+        string subject,
+        string htmlBody,
+        string? fromNameOverride,
+        CancellationToken cancellationToken = default)
     {
         LogFakeEmailSent(logger, toEmail, subject);
         return Task.CompletedTask;

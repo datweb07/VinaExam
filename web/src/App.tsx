@@ -9,6 +9,7 @@ import { useLocale } from './i18n/useLocale';
 import { useAuth } from './lib/auth';
 
 const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })));
+const AdminApprovalsPage = lazy(() => import('./pages/AdminApprovalsPage').then((m) => ({ default: m.AdminApprovalsPage })));
 const AdminAuditLogsPage = lazy(() => import('./pages/AdminAuditLogsPage').then((m) => ({ default: m.AdminAuditLogsPage })));
 const AdminClassesPage = lazy(() => import('./pages/AdminClassesPage').then((m) => ({ default: m.AdminClassesPage })));
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
@@ -22,7 +23,9 @@ const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default:
 const ParentDashboardPage = lazy(() => import('./pages/ParentDashboardPage').then((m) => ({ default: m.ParentDashboardPage })));
 const PlatformTenantsPage = lazy(() => import('./pages/PlatformTenantsPage').then((m) => ({ default: m.PlatformTenantsPage })));
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })));
 const StudentDashboardPage = lazy(() => import('./pages/StudentDashboardPage').then((m) => ({ default: m.StudentDashboardPage })));
 const StudentExamsPage = lazy(() => import('./pages/StudentExamsPage').then((m) => ({ default: m.StudentExamsPage })));
 const TakeExamPage = lazy(() => import('./pages/TakeExamPage').then((m) => ({ default: m.TakeExamPage })));
@@ -71,6 +74,8 @@ export function App() {
         <Route path="/" element={<RootLocaleRedirect />} />
         <Route path="/t/:tenantSlug/:lang" element={<LocaleWrapper />}>
           <Route path="login" element={<LoginRoute />} />
+          <Route path="register" element={<RegisterPage />} />
+          <Route path="verify-email" element={<VerifyEmailPage />} />
           <Route path="accept-invite" element={<AcceptInvitePage />} />
           <Route path="forgot-password" element={<ForgotPasswordPage />} />
           <Route path="reset-password" element={<ResetPasswordPage />} />
@@ -78,6 +83,8 @@ export function App() {
 
         <Route path="/:lang" element={<LocaleWrapper />}>
           <Route path="login" element={<LoginRoute />} />
+          <Route path="register" element={<RegisterPage />} />
+          <Route path="verify-email" element={<VerifyEmailPage />} />
           <Route path="accept-invite" element={<AcceptInvitePage />} />
           <Route path="forgot-password" element={<ForgotPasswordPage />} />
           <Route path="reset-password" element={<ResetPasswordPage />} />
@@ -187,6 +194,14 @@ export function App() {
               element={
                 <RoleGuard allowedRoles={['Admin']}>
                   <AdminUsersPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/approvals"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminApprovalsPage />
                 </RoleGuard>
               }
             />

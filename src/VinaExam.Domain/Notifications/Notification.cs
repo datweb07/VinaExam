@@ -12,6 +12,7 @@ public enum NotificationType
     InvoiceOverdue = 5,
     PaymentSucceeded = 6,
     AppealResolved = 7,
+    PendingApprovalAlert = 8,
 }
 
 public sealed class Notification : Entity, ITenantEntity
@@ -136,6 +137,8 @@ public sealed class OutboxMessage : Entity, IOptionalTenantEntity
 
     public int Attempts { get; private set; }
 
+    public DateTimeOffset? NextRetryAt { get; private set; }
+
     public string? LastError { get; private set; }
 
     public static OutboxMessage Create(string type, string payloadJson, DateTimeOffset occurredAt)
@@ -154,12 +157,31 @@ public sealed class OutboxMessage : Entity, IOptionalTenantEntity
     public void MarkProcessed(DateTimeOffset now)
     {
         ProcessedAt = now;
+        NextRetryAt = null;
         LastError = null;
     }
 
-    public void RecordFailure(string error)
+    public void RecordFailure(string error, DateTimeOffset? now = null)
     {
         Attempts++;
         LastError = string.IsNullOrWhiteSpace(error) ? "Unknown error" : error.Trim()[..Math.Min(error.Trim().Length, 1000)];
+        if (now.HasValue)
+        {
+            // Exponential backoff: 30s, 2m, 8m, 32m, 2h
+            var delaySeconds = 30 * Math.Pow(4, Math.Min(Attempts - 1, 4));
+            NextRetryAt = now.Value.AddSeconds(delaySeconds);
+        }
+    }
+
+    public void ResetForRetry()
+    {
+        if (ProcessedAt.HasValue)
+        {
+            return;
+        }
+
+        Attempts = 0;
+        NextRetryAt = null;
+        LastError = null;
     }
 }

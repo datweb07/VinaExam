@@ -69,15 +69,17 @@ internal sealed partial class OutboxEmailWorker(
         // Explicit bypass: OutboxEmailWorker dispatches platform + active tenant emails across all tenants.
         using (tenantContext.BeginBypassScope("OutboxEmailWorker cross-tenant email dispatch"))
         {
-            var suspendedTenantIds = (await dbContext.Tenants
+            var now = timeProvider.GetUtcNow();
+            var tenantMeta = await dbContext.Tenants
                 .AsNoTracking()
-                .Where(t => t.Status == TenantStatus.Suspended)
-                .Select(t => t.Id)
-                .ToListAsync(cancellationToken))
-                .ToHashSet();
+                .Select(t => new { t.Id, t.Status, t.FromName, t.Name })
+                .ToDictionaryAsync(t => t.Id, cancellationToken);
 
             var pending = await dbContext.OutboxMessages
-                .Where(m => m.ProcessedAt == null && m.Attempts < MaxAttempts && m.Type == EmailOutboxPayload.OutboxType)
+                .Where(m => m.ProcessedAt == null
+                    && m.Attempts < MaxAttempts
+                    && (m.NextRetryAt == null || m.NextRetryAt <= now)
+                    && m.Type == EmailOutboxPayload.OutboxType)
                 .OrderBy(m => m.OccurredAt)
                 .Take(20)
                 .ToListAsync(cancellationToken);
@@ -89,9 +91,15 @@ internal sealed partial class OutboxEmailWorker(
 
             foreach (var message in pending)
             {
-                if (message.TenantId.HasValue && suspendedTenantIds.Contains(message.TenantId.Value))
+                string? fromNameOverride = null;
+                if (message.TenantId.HasValue && tenantMeta.TryGetValue(message.TenantId.Value, out var tInfo))
                 {
-                    continue;
+                    if (tInfo.Status == TenantStatus.Suspended)
+                    {
+                        continue;
+                    }
+
+                    fromNameOverride = !string.IsNullOrWhiteSpace(tInfo.FromName) ? tInfo.FromName : tInfo.Name;
                 }
 
                 try
@@ -99,17 +107,17 @@ internal sealed partial class OutboxEmailWorker(
                     var payload = JsonSerializer.Deserialize<EmailOutboxPayload>(message.PayloadJson);
                     if (payload is null || string.IsNullOrWhiteSpace(payload.ToEmail))
                     {
-                        message.RecordFailure("Invalid email outbox payload.");
+                        message.RecordFailure("Invalid email outbox payload.", now);
                         continue;
                     }
 
-                    await emailSender.SendAsync(payload.ToEmail, payload.Subject, payload.HtmlBody, cancellationToken);
+                    await emailSender.SendAsync(payload.ToEmail, payload.Subject, payload.HtmlBody, fromNameOverride, cancellationToken);
                     message.MarkProcessed(timeProvider.GetUtcNow());
                 }
                 catch (Exception ex)
                 {
                     LogDispatchError(logger, ex, message.Id, message.Attempts + 1);
-                    message.RecordFailure(ex.Message);
+                    message.RecordFailure(ex.Message, now);
                 }
             }
 

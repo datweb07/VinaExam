@@ -93,7 +93,7 @@ internal sealed class RefreshTokenCommandHandler(
             throw new UnauthorizedException("Refresh token reuse detected. Please log in again.");
         }
 
-        if (existingToken.IsExpired(now) || !existingToken.User.IsActive)
+        if (existingToken.IsExpired(now) || !existingToken.User.IsActive || existingToken.User.Status != AccountStatus.Active)
         {
             existingToken.Revoke(now, currentUser.IpAddress, "Expired or inactive user");
             await dbContext.SaveChangesAsync(cancellationToken);

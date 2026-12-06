@@ -35,6 +35,20 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .HasMaxLength(32)
             .IsRequired();
 
+        builder.Property(u => u.Status)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .HasDefaultValue(AccountStatus.Active)
+            .IsRequired();
+
+        builder.Property(u => u.RejectionReason)
+            .HasMaxLength(500);
+
+        builder.Property(u => u.Version)
+            .IsRowVersion();
+
+        builder.HasIndex(u => new { u.TenantId, u.Status });
+
         builder.HasIndex(u => new { u.TenantId, u.NormalizedEmail })
             .IsUnique()
             .HasFilter("\"TenantId\" IS NOT NULL");
@@ -44,5 +58,33 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .HasFilter("\"TenantId\" IS NULL");
 
         builder.HasIndex(u => new { u.TenantId, u.Role });
+    }
+}
+
+internal sealed class AccountStatusHistoryConfiguration : IEntityTypeConfiguration<AccountStatusHistory>
+{
+    public void Configure(EntityTypeBuilder<AccountStatusHistory> builder)
+    {
+        builder.ToTable("AccountStatusHistories");
+        builder.HasKey(h => h.Id);
+
+        builder.Property(h => h.FromStatus).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(h => h.ToStatus).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(h => h.Reason).HasMaxLength(500);
+
+        builder.HasIndex(h => new { h.TenantId, h.UserId, h.OccurredAt });
+    }
+}
+
+internal sealed class EmailVerificationTokenConfiguration : IEntityTypeConfiguration<EmailVerificationToken>
+{
+    public void Configure(EntityTypeBuilder<EmailVerificationToken> builder)
+    {
+        builder.ToTable("EmailVerificationTokens");
+        builder.HasKey(t => t.Id);
+
+        builder.Property(t => t.TokenHash).HasMaxLength(128).IsRequired();
+        builder.HasIndex(t => t.TokenHash).IsUnique();
+        builder.HasIndex(t => new { t.TenantId, t.UserId, t.ExpiresAt });
     }
 }

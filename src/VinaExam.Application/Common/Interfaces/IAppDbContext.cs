@@ -99,6 +99,10 @@ public interface IAppDbContext
 
     DbSet<ParentLinkCode> ParentLinkCodes { get; }
 
+    DbSet<AccountStatusHistory> AccountStatusHistories { get; }
+
+    DbSet<EmailVerificationToken> EmailVerificationTokens { get; }
+
     void ClearChangeTracker();
 
     void RestoreSoftDeleted(ISoftDeletable entity);

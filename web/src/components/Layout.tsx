@@ -20,6 +20,7 @@ import {
   Search,
   ShieldCheck,
   Sun,
+  UserCheck,
   User as UserIcon,
   Users,
 } from 'lucide-react';
@@ -71,6 +72,14 @@ export function Layout() {
     enabled: Boolean(user) && user?.role !== 'SuperAdmin',
     refetchInterval: 30000,
   });
+
+  const pendingApprovalsQuery = useQuery({
+    queryKey: ['admin-pending-approvals-count'],
+    queryFn: async () => (await api.get<{ pendingCount: number }>('/registration/pending')).data,
+    enabled: user?.role === 'Admin',
+    refetchInterval: 60000,
+  });
+  const pendingCount = pendingApprovalsQuery.data?.pendingCount ?? 0;
 
   const markReadMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -133,6 +142,11 @@ export function Layout() {
       items.push(
         { label: t('nav.dashboard'), to: to('/admin'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
         { label: t('nav.adminUsers'), to: to('/admin/users'), icon: <Users className="h-4 w-4" /> },
+        {
+          label: `${locale === 'en' ? 'Approvals' : 'Duyệt đăng ký'}${pendingCount > 0 ? ` (${pendingCount})` : ''}`,
+          to: to('/admin/approvals'),
+          icon: <UserCheck className="h-4 w-4" />,
+        },
         { label: t('nav.adminClasses'), to: to('/admin/classes'), icon: <CalendarDays className="h-4 w-4" /> },
         { label: t('nav.classWorkspace'), to: to('/classes/workspace'), icon: <BookOpen className="h-4 w-4" /> },
         { label: t('nav.adminInvoices'), to: to('/admin/invoices'), icon: <Receipt className="h-4 w-4" /> },
