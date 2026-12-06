@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Building2, Check, CheckCircle2, Copy, Mail, PauseCircle, PlayCircle, Plus, ShieldAlert, Sliders, X } from 'lucide-react';
+import { AlertTriangle, Building2, Check, CheckCircle2, Clock, Copy, LockOpen, Mail, PauseCircle, PlayCircle, Plus, ShieldAlert, Sliders, X } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -20,7 +20,7 @@ interface PlatformTenantSummary {
   id: string;
   name: string;
   slug: string;
-  status: 'Active' | 'Suspended';
+  status: 'Active' | 'Suspended' | 'Locked';
   contactEmail?: string | null;
   contactPhone?: string | null;
   timezone: string;
@@ -88,7 +88,7 @@ export function PlatformTenantsPage() {
   const [signupStatusFilter, setSignupStatusFilter] = useState('PendingApproval');
   const [approveTarget, setApproveTarget] = useState<TenantSignupItem | null>(null);
   const [approvePlan, setApprovePlan] = useState('Trial');
-  const [approveTrialDays, setApproveTrialDays] = useState('14');
+  const [approveTrialDays, setApproveTrialDays] = useState('7');
   const [approveMaxUsers, setApproveMaxUsers] = useState('200');
   const [rejectTarget, setRejectTarget] = useState<TenantSignupItem | null>(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -111,7 +111,7 @@ export function PlatformTenantsPage() {
       if (!approveTarget) return null;
       return (await api.post<{ adminInviteLink: string }>(`/platform/signups/${approveTarget.id}/approve`, {
         planType: approvePlan,
-        trialDays: approvePlan === 'Trial' ? Number(approveTrialDays) || 14 : null,
+        trialDays: approvePlan === 'Trial' ? Number(approveTrialDays) || 7 : null,
         maxUsers: Number(approveMaxUsers) || 200,
         maxStorageBytes: 1_073_741_824,
         publicBaseUrl: window.location.origin,
@@ -219,6 +219,30 @@ export function PlatformTenantsPage() {
     onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
   });
 
+  const extendTrialMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await api.post(`/platform/tenants/${id}/extend-trial`, { extraDays: 7 });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['platform-tenants'] });
+      queryClient.invalidateQueries({ queryKey: ['platform-audit-logs'] });
+      toast({ tone: 'success', title: isEn ? 'Extended trial by 7 days.' : 'Đã gia hạn dùng thử thêm 7 ngày.' });
+    },
+    onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
+  });
+
+  const unlockMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await api.post(`/platform/tenants/${id}/unlock`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['platform-tenants'] });
+      queryClient.invalidateQueries({ queryKey: ['platform-audit-logs'] });
+      toast({ tone: 'success', title: isEn ? 'Tenant unlocked.' : 'Đã mở khóa trung tâm.' });
+    },
+    onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
+  });
+
   const updateLimitsMutation = useMutation({
     mutationFn: async () => {
       if (!limitsTarget) return;
@@ -267,7 +291,15 @@ export function PlatformTenantsPage() {
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-ds-base font-semibold text-fg">{tenant.name}</h3>
-                  <Badge tone={tenant.status === 'Active' ? 'success' : 'danger'}>
+                  <Badge
+                    tone={
+                      tenant.status === 'Active'
+                        ? 'success'
+                        : tenant.status === 'Locked'
+                          ? 'warning'
+                          : 'danger'
+                    }
+                  >
                     {tenant.status}
                   </Badge>
                   {tenant.planType && (
@@ -283,7 +315,18 @@ export function PlatformTenantsPage() {
                   /t/{tenant.slug} {tenant.contactEmail ? `· ${tenant.contactEmail}` : ''}
                 </p>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(tenant.planType === 'Trial' || tenant.status === 'Locked') && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    leftIcon={<Clock className="h-3.5 w-3.5" />}
+                    disabled={extendTrialMutation.isPending}
+                    onClick={() => extendTrialMutation.mutate(tenant.id)}
+                  >
+                    {isEn ? '+7d Trial' : '+7 ngày Trial'}
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="secondary"
@@ -306,6 +349,16 @@ export function PlatformTenantsPage() {
                   >
                     {isEn ? 'Suspend' : 'Tạm khóa'}
                   </Button>
+                ) : tenant.status === 'Locked' ? (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    leftIcon={<LockOpen className="h-3.5 w-3.5" />}
+                    disabled={unlockMutation.isPending}
+                    onClick={() => unlockMutation.mutate(tenant.id)}
+                  >
+                    {isEn ? 'Unlock' : 'Mở khóa'}
+                  </Button>
                 ) : (
                   <Button
                     size="sm"
@@ -314,7 +367,7 @@ export function PlatformTenantsPage() {
                     disabled={activateMutation.isPending}
                     onClick={() => activateMutation.mutate(tenant.id)}
                   >
-                    {isEn ? 'Activate' : 'Mở khóa'}
+                    {isEn ? 'Activate' : 'Kích hoạt'}
                   </Button>
                 )}
               </div>

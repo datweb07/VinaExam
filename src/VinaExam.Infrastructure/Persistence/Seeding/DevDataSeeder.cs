@@ -43,6 +43,7 @@ internal sealed partial class DevDataSeeder(
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
+        await SeedPlansAsync(cancellationToken);
         var (defaultTenant, sunshineTenant) = await SeedTenantsAsync(cancellationToken);
         await SeedSuperAdminAsync(cancellationToken);
 
@@ -58,6 +59,82 @@ internal sealed partial class DevDataSeeder(
         await SeedSunshineSampleDataAsync(cancellationToken);
 
         tenantContext.ClearTenant();
+    }
+
+    private async Task SeedPlansAsync(CancellationToken cancellationToken)
+    {
+        var existingCodes = (await dbContext.Plans
+            .AsNoTracking()
+            .Select(p => p.Code)
+            .ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        Plan[] defaultPlans =
+        [
+            Plan.Create(
+                code: "free",
+                name: "Free",
+                planType: TenantPlanType.Trial,
+                monthlyPriceVnd: 0m,
+                yearlyPriceVnd: 0m,
+                monthlyPriceUsd: 0m,
+                yearlyPriceUsd: 0m,
+                trialDays: 7,
+                maxUsers: 50,
+                maxStorageBytes: 536_870_912L, // 512 MB
+                aiMonthlyRequests: 0,
+                featuresCsv: "exam.core,lms.core,billing.vietqr,import.csv,reports.csv",
+                isPopular: false,
+                displayOrder: 1,
+                explicitId: Plan.FreePlanId),
+            Plan.Create(
+                code: "pro",
+                name: "Pro",
+                planType: TenantPlanType.Standard,
+                monthlyPriceVnd: 499_000m,
+                yearlyPriceVnd: 4_790_000m,
+                monthlyPriceUsd: 19m,
+                yearlyPriceUsd: 182m,
+                trialDays: 7,
+                maxUsers: 500,
+                maxStorageBytes: 10_737_418_240L, // 10 GB
+                aiMonthlyRequests: 0,
+                featuresCsv: "exam.core,lms.core,billing.vietqr,billing.sepay,import.csv,reports.csv,branding.whitelabel,certificates.pdf,analytics.item_analysis",
+                isPopular: true,
+                displayOrder: 2,
+                explicitId: Plan.ProPlanId),
+            Plan.Create(
+                code: "max",
+                name: "Max",
+                planType: TenantPlanType.Enterprise,
+                monthlyPriceVnd: 1_290_000m,
+                yearlyPriceVnd: 12_384_000m,
+                monthlyPriceUsd: 49m,
+                yearlyPriceUsd: 470m,
+                trialDays: 7,
+                maxUsers: 5000,
+                maxStorageBytes: 107_374_182_400L, // 100 GB
+                aiMonthlyRequests: 500,
+                featuresCsv: "exam.core,lms.core,billing.vietqr,billing.sepay,import.csv,reports.csv,branding.whitelabel,certificates.pdf,analytics.item_analysis,ai.question_gen,ai.essay_assist,ai.study_plan,support.priority",
+                isPopular: false,
+                displayOrder: 3,
+                explicitId: Plan.MaxPlanId),
+        ];
+
+        var added = 0;
+        foreach (var plan in defaultPlans)
+        {
+            if (!existingCodes.Contains(plan.Code))
+            {
+                dbContext.Plans.Add(plan);
+                added++;
+            }
+        }
+
+        if (added > 0)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
     }
 
     private async Task<(Tenant DefaultTenant, Tenant SunshineTenant)> SeedTenantsAsync(CancellationToken cancellationToken)

@@ -25,6 +25,10 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
 
     public sealed record UpdatePlanBody(TenantPlanType PlanType, DateTimeOffset? TrialEndsAt, int MaxUsers, long MaxStorageBytes);
 
+    public sealed record ExtendTrialBody(int ExtraDays = 7);
+
+    public sealed record PreventPurgeBody(bool PreventAutoPurge);
+
     public sealed record ApproveSignupBody(
         TenantPlanType PlanType = TenantPlanType.Trial,
         int? TrialDays = null,
@@ -88,6 +92,36 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
         CancellationToken cancellationToken)
     {
         await sender.Send(new UpdateTenantPlanCommand(id, body.PlanType, body.TrialEndsAt, body.MaxUsers, body.MaxStorageBytes), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("tenants/{id:guid}/extend-trial")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ExtendTrial(
+        Guid id,
+        [FromBody] ExtendTrialBody? body,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new ExtendTenantTrialCommand(id, body?.ExtraDays ?? 7), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("tenants/{id:guid}/unlock")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UnlockTenant(Guid id, CancellationToken cancellationToken)
+    {
+        await sender.Send(new UnlockTenantCommand(id), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("tenants/{id:guid}/prevent-purge")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SetPreventAutoPurge(
+        Guid id,
+        [FromBody] PreventPurgeBody body,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new SetTenantPreventAutoPurgeCommand(id, body.PreventAutoPurge), cancellationToken);
         return NoContent();
     }
 

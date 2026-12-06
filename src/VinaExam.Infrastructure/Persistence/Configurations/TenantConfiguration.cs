@@ -15,6 +15,7 @@ internal sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         builder.Property(t => t.Slug).HasMaxLength(64).IsRequired();
         builder.Property(t => t.Status).HasConversion<string>().HasMaxLength(24).IsRequired();
         builder.Property(t => t.PlanType).HasConversion<string>().HasMaxLength(24).HasDefaultValue(TenantPlanType.Standard).IsRequired();
+        builder.Property(t => t.LockReason).HasMaxLength(120);
         builder.Property(t => t.OrganizationType).HasMaxLength(64);
         builder.Property(t => t.Province).HasMaxLength(100);
         builder.Property(t => t.Website).HasMaxLength(300);

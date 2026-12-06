@@ -85,6 +85,7 @@ internal static class DependencyInjection
         app.UseRateLimiter();
         app.UseAuthentication();
         app.UseMiddleware<TenantResolutionMiddleware>();
+        app.UseMiddleware<TenantLockEnforcementMiddleware>();
         app.UseAuthorization();
 
         app.MapControllers();

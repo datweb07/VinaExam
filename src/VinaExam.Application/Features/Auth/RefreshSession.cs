@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Common;
+using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
 
 namespace VinaExam.Application.Features.Auth;
@@ -48,11 +49,18 @@ internal sealed class RefreshTokenCommandHandler(
                 .AsNoTracking()
                 .SingleOrDefaultAsync(t => t.Id == existingToken.TenantId.Value, cancellationToken);
 
-            if (tenant is null || !tenant.IsActive)
+            if (tenant is null || tenant.Status == TenantStatus.Suspended)
             {
                 existingToken.Revoke(now, currentUser.IpAddress, "Tenant suspended");
                 await dbContext.SaveChangesAsync(cancellationToken);
                 throw new UnauthorizedException("This organization has been suspended.");
+            }
+
+            if (tenant.Status == TenantStatus.Locked && existingToken.User.Role != UserRole.Admin)
+            {
+                existingToken.Revoke(now, currentUser.IpAddress, "Tenant locked");
+                await dbContext.SaveChangesAsync(cancellationToken);
+                throw new UnauthorizedException("Your organization workspace is temporarily locked. Please contact your center administrator.");
             }
 
             tenantSlug = tenant.Slug;

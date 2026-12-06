@@ -1,0 +1,21 @@
+using Asp.Versioning;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using VinaExam.Application.Features.Tenancy;
+
+namespace VinaExam.Api.Controllers.V1;
+
+/// <summary>Public subscription plan catalog (prices, limits, and feature entitlements).</summary>
+[ApiController]
+[ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}/plans")]
+[Produces("application/json")]
+public sealed class PlansController(ISender sender) : ControllerBase
+{
+    [HttpGet]
+    [AllowAnonymous]
+    [ProducesResponseType<IReadOnlyList<PublicPlanDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<PublicPlanDto>>> GetPlans(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetPublicPlansQuery(), cancellationToken));
+}

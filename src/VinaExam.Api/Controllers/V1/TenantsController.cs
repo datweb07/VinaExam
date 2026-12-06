@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VinaExam.Api.Auth;
+using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Features.Tenancy;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -22,6 +23,12 @@ public sealed class TenantsController(ISender sender) : ControllerBase
         string slug,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetPublicTenantBySlugQuery(slug), cancellationToken));
+
+    [HttpGet("entitlements")]
+    [Authorize]
+    [ProducesResponseType<TenantEntitlementSnapshot>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<TenantEntitlementSnapshot>> GetEntitlements(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetCurrentEntitlementsQuery(), cancellationToken));
 
     [HttpGet("settings")]
     [Authorize(Policy = Policies.AdminOnly)]

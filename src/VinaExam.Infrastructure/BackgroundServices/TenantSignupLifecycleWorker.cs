@@ -11,14 +11,16 @@ using VinaExam.Application.Features.Auth;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Tenancy;
+using VinaExam.Domain.Users;
 
 namespace VinaExam.Infrastructure.BackgroundServices;
 
 /// <summary>
 /// Periodic platform lifecycle worker that:
 /// 1) Expires unverified <see cref="TenantSignupRequest"/> rows older than <c>TenantSignup:PendingExpiryDays</c>.
-/// 2) Sends 3-day trial expiration reminder emails to active Trial tenants (idempotent via <c>TrialReminderSentAt</c>).
-/// 3) Suspends expired Trial tenants (revoking active refresh tokens) when <c>SuspendOnTrialExpired</c> is enabled.
+/// 2) Sends idempotent bitmask-tracked trial reminders (3d, 1d) and locks expired Trial tenants (revoking only non-Admin tokens).
+/// 3) Sends paid plan renewal reminders (7d, 3d, 1d) and locks tenants past <c>PlanExpiresAt + GracePeriodDays</c>.
+/// 4) Enforces the 30-day data retention policy on locked tenants (7-day pre-purge warning + audited purge unless <c>PreventAutoPurge</c>).
 /// </summary>
 internal sealed partial class TenantSignupLifecycleWorker(
     IServiceScopeFactory scopeFactory,
@@ -26,6 +28,14 @@ internal sealed partial class TenantSignupLifecycleWorker(
     TimeProvider timeProvider,
     ILogger<TenantSignupLifecycleWorker> logger) : BackgroundService
 {
+    private const int BitTrial3Days = 1;
+    private const int BitTrial1Day = 2;
+    private const int BitTrialExpired = 4;
+    private const int BitPurgeWarning = 8;
+    private const int BitRenewal7Days = 16;
+    private const int BitRenewal3Days = 32;
+    private const int BitRenewal1Day = 64;
+
     private static readonly TimeSpan PollInterval = TimeSpan.FromHours(1);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "TenantSignupLifecycleWorker encountered an error.")]
@@ -71,7 +81,20 @@ internal sealed partial class TenantSignupLifecycleWorker(
         var settings = options.Value;
         var now = timeProvider.GetUtcNow();
 
-        // 1. Expire stale unverified signup requests.
+        await ExpireStaleSignupsAsync(dbContext, settings, now, cancellationToken);
+        await ProcessTrialTenantsAsync(dbContext, tenantContext, settings, now, cancellationToken);
+        await ProcessPaidPlanRenewalsAsync(dbContext, tenantContext, settings, now, cancellationToken);
+        await ProcessLockedTenantRetentionAsync(dbContext, tenantContext, settings, now, cancellationToken);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private static async Task ExpireStaleSignupsAsync(
+        IAppDbContext dbContext,
+        TenantSignupOptions settings,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
         var expiryCutoff = now.AddDays(-Math.Max(1, settings.PendingExpiryDays));
         var staleSignups = await dbContext.TenantSignupRequests
             .Where(r => r.Status == TenantSignupStatus.PendingEmailVerification && r.CreatedAt <= expiryCutoff)
@@ -89,73 +112,225 @@ internal sealed partial class TenantSignupLifecycleWorker(
                 changedByUserId: null,
                 now));
         }
+    }
 
-        // 2. Trial expiration reminders (3 days before TrialEndsAt).
-        var reminderHorizon = now.AddDays(3);
-        var expiringSoonTenants = await dbContext.Tenants
+    private static async Task ProcessTrialTenantsAsync(
+        IAppDbContext dbContext,
+        ITenantContext tenantContext,
+        TenantSignupOptions settings,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var trialTenants = await dbContext.Tenants
             .Where(t => t.Status == TenantStatus.Active
                 && t.PlanType == TenantPlanType.Trial
-                && t.TrialEndsAt != null
-                && t.TrialEndsAt > now
-                && t.TrialEndsAt <= reminderHorizon
-                && t.TrialReminderSentAt == null)
-            .Take(50)
+                && t.TrialEndsAt != null)
+            .Take(100)
             .ToListAsync(cancellationToken);
 
-        foreach (var tenant in expiringSoonTenants)
+        foreach (var tenant in trialTenants)
         {
-            tenant.MarkTrialReminderSent(now);
-            if (!string.IsNullOrWhiteSpace(tenant.ContactEmail))
+            var remaining = tenant.TrialEndsAt!.Value - now;
+
+            if (remaining <= TimeSpan.Zero)
             {
-                var daysRemaining = Math.Max(1, (int)Math.Ceiling((tenant.TrialEndsAt!.Value - now).TotalDays));
-                var (subject, html) = TenantEmailTemplates.TrialExpiringReminder(tenant, daysRemaining);
-                dbContext.OutboxMessages.Add(OutboxMessage.Create(
-                    EmailOutboxPayload.OutboxType,
-                    JsonSerializer.Serialize(new EmailOutboxPayload(tenant.ContactEmail, subject, html)),
-                    now));
+                if (settings.SuspendOnTrialExpired)
+                {
+                    tenant.Lock("TrialExpired", now);
+                    tenant.MarkReminderBit(BitTrialExpired, now);
+                    await RevokeNonAdminRefreshTokensAsync(dbContext, tenantContext, tenant.Id, now, "Trial period expired", cancellationToken);
+
+                    EnqueueTenantEmail(dbContext, tenant, TenantEmailTemplates.TenantLockedNotification(tenant, settings.DataRetentionDays), now);
+
+                    dbContext.AuditLogs.Add(AuditLog.Create(
+                        userId: null,
+                        userEmail: "system",
+                        "TenantLocked",
+                        nameof(Tenant),
+                        tenant.Id.ToString(),
+                        oldValues: "{\"Status\":\"Active\"}",
+                        newValues: "{\"Status\":\"Locked\",\"Reason\":\"TrialExpired\"}",
+                        ipAddress: null,
+                        userAgent: null,
+                        traceId: null,
+                        now));
+                }
+
+                continue;
+            }
+
+            if (remaining <= TimeSpan.FromDays(1) && !tenant.HasSentReminderBit(BitTrial1Day))
+            {
+                tenant.MarkReminderBit(BitTrial1Day, now);
+                EnqueueTenantEmail(dbContext, tenant, TenantEmailTemplates.TrialExpiringReminder(tenant, 1), now);
+            }
+            else if (remaining <= TimeSpan.FromDays(3) && !tenant.HasSentReminderBit(BitTrial3Days))
+            {
+                tenant.MarkReminderBit(BitTrial3Days, now);
+                var days = Math.Max(1, (int)Math.Ceiling(remaining.TotalDays));
+                EnqueueTenantEmail(dbContext, tenant, TenantEmailTemplates.TrialExpiringReminder(tenant, days), now);
             }
         }
+    }
 
-        // 3. Suspend expired Trial tenants if configured.
-        if (settings.SuspendOnTrialExpired)
+    private static async Task ProcessPaidPlanRenewalsAsync(
+        IAppDbContext dbContext,
+        ITenantContext tenantContext,
+        TenantSignupOptions settings,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var paidTenants = await dbContext.Tenants
+            .Where(t => t.Status == TenantStatus.Active
+                && t.PlanType != TenantPlanType.Trial
+                && t.PlanExpiresAt != null)
+            .Take(100)
+            .ToListAsync(cancellationToken);
+
+        var graceSpan = TimeSpan.FromDays(Math.Max(0, settings.GracePeriodDays));
+
+        foreach (var tenant in paidTenants)
         {
-            var expiredTrialTenants = await dbContext.Tenants
-                .Where(t => t.Status == TenantStatus.Active
-                    && t.PlanType == TenantPlanType.Trial
-                    && t.TrialEndsAt != null
-                    && t.TrialEndsAt <= now)
-                .Take(50)
-                .ToListAsync(cancellationToken);
+            var remaining = tenant.PlanExpiresAt!.Value - now;
 
-            foreach (var tenant in expiredTrialTenants)
+            if (remaining <= -graceSpan)
             {
-                tenant.Suspend();
-                using (tenantContext.BeginBypassScope("Revoke refresh tokens on trial expiration"))
-                {
-                    var tokens = await dbContext.RefreshTokens
-                        .Where(rt => rt.TenantId == tenant.Id && rt.RevokedAt == null)
-                        .ToListAsync(cancellationToken);
-                    foreach (var rt in tokens)
-                    {
-                        rt.Revoke(now, ipAddress: null, "Trial period expired");
-                    }
-                }
+                tenant.Lock("SubscriptionExpired", now);
+                await RevokeNonAdminRefreshTokensAsync(dbContext, tenantContext, tenant.Id, now, "Subscription expired past grace period", cancellationToken);
+                EnqueueTenantEmail(dbContext, tenant, TenantEmailTemplates.TenantLockedNotification(tenant, settings.DataRetentionDays), now);
 
                 dbContext.AuditLogs.Add(AuditLog.Create(
                     userId: null,
                     userEmail: "system",
-                    "TenantTrialExpired",
+                    "TenantLocked",
                     nameof(Tenant),
                     tenant.Id.ToString(),
                     oldValues: "{\"Status\":\"Active\"}",
-                    newValues: "{\"Status\":\"Suspended\",\"Reason\":\"Trial expired\"}",
+                    newValues: "{\"Status\":\"Locked\",\"Reason\":\"SubscriptionExpired\"}",
+                    ipAddress: null,
+                    userAgent: null,
+                    traceId: null,
+                    now));
+                continue;
+            }
+
+            if (remaining > TimeSpan.Zero && remaining <= TimeSpan.FromDays(1) && !tenant.HasSentReminderBit(BitRenewal1Day))
+            {
+                tenant.MarkReminderBit(BitRenewal1Day, now);
+                EnqueueTenantEmail(dbContext, tenant, TenantEmailTemplates.SubscriptionRenewalReminder(tenant, 1), now);
+            }
+            else if (remaining > TimeSpan.FromDays(1) && remaining <= TimeSpan.FromDays(3) && !tenant.HasSentReminderBit(BitRenewal3Days))
+            {
+                tenant.MarkReminderBit(BitRenewal3Days, now);
+                EnqueueTenantEmail(dbContext, tenant, TenantEmailTemplates.SubscriptionRenewalReminder(tenant, 3), now);
+            }
+            else if (remaining > TimeSpan.FromDays(3) && remaining <= TimeSpan.FromDays(7) && !tenant.HasSentReminderBit(BitRenewal7Days))
+            {
+                tenant.MarkReminderBit(BitRenewal7Days, now);
+                EnqueueTenantEmail(dbContext, tenant, TenantEmailTemplates.SubscriptionRenewalReminder(tenant, 7), now);
+            }
+        }
+    }
+
+    private static async Task ProcessLockedTenantRetentionAsync(
+        IAppDbContext dbContext,
+        ITenantContext tenantContext,
+        TenantSignupOptions settings,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var retentionDays = Math.Max(7, settings.DataRetentionDays);
+        var lockedTenants = await dbContext.Tenants
+            .Where(t => t.Status == TenantStatus.Locked && t.LockedAt != null && !t.PreventAutoPurge)
+            .Take(50)
+            .ToListAsync(cancellationToken);
+
+        foreach (var tenant in lockedTenants)
+        {
+            var purgeAt = tenant.LockedAt!.Value.AddDays(retentionDays);
+            var remaining = purgeAt - now;
+
+            if (remaining <= TimeSpan.Zero)
+            {
+                // Deactivate operational users & suspend tenant after retention window while keeping audit & ledger intact.
+                using (tenantContext.BeginBypassScope("Purge locked tenant past data retention window"))
+                {
+                    var users = await dbContext.Users
+                        .Where(u => u.TenantId == tenant.Id && u.IsActive)
+                        .ToListAsync(cancellationToken);
+                    foreach (var user in users)
+                    {
+                        user.Deactivate();
+                    }
+
+                    var activeTokens = await dbContext.RefreshTokens
+                        .Where(rt => rt.TenantId == tenant.Id && rt.RevokedAt == null)
+                        .ToListAsync(cancellationToken);
+                    foreach (var rt in activeTokens)
+                    {
+                        rt.Revoke(now, ipAddress: null, "Tenant purged after retention window");
+                    }
+                }
+
+                tenant.Suspend();
+
+                dbContext.AuditLogs.Add(AuditLog.Create(
+                    userId: null,
+                    userEmail: "system",
+                    "TenantDataPurged",
+                    nameof(Tenant),
+                    tenant.Id.ToString(),
+                    oldValues: "{\"Status\":\"Locked\"}",
+                    newValues: $"{{\"Status\":\"Suspended\",\"RetentionDays\":{retentionDays}}}",
                     ipAddress: null,
                     userAgent: null,
                     traceId: null,
                     now));
             }
+            else if (remaining <= TimeSpan.FromDays(7) && !tenant.HasSentReminderBit(BitPurgeWarning))
+            {
+                tenant.MarkReminderBit(BitPurgeWarning, now);
+                var days = Math.Max(1, (int)Math.Ceiling(remaining.TotalDays));
+                EnqueueTenantEmail(dbContext, tenant, TenantEmailTemplates.DataPurgeWarning(tenant, days), now);
+            }
+        }
+    }
+
+    private static async Task RevokeNonAdminRefreshTokensAsync(
+        IAppDbContext dbContext,
+        ITenantContext tenantContext,
+        Guid tenantId,
+        DateTimeOffset now,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        using (tenantContext.BeginBypassScope("Revoke non-Admin refresh tokens on tenant lock"))
+        {
+            var tokens = await dbContext.RefreshTokens
+                .Include(rt => rt.User)
+                .Where(rt => rt.TenantId == tenantId && rt.RevokedAt == null && rt.User.Role != UserRole.Admin)
+                .ToListAsync(cancellationToken);
+            foreach (var rt in tokens)
+            {
+                rt.Revoke(now, ipAddress: null, reason);
+            }
+        }
+    }
+
+    private static void EnqueueTenantEmail(
+        IAppDbContext dbContext,
+        Tenant tenant,
+        (string Subject, string HtmlBody) template,
+        DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(tenant.ContactEmail))
+        {
+            return;
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        dbContext.OutboxMessages.Add(OutboxMessage.Create(
+            EmailOutboxPayload.OutboxType,
+            JsonSerializer.Serialize(new EmailOutboxPayload(tenant.ContactEmail, template.Subject, template.HtmlBody)),
+            now));
     }
 }
