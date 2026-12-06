@@ -443,7 +443,7 @@ internal sealed partial class DevDataSeeder(
         {
             dbContext.Enrollments.Add(Enrollment.Create(classGroup.Id, student.Id, DateTimeOffset.UtcNow));
             dbContext.Invoices.Add(Invoice.Create(
-                "SUN-INV-001",
+                "VEXSUN202601",
                 student.Id,
                 classGroup.Id,
                 "Học phí TOEIC 650+ K01 (Sunshine)",
