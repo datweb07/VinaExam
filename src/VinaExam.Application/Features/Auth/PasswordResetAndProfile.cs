@@ -101,6 +101,7 @@ internal sealed class ResetPasswordCommandHandler(
     IAppDbContext dbContext,
     IPasswordHasher passwordHasher,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     TimeProvider timeProvider) : IRequestHandler<ResetPasswordCommand>
 {
     public async Task Handle(ResetPasswordCommand request, CancellationToken cancellationToken)
@@ -108,12 +109,30 @@ internal sealed class ResetPasswordCommandHandler(
         var now = timeProvider.GetUtcNow();
         var tokenHash = ForgotPasswordCommandHandler.ComputeSha256(request.Token.Trim());
 
-        var token = await dbContext.PasswordResetTokens
-            .SingleOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
+        PasswordResetToken? token;
+        using (tenantContext.BeginBypassScope("Password reset token lookup by SHA-256 hash"))
+        {
+            token = await dbContext.PasswordResetTokens
+                .SingleOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
+        }
 
         if (token is null || !token.IsActive(now))
         {
             throw new DomainException("Password reset token is invalid or has expired.");
+        }
+
+        if (token.TenantId.HasValue)
+        {
+            var tenant = await dbContext.Tenants
+                .AsNoTracking()
+                .SingleOrDefaultAsync(t => t.Id == token.TenantId.Value, cancellationToken);
+
+            if (tenant is null || !tenant.IsActive)
+            {
+                throw new DomainException("Organization is unavailable.");
+            }
+
+            tenantContext.SetTenant(tenant.Id, tenant.Slug);
         }
 
         var user = await dbContext.Users

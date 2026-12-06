@@ -16,7 +16,7 @@ internal sealed class CourseConfiguration : IEntityTypeConfiguration<Course>
         builder.Property(c => c.Description).HasMaxLength(1000);
         builder.Property(c => c.TuitionFee).HasPrecision(18, 2);
 
-        builder.HasIndex(c => c.Code).IsUnique();
+        builder.HasIndex(c => new { c.TenantId, c.Code }).IsUnique();
     }
 }
 
@@ -31,7 +31,7 @@ internal sealed class ClassroomConfiguration : IEntityTypeConfiguration<Classroo
         builder.Property(r => r.Name).HasMaxLength(200).IsRequired();
         builder.Property(r => r.Location).HasMaxLength(200);
 
-        builder.HasIndex(r => r.Code).IsUnique();
+        builder.HasIndex(r => new { r.TenantId, r.Code }).IsUnique();
     }
 }
 
@@ -45,8 +45,8 @@ internal sealed class ClassGroupConfiguration : IEntityTypeConfiguration<ClassGr
         builder.Property(c => c.Code).HasMaxLength(32).IsRequired();
         builder.Property(c => c.Name).HasMaxLength(200).IsRequired();
 
-        builder.HasIndex(c => c.Code).IsUnique();
-        builder.HasIndex(c => c.TeacherId);
+        builder.HasIndex(c => new { c.TenantId, c.Code }).IsUnique();
+        builder.HasIndex(c => new { c.TenantId, c.TeacherId });
 
         builder.HasOne(c => c.Course)
             .WithMany()
@@ -79,9 +79,9 @@ internal sealed class ClassSessionConfiguration : IEntityTypeConfiguration<Class
         builder.Property(s => s.Notes).HasMaxLength(1000);
 
         // Hot indexes for ScheduleConflictDetector range queries.
-        builder.HasIndex(s => new { s.ClassroomId, s.StartsAt, s.EndsAt });
-        builder.HasIndex(s => new { s.TeacherId, s.StartsAt, s.EndsAt });
-        builder.HasIndex(s => new { s.ClassGroupId, s.StartsAt });
+        builder.HasIndex(s => new { s.TenantId, s.ClassroomId, s.StartsAt, s.EndsAt });
+        builder.HasIndex(s => new { s.TenantId, s.TeacherId, s.StartsAt, s.EndsAt });
+        builder.HasIndex(s => new { s.TenantId, s.ClassGroupId, s.StartsAt });
 
         builder.HasOne(s => s.Classroom)
             .WithMany()
@@ -102,8 +102,8 @@ internal sealed class EnrollmentConfiguration : IEntityTypeConfiguration<Enrollm
             .HasMaxLength(32)
             .IsRequired();
 
-        builder.HasIndex(e => new { e.ClassGroupId, e.StudentId }).IsUnique();
-        builder.HasIndex(e => new { e.StudentId, e.Status });
+        builder.HasIndex(e => new { e.TenantId, e.ClassGroupId, e.StudentId }).IsUnique();
+        builder.HasIndex(e => new { e.TenantId, e.StudentId, e.Status });
     }
 }
 
@@ -120,8 +120,8 @@ internal sealed class AttendanceRecordConfiguration : IEntityTypeConfiguration<A
             .IsRequired();
         builder.Property(a => a.Note).HasMaxLength(500);
 
-        builder.HasIndex(a => new { a.ClassSessionId, a.StudentId }).IsUnique();
-        builder.HasIndex(a => a.StudentId);
+        builder.HasIndex(a => new { a.TenantId, a.ClassSessionId, a.StudentId }).IsUnique();
+        builder.HasIndex(a => new { a.TenantId, a.StudentId });
 
         builder.HasOne(a => a.ClassSession)
             .WithMany()
@@ -143,8 +143,8 @@ internal sealed class ProgressGradeConfiguration : IEntityTypeConfiguration<Prog
         builder.Property(g => g.Weight).HasPrecision(6, 2);
         builder.Property(g => g.Comment).HasMaxLength(1000);
 
-        builder.HasIndex(g => new { g.ClassGroupId, g.StudentId });
-        builder.HasIndex(g => g.StudentId);
+        builder.HasIndex(g => new { g.TenantId, g.ClassGroupId, g.StudentId });
+        builder.HasIndex(g => new { g.TenantId, g.StudentId });
 
         builder.HasOne(g => g.ClassGroup)
             .WithMany()
@@ -161,7 +161,7 @@ internal sealed class ParentStudentLinkConfiguration : IEntityTypeConfiguration<
         builder.HasKey(l => l.Id);
 
         builder.Property(l => l.Relationship).HasMaxLength(64).IsRequired();
-        builder.HasIndex(l => new { l.ParentId, l.StudentId }).IsUnique();
-        builder.HasIndex(l => l.StudentId);
+        builder.HasIndex(l => new { l.TenantId, l.ParentId, l.StudentId }).IsUnique();
+        builder.HasIndex(l => new { l.TenantId, l.StudentId });
     }
 }

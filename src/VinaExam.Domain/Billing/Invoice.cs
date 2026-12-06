@@ -9,11 +9,13 @@ namespace VinaExam.Domain.Billing;
 /// Receivable sign convention: Charge (+), Refund (+), Discount (-), Payment (-),
 /// so <c>SUM(SignedAmount)</c> for an invoice always equals its receivable balance.
 /// </summary>
-public sealed class LedgerEntry : Entity
+public sealed class LedgerEntry : Entity, ITenantEntity
 {
     private LedgerEntry()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid InvoiceId { get; private set; }
 
@@ -84,13 +86,15 @@ public sealed class LedgerEntry : Entity
 /// Tuition invoice whose balance is backed by an immutable append-only <see cref="LedgerEntry"/> log.
 /// Protected by optimistic concurrency (<see cref="Version"/> mapped to PostgreSQL <c>xmin</c>).
 /// </summary>
-public sealed class Invoice : Entity, IAuditableEntity, IAuditLogged
+public sealed class Invoice : Entity, ITenantEntity, IAuditableEntity, IAuditLogged
 {
     private readonly List<LedgerEntry> _ledgerEntries = [];
 
     private Invoice()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public string InvoiceCode { get; private set; } = string.Empty;
 

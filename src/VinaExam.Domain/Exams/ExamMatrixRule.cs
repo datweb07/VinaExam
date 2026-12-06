@@ -3,11 +3,13 @@ using VinaExam.Domain.Questions;
 
 namespace VinaExam.Domain.Exams;
 
-public sealed class ExamMatrixRule : Entity
+public sealed class ExamMatrixRule : Entity, ITenantEntity
 {
     private ExamMatrixRule()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid ExamId { get; private set; }
 

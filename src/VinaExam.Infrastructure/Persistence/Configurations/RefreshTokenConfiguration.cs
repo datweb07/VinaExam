@@ -30,7 +30,7 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
         builder.HasIndex(rt => rt.TokenHash)
             .IsUnique();
 
-        builder.HasIndex(rt => new { rt.UserId, rt.FamilyId });
+        builder.HasIndex(rt => new { rt.TenantId, rt.UserId, rt.FamilyId });
 
         builder.HasOne(rt => rt.User)
             .WithMany()

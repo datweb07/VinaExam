@@ -14,11 +14,13 @@ public enum NotificationType
     AppealResolved = 7,
 }
 
-public sealed class Notification : Entity
+public sealed class Notification : Entity, ITenantEntity
 {
     private Notification()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid UserId { get; private set; }
 
@@ -71,11 +73,13 @@ public sealed class Notification : Entity
     }
 }
 
-public sealed class NotificationPreference : Entity
+public sealed class NotificationPreference : Entity, ITenantEntity
 {
     private NotificationPreference()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid UserId { get; private set; }
 
@@ -114,11 +118,13 @@ public sealed class NotificationPreference : Entity
 /// Transactional Outbox entry persisted atomically with domain changes and processed
 /// asynchronously by a background worker (e.g., for reliable email delivery).
 /// </summary>
-public sealed class OutboxMessage : Entity
+public sealed class OutboxMessage : Entity, IOptionalTenantEntity
 {
     private OutboxMessage()
     {
     }
+
+    public Guid? TenantId { get; private set; }
 
     public string Type { get; private set; } = string.Empty;
 

@@ -1,0 +1,108 @@
+using Microsoft.EntityFrameworkCore;
+using VinaExam.Domain.Common;
+using VinaExam.Domain.Tenancy;
+using VinaExam.Infrastructure.Persistence;
+
+namespace VinaExam.ArchitectureTests;
+
+/// <summary>
+/// Automated multi-tenancy guardrails: fails CI immediately if a new entity is added to
+/// <see cref="AppDbContext"/> without <see cref="ITenantEntity"/>/<see cref="IOptionalTenantEntity"/>
+/// and a matching global query filter, or if raw <c>.IgnoreQueryFilters()</c> leaks into Application handlers.
+/// </summary>
+public sealed class TenancyArchitectureTests
+{
+    private static readonly HashSet<Type> ApprovedGlobalEntities =
+    [
+        typeof(Tenant),
+    ];
+
+    [Fact]
+    public void EveryNonGlobalEntity_ShouldImplementTenancyInterface_AndHaveTenantQueryFilter()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql("Host=localhost;Database=vinaexam_arch_test;Username=postgres;Password=postgres")
+            .Options;
+
+        using var dbContext = new AppDbContext(options);
+        var entityTypes = dbContext.Model.GetEntityTypes().ToList();
+
+        entityTypes.Should().NotBeEmpty();
+
+        var missingInterface = new List<string>();
+        var missingFilter = new List<string>();
+
+        foreach (var entityType in entityTypes)
+        {
+            var clrType = entityType.ClrType;
+            if (ApprovedGlobalEntities.Contains(clrType))
+            {
+                continue;
+            }
+
+            var hasTenancyInterface = typeof(ITenantEntity).IsAssignableFrom(clrType)
+                || typeof(IOptionalTenantEntity).IsAssignableFrom(clrType);
+            if (!hasTenancyInterface)
+            {
+                missingInterface.Add(clrType.Name);
+            }
+
+            var filter = entityType.GetQueryFilter();
+            if (filter is null || !filter.ToString().Contains("TenantId", StringComparison.Ordinal))
+            {
+                missingFilter.Add(clrType.Name);
+            }
+        }
+
+        missingInterface.Should().BeEmpty(
+            "every DbSet entity (except approved global entities) must implement ITenantEntity or IOptionalTenantEntity");
+        missingFilter.Should().BeEmpty(
+            "every tenant-scoped entity must have an EF Core global query filter referencing TenantId");
+    }
+
+    [Fact]
+    public void ApplicationHandlers_ShouldNotCallRawIgnoreQueryFilters_OutsideSafeHelper()
+    {
+        var repoRoot = FindRepoRoot();
+        var applicationDir = Path.Combine(repoRoot, "src", "VinaExam.Application");
+        Directory.Exists(applicationDir).Should().BeTrue($"expected Application folder at '{applicationDir}'");
+
+        var approvedFileName = "TenantQueryExtensions.cs";
+        var violations = new List<string>();
+
+        foreach (var file in Directory.EnumerateFiles(applicationDir, "*.cs", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                || Path.GetFileName(file).Equals(approvedFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var content = File.ReadAllText(file);
+            if (content.Contains(".IgnoreQueryFilters(", StringComparison.Ordinal))
+            {
+                violations.Add(Path.GetRelativePath(repoRoot, file));
+            }
+        }
+
+        violations.Should().BeEmpty(
+            "Application handlers must use IncludeSoftDeletedForTenant(tenantContext) instead of raw IgnoreQueryFilters() to prevent cross-tenant leaks");
+    }
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "VinaExam.sln")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new InvalidOperationException("Could not locate VinaExam.sln upwards from test output directory.");
+    }
+}

@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Domain.Billing;
 using VinaExam.Domain.Common;
@@ -18,12 +19,13 @@ public sealed record GetInvoicesQuery : PagedRequest, IRequest<PagedResult<Invoi
 
 internal sealed class GetInvoicesQueryHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<GetInvoicesQuery, PagedResult<InvoiceSummaryDto>>
+    ICurrentUser currentUser,
+    ITenantContext tenantContext) : IRequestHandler<GetInvoicesQuery, PagedResult<InvoiceSummaryDto>>
 {
     public async Task<PagedResult<InvoiceSummaryDto>> Handle(GetInvoicesQuery request, CancellationToken cancellationToken)
     {
         var query = from inv in dbContext.Invoices.AsNoTracking()
-                    join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on inv.StudentId equals u.Id
+                    join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on inv.StudentId equals u.Id
                     select new { Invoice = inv, StudentName = u.FullName };
 
         if (currentUser.Role == UserRole.Student && currentUser.UserId.HasValue)
@@ -84,6 +86,7 @@ public sealed record GetInvoiceByIdQuery(Guid Id) : IRequest<InvoiceDetailDto>;
 internal sealed class GetInvoiceByIdQueryHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     IVietQrService vietQrService) : IRequestHandler<GetInvoiceByIdQuery, InvoiceDetailDto>
 {
     public async Task<InvoiceDetailDto> Handle(GetInvoiceByIdQuery request, CancellationToken cancellationToken)
@@ -112,7 +115,7 @@ internal sealed class GetInvoiceByIdQueryHandler(
 
         var student = await dbContext.Users
             .AsNoTracking()
-            .IgnoreQueryFilters()
+            .IncludeSoftDeletedForTenant(tenantContext)
             .Where(u => u.Id == invoice.StudentId)
             .Select(u => new { u.FullName, u.Email })
             .SingleAsync(cancellationToken);
@@ -219,6 +222,7 @@ public sealed record ApplyInvoiceDiscountCommand(Guid InvoiceId, decimal Amount,
 internal sealed class ApplyInvoiceDiscountCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     IVietQrService vietQrService,
     TimeProvider timeProvider) : IRequestHandler<ApplyInvoiceDiscountCommand, InvoiceDetailDto>
 {
@@ -232,7 +236,7 @@ internal sealed class ApplyInvoiceDiscountCommandHandler(
         invoice.ApplyDiscount(request.Amount, request.Reason, currentUser.UserId, timeProvider.GetUtcNow());
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        var student = await dbContext.Users.AsNoTracking().IgnoreQueryFilters()
+        var student = await dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext)
             .Where(u => u.Id == invoice.StudentId)
             .Select(u => new { u.FullName, u.Email })
             .SingleAsync(cancellationToken);
@@ -250,6 +254,7 @@ public sealed record RecordManualPaymentCommand(
 internal sealed class RecordManualPaymentCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     IVietQrService vietQrService,
     TimeProvider timeProvider) : IRequestHandler<RecordManualPaymentCommand, InvoiceDetailDto>
 {
@@ -280,7 +285,7 @@ internal sealed class RecordManualPaymentCommandHandler(
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        var student = await dbContext.Users.AsNoTracking().IgnoreQueryFilters()
+        var student = await dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext)
             .Where(u => u.Id == invoice.StudentId)
             .Select(u => new { u.FullName, u.Email })
             .SingleAsync(cancellationToken);
@@ -298,6 +303,7 @@ public sealed record RecordRefundCommand(
 internal sealed class RecordRefundCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     IVietQrService vietQrService,
     TimeProvider timeProvider) : IRequestHandler<RecordRefundCommand, InvoiceDetailDto>
 {
@@ -311,7 +317,7 @@ internal sealed class RecordRefundCommandHandler(
         invoice.RecordRefund(request.Amount, request.ReferenceCode, request.Reason, currentUser.UserId, timeProvider.GetUtcNow());
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        var student = await dbContext.Users.AsNoTracking().IgnoreQueryFilters()
+        var student = await dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext)
             .Where(u => u.Id == invoice.StudentId)
             .Select(u => new { u.FullName, u.Email })
             .SingleAsync(cancellationToken);

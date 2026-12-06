@@ -3,6 +3,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Users;
@@ -36,13 +37,15 @@ public sealed record ClassSessionDto(
 
 public sealed record GetClassesQuery(Guid? CourseId, Guid? TeacherId) : IRequest<IReadOnlyList<ClassGroupDto>>;
 
-internal sealed class GetClassesQueryHandler(IAppDbContext dbContext)
+internal sealed class GetClassesQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<GetClassesQuery, IReadOnlyList<ClassGroupDto>>
 {
     public async Task<IReadOnlyList<ClassGroupDto>> Handle(GetClassesQuery request, CancellationToken cancellationToken)
     {
         var query = from c in dbContext.ClassGroups.AsNoTracking()
-                    join t in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on c.TeacherId equals t.Id
+                    join t in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on c.TeacherId equals t.Id
                     select new { Class = c, TeacherName = t.FullName, CourseName = c.Course.Name };
 
         if (request.CourseId.HasValue)
@@ -95,7 +98,9 @@ internal sealed class CreateClassGroupCommandValidator : AbstractValidator<Creat
     }
 }
 
-internal sealed class CreateClassGroupCommandHandler(IAppDbContext dbContext)
+internal sealed class CreateClassGroupCommandHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<CreateClassGroupCommand, ClassGroupDto>
 {
     public async Task<ClassGroupDto> Handle(CreateClassGroupCommand request, CancellationToken cancellationToken)
@@ -109,7 +114,7 @@ internal sealed class CreateClassGroupCommandHandler(IAppDbContext dbContext)
             ?? throw new NotFoundException($"Teacher '{request.TeacherId}' was not found.");
 
         var normalizedCode = request.Code.Trim().ToUpperInvariant();
-        if (await dbContext.ClassGroups.IgnoreQueryFilters().AnyAsync(c => c.Code == normalizedCode, cancellationToken))
+        if (await dbContext.ClassGroups.IncludeSoftDeletedForTenant(tenantContext).AnyAsync(c => c.Code == normalizedCode, cancellationToken))
         {
             throw new ConflictException($"Class with code '{normalizedCode}' already exists.");
         }

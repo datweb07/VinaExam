@@ -20,6 +20,17 @@ internal sealed class CurrentUser(IHttpContextAccessor httpContextAccessor) : IC
         }
     }
 
+    public Guid? TenantId
+    {
+        get
+        {
+            var raw = Principal?.FindFirstValue(JwtTokenService.TenantIdClaimType);
+            return Guid.TryParse(raw, out var id) ? id : null;
+        }
+    }
+
+    public string? TenantSlug => Principal?.FindFirstValue(JwtTokenService.TenantSlugClaimType);
+
     public string? Email =>
         Principal?.FindFirstValue(JwtRegisteredClaimNames.Email)
         ?? Principal?.FindFirstValue(ClaimTypes.Email);

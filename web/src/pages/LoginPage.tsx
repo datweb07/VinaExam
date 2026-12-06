@@ -1,11 +1,11 @@
 import { AlertCircle, Eye, EyeOff, GraduationCap, Moon, Sun } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { defaultRouteForRole } from '../components/RoleGuard';
 import { Button, Card, IconButton, Input } from '../components/ui';
 import { useLocale } from '../i18n/useLocale';
-import { extractErrorMessage, extractFieldErrors } from '../lib/api';
+import { extractErrorMessage, extractFieldErrors, resolveTenantSlugFromLocation } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/cn';
 import { useTheme } from '../lib/theme';
@@ -16,7 +16,11 @@ export function LoginPage() {
   const { locale, to, switchLocale } = useLocale();
   const { resolvedTheme, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const { tenantSlug: routeTenantSlug } = useParams<{ tenantSlug?: string }>();
 
+  const [tenantSlug, setTenantSlug] = useState(
+    () => routeTenantSlug?.toLowerCase() || resolveTenantSlugFromLocation()
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -44,7 +48,7 @@ export function LoginPage() {
     setFieldErrors({});
     setLoading(true);
     try {
-      const user = await login(email.trim(), password);
+      const user = await login(email.trim(), password, tenantSlug.trim() || 'default');
       navigate(to(defaultRouteForRole(user.role)), { replace: true });
     } catch (err) {
       const mapped = extractFieldErrors(err);
@@ -100,6 +104,14 @@ export function LoginPage() {
           </div>
 
           <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
+            <Input
+              label={locale === 'en' ? 'Center / Organization code' : 'Mã trung tâm'}
+              type="text"
+              placeholder="default"
+              value={tenantSlug}
+              onChange={(e) => setTenantSlug(e.target.value.toLowerCase())}
+            />
+
             <Input
               label={t('auth.email')}
               type="email"

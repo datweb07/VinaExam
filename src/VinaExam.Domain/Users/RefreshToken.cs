@@ -6,11 +6,13 @@ namespace VinaExam.Domain.Users;
 /// Persisted refresh token supporting rotation and reuse detection.
 /// Only the SHA-256 hash of the opaque token is stored; raw tokens are returned to the client once.
 /// </summary>
-public sealed class RefreshToken : Entity
+public sealed class RefreshToken : Entity, IOptionalTenantEntity
 {
     private RefreshToken()
     {
     }
+
+    public Guid? TenantId { get; private set; }
 
     public Guid UserId { get; private set; }
 

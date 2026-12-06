@@ -2,11 +2,13 @@ using VinaExam.Domain.Common;
 
 namespace VinaExam.Domain.Billing;
 
-public sealed class InvoiceInstallment : Entity, IAuditableEntity
+public sealed class InvoiceInstallment : Entity, ITenantEntity, IAuditableEntity
 {
     private InvoiceInstallment()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid InvoiceId { get; private set; }
 
@@ -96,11 +98,13 @@ public sealed class InvoiceInstallment : Entity, IAuditableEntity
 /// <summary>
 /// Two-step refund approval workflow: request -> admin approval -> compensating Refund ledger entry.
 /// </summary>
-public sealed class RefundApprovalRequest : Entity, IAuditableEntity, IAuditLogged
+public sealed class RefundApprovalRequest : Entity, ITenantEntity, IAuditableEntity, IAuditLogged
 {
     private RefundApprovalRequest()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid InvoiceId { get; private set; }
 

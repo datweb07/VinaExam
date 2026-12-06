@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Questions;
 
@@ -49,14 +50,16 @@ internal sealed class CreateSubjectCommandValidator : AbstractValidator<CreateSu
     }
 }
 
-internal sealed class CreateSubjectCommandHandler(IAppDbContext dbContext)
+internal sealed class CreateSubjectCommandHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<CreateSubjectCommand, SubjectDto>
 {
     public async Task<SubjectDto> Handle(CreateSubjectCommand request, CancellationToken cancellationToken)
     {
         var normalizedCode = Subject.NormalizeCode(request.Code);
         var exists = await dbContext.Subjects
-            .IgnoreQueryFilters()
+            .IncludeSoftDeletedForTenant(tenantContext)
             .AnyAsync(s => s.Code == normalizedCode, cancellationToken);
 
         if (exists)

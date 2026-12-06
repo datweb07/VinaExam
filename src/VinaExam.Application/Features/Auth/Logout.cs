@@ -19,6 +19,7 @@ internal sealed class LogoutCommandHandler(
     IAppDbContext dbContext,
     ITokenService tokenService,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     TimeProvider timeProvider) : IRequestHandler<LogoutCommand>
 {
     public async Task Handle(LogoutCommand request, CancellationToken cancellationToken)
@@ -26,18 +27,35 @@ internal sealed class LogoutCommandHandler(
         var now = timeProvider.GetUtcNow();
         var hash = tokenService.HashToken(request.RefreshToken);
 
-        var token = await dbContext.RefreshTokens
-            .Include(rt => rt.User)
-            .SingleOrDefaultAsync(rt => rt.TokenHash == hash, cancellationToken);
+        RefreshToken? token;
+        using (tenantContext.BeginBypassScope("Logout refresh token lookup by SHA-256 hash"))
+        {
+            token = await dbContext.RefreshTokens
+                .Include(rt => rt.User)
+                .SingleOrDefaultAsync(rt => rt.TokenHash == hash, cancellationToken);
+        }
 
         if (token is null || token.IsRevoked)
         {
             return; // Idempotent logout.
         }
 
-        var familyTokens = await dbContext.RefreshTokens
-            .Where(rt => rt.FamilyId == token.FamilyId && rt.RevokedAt == null)
-            .ToListAsync(cancellationToken);
+        if (token.TenantId.HasValue)
+        {
+            tenantContext.SetTenant(token.TenantId.Value);
+        }
+        else
+        {
+            tenantContext.ClearTenant();
+        }
+
+        List<RefreshToken> familyTokens;
+        using (tenantContext.BeginBypassScope("Revoke refresh token family on logout"))
+        {
+            familyTokens = await dbContext.RefreshTokens
+                .Where(rt => rt.FamilyId == token.FamilyId && rt.RevokedAt == null)
+                .ToListAsync(cancellationToken);
+        }
 
         foreach (var active in familyTokens)
         {

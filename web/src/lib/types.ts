@@ -1,4 +1,4 @@
-export type UserRole = 'Admin' | 'Teacher' | 'Student' | 'Parent';
+export type UserRole = 'SuperAdmin' | 'Admin' | 'Teacher' | 'Student' | 'Parent';
 
 export interface AuthUser {
   id: string;
@@ -6,6 +6,8 @@ export interface AuthUser {
   fullName: string;
   role: UserRole;
   avatarUrl?: string | null;
+  tenantId?: string | null;
+  tenantSlug?: string | null;
 }
 
 export interface UserDto {

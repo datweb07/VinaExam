@@ -7,7 +7,9 @@ namespace VinaExam.Infrastructure.Storage;
 /// Local filesystem fake/dev implementation of <see cref="IFileStorageService"/>.
 /// Used when <c>Storage:Provider = Local</c> so the project runs completely offline in Docker.
 /// </summary>
-internal sealed class LocalFileStorageService(IOptions<StorageOptions> options) : IFileStorageService
+internal sealed class LocalFileStorageService(
+    IOptions<StorageOptions> options,
+    ITenantContext tenantContext) : IFileStorageService
 {
     private readonly StorageOptions _options = options.Value;
 
@@ -19,10 +21,11 @@ internal sealed class LocalFileStorageService(IOptions<StorageOptions> options) 
         CancellationToken cancellationToken = default)
     {
         var safeFolder = SanitizeSegment(folder);
+        var tenantPrefix = GetTenantPrefix();
         var ext = Path.GetExtension(fileName);
         var storedName = $"{Guid.NewGuid():N}{ext}";
         var rootPath = Path.GetFullPath(_options.LocalBasePath);
-        var targetDir = Path.Combine(rootPath, safeFolder);
+        var targetDir = Path.Combine(rootPath, tenantPrefix, safeFolder);
         Directory.CreateDirectory(targetDir);
 
         var fullPath = Path.Combine(targetDir, storedName);
@@ -31,7 +34,7 @@ internal sealed class LocalFileStorageService(IOptions<StorageOptions> options) 
             await content.CopyToAsync(fs, cancellationToken);
         }
 
-        var publicId = $"{safeFolder}/{storedName}";
+        var publicId = $"{tenantPrefix.Replace('\\', '/')}/{safeFolder}/{storedName}";
         var baseUrl = _options.PublicBaseUrl.TrimEnd('/');
         return new StoredFileResult($"{baseUrl}/{publicId}", publicId);
     }
@@ -43,6 +46,13 @@ internal sealed class LocalFileStorageService(IOptions<StorageOptions> options) 
             return Task.CompletedTask;
         }
 
+        var expectedPrefix = $"{GetTenantPrefix().Replace('\\', '/')}/";
+        if (!tenantContext.IsBypassed
+            && !publicId.StartsWith(expectedPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new VinaExam.Domain.Common.ForbiddenException("Cannot delete files belonging to another tenant.");
+        }
+
         var rootPath = Path.GetFullPath(_options.LocalBasePath);
         var fullPath = Path.GetFullPath(Path.Combine(rootPath, publicId));
         if (fullPath.StartsWith(rootPath, StringComparison.OrdinalIgnoreCase) && File.Exists(fullPath))
@@ -52,6 +62,11 @@ internal sealed class LocalFileStorageService(IOptions<StorageOptions> options) 
 
         return Task.CompletedTask;
     }
+
+    private string GetTenantPrefix() =>
+        tenantContext.CurrentTenantId.HasValue
+            ? Path.Combine("tenants", tenantContext.CurrentTenantId.Value.ToString("N"))
+            : "platform";
 
     private static string SanitizeSegment(string value)
     {

@@ -13,6 +13,7 @@ using VinaExam.Infrastructure.Persistence;
 using VinaExam.Infrastructure.Persistence.Interceptors;
 using VinaExam.Infrastructure.Persistence.Seeding;
 using VinaExam.Infrastructure.Storage;
+using VinaExam.Infrastructure.Tenancy;
 
 namespace VinaExam.Infrastructure;
 
@@ -64,12 +65,17 @@ public static class DependencyInjection
         services.AddHostedService<OutboxEmailWorker>();
         services.AddHostedService<OverdueInvoiceReminderWorker>();
 
-        services.AddSingleton<IFileStorageService>(sp =>
+        services.AddDataProtection();
+        services.AddScoped<ITenantContext, TenantContext>();
+        services.AddSingleton<ITenantSecretProtector, TenantSecretProtector>();
+
+        services.AddScoped<IFileStorageService>(sp =>
         {
             var storageOptions = sp.GetRequiredService<IOptions<StorageOptions>>();
+            var tenantContext = sp.GetRequiredService<ITenantContext>();
             return string.Equals(storageOptions.Value.Provider, "Cloudinary", StringComparison.OrdinalIgnoreCase)
-                ? new CloudinaryFileStorageService(storageOptions)
-                : new LocalFileStorageService(storageOptions);
+                ? new CloudinaryFileStorageService(storageOptions, tenantContext)
+                : new LocalFileStorageService(storageOptions, tenantContext);
         });
         services.AddSingleton<IQuestionImportParser, QuestionImportParser>();
 
@@ -77,6 +83,7 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHasher, AspNetPasswordHasher>();
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddScoped<AuditableEntityInterceptor>();
+        services.AddScoped<TenantSaveChangesInterceptor>();
         services.AddScoped<DevDataSeeder>();
 
         // The connection string is resolved lazily (per DbContext creation), so tests and hosting
@@ -97,7 +104,11 @@ public static class DependencyInjection
                 npgsql.CommandTimeout(dbOptions.CommandTimeoutSeconds);
             });
 
-            options.AddInterceptors(serviceProvider.GetRequiredService<AuditableEntityInterceptor>());
+            // AuditableEntityInterceptor runs first (may add AuditLog entries);
+            // TenantSaveChangesInterceptor runs second so both domain entities and AuditLogs receive TenantId.
+            options.AddInterceptors(
+                serviceProvider.GetRequiredService<AuditableEntityInterceptor>(),
+                serviceProvider.GetRequiredService<TenantSaveChangesInterceptor>());
             options.EnableSensitiveDataLogging(dbOptions.EnableSensitiveDataLogging);
         });
 

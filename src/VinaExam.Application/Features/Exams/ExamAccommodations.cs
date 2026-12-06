@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Users;
@@ -10,7 +11,9 @@ namespace VinaExam.Application.Features.Exams;
 
 public sealed record GetExamAccommodationsQuery(Guid ExamId) : IRequest<IReadOnlyList<ExamAccommodationDto>>;
 
-internal sealed class GetExamAccommodationsQueryHandler(IAppDbContext dbContext)
+internal sealed class GetExamAccommodationsQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<GetExamAccommodationsQuery, IReadOnlyList<ExamAccommodationDto>>
 {
     public async Task<IReadOnlyList<ExamAccommodationDto>> Handle(
@@ -18,7 +21,7 @@ internal sealed class GetExamAccommodationsQueryHandler(IAppDbContext dbContext)
         CancellationToken cancellationToken) =>
         await (
             from a in dbContext.ExamAccommodations.AsNoTracking()
-            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on a.StudentId equals u.Id
+            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on a.StudentId equals u.Id
             where a.ExamId == request.ExamId
             orderby u.FullName
             select new ExamAccommodationDto(

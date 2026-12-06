@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Features.Auth;
+using VinaExam.Domain.Tenancy;
 
 namespace VinaExam.Infrastructure.BackgroundServices;
 
@@ -62,40 +63,57 @@ internal sealed partial class OutboxEmailWorker(
     internal async Task ProcessBatchAsync(CancellationToken cancellationToken)
     {
         using var scope = scopeFactory.CreateScope();
+        var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
         var dbContext = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
 
-        var pending = await dbContext.OutboxMessages
-            .Where(m => m.ProcessedAt == null && m.Attempts < MaxAttempts && m.Type == EmailOutboxPayload.OutboxType)
-            .OrderBy(m => m.OccurredAt)
-            .Take(20)
-            .ToListAsync(cancellationToken);
-
-        if (pending.Count == 0)
+        // Explicit bypass: OutboxEmailWorker dispatches platform + active tenant emails across all tenants.
+        using (tenantContext.BeginBypassScope("OutboxEmailWorker cross-tenant email dispatch"))
         {
-            return;
-        }
+            var suspendedTenantIds = (await dbContext.Tenants
+                .AsNoTracking()
+                .Where(t => t.Status == TenantStatus.Suspended)
+                .Select(t => t.Id)
+                .ToListAsync(cancellationToken))
+                .ToHashSet();
 
-        foreach (var message in pending)
-        {
-            try
+            var pending = await dbContext.OutboxMessages
+                .Where(m => m.ProcessedAt == null && m.Attempts < MaxAttempts && m.Type == EmailOutboxPayload.OutboxType)
+                .OrderBy(m => m.OccurredAt)
+                .Take(20)
+                .ToListAsync(cancellationToken);
+
+            if (pending.Count == 0)
             {
-                var payload = JsonSerializer.Deserialize<EmailOutboxPayload>(message.PayloadJson);
-                if (payload is null || string.IsNullOrWhiteSpace(payload.ToEmail))
+                return;
+            }
+
+            foreach (var message in pending)
+            {
+                if (message.TenantId.HasValue && suspendedTenantIds.Contains(message.TenantId.Value))
                 {
-                    message.RecordFailure("Invalid email outbox payload.");
                     continue;
                 }
 
-                await emailSender.SendAsync(payload.ToEmail, payload.Subject, payload.HtmlBody, cancellationToken);
-                message.MarkProcessed(timeProvider.GetUtcNow());
-            }
-            catch (Exception ex)
-            {
-                LogDispatchError(logger, ex, message.Id, message.Attempts + 1);
-                message.RecordFailure(ex.Message);
-            }
-        }
+                try
+                {
+                    var payload = JsonSerializer.Deserialize<EmailOutboxPayload>(message.PayloadJson);
+                    if (payload is null || string.IsNullOrWhiteSpace(payload.ToEmail))
+                    {
+                        message.RecordFailure("Invalid email outbox payload.");
+                        continue;
+                    }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+                    await emailSender.SendAsync(payload.ToEmail, payload.Subject, payload.HtmlBody, cancellationToken);
+                    message.MarkProcessed(timeProvider.GetUtcNow());
+                }
+                catch (Exception ex)
+                {
+                    LogDispatchError(logger, ex, message.Id, message.Attempts + 1);
+                    message.RecordFailure(ex.Message);
+                }
+            }
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
     }
 }

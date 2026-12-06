@@ -2,11 +2,13 @@ using VinaExam.Domain.Common;
 
 namespace VinaExam.Domain.Lms;
 
-public sealed class Course : Entity, IAuditableEntity, ISoftDeletable
+public sealed class Course : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable
 {
     private Course()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public string Code { get; private set; } = string.Empty;
 
@@ -61,11 +63,13 @@ public sealed class Course : Entity, IAuditableEntity, ISoftDeletable
     }
 }
 
-public sealed class Classroom : Entity, IAuditableEntity, ISoftDeletable
+public sealed class Classroom : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable
 {
     private Classroom()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public string Code { get; private set; } = string.Empty;
 
@@ -106,7 +110,7 @@ public sealed class Classroom : Entity, IAuditableEntity, ISoftDeletable
     }
 }
 
-public sealed class ClassGroup : Entity, IAuditableEntity, ISoftDeletable, IAuditLogged
+public sealed class ClassGroup : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable, IAuditLogged
 {
     private readonly List<ClassSession> _sessions = [];
     private readonly List<Enrollment> _enrollments = [];
@@ -114,6 +118,8 @@ public sealed class ClassGroup : Entity, IAuditableEntity, ISoftDeletable, IAudi
     private ClassGroup()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid CourseId { get; private set; }
 
@@ -184,11 +190,13 @@ public sealed class ClassGroup : Entity, IAuditableEntity, ISoftDeletable, IAudi
     }
 }
 
-public sealed class ClassSession : Entity, IAuditableEntity, ISoftDeletable
+public sealed class ClassSession : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable
 {
     private ClassSession()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid ClassGroupId { get; private set; }
 
@@ -246,11 +254,13 @@ public sealed class ClassSession : Entity, IAuditableEntity, ISoftDeletable
     }
 }
 
-public sealed class Enrollment : Entity, IAuditableEntity, IAuditLogged
+public sealed class Enrollment : Entity, ITenantEntity, IAuditableEntity, IAuditLogged
 {
     private Enrollment()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid ClassGroupId { get; private set; }
 
@@ -305,11 +315,13 @@ public sealed class Enrollment : Entity, IAuditableEntity, IAuditLogged
     public void Complete() => Status = EnrollmentStatus.Completed;
 }
 
-public sealed class AttendanceRecord : Entity, IAuditableEntity
+public sealed class AttendanceRecord : Entity, ITenantEntity, IAuditableEntity
 {
     private AttendanceRecord()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid ClassSessionId { get; private set; }
 
@@ -345,11 +357,13 @@ public sealed class AttendanceRecord : Entity, IAuditableEntity
     }
 }
 
-public sealed class ProgressGrade : Entity, IAuditableEntity, IAuditLogged
+public sealed class ProgressGrade : Entity, ITenantEntity, IAuditableEntity, IAuditLogged
 {
     private ProgressGrade()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid ClassGroupId { get; private set; }
 
@@ -421,11 +435,13 @@ public sealed class ProgressGrade : Entity, IAuditableEntity, IAuditLogged
     }
 }
 
-public sealed class ParentStudentLink : Entity, IAuditableEntity
+public sealed class ParentStudentLink : Entity, ITenantEntity, IAuditableEntity
 {
     private ParentStudentLink()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid ParentId { get; private set; }
 

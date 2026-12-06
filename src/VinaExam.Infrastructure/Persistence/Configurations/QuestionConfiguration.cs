@@ -28,8 +28,8 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
         builder.Property(q => q.MetadataJson).HasMaxLength(4000);
 
         // Hot index for exam matrix generation: filter by (SubjectId, TopicId, Difficulty).
-        builder.HasIndex(q => new { q.SubjectId, q.TopicId, q.Difficulty });
-        builder.HasIndex(q => q.CreatedByTeacherId);
+        builder.HasIndex(q => new { q.TenantId, q.SubjectId, q.TopicId, q.Difficulty });
+        builder.HasIndex(q => new { q.TenantId, q.CreatedByTeacherId });
 
         builder.HasOne(q => q.Subject)
             .WithMany()
@@ -59,6 +59,6 @@ internal sealed class QuestionOptionConfiguration : IEntityTypeConfiguration<Que
 
         builder.Property(o => o.Content).HasMaxLength(1000).IsRequired();
 
-        builder.HasIndex(o => new { o.QuestionId, o.DisplayOrder });
+        builder.HasIndex(o => new { o.TenantId, o.QuestionId, o.DisplayOrder });
     }
 }

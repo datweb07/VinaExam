@@ -8,7 +8,7 @@ public sealed record GeneratedRefreshToken(string RawToken, string TokenHash, Da
 
 public interface ITokenService
 {
-    AccessTokenResult GenerateAccessToken(User user);
+    AccessTokenResult GenerateAccessToken(User user, string? tenantSlug = null);
 
     GeneratedRefreshToken GenerateRefreshToken();
 

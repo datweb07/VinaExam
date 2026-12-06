@@ -2,13 +2,15 @@ using VinaExam.Domain.Common;
 
 namespace VinaExam.Domain.Questions;
 
-public sealed class Subject : Entity, IAuditableEntity, ISoftDeletable
+public sealed class Subject : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable
 {
     private readonly List<Topic> _topics = [];
 
     private Subject()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public string Code { get; private set; } = string.Empty;
 

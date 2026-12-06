@@ -1,0 +1,35 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using VinaExam.Domain.Tenancy;
+
+namespace VinaExam.Infrastructure.Persistence.Configurations;
+
+internal sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
+{
+    public void Configure(EntityTypeBuilder<Tenant> builder)
+    {
+        builder.ToTable("Tenants");
+        builder.HasKey(t => t.Id);
+
+        builder.Property(t => t.Name).HasMaxLength(200).IsRequired();
+        builder.Property(t => t.Slug).HasMaxLength(64).IsRequired();
+        builder.Property(t => t.Status).HasConversion<string>().HasMaxLength(24).IsRequired();
+        builder.Property(t => t.LogoUrl).HasMaxLength(500);
+        builder.Property(t => t.AccentColor).HasMaxLength(32);
+        builder.Property(t => t.Timezone).HasMaxLength(64).IsRequired();
+        builder.Property(t => t.DefaultLocale).HasMaxLength(8).IsRequired();
+        builder.Property(t => t.ContactEmail).HasMaxLength(256);
+        builder.Property(t => t.ContactPhone).HasMaxLength(32);
+        builder.Property(t => t.FromName).HasMaxLength(120);
+        builder.Property(t => t.AllowedSelfRegRoles).HasMaxLength(120).IsRequired();
+        builder.Property(t => t.AllowedEmailDomains).HasMaxLength(500);
+        builder.Property(t => t.VietQrBankCode).HasMaxLength(32);
+        builder.Property(t => t.VietQrAccountNumber).HasMaxLength(64);
+        builder.Property(t => t.VietQrAccountName).HasMaxLength(200);
+        builder.Property(t => t.VietQrTemplate).HasMaxLength(32);
+        builder.Property(t => t.SePayApiKeyEncrypted).HasMaxLength(1024);
+
+        builder.HasIndex(t => t.Slug).IsUnique();
+        builder.HasIndex(t => t.Status);
+    }
+}

@@ -26,10 +26,39 @@ export const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+export function resolveTenantSlugFromLocation(pathname = window.location.pathname, hostname = window.location.hostname): string {
+  const pathMatch = pathname.match(/^\/t\/([a-z0-9-]+)(?:\/|$)/i);
+  if (pathMatch?.[1]) {
+    return pathMatch[1].toLowerCase();
+  }
+
+  const host = hostname.toLowerCase();
+  const isLocalOrPaaS =
+    host === 'localhost' ||
+    /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
+    host.endsWith('.onrender.com') ||
+    host.endsWith('.vercel.app');
+
+  if (!isLocalOrPaaS) {
+    const parts = host.split('.').filter(Boolean);
+    if (parts.length >= 3 && parts[0] !== 'www' && parts[0] !== 'api') {
+      return parts[0];
+    }
+  }
+
+  return 'default';
+}
+
 api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const auth = getStoredAuth();
   if (auth?.accessToken && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${auth.accessToken}`;
+  }
+  if (!config.headers['X-Tenant-Slug']) {
+    const slug = auth?.user?.tenantSlug || resolveTenantSlugFromLocation();
+    if (slug && auth?.user?.role !== 'SuperAdmin') {
+      config.headers['X-Tenant-Slug'] = slug;
+    }
   }
   return config;
 });

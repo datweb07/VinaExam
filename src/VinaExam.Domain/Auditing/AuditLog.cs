@@ -5,11 +5,13 @@ namespace VinaExam.Domain.Auditing;
 /// <summary>
 /// Append-only record of sensitive domain mutations and security events (login, password change, token reuse).
 /// </summary>
-public sealed class AuditLog : Entity
+public sealed class AuditLog : Entity, IOptionalTenantEntity
 {
     private AuditLog()
     {
     }
+
+    public Guid? TenantId { get; private set; }
 
     public Guid? UserId { get; private set; }
 

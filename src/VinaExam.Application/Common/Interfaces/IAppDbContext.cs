@@ -7,6 +7,7 @@ using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Questions;
+using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
 
 namespace VinaExam.Application.Common.Interfaces;
@@ -17,6 +18,8 @@ namespace VinaExam.Application.Common.Interfaces;
 /// </summary>
 public interface IAppDbContext
 {
+    DbSet<Tenant> Tenants { get; }
+
     DbSet<User> Users { get; }
 
     DbSet<RefreshToken> RefreshTokens { get; }

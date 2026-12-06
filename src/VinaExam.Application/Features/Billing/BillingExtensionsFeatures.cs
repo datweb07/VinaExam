@@ -3,6 +3,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Billing;
 using VinaExam.Domain.Common;
 
@@ -118,7 +119,9 @@ public sealed record FinancialSummaryDto(
 
 public sealed record GetFinancialSummaryQuery : IRequest<FinancialSummaryDto>;
 
-internal sealed class GetFinancialSummaryQueryHandler(IAppDbContext dbContext)
+internal sealed class GetFinancialSummaryQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<GetFinancialSummaryQuery, FinancialSummaryDto>
 {
     public async Task<FinancialSummaryDto> Handle(GetFinancialSummaryQuery request, CancellationToken cancellationToken)
@@ -160,7 +163,7 @@ internal sealed class GetFinancialSummaryQueryHandler(IAppDbContext dbContext)
             })
             .ToList();
 
-        var classNames = await dbContext.ClassGroups.AsNoTracking().IgnoreQueryFilters()
+        var classNames = await dbContext.ClassGroups.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext)
             .ToDictionaryAsync(c => c.Id, c => c.Name, cancellationToken);
 
         var byClass = invoices
@@ -207,7 +210,9 @@ public sealed record RefundApprovalRequestDto(
 public sealed record GetRefundApprovalRequestsQuery(RefundRequestStatus? Status = null)
     : IRequest<IReadOnlyList<RefundApprovalRequestDto>>;
 
-internal sealed class GetRefundApprovalRequestsQueryHandler(IAppDbContext dbContext)
+internal sealed class GetRefundApprovalRequestsQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<GetRefundApprovalRequestsQuery, IReadOnlyList<RefundApprovalRequestDto>>
 {
     public async Task<IReadOnlyList<RefundApprovalRequestDto>> Handle(
@@ -217,7 +222,7 @@ internal sealed class GetRefundApprovalRequestsQueryHandler(IAppDbContext dbCont
         var query =
             from req in dbContext.RefundApprovalRequests.AsNoTracking()
             join inv in dbContext.Invoices.AsNoTracking() on req.InvoiceId equals inv.Id
-            join u in dbContext.Users.AsNoTracking().IgnoreQueryFilters() on inv.StudentId equals u.Id
+            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on inv.StudentId equals u.Id
             select new { Request = req, inv.InvoiceCode, StudentName = u.FullName };
 
         if (request.Status.HasValue)
@@ -248,7 +253,8 @@ public sealed record SubmitRefundApprovalRequestCommand(Guid InvoiceId, decimal 
 
 internal sealed class SubmitRefundApprovalRequestCommandHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<SubmitRefundApprovalRequestCommand, RefundApprovalRequestDto>
+    ICurrentUser currentUser,
+    ITenantContext tenantContext) : IRequestHandler<SubmitRefundApprovalRequestCommand, RefundApprovalRequestDto>
 {
     public async Task<RefundApprovalRequestDto> Handle(
         SubmitRefundApprovalRequestCommand request,
@@ -269,7 +275,7 @@ internal sealed class SubmitRefundApprovalRequestCommandHandler(
         dbContext.RefundApprovalRequests.Add(entity);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        var studentName = await dbContext.Users.AsNoTracking().IgnoreQueryFilters()
+        var studentName = await dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext)
             .Where(u => u.Id == invoice.StudentId)
             .Select(u => u.FullName)
             .SingleAsync(cancellationToken);

@@ -23,11 +23,11 @@ internal sealed class ExamAttemptConfiguration : IEntityTypeConfiguration<ExamAt
 
         // Provider-independent single-active-attempt guarantee:
         // ActiveSlot == Guid.Empty while InProgress; set to Id once finalized.
-        builder.HasIndex(a => new { a.ExamId, a.StudentId, a.ActiveSlot }).IsUnique();
+        builder.HasIndex(a => new { a.TenantId, a.ExamId, a.StudentId, a.ActiveSlot }).IsUnique();
 
         // Hot index for AutoSubmitExpiredAttemptsWorker.
-        builder.HasIndex(a => new { a.Status, a.ExpiresAt });
-        builder.HasIndex(a => new { a.ExamId, a.Status });
+        builder.HasIndex(a => new { a.TenantId, a.Status, a.ExpiresAt });
+        builder.HasIndex(a => new { a.TenantId, a.ExamId, a.Status });
 
         builder.HasOne(a => a.Exam)
             .WithMany()
@@ -65,7 +65,7 @@ internal sealed class AttemptQuestionConfiguration : IEntityTypeConfiguration<At
         builder.Property(q => q.Points).HasPrecision(10, 2);
         builder.Property(q => q.OptionOrderCsv).HasMaxLength(1000).IsRequired();
 
-        builder.HasIndex(q => new { q.AttemptId, q.QuestionId }).IsUnique();
+        builder.HasIndex(q => new { q.TenantId, q.AttemptId, q.QuestionId }).IsUnique();
 
         builder.HasOne(q => q.Question)
             .WithMany()
@@ -86,7 +86,7 @@ internal sealed class AttemptAnswerConfiguration : IEntityTypeConfiguration<Atte
         builder.Property(a => a.TeacherComment).HasMaxLength(2000);
         builder.Property(a => a.EarnedPoints).HasPrecision(10, 2);
 
-        builder.HasIndex(a => new { a.AttemptId, a.QuestionId }).IsUnique();
+        builder.HasIndex(a => new { a.TenantId, a.AttemptId, a.QuestionId }).IsUnique();
     }
 }
 
@@ -104,7 +104,7 @@ internal sealed class SuspiciousActivityLogConfiguration : IEntityTypeConfigurat
 
         builder.Property(s => s.Details).HasMaxLength(500);
 
-        builder.HasIndex(s => new { s.AttemptId, s.OccurredAt });
+        builder.HasIndex(s => new { s.TenantId, s.AttemptId, s.OccurredAt });
     }
 }
 
@@ -125,7 +125,7 @@ internal sealed class GradeAppealConfiguration : IEntityTypeConfiguration<GradeA
         builder.Property(a => a.OriginalScore).HasPrecision(10, 2);
         builder.Property(a => a.AdjustedScore).HasPrecision(10, 2);
 
-        builder.HasIndex(a => new { a.Status, a.CreatedAt });
-        builder.HasIndex(a => a.AttemptId);
+        builder.HasIndex(a => new { a.TenantId, a.Status, a.CreatedAt });
+        builder.HasIndex(a => new { a.TenantId, a.AttemptId });
     }
 }

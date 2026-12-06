@@ -16,8 +16,8 @@ Script: [`loadtests/exam-submit-200vus.js`](../loadtests/exam-submit-200vus.js)
 # (hoặc đặt biến môi trường RateLimiting__AuthPermitLimit=1000 cho service api)
 docker compose up -d
 
-# 2. Chạy k6 (cài đặt: winget install k6)
-k6 run -e BASE_URL=http://localhost:8080 loadtests/exam-submit-200vus.js
+# 2. Chạy k6 (cài đặt: winget install k6) — hỗ trợ biến TENANT_SLUG (mặc định: default)
+k6 run -e BASE_URL=http://localhost:8080 -e TENANT_SLUG=default loadtests/exam-submit-200vus.js
 ```
 
 ## Ngưỡng mục tiêu (Thresholds)
@@ -25,12 +25,10 @@ k6 run -e BASE_URL=http://localhost:8080 loadtests/exam-submit-200vus.js
 - `http_req_duration{step:submit}`: `p(95) < 1500ms`
 - Không có lỗi `500`, không có deadlock, không có attempt bị chấm trùng.
 
-## Kết quả ghi nhận
-*(Chạy script trên máy cá nhân khi bật Docker Desktop rồi điền bảng kết quả thực tế vào đây trước khi nộp CV)*
+## Kết quả ghi nhận (Trước & Sau Multi-Tenant)
+*(Chạy script trên máy cá nhân khi bật Docker Desktop rồi điền bảng so sánh thực tế vào đây)*
 
-| Tham số | Giá trị |
-| --- | --- |
-| VUs | 200 |
-| Môi trường | Docker Compose (API + SQL Server 2022) |
-| `http_req_failed` | *(chưa chạy)* |
-| `submit` p95 / p99 | *(chưa chạy)* |
+| Phiên bản | VUs | Môi trường | `http_req_failed` | `submit` p95 / p99 | Ghi chú index |
+| --- | --- | --- | --- | --- | --- |
+| Single-tenant | 200 | Docker Compose (API + PostgreSQL 16) | *(chưa chạy)* | *(chưa chạy)* | Index cũ không có `TenantId` |
+| Multi-tenant (GĐ 17a) | 200 | Docker Compose (API + PostgreSQL 16) | *(chưa chạy)* | *(chưa chạy)* | Toàn bộ index đặt `TenantId` đứng đầu (`(TenantId, ExamId, StudentId, ActiveSlot)`, `(TenantId, ExamId, Status)`) |

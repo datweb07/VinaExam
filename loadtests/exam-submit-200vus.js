@@ -10,6 +10,7 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
+const TENANT_SLUG = __ENV.TENANT_SLUG || 'default';
 const ADMIN_EMAIL = __ENV.ADMIN_EMAIL || 'admin@vinaexam.vn';
 const ADMIN_PASSWORD = __ENV.ADMIN_PASSWORD || 'Admin@123';
 const STUDENT_COUNT = Number(__ENV.VUS || 200);
@@ -33,8 +34,8 @@ export function setup() {
   // 1. Log in as Admin to fetch a published exam and provision load-test student accounts.
   const loginRes = http.post(
     `${BASE_URL}/api/v1/auth/login`,
-    JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
-    { headers: { 'Content-Type': 'application/json' } }
+    JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD, tenantSlug: TENANT_SLUG }),
+    { headers: { 'Content-Type': 'application/json', 'X-Tenant-Slug': TENANT_SLUG } }
   );
   check(loginRes, { 'admin login ok': (r) => r.status === 200 });
   const adminToken = loginRes.json('accessToken');
@@ -73,8 +74,8 @@ export default function (data) {
   // 1. Student login
   const loginRes = http.post(
     `${BASE_URL}/api/v1/auth/login`,
-    JSON.stringify({ email: student.email, password: student.password }),
-    { headers: { 'Content-Type': 'application/json' }, tags: { step: 'login' } }
+    JSON.stringify({ email: student.email, password: student.password, tenantSlug: TENANT_SLUG }),
+    { headers: { 'Content-Type': 'application/json', 'X-Tenant-Slug': TENANT_SLUG }, tags: { step: 'login' } }
   );
   check(loginRes, { 'student login 200': (r) => r.status === 200 });
   const token = loginRes.json('accessToken');

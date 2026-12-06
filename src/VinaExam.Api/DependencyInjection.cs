@@ -84,6 +84,7 @@ internal static class DependencyInjection
         app.UseCors(CorsPolicyName);
         app.UseRateLimiter();
         app.UseAuthentication();
+        app.UseMiddleware<TenantResolutionMiddleware>();
         app.UseAuthorization();
 
         app.MapControllers();
@@ -130,6 +131,7 @@ internal static class DependencyInjection
             });
 
         services.AddAuthorizationBuilder()
+            .AddPolicy(Policies.SuperAdminOnly, p => p.RequireRole(nameof(UserRole.SuperAdmin)))
             .AddPolicy(Policies.AdminOnly, p => p.RequireRole(nameof(UserRole.Admin)))
             .AddPolicy(Policies.TeacherOrAdmin, p => p.RequireRole(nameof(UserRole.Teacher), nameof(UserRole.Admin)))
             .AddPolicy(Policies.StudentOnly, p => p.RequireRole(nameof(UserRole.Student)))

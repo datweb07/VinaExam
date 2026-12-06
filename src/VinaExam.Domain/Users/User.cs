@@ -6,7 +6,7 @@ namespace VinaExam.Domain.Users;
 /// Application user. Passwords are stored as PBKDF2 hashes produced by ASP.NET Core's PasswordHasher;
 /// raw passwords never enter the domain model.
 /// </summary>
-public sealed class User : Entity, IAuditableEntity, ISoftDeletable, IAuditLogged
+public sealed class User : Entity, IOptionalTenantEntity, IAuditableEntity, ISoftDeletable, IAuditLogged
 {
     public const int MaxFailedLoginAttempts = 5;
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
@@ -14,6 +14,8 @@ public sealed class User : Entity, IAuditableEntity, ISoftDeletable, IAuditLogge
     private User()
     {
     }
+
+    public Guid? TenantId { get; private set; }
 
     public string Email { get; private set; } = string.Empty;
 

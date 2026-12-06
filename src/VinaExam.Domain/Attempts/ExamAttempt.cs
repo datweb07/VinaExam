@@ -13,7 +13,7 @@ namespace VinaExam.Domain.Attempts;
 /// <c>ActiveSlot == Guid.Empty</c>; upon submission it becomes <c>Id</c> so subsequent attempts
 /// do not collide, without needing T-SQL-specific filtered indexes.
 /// </remarks>
-public sealed class ExamAttempt : Entity, IAuditableEntity
+public sealed class ExamAttempt : Entity, ITenantEntity, IAuditableEntity
 {
     private readonly List<AttemptQuestion> _questions = [];
     private readonly List<AttemptAnswer> _answers = [];
@@ -22,6 +22,8 @@ public sealed class ExamAttempt : Entity, IAuditableEntity
     private ExamAttempt()
     {
     }
+
+    public Guid TenantId { get; private set; }
 
     public Guid ExamId { get; private set; }
 

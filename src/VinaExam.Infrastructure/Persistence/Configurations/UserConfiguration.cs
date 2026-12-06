@@ -35,10 +35,14 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .HasMaxLength(32)
             .IsRequired();
 
-        // Provider-independent unique index (avoids T-SQL-specific filtered index syntax).
-        builder.HasIndex(u => u.NormalizedEmail)
-            .IsUnique();
+        builder.HasIndex(u => new { u.TenantId, u.NormalizedEmail })
+            .IsUnique()
+            .HasFilter("\"TenantId\" IS NOT NULL");
 
-        builder.HasIndex(u => u.Role);
+        builder.HasIndex(u => u.NormalizedEmail)
+            .IsUnique()
+            .HasFilter("\"TenantId\" IS NULL");
+
+        builder.HasIndex(u => new { u.TenantId, u.Role });
     }
 }

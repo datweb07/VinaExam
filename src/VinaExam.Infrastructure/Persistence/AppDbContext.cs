@@ -10,7 +10,9 @@ using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Questions;
+using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
+using VinaExam.Infrastructure.Tenancy;
 
 namespace VinaExam.Infrastructure.Persistence;
 
@@ -18,9 +20,22 @@ namespace VinaExam.Infrastructure.Persistence;
 /// The single EF Core unit of work for the application. Entity mappings live in
 /// <c>Persistence/Configurations</c> as <see cref="IEntityTypeConfiguration{TEntity}"/> classes (Fluent API).
 /// </summary>
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
-    : DbContext(options), IAppDbContext
+public sealed class AppDbContext : DbContext, IAppDbContext
 {
+    private readonly ITenantContext _tenantContext;
+
+    public AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext? tenantContext = null)
+        : base(options)
+    {
+        _tenantContext = tenantContext ?? DesignTimeTenantContext.Instance;
+    }
+
+    internal Guid? CurrentTenantId => _tenantContext.CurrentTenantId;
+
+    internal bool BypassTenantFilter => _tenantContext.IsBypassed;
+
+    public DbSet<Tenant> Tenants => Set<Tenant>();
+
     public DbSet<User> Users => Set<User>();
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
@@ -119,27 +134,64 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         ArgumentNullException.ThrowIfNull(modelBuilder);
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
-        ApplySoftDeleteQueryFilters(modelBuilder);
+        ApplyGlobalQueryFilters(modelBuilder);
         base.OnModelCreating(modelBuilder);
     }
 
     /// <summary>
-    /// Automatically adds <c>e =&gt; !e.IsDeleted</c> to every entity implementing <see cref="ISoftDeletable"/>
-    /// so soft-deleted rows are hidden everywhere unless <c>IgnoreQueryFilters()</c> is explicitly called.
+    /// Combines soft-delete (<see cref="ISoftDeletable"/>) and multi-tenant (<see cref="ITenantEntity"/> /
+    /// <see cref="IOptionalTenantEntity"/>) predicates into a single EF Core global query filter per entity.
     /// </summary>
-    private static void ApplySoftDeleteQueryFilters(ModelBuilder modelBuilder)
+    private void ApplyGlobalQueryFilters(ModelBuilder modelBuilder)
     {
+        var dbContextExpr = Expression.Constant(this);
+        var currentTenantIdExpr = Expression.Property(dbContextExpr, nameof(CurrentTenantId));
+        var bypassFilterExpr = Expression.Property(dbContextExpr, nameof(BypassTenantFilter));
+
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
-            if (!typeof(ISoftDeletable).IsAssignableFrom(entityType.ClrType))
+            var clrType = entityType.ClrType;
+            var isSoftDeletable = typeof(ISoftDeletable).IsAssignableFrom(clrType);
+            var isTenantEntity = typeof(ITenantEntity).IsAssignableFrom(clrType);
+            var isOptionalTenantEntity = typeof(IOptionalTenantEntity).IsAssignableFrom(clrType);
+
+            if (!isSoftDeletable && !isTenantEntity && !isOptionalTenantEntity)
             {
                 continue;
             }
 
-            var parameter = Expression.Parameter(entityType.ClrType, "e");
-            var isDeletedProperty = Expression.Property(parameter, nameof(ISoftDeletable.IsDeleted));
-            var filter = Expression.Lambda(Expression.Not(isDeletedProperty), parameter);
-            modelBuilder.Entity(entityType.ClrType).HasQueryFilter(filter);
+            var parameter = Expression.Parameter(clrType, "e");
+            Expression? combined = null;
+
+            if (isSoftDeletable)
+            {
+                var isDeletedProp = Expression.Property(parameter, nameof(ISoftDeletable.IsDeleted));
+                combined = Expression.Not(isDeletedProp);
+            }
+
+            if (isTenantEntity)
+            {
+                var tenantIdProp = Expression.Convert(
+                    Expression.Property(parameter, nameof(ITenantEntity.TenantId)),
+                    typeof(Guid?));
+                var matchesTenant = Expression.Equal(tenantIdProp, currentTenantIdExpr);
+                var tenantFilter = Expression.OrElse(bypassFilterExpr, matchesTenant);
+                combined = combined is null ? tenantFilter : Expression.AndAlso(combined, tenantFilter);
+            }
+            else if (isOptionalTenantEntity)
+            {
+                var tenantIdProp = Expression.Property(parameter, nameof(IOptionalTenantEntity.TenantId));
+                var hasTenant = Expression.NotEqual(currentTenantIdExpr, Expression.Constant(null, typeof(Guid?)));
+                var matchesTenant = Expression.AndAlso(hasTenant, Expression.Equal(tenantIdProp, currentTenantIdExpr));
+                var tenantFilter = Expression.OrElse(bypassFilterExpr, matchesTenant);
+                combined = combined is null ? tenantFilter : Expression.AndAlso(combined, tenantFilter);
+            }
+
+            if (combined is not null)
+            {
+                var lambda = Expression.Lambda(combined, parameter);
+                modelBuilder.Entity(clrType).HasQueryFilter(lambda);
+            }
         }
     }
 

@@ -4,9 +4,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Options;
 using VinaExam.Application.Features.Attempts;
 using VinaExam.Domain.Attempts;
+using VinaExam.Domain.Tenancy;
 using VinaExam.Infrastructure.Persistence;
 
 namespace VinaExam.Infrastructure.BackgroundServices;
@@ -58,35 +60,49 @@ internal sealed partial class AutoSubmitExpiredAttemptsWorker(
     {
         var cutoff = timeProvider.GetUtcNow().AddSeconds(-options.Value.GracePeriodSeconds);
 
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-        var expiredIds = await dbContext.ExamAttempts
-            .AsNoTracking()
-            .Where(a => a.Status == AttemptStatus.InProgress && a.ExpiresAt <= cutoff)
-            .OrderBy(a => a.ExpiresAt)
-            .Select(a => a.Id)
-            .Take(BatchSize)
-            .ToListAsync(cancellationToken);
-
-        if (expiredIds.Count == 0)
+        List<(Guid Id, string Slug)> activeTenants;
+        await using (var tenantScope = scopeFactory.CreateAsyncScope())
         {
-            return 0;
+            var db = tenantScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            activeTenants = (await db.Tenants
+                .AsNoTracking()
+                .Where(t => t.Status == TenantStatus.Active)
+                .Select(t => new { t.Id, t.Slug })
+                .ToListAsync(cancellationToken))
+                .Select(t => (t.Id, t.Slug))
+                .ToList();
         }
 
         var processed = 0;
-        foreach (var attemptId in expiredIds)
+        foreach (var (tenantId, tenantSlug) in activeTenants)
         {
-            try
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            tenantContext.SetTenant(tenantId, tenantSlug);
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var expiredIds = await dbContext.ExamAttempts
+                .AsNoTracking()
+                .Where(a => a.Status == AttemptStatus.InProgress && a.ExpiresAt <= cutoff)
+                .OrderBy(a => a.ExpiresAt)
+                .Select(a => a.Id)
+                .Take(BatchSize)
+                .ToListAsync(cancellationToken);
+
+            foreach (var attemptId in expiredIds)
             {
-                await using var itemScope = scopeFactory.CreateAsyncScope();
-                var sender = itemScope.ServiceProvider.GetRequiredService<ISender>();
-                await sender.Send(new AutoSubmitAttemptCommand(attemptId), cancellationToken);
-                processed++;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                LogAttemptAutoSubmitFailed(logger, attemptId, ex);
+                try
+                {
+                    await using var itemScope = scopeFactory.CreateAsyncScope();
+                    itemScope.ServiceProvider.GetRequiredService<ITenantContext>().SetTenant(tenantId, tenantSlug);
+                    var sender = itemScope.ServiceProvider.GetRequiredService<ISender>();
+                    await sender.Send(new AutoSubmitAttemptCommand(attemptId), cancellationToken);
+                    processed++;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    LogAttemptAutoSubmitFailed(logger, attemptId, ex);
+                }
             }
         }
 
