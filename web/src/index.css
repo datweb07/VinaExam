@@ -22,6 +22,7 @@
   --warning-bg: #fef7e0;
   --danger: #d93025;
   --danger-bg: #fce8e6;
+  --danger-fg: #ffffff;
   --info: #1a73e8;
   --info-bg: #e8f0fe;
 
@@ -52,6 +53,7 @@
   --warning-bg: rgba(253, 214, 99, 0.14);
   --danger: #f28b82;
   --danger-bg: rgba(242, 139, 130, 0.14);
+  --danger-fg: #202124;
   --info: #8ab4f8;
   --info-bg: rgba(138, 180, 248, 0.14);
 
