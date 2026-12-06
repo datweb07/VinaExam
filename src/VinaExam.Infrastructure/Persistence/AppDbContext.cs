@@ -39,6 +39,8 @@ public sealed class AppDbContext : DbContext, IAppDbContext
 
     public DbSet<PlatformSubscriptionInvoice> PlatformSubscriptionInvoices => Set<PlatformSubscriptionInvoice>();
 
+    public DbSet<TenantAiUsage> TenantAiUsages => Set<TenantAiUsage>();
+
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
     public DbSet<TenantSignupRequest> TenantSignupRequests => Set<TenantSignupRequest>();

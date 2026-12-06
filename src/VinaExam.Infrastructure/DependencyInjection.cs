@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Options;
+using VinaExam.Infrastructure.Ai;
 using VinaExam.Infrastructure.Auth;
 using VinaExam.Infrastructure.BackgroundServices;
 using VinaExam.Infrastructure.Billing;
@@ -66,6 +67,11 @@ public static class DependencyInjection
 
         services.AddOptions<TenantSignupOptions>()
             .BindConfiguration(TenantSignupOptions.SectionName);
+
+        services.AddOptions<AiOptions>()
+            .BindConfiguration(AiOptions.SectionName);
+        services.AddHttpClient(ConfigurableAiProvider.HttpClientName);
+        services.AddSingleton<IAiProvider, ConfigurableAiProvider>();
 
         services.AddHostedService<AutoSubmitExpiredAttemptsWorker>();
         services.AddHostedService<OutboxEmailWorker>();
