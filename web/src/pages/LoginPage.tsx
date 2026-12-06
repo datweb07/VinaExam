@@ -1,13 +1,15 @@
+import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, Eye, EyeOff, GraduationCap, Moon, Sun } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { defaultRouteForRole } from '../components/RoleGuard';
 import { Button, Card, IconButton, Input } from '../components/ui';
 import { useLocale } from '../i18n/useLocale';
-import { extractErrorMessage, extractFieldErrors, resolveTenantSlugFromLocation } from '../lib/api';
+import { api, extractErrorMessage, extractFieldErrors, resolveTenantSlugFromLocation } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/cn';
+import { applyTenantAccentColor } from '../lib/tenantBranding';
 import { useTheme } from '../lib/theme';
 
 export function LoginPage() {
@@ -21,6 +23,20 @@ export function LoginPage() {
   const [tenantSlug, setTenantSlug] = useState(
     () => routeTenantSlug?.toLowerCase() || resolveTenantSlugFromLocation()
   );
+
+  const brandQuery = useQuery({
+    queryKey: ['public-tenant', tenantSlug || 'default'],
+    queryFn: async () =>
+      (await api.get<{ name: string; logoUrl?: string | null; accentColor?: string | null; allowSelfRegistration: boolean }>(
+        `/tenants/public/${tenantSlug || 'default'}`
+      )).data,
+    enabled: Boolean(tenantSlug && tenantSlug !== 'platform'),
+    retry: false,
+  });
+
+  useEffect(() => {
+    applyTenantAccentColor(brandQuery.data?.accentColor);
+  }, [brandQuery.data?.accentColor]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -96,10 +112,20 @@ export function LoginPage() {
       <main className="flex-1 flex items-center justify-center p-4">
         <Card padding="lg" className="w-full max-w-[420px]">
           <div className="flex flex-col items-center text-center">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-fg">
-              <GraduationCap className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <h1 className="mt-4 text-ds-xl font-semibold text-fg">{t('auth.signInTitle')}</h1>
+            {brandQuery.data?.logoUrl ? (
+              <img
+                src={brandQuery.data.logoUrl}
+                alt={brandQuery.data.name}
+                className="h-12 max-w-[180px] object-contain"
+              />
+            ) : (
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-fg">
+                <GraduationCap className="h-5 w-5" aria-hidden="true" />
+              </span>
+            )}
+            <h1 className="mt-4 text-ds-xl font-semibold text-fg">
+              {brandQuery.data?.name || t('auth.signInTitle')}
+            </h1>
             <p className="mt-1 text-ds-sm text-fg-secondary">{t('auth.signInSubtitle')}</p>
           </div>
 

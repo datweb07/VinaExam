@@ -47,7 +47,7 @@ public static class DependencyInjection
         services.AddOptions<EmailOptions>()
             .BindConfiguration(EmailOptions.SectionName);
 
-        services.AddSingleton<IVietQrService, VietQrService>();
+        services.AddScoped<IVietQrService, VietQrService>();
         services.AddSingleton<IEmailSender>(sp =>
         {
             var emailOptions = sp.GetRequiredService<IOptions<EmailOptions>>();

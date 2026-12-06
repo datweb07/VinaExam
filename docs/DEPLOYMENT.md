@@ -103,3 +103,25 @@ Nhờ viết EF Core độc lập provider (ADR-005), việc chuyển sang Postg
 4. **Tạo lại Migrations**:
    - Xóa thư mục `src/VinaExam.Infrastructure/Persistence/Migrations` cũ (vì migration sinh cho SQL Server có kiểu `uniqueidentifier`/`datetimeoffset`) và chạy lại `dotnet tool run dotnet-ef migrations add InitialPostgres ...`.
    - Lưu ý: Toàn bộ unique index (`ActiveSlot`, `IdempotencyKey`, `NormalizedEmail`...) đã được thiết kế không dùng cú pháp filtered index đặc thù T-SQL nên chạy thẳng trên PostgreSQL mà không cần sửa.
+
+
+---
+
+## 6. Triển khai Multi-Tenant (Free-Tier Path Routing vs Wildcard Subdomain)
+
+Hệ thống đã chuyển hoàn toàn sang **PostgreSQL 16 (Npgsql 8)** và hỗ trợ đồng thời 2 chế độ định tuyến tenant mà không cần sửa code:
+
+### 6.1. Chế độ Path Routing (Khuyên dùng cho Free Tier Render / Vercel)
+- Không cần cấu hình Wildcard DNS hay SSL wildcard:
+  - Trung tâm mặc định: `https://your-app.vercel.app/vi/login`
+  - Trung tâm thứ 2 (`sunshine`): `https://your-app.vercel.app/t/sunshine/vi/login`, `/t/sunshine/vi/register`
+  - Webhook SePay riêng từng trung tâm: `https://your-api.onrender.com/api/v1/webhooks/sepay/{tenantSlug}`
+
+### 6.2. Chế độ Wildcard Subdomain (Production với tên miền riêng)
+1. Trỏ bản ghi DNS Wildcard `*.yourdomain.com` (CNAME/A) về frontend/reverse proxy (Cloudflare / Nginx).
+2. `TenantResolutionMiddleware` và frontend `resolveTenantSlugFromLocation()` tự động đọc subdomain `{slug}.yourdomain.com` (tự động bỏ qua `www`, `api`, `localhost`, `.onrender.com`, `.vercel.app`).
+3. Bổ sung origin cho phép trong `Cors__AllowedOrigins`.
+
+### 6.3. Bảo toàn Khóa Mã hóa Secret Thanh toán (ASP.NET Core Data Protection)
+- Khóa `SePayApiKey` riêng của từng trung tâm được mã hóa trong cột `Tenants.SePayApiKeyEncrypted` bằng `IDataProtectionProvider`.
+- Trên Production nhiều replica hoặc container ephemeral, hãy mount volume bền vững (hoặc cấu hình PersistKeysToDbContext/Redis) cho Data Protection keys để không mất khả năng giải mã sau khi restart container.
