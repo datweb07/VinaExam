@@ -211,3 +211,16 @@ stateDiagram-v2
     Active --> Suspended: Admin khóa / thu hồi toàn bộ RefreshToken
     Suspended --> Active: Admin mở khóa
 ```
+
+
+## 8. Máy trạng thái Đăng ký Trung tâm (`TenantSignupRequest` — Mục 2b)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PendingEmailVerification: Trung tâm nộp form công khai (/signup)
+    PendingEmailVerification --> Expired: Quá hạn xác thực (24h token / PendingExpiryDays)
+    PendingEmailVerification --> PendingApproval: Xác thực email (AutoApprove = false)
+    PendingEmailVerification --> Approved: Xác thực email (AutoApprove = true -> gói Trial)
+    PendingApproval --> Approved: SuperAdmin duyệt (1 transaction: Tenant + Admin Invite + Seed mẫu)
+    PendingApproval --> Rejected: SuperAdmin từ chối (bắt buộc lý do, cho phép đăng ký lại)
+```

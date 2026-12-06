@@ -83,6 +83,14 @@ export function Layout() {
   });
   const pendingCount = pendingApprovalsQuery.data?.pendingCount ?? 0;
 
+  const pendingSignupsQuery = useQuery({
+    queryKey: ['platform-pending-signups-count'],
+    queryFn: async () => (await api.get<{ pendingCount: number }>('/platform/signups?status=PendingApproval')).data,
+    enabled: user?.role === 'SuperAdmin',
+    refetchInterval: 60000,
+  });
+  const pendingSignupCount = pendingSignupsQuery.data?.pendingCount ?? 0;
+
   const tenantBrandQuery = useQuery({
     queryKey: ['public-tenant', user?.tenantSlug ?? 'default'],
     queryFn: async () =>
@@ -148,7 +156,7 @@ export function Layout() {
 
     if (role === 'SuperAdmin') {
       items.push({
-        label: locale === 'en' ? 'Organizations' : 'Quản lý Trung tâm',
+        label: `${locale === 'en' ? 'Organizations' : 'Quản lý Trung tâm'}${pendingSignupCount > 0 ? ` (${pendingSignupCount})` : ''}`,
         to: to('/platform/tenants'),
         icon: <Building2 className="h-4 w-4" />,
         end: true,

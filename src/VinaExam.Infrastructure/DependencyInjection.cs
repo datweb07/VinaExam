@@ -61,10 +61,14 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddOptions<TenantSignupOptions>()
+            .BindConfiguration(TenantSignupOptions.SectionName);
+
         services.AddHostedService<AutoSubmitExpiredAttemptsWorker>();
         services.AddHostedService<OutboxEmailWorker>();
         services.AddHostedService<OverdueInvoiceReminderWorker>();
         services.AddHostedService<ExpiredRegistrationCleanupWorker>();
+        services.AddHostedService<TenantSignupLifecycleWorker>();
         services.AddSingleton<ICaptchaVerifier, FakeCaptchaVerifier>();
 
         services.AddDataProtection();

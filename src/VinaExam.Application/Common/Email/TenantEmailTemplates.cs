@@ -80,6 +80,106 @@ public static class TenantEmailTemplates
         return (subject, WrapLayout(tenant, body));
     }
 
+    public static (string Subject, string HtmlBody) SignupEmailVerification(
+        string centerName,
+        string repName,
+        string verifyLink,
+        string locale)
+    {
+        var isEn = string.Equals(locale, "en", StringComparison.OrdinalIgnoreCase);
+        var subject = isEn
+            ? $"[VinaExam] Verify email for {centerName}"
+            : $"[VinaExam] Xác thực email đăng ký trung tâm {centerName}";
+        var body = isEn
+            ? $"<p>Hello {WebUtility.HtmlEncode(repName)},</p><p>Thank you for applying to register <strong>{WebUtility.HtmlEncode(centerName)}</strong> on VinaExam.</p><p>Please verify your email address within 24 hours so our team can review your request:</p><p><a href=\"{verifyLink}\">{verifyLink}</a></p>"
+            : $"<p>Xin chào {WebUtility.HtmlEncode(repName)},</p><p>Cảm ơn bạn đã đăng ký trung tâm <strong>{WebUtility.HtmlEncode(centerName)}</strong> trên VinaExam.</p><p>Vui lòng xác thực email trong vòng 24 giờ để yêu cầu được chuyển vào hàng chờ duyệt:</p><p><a href=\"{verifyLink}\">{verifyLink}</a></p>";
+        return (subject, WrapPlatformLayout("VinaExam", body));
+    }
+
+    public static (string Subject, string HtmlBody) SignupPendingApproval(
+        string centerName,
+        string repName,
+        string referenceCode,
+        string locale)
+    {
+        var isEn = string.Equals(locale, "en", StringComparison.OrdinalIgnoreCase);
+        var subject = isEn
+            ? $"[VinaExam] Signup request received ({referenceCode})"
+            : $"[VinaExam] Đã tiếp nhận yêu cầu đăng ký trung tâm ({referenceCode})";
+        var body = isEn
+            ? $"<p>Hello {WebUtility.HtmlEncode(repName)},</p><p>Your email is verified and your application for <strong>{WebUtility.HtmlEncode(centerName)}</strong> (Reference: <strong>{WebUtility.HtmlEncode(referenceCode)}</strong>) is now awaiting SuperAdmin review.</p>"
+            : $"<p>Xin chào {WebUtility.HtmlEncode(repName)},</p><p>Email đã được xác thực. Yêu cầu đăng ký trung tâm <strong>{WebUtility.HtmlEncode(centerName)}</strong> (Mã tham chiếu: <strong>{WebUtility.HtmlEncode(referenceCode)}</strong>) đang chờ quản trị nền tảng xét duyệt.</p>";
+        return (subject, WrapPlatformLayout("VinaExam", body));
+    }
+
+    public static (string Subject, string HtmlBody) SuperAdminNewSignupAlert(
+        string centerName,
+        string desiredSlug,
+        string repEmail,
+        string referenceCode,
+        string reviewUrl)
+    {
+        var subject = $"[VinaExam Platform] New tenant signup pending review: {centerName} ({referenceCode})";
+        var body = $"<p>A new organization signup request is verified and waiting for review:</p>" +
+            $"<ul><li><strong>Center:</strong> {WebUtility.HtmlEncode(centerName)} (<code>/t/{WebUtility.HtmlEncode(desiredSlug)}</code>)</li>" +
+            $"<li><strong>Representative:</strong> {WebUtility.HtmlEncode(repEmail)}</li>" +
+            $"<li><strong>Reference:</strong> {WebUtility.HtmlEncode(referenceCode)}</li></ul>" +
+            $"<p><a href=\"{reviewUrl}\">Open SuperAdmin Review Queue</a></p>";
+        return (subject, WrapPlatformLayout("VinaExam Platform", body));
+    }
+
+    public static (string Subject, string HtmlBody) SignupApproved(
+        Tenant tenant,
+        string repName,
+        string inviteLink,
+        string loginUrl)
+    {
+        var isEn = string.Equals(tenant.DefaultLocale, "en", StringComparison.OrdinalIgnoreCase);
+        var planNote = tenant.PlanType == TenantPlanType.Trial && tenant.TrialEndsAt.HasValue
+            ? (isEn ? $"Trial (until {tenant.TrialEndsAt.Value:yyyy-MM-dd})" : $"Dùng thử Trial (đến {tenant.TrialEndsAt.Value:yyyy-MM-dd})")
+            : tenant.PlanType.ToString();
+
+        var subject = isEn
+            ? $"[{tenant.Name}] Your organization has been approved!"
+            : $"[{tenant.Name}] Trung tâm của bạn đã được duyệt!";
+        var body = isEn
+            ? $"<p>Hello {WebUtility.HtmlEncode(repName)},</p><p>Congratulations! <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> is now provisioned (Plan: <strong>{planNote}</strong>).</p><p>Set your administrator password via this one-time link (valid 7 days):</p><p><a href=\"{inviteLink}\">{inviteLink}</a></p><p>Center login URL: <a href=\"{loginUrl}\">{loginUrl}</a></p>"
+            : $"<p>Xin chào {WebUtility.HtmlEncode(repName)},</p><p>Chúc mừng! Trung tâm <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> đã được khởi tạo thành công (Gói: <strong>{planNote}</strong>).</p><p>Nhấn vào liên kết sau để đặt mật khẩu Admin đầu tiên (hiệu lực 7 ngày):</p><p><a href=\"{inviteLink}\">{inviteLink}</a></p><p>Đường dẫn đăng nhập trung tâm: <a href=\"{loginUrl}\">{loginUrl}</a></p>";
+        return (subject, WrapLayout(tenant, body));
+    }
+
+    public static (string Subject, string HtmlBody) SignupRejected(
+        string centerName,
+        string repName,
+        string reason,
+        string signupUrl,
+        string locale)
+    {
+        var isEn = string.Equals(locale, "en", StringComparison.OrdinalIgnoreCase);
+        var subject = isEn
+            ? $"[VinaExam] Update on your signup request for {centerName}"
+            : $"[VinaExam] Kết quả xét duyệt đăng ký trung tâm {centerName}";
+        var body = isEn
+            ? $"<p>Hello {WebUtility.HtmlEncode(repName)},</p><p>Your signup request for <strong>{WebUtility.HtmlEncode(centerName)}</strong> was not approved.</p><p><strong>Reason:</strong> {WebUtility.HtmlEncode(reason)}</p><p>You may submit a revised application at <a href=\"{signupUrl}\">{signupUrl}</a>.</p>"
+            : $"<p>Xin chào {WebUtility.HtmlEncode(repName)},</p><p>Yêu cầu đăng ký trung tâm <strong>{WebUtility.HtmlEncode(centerName)}</strong> chưa được duyệt.</p><p><strong>Lý do:</strong> {WebUtility.HtmlEncode(reason)}</p><p>Bạn có thể bổ sung thông tin và đăng ký lại tại <a href=\"{signupUrl}\">{signupUrl}</a>.</p>";
+        return (subject, WrapPlatformLayout("VinaExam", body));
+    }
+
+    public static (string Subject, string HtmlBody) TrialExpiringReminder(Tenant tenant, int daysRemaining)
+    {
+        var isEn = string.Equals(tenant.DefaultLocale, "en", StringComparison.OrdinalIgnoreCase);
+        var subject = isEn
+            ? $"[{tenant.Name}] Your trial expires in {daysRemaining} day(s)"
+            : $"[{tenant.Name}] Gói dùng thử sẽ hết hạn sau {daysRemaining} ngày";
+        var body = isEn
+            ? $"<p>Your Trial plan for <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> ends on <strong>{tenant.TrialEndsAt:yyyy-MM-dd}</strong>. Please contact platform support to upgrade to Standard.</p>"
+            : $"<p>Gói dùng thử của trung tâm <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> sẽ hết hạn vào ngày <strong>{tenant.TrialEndsAt:yyyy-MM-dd}</strong>. Vui lòng liên hệ quản trị nền tảng để nâng cấp gói Standard.</p>";
+        return (subject, WrapLayout(tenant, body));
+    }
+
+    private static string WrapPlatformLayout(string brand, string innerHtml) =>
+        $"<div style=\"font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#202124;\"><h2 style=\"margin:0 0 12px;\">{WebUtility.HtmlEncode(brand)}</h2>{innerHtml}<hr style=\"border:none;border-top:1px solid #e0e0e0;margin:20px 0;\" /><p style=\"font-size:12px;color:#5f6368;\">{WebUtility.HtmlEncode(brand)}</p></div>";
+
     private static string WrapLayout(Tenant tenant, string innerHtml)
     {
         var logoHtml = string.IsNullOrWhiteSpace(tenant.LogoUrl)

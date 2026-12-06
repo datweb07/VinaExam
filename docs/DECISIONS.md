@@ -28,6 +28,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 021 | Sổ điểm Tổng hợp (Gradebook) Tính theo Trọng số, Học tập Lớp học & Xuất lịch RFC 5545 iCal (`.ics`) | 14 |
 | 022 | Kế hoạch Trả góp Exact-Sum, Worker Nhắc hạn Quá hạn Idempotent & Quy trình Duyệt Hoàn tiền | 15 |
 | 023 | Kiến trúc Multi-Tenant Shared-DB + `TenantId`, Global Query Filter, SuperAdmin & Background Jobs | 17a |
+| 024 | Đăng ký Trung tâm (`/signup`): Xác thực Email trước khi Duyệt & Khởi tạo Tenant trong 1 Transaction | 17d / 2b |
 
 ---
 
@@ -219,3 +220,12 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 
 **Đánh đổi.**
 - *So với Database-per-Tenant:* Tiết kiệm chi phí hạ tầng, migration 1 lần cho toàn nền tảng, chạy mượt với 1 DB PostgreSQL free-tier và `docker compose up`. Đánh đổi là cô lập ở tầng logic ứng dụng (phải có test cô lập + architecture test bắt buộc làm lưới an toàn thay cho cô lập vật lý; nếu sau này cần mức cô lập cao hơn có thể bật thêm PostgreSQL Row-Level Security trên chính cột `TenantId` đã có).
+
+## ADR-024: Đăng ký Trung tâm (`/signup`) — Xác thực Email trước khi Duyệt & Khởi tạo Tenant trong 1 Transaction
+
+**Bối cảnh.** Cho phép trung tâm/trường học mới tự nộp đơn đăng ký thuê hệ thống công khai tại `/signup` mà không bị spam hàng chờ SuperAdmin, không lộ mật khẩu sớm, và không bao giờ sinh ra "tenant mồ côi" (có `Tenant` nhưng thiếu Admin/cấu hình mẫu) nếu xảy ra lỗi giữa chừng.
+
+**Quyết định.**
+- **Xác thực email trước khi vào hàng chờ SuperAdmin:** Đơn mới ở trạng thái `PendingEmailVerification` (token 1 lần SHA-256 hạn 24h, resend tối đa 3 lần) và **chưa thông báo cho SuperAdmin**. Chỉ sau khi xác thực email thành công mới chuyển `PendingApproval` (hoặc tự duyệt sang `Approved` nếu `TenantSignup:AutoApprove=true`), giúp lọc toàn bộ bot/email giả ngay từ cổng ngoài. Không thu thập mật khẩu ở bước đăng ký — đại diện tự đặt mật khẩu qua thư mời dùng 1 lần sau khi được duyệt.
+- **Khởi tạo nguyên tử trong 1 Transaction (`ProvisionApprovedTenantAsync`):** Khi SuperAdmin duyệt, trong **duy nhất 1 `SaveChangesAsync()`** hệ thống tạo `Tenant` (kèm gói `Trial`/`Standard`), tạo `TenantInvitation` cho Admin đầu tiên, seed sẵn `Subject`/`Course` mẫu, đẩy email lời mời vào `OutboxMessages`, ghi `TenantSignupStatusHistory` & `AuditLog`, và cập nhật `TenantSignupRequest.Status = Approved` có bảo vệ `xmin` Optimistic Concurrency. Nếu 2 SuperAdmin bấm duyệt đồng thời, yêu cầu thứ 2 nhận `409 Conflict` và tuyệt đối không tạo 2 tenant trùng.
+- **Đánh đổi:** Người đại diện cần thêm 1 bước click xác thực email trước khi đơn vào hàng chờ; đổi lại hàng chờ SuperAdmin sạch rác và dữ liệu khởi tạo tenant luôn nhất quán tuyệt đối (ACID).

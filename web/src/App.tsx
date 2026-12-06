@@ -34,6 +34,8 @@ const TeacherDashboardPage = lazy(() => import('./pages/TeacherDashboardPage').t
 const TeacherExamsPage = lazy(() => import('./pages/TeacherExamsPage').then((m) => ({ default: m.TeacherExamsPage })));
 const TeacherGradingPage = lazy(() => import('./pages/TeacherGradingPage').then((m) => ({ default: m.TeacherGradingPage })));
 const TeacherQuestionsPage = lazy(() => import('./pages/TeacherQuestionsPage').then((m) => ({ default: m.TeacherQuestionsPage })));
+const TenantSignupPage = lazy(() => import('./pages/TenantSignupPage').then((m) => ({ default: m.TenantSignupPage })));
+const VerifySignupEmailPage = lazy(() => import('./pages/VerifySignupEmailPage').then((m) => ({ default: m.VerifySignupEmailPage })));
 
 function PageLoader() {
   return (
@@ -73,6 +75,7 @@ export function App() {
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/" element={<RootLocaleRedirect />} />
+        <Route path="/signup" element={<Navigate to={buildLocalePath(getStoredLocale(), '/signup')} replace />} />
         <Route path="/t/:tenantSlug/:lang" element={<LocaleWrapper />}>
           <Route path="login" element={<LoginRoute />} />
           <Route path="register" element={<RegisterPage />} />
@@ -84,6 +87,8 @@ export function App() {
 
         <Route path="/:lang" element={<LocaleWrapper />}>
           <Route path="login" element={<LoginRoute />} />
+          <Route path="signup" element={<TenantSignupPage />} />
+          <Route path="signup/verify-email" element={<VerifySignupEmailPage />} />
           <Route path="register" element={<RegisterPage />} />
           <Route path="verify-email" element={<VerifyEmailPage />} />
           <Route path="accept-invite" element={<AcceptInvitePage />} />

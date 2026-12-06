@@ -9,6 +9,13 @@ public enum TenantStatus
     Suspended = 2,
 }
 
+public enum TenantPlanType
+{
+    Trial = 1,
+    Standard = 2,
+    Enterprise = 3,
+}
+
 /// <summary>
 /// Represents an educational center or school renting the platform (multi-tenant root).
 /// Global entity: does NOT implement <see cref="ITenantEntity"/>.
@@ -30,6 +37,18 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
     public string Slug { get; private set; } = string.Empty;
 
     public TenantStatus Status { get; private set; } = TenantStatus.Active;
+
+    public TenantPlanType PlanType { get; private set; } = TenantPlanType.Standard;
+
+    public DateTimeOffset? TrialEndsAt { get; private set; }
+
+    public DateTimeOffset? TrialReminderSentAt { get; private set; }
+
+    public string? OrganizationType { get; private set; }
+
+    public string? Province { get; private set; }
+
+    public string? Website { get; private set; }
 
     public string? LogoUrl { get; private set; }
 
@@ -203,6 +222,30 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
         MaxUsers = maxUsers;
         MaxStorageBytes = maxStorageBytes;
     }
+
+    public void ApplyPlan(
+        TenantPlanType planType,
+        DateTimeOffset? trialEndsAt,
+        int maxUsers,
+        long maxStorageBytes)
+    {
+        UpdateLimits(maxUsers, maxStorageBytes);
+        PlanType = planType;
+        TrialEndsAt = planType == TenantPlanType.Trial ? trialEndsAt : null;
+        if (planType != TenantPlanType.Trial)
+        {
+            TrialReminderSentAt = null;
+        }
+    }
+
+    public void SetOrganizationMetadata(string? organizationType, string? province, string? website)
+    {
+        OrganizationType = string.IsNullOrWhiteSpace(organizationType) ? null : organizationType.Trim();
+        Province = string.IsNullOrWhiteSpace(province) ? null : province.Trim();
+        Website = string.IsNullOrWhiteSpace(website) ? null : website.Trim();
+    }
+
+    public void MarkTrialReminderSent(DateTimeOffset now) => TrialReminderSentAt = now;
 
     public void AddStorageUsage(long deltaBytes)
     {

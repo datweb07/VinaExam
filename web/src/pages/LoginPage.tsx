@@ -189,9 +189,12 @@ export function LoginPage() {
               {loading ? t('auth.signingIn') : t('auth.signInButton')}
             </Button>
 
-            <div className="text-center pt-1">
-              <Link to={to('/forgot-password')} className="text-ds-xs font-medium text-info hover:underline">
+            <div className="flex items-center justify-between pt-1 text-ds-xs font-medium">
+              <Link to={to('/forgot-password')} className="text-info hover:underline">
                 {t('auth.forgotPassword')}
+              </Link>
+              <Link to={to('/signup')} className="text-info hover:underline">
+                {locale === 'en' ? 'Register a new center?' : 'Đăng ký trung tâm mới?'}
               </Link>
             </div>
           </form>

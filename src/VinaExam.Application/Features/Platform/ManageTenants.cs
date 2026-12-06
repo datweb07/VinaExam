@@ -30,7 +30,9 @@ public sealed record PlatformTenantSummaryDto(
     long StorageUsedBytes,
     int UserCount,
     int ExamCount,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    TenantPlanType PlanType = TenantPlanType.Standard,
+    DateTimeOffset? TrialEndsAt = null);
 
 public sealed record CreateTenantResultDto(
     PlatformTenantSummaryDto Tenant,
@@ -80,7 +82,9 @@ internal sealed class GetPlatformTenantsQueryHandler(
                 t.StorageUsedBytes,
                 userCounts.GetValueOrDefault(t.Id),
                 examCounts.GetValueOrDefault(t.Id),
-                t.CreatedAt)).ToList();
+                t.CreatedAt,
+                t.PlanType,
+                t.TrialEndsAt)).ToList();
         }
     }
 }

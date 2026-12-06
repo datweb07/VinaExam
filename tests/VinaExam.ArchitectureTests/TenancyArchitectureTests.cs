@@ -15,6 +15,8 @@ public sealed class TenancyArchitectureTests
     private static readonly HashSet<Type> ApprovedGlobalEntities =
     [
         typeof(Tenant),
+        typeof(TenantSignupRequest),
+        typeof(TenantSignupStatusHistory),
     ];
 
     [Fact]
