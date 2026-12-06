@@ -599,13 +599,26 @@ internal sealed class AddToWaitlistCommandHandler(
 
 public sealed record ExportSessionsICalQuery(Guid? ClassGroupId = null) : IRequest<(string FileName, byte[] Content)>;
 
-internal sealed class ExportSessionsICalQueryHandler(IAppDbContext dbContext)
+internal sealed class ExportSessionsICalQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext)
     : IRequestHandler<ExportSessionsICalQuery, (string FileName, byte[] Content)>
 {
     public async Task<(string FileName, byte[] Content)> Handle(
         ExportSessionsICalQuery request,
         CancellationToken cancellationToken)
     {
+        var tenantId = tenantContext.CurrentTenantId;
+        var tenantInfo = tenantId.HasValue
+            ? await dbContext.Tenants
+                .AsNoTracking()
+                .Where(t => t.Id == tenantId.Value)
+                .Select(t => new { t.Name, t.Slug })
+                .SingleOrDefaultAsync(cancellationToken)
+            : null;
+        var brandName = tenantInfo?.Name ?? "VinaExam";
+        var brandSlug = tenantInfo?.Slug ?? "vinaexam";
+
         var query = dbContext.ClassSessions.AsNoTracking();
         if (request.ClassGroupId.HasValue)
         {
@@ -628,12 +641,13 @@ internal sealed class ExportSessionsICalQueryHandler(IAppDbContext dbContext)
         var sb = new StringBuilder();
         sb.AppendLine("BEGIN:VCALENDAR");
         sb.AppendLine("VERSION:2.0");
-        sb.AppendLine("PRODID:-//VinaExam//Schedule//EN");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"PRODID:-//{brandName}//Schedule//EN");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"X-WR-CALNAME:{brandName}");
 
         foreach (var s in sessions)
         {
             sb.AppendLine("BEGIN:VEVENT");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"UID:{s.Id}@vinaexam");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"UID:{s.Id}@{brandSlug}");
             sb.AppendLine(CultureInfo.InvariantCulture, $"DTSTART:{s.StartsAt.UtcDateTime:yyyyMMddTHHmmssZ}");
             sb.AppendLine(CultureInfo.InvariantCulture, $"DTEND:{s.EndsAt.UtcDateTime:yyyyMMddTHHmmssZ}");
             sb.AppendLine(CultureInfo.InvariantCulture, $"SUMMARY:{s.ClassName}{(string.IsNullOrWhiteSpace(s.TopicTitle) ? string.Empty : $" - {s.TopicTitle}")}");
@@ -642,6 +656,6 @@ internal sealed class ExportSessionsICalQueryHandler(IAppDbContext dbContext)
         }
 
         sb.AppendLine("END:VCALENDAR");
-        return ("vinaexam-schedule.ics", Encoding.UTF8.GetBytes(sb.ToString()));
+        return ($"{brandSlug}-schedule.ics", Encoding.UTF8.GetBytes(sb.ToString()));
     }
 }

@@ -14,6 +14,7 @@ const AdminAuditLogsPage = lazy(() => import('./pages/AdminAuditLogsPage').then(
 const AdminClassesPage = lazy(() => import('./pages/AdminClassesPage').then((m) => ({ default: m.AdminClassesPage })));
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
 const AdminInvoicesPage = lazy(() => import('./pages/AdminInvoicesPage').then((m) => ({ default: m.AdminInvoicesPage })));
+const AdminTenantSettingsPage = lazy(() => import('./pages/AdminTenantSettingsPage').then((m) => ({ default: m.AdminTenantSettingsPage })));
 const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })));
 const AttemptResultPage = lazy(() => import('./pages/AttemptResultPage').then((m) => ({ default: m.AttemptResultPage })));
 const ClassWorkspacePage = lazy(() => import('./pages/ClassWorkspacePage').then((m) => ({ default: m.ClassWorkspacePage })));
@@ -226,6 +227,14 @@ export function App() {
               element={
                 <RoleGuard allowedRoles={['Admin']}>
                   <AdminAuditLogsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/settings"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminTenantSettingsPage />
                 </RoleGuard>
               }
             />

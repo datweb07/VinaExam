@@ -18,19 +18,21 @@ import {
   Palette,
   Receipt,
   Search,
+  Settings,
   ShieldCheck,
   Sun,
   UserCheck,
   User as UserIcon,
   Users,
 } from 'lucide-react';
-import { FormEvent, useMemo, useState, type ReactNode } from 'react';
+import { FormEvent, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useLocale } from '../i18n/useLocale';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/cn';
+import { applyTenantAccentColor } from '../lib/tenantBranding';
 import { useTheme } from '../lib/theme';
 import type { NotificationFeedResponse, UserRole } from '../lib/types';
 import { Avatar, Drawer, DropdownMenu, IconButton, Tooltip, useToast } from './ui';
@@ -80,6 +82,19 @@ export function Layout() {
     refetchInterval: 60000,
   });
   const pendingCount = pendingApprovalsQuery.data?.pendingCount ?? 0;
+
+  const tenantBrandQuery = useQuery({
+    queryKey: ['public-tenant', user?.tenantSlug ?? 'default'],
+    queryFn: async () =>
+      (await api.get<{ name: string; logoUrl?: string | null; accentColor?: string | null }>(
+        `/tenants/public/${user?.tenantSlug || 'default'}`
+      )).data,
+    enabled: Boolean(user) && user?.role !== 'SuperAdmin',
+  });
+
+  useEffect(() => {
+    applyTenantAccentColor(tenantBrandQuery.data?.accentColor);
+  }, [tenantBrandQuery.data?.accentColor]);
 
   const markReadMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -153,7 +168,8 @@ export function Layout() {
         { label: t('nav.teacherQuestions'), to: to('/teacher/questions'), icon: <FileQuestion className="h-4 w-4" /> },
         { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> },
         { label: t('nav.teacherGrading'), to: to('/teacher/grading'), icon: <ClipboardEdit className="h-4 w-4" /> },
-        { label: t('nav.adminAuditLogs'), to: to('/admin/audit-logs'), icon: <ShieldCheck className="h-4 w-4" /> }
+        { label: t('nav.adminAuditLogs'), to: to('/admin/audit-logs'), icon: <ShieldCheck className="h-4 w-4" /> },
+        { label: locale === 'en' ? 'Branding & Payment' : 'Thương hiệu & Thanh toán', to: to('/admin/settings'), icon: <Settings className="h-4 w-4" /> }
       );
     } else if (role === 'Teacher') {
       items.push(

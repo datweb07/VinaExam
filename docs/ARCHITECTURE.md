@@ -175,3 +175,39 @@ sequenceDiagram
 - **Strategy Grading & Psychometrics:** 7 loại câu hỏi (`IQuestionGradingStrategy`), chấm tay tự luận + phúc khảo có `AuditLog`, chống gian lận có trọng số (`SuspicionScore`), và `ItemAnalysisCalculator` (độ khó $p$, độ phân biệt $D$ theo nhóm 27%).
 - **LMS Learning & Gradebook:** Thông báo lớp, Tài liệu theo chương, Bài tập + nộp bài/chấm điểm, Sổ điểm tổng hợp tính theo trọng số (`GradebookCalculator`), Waitlist và xuất lịch RFC 5545 `.ics`.
 - **Financial & Platform Reliability:** Kế hoạch trả góp exact-sum (`InvoiceInstallment`), `OverdueInvoiceReminderWorker` (nhắc hạn quá hạn idempotent), `OutboxEmailWorker` (Transactional Outbox), quy trình duyệt hoàn tiền hai bước vẫn bảo toàn `LedgerEntries` append-only, và công cụ Admin khôi phục bản ghi soft-delete.
+
+
+---
+
+## 6. Kiến trúc Multi-Tenant & Luồng Xác định Tenant (GĐ 17a–17d)
+
+```mermaid
+flowchart TD
+    Req["HTTP Request"] --> Auth["JwtBearer Authentication"]
+    Auth --> TRM["TenantResolutionMiddleware"]
+    TRM -->|"Authenticated (Tenant User)"| JWT["Lấy tenant_id từ JWT Claim<br/>Chặn 403 nếu X-Tenant-Slug lệch"]
+    TRM -->|"Authenticated (SuperAdmin)"| SA["Platform Scope (TenantId = null)<br/>Chỉ bypass qua BeginBypassScope()"]
+    TRM -->|"Anonymous (Login/Register/Webhook)"| Anon["Resolve slug: Route -> X-Tenant-Slug -> Subdomain -> default"]
+    JWT --> TC["Scoped ITenantContext"]
+    SA --> TC
+    Anon --> TC
+    TC --> EF["AppDbContext Global Query Filter<br/>!IsDeleted AND (Bypass OR TenantId == CurrentTenantId)"]
+    TC --> Int["TenantSaveChangesInterceptor<br/>Auto-stamp TenantId & Block Cross-Tenant Writes"]
+    EF --> PG[("PostgreSQL 16<br/>Composite Indexes: (TenantId, ...)")]
+    Int --> PG
+```
+
+## 7. Máy trạng thái Tài khoản & Tự đăng ký (`AccountStatus`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PendingEmailVerification: Tự đăng ký (/t/{slug}/register)
+    [*] --> Active: Admin tạo / Chấp nhận thư mời
+    PendingEmailVerification --> PendingApproval: Xác thực email (RequireApproval = true)
+    PendingEmailVerification --> Active: Xác thực email (RequireApproval = false)
+    PendingEmailVerification --> [*]: ExpiredRegistrationCleanupWorker (>48h)
+    PendingApproval --> Active: Admin trung tâm duyệt (xmin concurrency)
+    PendingApproval --> Rejected: Admin từ chối (bắt buộc lý do)
+    Active --> Suspended: Admin khóa / thu hồi toàn bộ RefreshToken
+    Suspended --> Active: Admin mở khóa
+```

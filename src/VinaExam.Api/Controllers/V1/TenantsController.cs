@@ -2,11 +2,12 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using VinaExam.Api.Auth;
 using VinaExam.Application.Features.Tenancy;
 
 namespace VinaExam.Api.Controllers.V1;
 
-/// <summary>Public organization lookup for tenant-branded login and registration pages.</summary>
+/// <summary>Public organization branding lookup and tenant-admin white-label &amp; payment configuration.</summary>
 [ApiController]
 [ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/tenants")]
@@ -21,4 +22,26 @@ public sealed class TenantsController(ISender sender) : ControllerBase
         string slug,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetPublicTenantBySlugQuery(slug), cancellationToken));
+
+    [HttpGet("settings")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<TenantSettingsDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<TenantSettingsDto>> GetSettings(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetTenantSettingsQuery(), cancellationToken));
+
+    [HttpPut("settings/branding")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<TenantSettingsDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<TenantSettingsDto>> UpdateBranding(
+        [FromBody] UpdateTenantBrandingCommand command,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(command, cancellationToken));
+
+    [HttpPut("settings/payment")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<TenantSettingsDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<TenantSettingsDto>> UpdatePaymentConfig(
+        [FromBody] UpdateTenantPaymentConfigCommand command,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(command, cancellationToken));
 }
