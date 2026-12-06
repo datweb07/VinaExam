@@ -21,6 +21,10 @@ public interface IAppDbContext
 {
     DbSet<Tenant> Tenants { get; }
 
+    DbSet<TenantSignupRequest> TenantSignupRequests { get; }
+
+    DbSet<TenantSignupStatusHistory> TenantSignupStatusHistories { get; }
+
     DbSet<User> Users { get; }
 
     DbSet<RefreshToken> RefreshTokens { get; }

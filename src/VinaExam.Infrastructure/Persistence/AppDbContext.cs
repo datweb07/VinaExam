@@ -37,6 +37,10 @@ public sealed class AppDbContext : DbContext, IAppDbContext
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
+    public DbSet<TenantSignupRequest> TenantSignupRequests => Set<TenantSignupRequest>();
+
+    public DbSet<TenantSignupStatusHistory> TenantSignupStatusHistories => Set<TenantSignupStatusHistory>();
+
     public DbSet<User> Users => Set<User>();
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();

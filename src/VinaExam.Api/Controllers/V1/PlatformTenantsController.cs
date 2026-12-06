@@ -6,6 +6,8 @@ using VinaExam.Api.Auth;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.AuditLogs;
 using VinaExam.Application.Features.Platform;
+using VinaExam.Application.Features.Tenancy;
+using VinaExam.Domain.Tenancy;
 
 namespace VinaExam.Api.Controllers.V1;
 
@@ -20,6 +22,17 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
     public sealed record SuspendTenantBody(string? Reason);
 
     public sealed record UpdateLimitsBody(int MaxUsers, long MaxStorageBytes);
+
+    public sealed record UpdatePlanBody(TenantPlanType PlanType, DateTimeOffset? TrialEndsAt, int MaxUsers, long MaxStorageBytes);
+
+    public sealed record ApproveSignupBody(
+        TenantPlanType PlanType = TenantPlanType.Trial,
+        int? TrialDays = null,
+        int MaxUsers = 200,
+        long MaxStorageBytes = 1_073_741_824L,
+        string? PublicBaseUrl = null);
+
+    public sealed record RejectSignupBody(string Reason, string? PublicBaseUrl = null);
 
     [HttpGet("tenants")]
     [ProducesResponseType<IReadOnlyList<PlatformTenantSummaryDto>>(StatusCodes.Status200OK)]
@@ -66,6 +79,60 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
         await sender.Send(new UpdateTenantLimitsCommand(id, body.MaxUsers, body.MaxStorageBytes), cancellationToken);
         return NoContent();
     }
+
+    [HttpPut("tenants/{id:guid}/plan")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdatePlan(
+        Guid id,
+        [FromBody] UpdatePlanBody body,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new UpdateTenantPlanCommand(id, body.PlanType, body.TrialEndsAt, body.MaxUsers, body.MaxStorageBytes), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpGet("signups")]
+    [ProducesResponseType<TenantSignupListResponseDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<TenantSignupListResponseDto>> GetSignups(
+        [FromQuery] TenantSignupStatus? status = null,
+        [FromQuery] string? search = null,
+        CancellationToken cancellationToken = default) =>
+        Ok(await sender.Send(new GetTenantSignupRequestsQuery(status, search), cancellationToken));
+
+    [HttpPost("signups/{id:guid}/approve")]
+    [ProducesResponseType<ApproveTenantSignupResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApproveTenantSignupResultDto>> ApproveSignup(
+        Guid id,
+        [FromBody] ApproveSignupBody? body,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new ApproveTenantSignupCommand(
+                id,
+                body?.PlanType ?? TenantPlanType.Trial,
+                body?.TrialDays,
+                body?.MaxUsers ?? 200,
+                body?.MaxStorageBytes ?? 1_073_741_824L,
+                body?.PublicBaseUrl),
+            cancellationToken));
+
+    [HttpPost("signups/{id:guid}/reject")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RejectSignup(
+        Guid id,
+        [FromBody] RejectSignupBody body,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new RejectTenantSignupCommand(id, body.Reason, body.PublicBaseUrl), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("signups/{id:guid}/resend-invite")]
+    [ProducesResponseType<string>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<string>> ResendSignupAdminInvite(
+        Guid id,
+        [FromQuery] string? publicBaseUrl = null,
+        CancellationToken cancellationToken = default) =>
+        Ok(await sender.Send(new ResendSignupAdminInviteCommand(id, publicBaseUrl), cancellationToken));
 
     [HttpGet("audit-logs")]
     [ProducesResponseType<PagedResult<AuditLogDto>>(StatusCodes.Status200OK)]

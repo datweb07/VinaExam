@@ -125,3 +125,16 @@ Hệ thống đã chuyển hoàn toàn sang **PostgreSQL 16 (Npgsql 8)** và h�
 ### 6.3. Bảo toàn Khóa Mã hóa Secret Thanh toán (ASP.NET Core Data Protection)
 - Khóa `SePayApiKey` riêng của từng trung tâm được mã hóa trong cột `Tenants.SePayApiKeyEncrypted` bằng `IDataProtectionProvider`.
 - Trên Production nhiều replica hoặc container ephemeral, hãy mount volume bền vững (hoặc cấu hình PersistKeysToDbContext/Redis) cho Data Protection keys để không mất khả năng giải mã sau khi restart container.
+
+
+### 6.4. Cấu hình Đăng ký Trung tâm công khai (`TenantSignup__*`)
+| Biến môi trường | Mặc định | Ý nghĩa |
+| --- | --- | --- |
+| `TenantSignup__Enabled` | `true` | Bật/tắt trang công khai `/signup` |
+| `TenantSignup__AutoApprove` | `false` | Bật = tự duyệt áp gói Trial ngay sau khi xác thực email |
+| `TenantSignup__TrialDays` | `14` | Số ngày dùng thử của gói `Trial` |
+| `TenantSignup__PendingExpiryDays` | `7` | Tự chuyển `Expired` nếu chưa xác thực email quá N ngày |
+| `TenantSignup__BlockDisposableEmails` | `true` | Chặn các tên miền email dùng một lần |
+| `TenantSignup__SuspendOnTrialExpired` | `true` | Tự tạm khóa & thu hồi phiên khi hết hạn Trial (nhắc trước 3 ngày) |
+| `TenantSignup__NotifyEmails` | *(rỗng)* | Email bổ sung nhận thông báo khi có trung tâm mới đăng ký |
+| `TenantSignup__ReservedSlugs` | `admin,api,www,...` | Danh sách slug hệ thống cấm đăng ký |
