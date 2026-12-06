@@ -35,6 +35,8 @@ public sealed class AppDbContext : DbContext, IAppDbContext
 
     internal bool BypassTenantFilter => _tenantContext.IsBypassed;
 
+    public DbSet<Plan> Plans => Set<Plan>();
+
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
     public DbSet<TenantSignupRequest> TenantSignupRequests => Set<TenantSignupRequest>();

@@ -7,6 +7,7 @@ public enum TenantStatus
 {
     Active = 1,
     Suspended = 2,
+    Locked = 3,
 }
 
 public enum TenantPlanType
@@ -40,9 +41,22 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
 
     public TenantPlanType PlanType { get; private set; } = TenantPlanType.Standard;
 
+    public Guid? PlanId { get; private set; }
+
+    public DateTimeOffset? PlanExpiresAt { get; private set; }
+
     public DateTimeOffset? TrialEndsAt { get; private set; }
 
     public DateTimeOffset? TrialReminderSentAt { get; private set; }
+
+    /// <summary>Bitmask of sent lifecycle reminders (1=3d trial, 2=1d trial, 4=expired, 8=pre-purge).</summary>
+    public int TrialRemindersSentMask { get; private set; }
+
+    public DateTimeOffset? LockedAt { get; private set; }
+
+    public string? LockReason { get; private set; }
+
+    public bool PreventAutoPurge { get; private set; }
 
     public string? OrganizationType { get; private set; }
 
@@ -246,6 +260,67 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
     }
 
     public void MarkTrialReminderSent(DateTimeOffset now) => TrialReminderSentAt = now;
+
+    public bool HasSentReminderBit(int bit) => (TrialRemindersSentMask & bit) == bit;
+
+    public void MarkReminderBit(int bit, DateTimeOffset now)
+    {
+        TrialRemindersSentMask |= bit;
+        TrialReminderSentAt = now;
+    }
+
+    public void Lock(string reason, DateTimeOffset now)
+    {
+        Status = TenantStatus.Locked;
+        LockedAt ??= now;
+        LockReason = string.IsNullOrWhiteSpace(reason) ? "TrialExpired" : reason.Trim();
+    }
+
+    public void Unlock(DateTimeOffset? newPlanExpiresAt = null)
+    {
+        Status = TenantStatus.Active;
+        LockedAt = null;
+        LockReason = null;
+        if (newPlanExpiresAt.HasValue)
+        {
+            PlanExpiresAt = newPlanExpiresAt;
+        }
+    }
+
+    public void ExtendTrial(int additionalDays, DateTimeOffset now)
+    {
+        if (additionalDays <= 0)
+        {
+            throw new DomainException("Additional trial days must be greater than zero.");
+        }
+
+        var baseTime = TrialEndsAt.HasValue && TrialEndsAt.Value > now ? TrialEndsAt.Value : now;
+        TrialEndsAt = baseTime.AddDays(additionalDays);
+        PlanType = TenantPlanType.Trial;
+        TrialRemindersSentMask = 0;
+        if (Status == TenantStatus.Locked)
+        {
+            Unlock();
+        }
+    }
+
+    public void AssignPaidPlan(
+        Guid planId,
+        TenantPlanType planType,
+        DateTimeOffset expiresAt,
+        int maxUsers,
+        long maxStorageBytes)
+    {
+        PlanId = planId;
+        PlanType = planType;
+        PlanExpiresAt = expiresAt;
+        TrialEndsAt = null;
+        TrialRemindersSentMask = 0;
+        UpdateLimits(maxUsers, maxStorageBytes);
+        Unlock();
+    }
+
+    public void SetPreventAutoPurge(bool prevent) => PreventAutoPurge = prevent;
 
     public void AddStorageUsage(long deltaBytes)
     {

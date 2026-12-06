@@ -172,8 +172,44 @@ public static class TenantEmailTemplates
             ? $"[{tenant.Name}] Your trial expires in {daysRemaining} day(s)"
             : $"[{tenant.Name}] Gói dùng thử sẽ hết hạn sau {daysRemaining} ngày";
         var body = isEn
-            ? $"<p>Your Trial plan for <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> ends on <strong>{tenant.TrialEndsAt:yyyy-MM-dd}</strong>. Please contact platform support to upgrade to Standard.</p>"
-            : $"<p>Gói dùng thử của trung tâm <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> sẽ hết hạn vào ngày <strong>{tenant.TrialEndsAt:yyyy-MM-dd}</strong>. Vui lòng liên hệ quản trị nền tảng để nâng cấp gói Standard.</p>";
+            ? $"<p>Your 7-day Trial for <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> ends on <strong>{tenant.TrialEndsAt:yyyy-MM-dd}</strong>. Upgrade to Pro or Max to keep uninterrupted access for your teachers and students.</p>"
+            : $"<p>Gói dùng thử 7 ngày của trung tâm <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> sẽ hết hạn vào ngày <strong>{tenant.TrialEndsAt:yyyy-MM-dd}</strong>. Vui lòng nâng cấp lên gói Pro hoặc Max để không bị gián đoạn.</p>";
+        return (subject, WrapLayout(tenant, body));
+    }
+
+    public static (string Subject, string HtmlBody) TenantLockedNotification(Tenant tenant, int retentionDays)
+    {
+        var isEn = string.Equals(tenant.DefaultLocale, "en", StringComparison.OrdinalIgnoreCase);
+        var subject = isEn
+            ? $"[{tenant.Name}] Workspace locked — upgrade or export data within {retentionDays} days"
+            : $"[{tenant.Name}] Không gian làm việc đã tạm khóa — gia hạn hoặc xuất dữ liệu trong {retentionDays} ngày";
+        var body = isEn
+            ? $"<p>The workspace for <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> has been temporarily locked ({WebUtility.HtmlEncode(tenant.LockReason ?? "TrialExpired")}).</p><p>Teachers, students, and parents cannot sign in until upgraded. Center Administrators can still sign in to renew/upgrade or export CSV reports. Your data is safely retained for <strong>{retentionDays} days</strong>.</p>"
+            : $"<p>Không gian làm việc của <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> đã tạm khóa ({WebUtility.HtmlEncode(tenant.LockReason ?? "TrialExpired")}).</p><p>Giáo viên, học viên và phụ huynh tạm thời không thể đăng nhập. Quản trị viên trung tâm vẫn có thể đăng nhập để nâng cấp gói hoặc xuất báo cáo CSV. Dữ liệu của bạn được bảo lưu an toàn trong <strong>{retentionDays} ngày</strong>.</p>";
+        return (subject, WrapLayout(tenant, body));
+    }
+
+    public static (string Subject, string HtmlBody) SubscriptionRenewalReminder(Tenant tenant, int daysRemaining)
+    {
+        var isEn = string.Equals(tenant.DefaultLocale, "en", StringComparison.OrdinalIgnoreCase);
+        var subject = isEn
+            ? $"[{tenant.Name}] Subscription renews in {daysRemaining} day(s)"
+            : $"[{tenant.Name}] Gói dịch vụ sẽ hết hạn sau {daysRemaining} ngày";
+        var body = isEn
+            ? $"<p>Your subscription for <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> expires on <strong>{tenant.PlanExpiresAt:yyyy-MM-dd}</strong>. Please renew to avoid service interruption.</p>"
+            : $"<p>Gói dịch vụ của <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> sẽ hết hạn vào ngày <strong>{tenant.PlanExpiresAt:yyyy-MM-dd}</strong>. Vui lòng gia hạn để tiếp tục sử dụng liên tục.</p>";
+        return (subject, WrapLayout(tenant, body));
+    }
+
+    public static (string Subject, string HtmlBody) DataPurgeWarning(Tenant tenant, int daysRemaining)
+    {
+        var isEn = string.Equals(tenant.DefaultLocale, "en", StringComparison.OrdinalIgnoreCase);
+        var subject = isEn
+            ? $"[{tenant.Name}] Final notice: locked workspace data will be purged in {daysRemaining} day(s)"
+            : $"[{tenant.Name}] Cảnh báo cuối: dữ liệu trung tâm đang khóa sẽ bị dọn sau {daysRemaining} ngày";
+        var body = isEn
+            ? $"<p>Your workspace <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> has been locked since {tenant.LockedAt:yyyy-MM-dd}. Unless upgraded within <strong>{daysRemaining} day(s)</strong>, operational user accounts will be deactivated and scheduled for purge per our retention policy.</p>"
+            : $"<p>Trung tâm <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> đã ở trạng thái khóa từ ngày {tenant.LockedAt:yyyy-MM-dd}. Nếu không gia hạn trong vòng <strong>{daysRemaining} ngày</strong> tới, dữ liệu vận hành sẽ được dọn theo chính sách lưu giữ 30 ngày.</p>";
         return (subject, WrapLayout(tenant, body));
     }
 

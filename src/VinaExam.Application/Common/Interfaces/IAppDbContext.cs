@@ -19,6 +19,8 @@ namespace VinaExam.Application.Common.Interfaces;
 /// </summary>
 public interface IAppDbContext
 {
+    DbSet<Plan> Plans { get; }
+
     DbSet<Tenant> Tenants { get; }
 
     DbSet<TenantSignupRequest> TenantSignupRequests { get; }

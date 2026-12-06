@@ -73,6 +73,7 @@ public static class DependencyInjection
 
         services.AddDataProtection();
         services.AddScoped<ITenantContext, TenantContext>();
+        services.AddScoped<IEntitlementService, EntitlementService>();
         services.AddSingleton<ITenantSecretProtector, TenantSecretProtector>();
 
         services.AddScoped<IFileStorageService>(sp =>

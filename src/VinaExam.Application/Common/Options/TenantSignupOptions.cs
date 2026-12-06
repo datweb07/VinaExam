@@ -8,7 +8,11 @@ public sealed class TenantSignupOptions
 
     public bool AutoApprove { get; init; }
 
-    public int TrialDays { get; init; } = 14;
+    public int TrialDays { get; init; } = 7;
+
+    public int GracePeriodDays { get; init; } = 7;
+
+    public int DataRetentionDays { get; init; } = 30;
 
     public int PendingExpiryDays { get; init; } = 7;
 

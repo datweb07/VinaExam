@@ -38,6 +38,7 @@ internal sealed class LoginCommandHandler(
 
         User? user = null;
         string? resolvedTenantSlug = null;
+        var tenantIsLocked = false;
 
         if (string.Equals(requestedSlug, "platform", StringComparison.OrdinalIgnoreCase))
         {
@@ -62,11 +63,12 @@ internal sealed class LoginCommandHandler(
                 throw new UnauthorizedException("Invalid email or password.");
             }
 
-            if (!tenant.IsActive)
+            if (tenant.Status == TenantStatus.Suspended)
             {
                 throw new UnauthorizedException("This organization has been suspended.");
             }
 
+            tenantIsLocked = tenant.Status == TenantStatus.Locked;
             tenantContext.SetTenant(tenant.Id, tenant.Slug);
             resolvedTenantSlug = tenant.Slug;
 
@@ -142,6 +144,12 @@ internal sealed class LoginCommandHandler(
         if (verification == PasswordVerifyResult.SuccessRehashNeeded)
         {
             user.SetPasswordHash(passwordHasher.Hash(user, request.Password));
+        }
+
+        // Locked tenants allow ONLY Center Admins into the narrow recovery/billing/export zone.
+        if (tenantIsLocked && user.Role != UserRole.Admin)
+        {
+            throw new UnauthorizedException("Your organization workspace is temporarily locked. Please contact your center administrator.");
         }
 
         user.RecordSuccessfulLogin(now);

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   Bell,
   BookOpen,
   Building2,
@@ -9,9 +10,11 @@ import {
   ChevronRight,
   ClipboardCheck,
   ClipboardEdit,
+  Clock,
   FileQuestion,
   GraduationCap,
   LayoutDashboard,
+  Lock,
   LogOut,
   Menu,
   Moon,
@@ -99,6 +102,25 @@ export function Layout() {
       )).data,
     enabled: Boolean(user) && user?.role !== 'SuperAdmin',
   });
+
+  const entitlementsQuery = useQuery({
+    queryKey: ['tenant-entitlements', user?.tenantSlug ?? 'default'],
+    queryFn: async () =>
+      (await api.get<{
+        tenantStatus: 'Active' | 'Suspended' | 'Locked';
+        lockReason?: string | null;
+        lockedAt?: string | null;
+        planCode: string;
+        planName: string;
+        planType: 'Trial' | 'Standard' | 'Enterprise';
+        trialEndsAt?: string | null;
+        planExpiresAt?: string | null;
+        daysRemaining?: number | null;
+      }>('/tenants/entitlements')).data,
+    enabled: Boolean(user) && user?.role !== 'SuperAdmin',
+    staleTime: 60_000,
+  });
+  const entitlements = entitlementsQuery.data;
 
   useEffect(() => {
     applyTenantAccentColor(tenantBrandQuery.data?.accentColor);
@@ -458,6 +480,62 @@ export function Layout() {
 
         {/* Main workspace */}
         <main id="main-content" className="flex-1 min-w-0 bg-surface/40">
+          {user?.role === 'Admin' && entitlements?.tenantStatus === 'Locked' && (
+            <div className="border-b border-danger/30 bg-danger/10 px-4 py-3 text-ds-sm text-fg">
+              <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 sm:px-2 lg:px-4">
+                <div className="flex items-start gap-2.5">
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
+                  <div>
+                    <p className="font-semibold text-danger">
+                      {locale === 'en'
+                        ? 'Workspace is temporarily locked (Admin recovery mode)'
+                        : 'Không gian trung tâm đang tạm khóa (Chế độ quản trị khôi phục)'}
+                    </p>
+                    <p className="text-ds-xs text-fg-secondary">
+                      {locale === 'en'
+                        ? 'Teachers, students, and parents cannot sign in until upgraded. You can still review settings, export CSV reports, or upgrade your plan. Data is retained safely for 30 days.'
+                        : 'Giáo viên, học viên và phụ huynh tạm không thể đăng nhập cho đến khi gia hạn. Bạn vẫn có thể xem cấu hình, xuất báo cáo CSV hoặc nâng cấp gói. Dữ liệu được bảo lưu an toàn trong 30 ngày.'}
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to={`/${locale}#pricing`}
+                  className="inline-flex shrink-0 items-center rounded-pill bg-danger px-3.5 py-1.5 text-ds-xs font-medium text-danger-fg hover:opacity-90 transition-opacity"
+                >
+                  {locale === 'en' ? 'View upgrade plans' : 'Xem gói nâng cấp'}
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {user?.role === 'Admin' &&
+            entitlements?.tenantStatus === 'Active' &&
+            entitlements?.planType === 'Trial' &&
+            typeof entitlements.daysRemaining === 'number' && (
+              <div className="border-b border-warning/30 bg-warning/10 px-4 py-2.5 text-ds-sm text-fg">
+                <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 sm:px-2 lg:px-4">
+                  <div className="flex items-center gap-2">
+                    {entitlements.daysRemaining <= 2 ? (
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+                    ) : (
+                      <Clock className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+                    )}
+                    <span className="text-ds-xs sm:text-ds-sm">
+                      {locale === 'en'
+                        ? `${entitlements.daysRemaining} day(s) left in your ${entitlements.planName} trial.`
+                        : `Còn ${entitlements.daysRemaining} ngày dùng thử gói ${entitlements.planName}.`}
+                    </span>
+                  </div>
+                  <Link
+                    to={`/${locale}#pricing`}
+                    className="inline-flex shrink-0 items-center rounded-pill bg-primary px-3 py-1 text-ds-xs font-medium text-primary-fg hover:opacity-90 transition-opacity"
+                  >
+                    {locale === 'en' ? 'Upgrade plan' : 'Nâng cấp gói'}
+                  </Link>
+                </div>
+              </div>
+            )}
+
           <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
             <Outlet />
           </div>
