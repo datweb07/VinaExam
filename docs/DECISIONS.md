@@ -36,7 +36,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 
 **Bối cảnh.** Dự án có nhiều nghiệp vụ (thi, LMS, học phí) và nhiều dịch vụ ngoài (Cloudinary, SePay, SMTP). Cần tách logic nghiệp vụ khỏi framework để test dễ và thay dịch vụ ngoài không ảnh hưởng lõi.
 
-**Quyết định.** `Domain` ← `Application` ← `Infrastructure` ← `Api`. Phụ thuộc chỉ hướng vào trong. Luật này được **kiểm tra tự động** bằng `tests/VinaExam.ArchitectureTests` (NetArchTest) — vi phạm là CI đỏ.
+**Quyết định.** `Domain` ← `Application` ← `Infrastructure` ← `Api`. Phụ thuộc chỉ hướng vào trong. Luật này được **kiểm tra tự động** bằng `tests/VinaExam.ArchitectureTests` (NetArchTest) - vi phạm là CI đỏ.
 
 **Đánh đổi.** Nhiều project/file hơn một Web API đơn khối. Chấp nhận vì đây là portfolio thể hiện tư duy phân lớp; nhưng **không** tách thêm (không có project `Contracts`, `Shared`... khi chưa cần).
 
@@ -118,7 +118,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 
 ## ADR-013: Tự động ghi `AuditLog` qua `SaveChangesInterceptor`
 
-**Bối cảnh.** Cần biết ai sửa dữ liệu nhạy cảm, lúc nào, giá trị trước/sau là gì — mà không phải lặp code ghi log ở từng handler.
+**Bối cảnh.** Cần biết ai sửa dữ liệu nhạy cảm, lúc nào, giá trị trước/sau là gì - mà không phải lặp code ghi log ở từng handler.
 
 **Quyết định.** Dùng EF Core `AuditableEntityInterceptor` tự động: (1) điền `CreatedAt`/`CreatedBy`/`UpdatedAt`/`UpdatedBy`, (2) biến `Delete` trên `ISoftDeletable` thành soft delete (`IsDeleted = true`), (3) với entity đánh dấu `IAuditLogged`, chụp JSON `OldValues`/`NewValues` vào `AuditLogs` trong cùng transaction. Thuộc tính nhạy cảm như `PasswordHash` được gắn `[AuditMasked]` để luôn ghi `***`.
 
@@ -167,7 +167,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 **Quyết định.**
 - **Transactional Outbox (`OutboxMessages` + `OutboxEmailWorker`):** Thay vì gọi SMTP trực tiếp trong HTTP request handler, handler lưu `OutboxMessage` trong cùng transaction DB với thay đổi nghiệp vụ. `OutboxEmailWorker` (`BackgroundService`) quét định kỳ mỗi 10 giây, gửi qua `IEmailSender` và retry tối đa 5 lần nếu SMTP tạm thời gián đoạn.
 - **Thông báo Polling 30s thay vì SignalR/SSE:** Ở quy mô trung tâm đào tạo, polling `GET /api/v1/notifications` mỗi 30 giây qua TanStack Query (`refetchInterval: 30000`) đơn giản, stateless, không cần sticky session hay Redis backplane khi scale ngang API. Khi cần real-time dưới 1 giây có thể bổ sung SSE sau.
-- **Password Reset Token chỉ lưu SHA-256 hash:** Áp dụng cùng nguyên tắc với `RefreshToken` (ADR-012) — token gốc gửi qua email, DB chỉ giữ hash + hạn 30 phút, dùng 1 lần và thu hồi toàn bộ refresh token đang hoạt động sau khi đặt lại mật khẩu; `POST /auth/forgot-password` luôn trả 204 để chống dò email (email enumeration).
+- **Password Reset Token chỉ lưu SHA-256 hash:** Áp dụng cùng nguyên tắc với `RefreshToken` (ADR-012) - token gốc gửi qua email, DB chỉ giữ hash + hạn 30 phút, dùng 1 lần và thu hồi toàn bộ refresh token đang hoạt động sau khi đặt lại mật khẩu; `POST /auth/forgot-password` luôn trả 204 để chống dò email (email enumeration).
 - **Ranh giới bảo mật `.env` Frontend:** Mọi API key/secret (`SePay`, `SMTP`, `Cloudinary`, `JWT`, `SQL Server`) chỉ tồn tại ở backend (`D:\VinaExam\.env`). `web/.env.example` chỉ chứa cấu hình công khai `VITE_API_BASE_URL=/api/v1` vì Vite nhúng mọi biến `VITE_*` thẳng vào JS bundle trình duyệt.
 
 ## ADR-019: Strategy Pattern cho Chấm điểm 7 Loại Câu hỏi (`IQuestionGradingStrategy`)
@@ -221,11 +221,11 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 **Đánh đổi.**
 - *So với Database-per-Tenant:* Tiết kiệm chi phí hạ tầng, migration 1 lần cho toàn nền tảng, chạy mượt với 1 DB PostgreSQL free-tier và `docker compose up`. Đánh đổi là cô lập ở tầng logic ứng dụng (phải có test cô lập + architecture test bắt buộc làm lưới an toàn thay cho cô lập vật lý; nếu sau này cần mức cô lập cao hơn có thể bật thêm PostgreSQL Row-Level Security trên chính cột `TenantId` đã có).
 
-## ADR-024: Đăng ký Trung tâm (`/signup`) — Xác thực Email trước khi Duyệt & Khởi tạo Tenant trong 1 Transaction
+## ADR-024: Đăng ký Trung tâm (`/signup`) - Xác thực Email trước khi Duyệt & Khởi tạo Tenant trong 1 Transaction
 
 **Bối cảnh.** Cho phép trung tâm/trường học mới tự nộp đơn đăng ký thuê hệ thống công khai tại `/signup` mà không bị spam hàng chờ SuperAdmin, không lộ mật khẩu sớm, và không bao giờ sinh ra "tenant mồ côi" (có `Tenant` nhưng thiếu Admin/cấu hình mẫu) nếu xảy ra lỗi giữa chừng.
 
 **Quyết định.**
-- **Xác thực email trước khi vào hàng chờ SuperAdmin:** Đơn mới ở trạng thái `PendingEmailVerification` (token 1 lần SHA-256 hạn 24h, resend tối đa 3 lần) và **chưa thông báo cho SuperAdmin**. Chỉ sau khi xác thực email thành công mới chuyển `PendingApproval` (hoặc tự duyệt sang `Approved` nếu `TenantSignup:AutoApprove=true`), giúp lọc toàn bộ bot/email giả ngay từ cổng ngoài. Không thu thập mật khẩu ở bước đăng ký — đại diện tự đặt mật khẩu qua thư mời dùng 1 lần sau khi được duyệt.
+- **Xác thực email trước khi vào hàng chờ SuperAdmin:** Đơn mới ở trạng thái `PendingEmailVerification` (token 1 lần SHA-256 hạn 24h, resend tối đa 3 lần) và **chưa thông báo cho SuperAdmin**. Chỉ sau khi xác thực email thành công mới chuyển `PendingApproval` (hoặc tự duyệt sang `Approved` nếu `TenantSignup:AutoApprove=true`), giúp lọc toàn bộ bot/email giả ngay từ cổng ngoài. Không thu thập mật khẩu ở bước đăng ký - đại diện tự đặt mật khẩu qua thư mời dùng 1 lần sau khi được duyệt.
 - **Khởi tạo nguyên tử trong 1 Transaction (`ProvisionApprovedTenantAsync`):** Khi SuperAdmin duyệt, trong **duy nhất 1 `SaveChangesAsync()`** hệ thống tạo `Tenant` (kèm gói `Trial`/`Standard`), tạo `TenantInvitation` cho Admin đầu tiên, seed sẵn `Subject`/`Course` mẫu, đẩy email lời mời vào `OutboxMessages`, ghi `TenantSignupStatusHistory` & `AuditLog`, và cập nhật `TenantSignupRequest.Status = Approved` có bảo vệ `xmin` Optimistic Concurrency. Nếu 2 SuperAdmin bấm duyệt đồng thời, yêu cầu thứ 2 nhận `409 Conflict` và tuyệt đối không tạo 2 tenant trùng.
 - **Đánh đổi:** Người đại diện cần thêm 1 bước click xác thực email trước khi đơn vào hàng chờ; đổi lại hàng chờ SuperAdmin sạch rác và dữ liệu khởi tạo tenant luôn nhất quán tuyệt đối (ACID).

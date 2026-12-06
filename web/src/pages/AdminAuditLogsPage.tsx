@@ -223,7 +223,7 @@ export function AdminAuditLogsPage() {
                           <div className="text-ds-sm font-medium text-fg truncate">{rec.label}</div>
                           <div className="text-ds-xs text-fg-secondary">
                             {t('audit.deletedAt')}:{' '}
-                            {rec.deletedAt ? new Date(rec.deletedAt).toLocaleString(intlLocale) : '—'}
+                            {rec.deletedAt ? new Date(rec.deletedAt).toLocaleString(intlLocale) : '-'}
                           </div>
                         </div>
                         <Button

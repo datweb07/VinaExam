@@ -749,7 +749,7 @@ export function AdminInvoicesPage() {
                       <Card key={req.id} padding="sm" className="flex flex-wrap items-center justify-between gap-3">
                         <div>
                           <div className="text-ds-sm font-semibold text-fg">
-                            {req.invoiceCode} · {req.studentName} — {formatVnd(req.amount)}
+                            {req.invoiceCode} · {req.studentName} - {formatVnd(req.amount)}
                           </div>
                           <div className="text-ds-xs text-fg-secondary">{req.reason}</div>
                         </div>
@@ -855,8 +855,8 @@ export function AdminInvoicesPage() {
             label={`${t('lms.classLabel')} (${t('common.optional')})`}
             value={cClassId}
             onValueChange={setCClassId}
-            placeholder="—"
-            options={classes.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
+            placeholder="-"
+            options={classes.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))}
           />
           <Input
             label={t('billing.description')}

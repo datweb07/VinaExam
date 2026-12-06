@@ -128,7 +128,7 @@ internal sealed partial class OverdueInvoiceReminderWorker(
                     {
                         var emailPayload = new EmailOutboxPayload(
                             info.Email,
-                            $"{tenantName} — Overdue Installment #{inst.InstallmentNumber} ({info.InvoiceCode})",
+                            $"{tenantName} - Overdue Installment #{inst.InstallmentNumber} ({info.InvoiceCode})",
                             $"<p>Hello {System.Net.WebUtility.HtmlEncode(info.FullName)},</p>" +
                             $"<p>Installment #{inst.InstallmentNumber} ({inst.Amount:N0} VND) for invoice <strong>{info.InvoiceCode}</strong> was due on {inst.DueDate:yyyy-MM-dd}.</p>");
 

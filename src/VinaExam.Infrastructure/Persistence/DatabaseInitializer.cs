@@ -10,7 +10,7 @@ public static partial class DatabaseInitializer
 {
     /// <summary>
     /// Applies pending migrations when <see cref="DatabaseOptions.ApplyMigrationsOnStartup"/> is enabled
-    /// (Development only). Production uses an EF Core migration bundle instead — see docs/DEPLOYMENT.md.
+    /// (Development only). Production uses an EF Core migration bundle instead - see docs/DEPLOYMENT.md.
     /// </summary>
     public static async Task InitialiseDatabaseAsync(this IServiceProvider services, CancellationToken cancellationToken = default)
     {

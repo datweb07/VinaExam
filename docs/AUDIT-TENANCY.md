@@ -1,8 +1,8 @@
 # Khảo Sát Chuyển Đổi Multi-Tenant & Onboarding (Bước 0)
 
-> **Trạng thái:** Khảo sát tiền triển khai — **chưa chỉnh sửa mã nguồn**.
+> **Trạng thái:** Khảo sát tiền triển khai - **chưa chỉnh sửa mã nguồn**.
 > **Phạm vi:** Toàn bộ 36 bảng/entity hiện có trong `AppDbContext` (PostgreSQL / Npgsql 8), các MediatR handler (`VinaExam.Application`), dịch vụ hạ tầng (`VinaExam.Infrastructure`), API (`VinaExam.Api`), frontend (`web/`), và bộ load test `k6`.
-> **Quyết định đã chốt từ chủ dự án:** Cho phép **trùng email giữa các tenant** — unique index theo cặp `(TenantId, NormalizedEmail)`, xác định tenant khi đăng nhập qua **slug** (`/t/{slug}/...` hoặc header/body `tenantSlug`) / **subdomain** của trung tâm.
+> **Quyết định đã chốt từ chủ dự án:** Cho phép **trùng email giữa các tenant** - unique index theo cặp `(TenantId, NormalizedEmail)`, xác định tenant khi đăng nhập qua **slug** (`/t/{slug}/...` hoặc header/body `tenantSlug`) / **subdomain** của trung tâm.
 
 ---
 
@@ -15,7 +15,7 @@ Nếu entity con chỉ dựa vào khóa ngoại lên entity cha mà không có `
 1. EF Core query filter phải JOIN lên bảng cha (chậm, dễ gây lỗi khi bảng cha bị soft-delete).
 2. Dễ phát sinh lỗ hổng IDOR khi truy vấn thẳng `dbContext.InvoiceInstallments.FindAsync(id)` hoặc `dbContext.AttemptAnswers.Where(...)`.
 
-Do đó, báo cáo phân loại theo **bản chất nghiệp vụ** (Thuộc tenant / Toàn cục / Gián tiếp — con của entity thuộc tenant), đồng thời khuyến nghị **denormalize `TenantId` trực tiếp lên cả các bảng con** (tự động gán qua `TenantSaveChangesInterceptor` từ `ITenantContext` hoặc từ parent) để **100% bảng nghiệp vụ đều có flat query filter `TenantId = @tenantId`**.
+Do đó, báo cáo phân loại theo **bản chất nghiệp vụ** (Thuộc tenant / Toàn cục / Gián tiếp - con của entity thuộc tenant), đồng thời khuyến nghị **denormalize `TenantId` trực tiếp lên cả các bảng con** (tự động gán qua `TenantSaveChangesInterceptor` từ `ITenantContext` hoặc từ parent) để **100% bảng nghiệp vụ đều có flat query filter `TenantId = @tenantId`**.
 
 ### 1.2. Bảng phân loại chi tiết 36 Entity hiện có
 
@@ -59,11 +59,11 @@ Do đó, báo cáo phân loại theo **bản chất nghiệp vụ** (Thuộc ten
 | 36 | `RefundApprovalRequests` (`RefundApprovalRequest`) | Billing | **Thuộc tenant** | `Guid TenantId` | `IAuditable`, `IAuditLogged` | Quy trình duyệt hoàn tiền cô lập theo tenant. |
 
 ### 1.3. Các Entity mới sẽ bổ sung ở GĐ 17a–17d
-- **`Tenants`** (**Toàn cục** — không có `TenantId`, có `Id`, `Name`, `Slug` unique, `Status` (`Active`/`Suspended`), branding `LogoUrl`/`AccentColor`/`Timezone`/`DefaultLocale`/`ContactEmail`/`ContactPhone`, `FromName`, giới hạn gói `MaxUsers`/`MaxStorageBytes`, cấu hình tự đăng ký `AllowSelfRegistration`/`RequireApproval`/`AllowedSelfRegRoles`/`AllowedEmailDomains`, cấu hình thanh toán riêng `VietQrBankCode`/`VietQrAccountNumber`/`VietQrAccountName`/`VietQrTemplate`/`SePayApiKeyEncrypted` lưu mã hóa bằng `IDataProtectionProvider` hoặc AES-GCM).
-- **`TenantInvitations`** (**Thuộc tenant** — GĐ 17b): thư mời qua email (token hash SHA-256 dùng 1 lần, hạn dùng, vai trò, danh sách `ClassGroupId` gán sẵn).
-- **`ClassJoinCodes`** (**Thuộc tenant** — GĐ 17b): mã/link tham gia lớp do giáo viên tạo (có hạn, giới hạn lượt `MaxUses`/`UsedCount`, cờ thu hồi `IsRevoked`).
-- **`ParentLinkCodes`** (**Thuộc tenant** — GĐ 17b): mã liên kết phụ huynh–học viên do trung tâm cấp (có hạn, dùng 1 lần).
-- **`AccountStatusHistory`** (**Thuộc tenant** — GĐ 17c): lịch sử chuyển trạng thái tài khoản (`PendingEmailVerification` → `PendingApproval` → `Active` / `Rejected` / `Suspended` + lý do bắt buộc khi từ chối/khóa).
+- **`Tenants`** (**Toàn cục** - không có `TenantId`, có `Id`, `Name`, `Slug` unique, `Status` (`Active`/`Suspended`), branding `LogoUrl`/`AccentColor`/`Timezone`/`DefaultLocale`/`ContactEmail`/`ContactPhone`, `FromName`, giới hạn gói `MaxUsers`/`MaxStorageBytes`, cấu hình tự đăng ký `AllowSelfRegistration`/`RequireApproval`/`AllowedSelfRegRoles`/`AllowedEmailDomains`, cấu hình thanh toán riêng `VietQrBankCode`/`VietQrAccountNumber`/`VietQrAccountName`/`VietQrTemplate`/`SePayApiKeyEncrypted` lưu mã hóa bằng `IDataProtectionProvider` hoặc AES-GCM).
+- **`TenantInvitations`** (**Thuộc tenant** - GĐ 17b): thư mời qua email (token hash SHA-256 dùng 1 lần, hạn dùng, vai trò, danh sách `ClassGroupId` gán sẵn).
+- **`ClassJoinCodes`** (**Thuộc tenant** - GĐ 17b): mã/link tham gia lớp do giáo viên tạo (có hạn, giới hạn lượt `MaxUses`/`UsedCount`, cờ thu hồi `IsRevoked`).
+- **`ParentLinkCodes`** (**Thuộc tenant** - GĐ 17b): mã liên kết phụ huynh–học viên do trung tâm cấp (có hạn, dùng 1 lần).
+- **`AccountStatusHistory`** (**Thuộc tenant** - GĐ 17c): lịch sử chuyển trạng thái tài khoản (`PendingEmailVerification` → `PendingApproval` → `Active` / `Rejected` / `Suspended` + lý do bắt buộc khi từ chối/khóa).
 
 ---
 
@@ -92,9 +92,9 @@ Do đó, báo cáo phân loại theo **bản chất nghiệp vụ** (Thuộc ten
 | `ParentStudentLinks` | `(ParentId, StudentId)` | `(TenantId, ParentId, StudentId)` | Đưa `TenantId` lên đầu index. |
 | `GradebookWeightConfigs` | `ClassGroupId` | `(TenantId, ClassGroupId)` | Đưa `TenantId` lên đầu index. |
 | `InvoiceInstallments` | `(InvoiceId, InstallmentNumber)` | `(TenantId, InvoiceId, InstallmentNumber)` | Đưa `TenantId` lên đầu index. |
-| `RefreshTokens` | `TokenHash` | Giữ nguyên `TokenHash` (global unique — 64 byte random) + thêm index `(TenantId, UserId, FamilyId)` | Refresh token là chuỗi 512-bit ngẫu nhiên, lookup theo `TokenHash` không cần slug và vẫn xác định được `TenantId` từ record. |
-| `PasswordResetTokens` | `TokenHash` | Giữ nguyên `TokenHash` (global unique — 32 byte random) + thêm index `(TenantId, UserId, ExpiresAt)` | Tương tự RefreshToken, hash 256-bit ngẫu nhiên là duy nhất toàn cục. |
-| `Tenants` (mới) | — | `Slug` (Unique, lowercase `[a-z0-9-]`) | Định danh tenant trên URL `/t/{slug}` và subdomain `{slug}.domain`. |
+| `RefreshTokens` | `TokenHash` | Giữ nguyên `TokenHash` (global unique - 64 byte random) + thêm index `(TenantId, UserId, FamilyId)` | Refresh token là chuỗi 512-bit ngẫu nhiên, lookup theo `TokenHash` không cần slug và vẫn xác định được `TenantId` từ record. |
+| `PasswordResetTokens` | `TokenHash` | Giữ nguyên `TokenHash` (global unique - 32 byte random) + thêm index `(TenantId, UserId, ExpiresAt)` | Tương tự RefreshToken, hash 256-bit ngẫu nhiên là duy nhất toàn cục. |
+| `Tenants` (mới) | - | `Slug` (Unique, lowercase `[a-z0-9-]`) | Định danh tenant trên URL `/t/{slug}` và subdomain `{slug}.domain`. |
 
 ### 2.2. Index hiệu năng cho truy vấn thống kê & vận hành (đặt `TenantId` đứng đầu)
 Vì mọi truy vấn từ EF Core đều có điều kiện `WHERE "TenantId" = @p0`, các non-unique index quan trọng cần có `TenantId` làm cột dẫn đầu (leading column) để PostgreSQL thực hiện **Index Scan** thay vì Sequential Scan / Bitmap Filter:
@@ -112,7 +112,7 @@ Vì mọi truy vấn từ EF Core đều có điều kiện `WHERE "TenantId" = 
 
 ## 3. Kiểm toán Toàn bộ Điểm Có Thể Rò Rỉ Chéo Tenant (Leak Surfaces)
 
-### 3.1. CỰC KỲ NGHIÊM TRỌNG — 43 lời gọi `.IgnoreQueryFilters()` hiện có
+### 3.1. CỰC KỲ NGHIÊM TRỌNG - 43 lời gọi `.IgnoreQueryFilters()` hiện có
 Quét toàn bộ `src/` phát hiện **43 chỗ** đang gọi `.IgnoreQueryFilters()` (trong `ManageDeletedRecords`, `GetExamStatistics`, `GetExamQuestionAnalytics`, `ItemAnalysisAndReport`, `BillingExtensionsFeatures`, `ManageInvoices`, `ProcessSePayWebhook`, `ExamAccommodations`, `ManualGradingAndAppeals`, `ClassesAndSchedules`, `CoursesAndClassrooms`, `EnrollmentsAndAttendance`, `LmsLearningFeatures`, `Subjects`, `CreateUser`, `ImportUsersCsv`, `OverdueInvoiceReminderWorker`, `DevDataSeeder`).
 
 - **Nguyên nhân:** Trước đây `AppDbContext` chỉ có 1 query filter duy nhất là `!e.IsDeleted`. Các handler gọi `.IgnoreQueryFilters()` chỉ để đọc tên user/question/class đã soft-delete hoặc kiểm tra trùng `Code`/`Email` kể cả bản ghi đã xóa mềm.
@@ -123,19 +123,19 @@ Quét toàn bộ `src/` phát hiện **43 chỗ** đang gọi `.IgnoreQueryFilte
   3. Viết **Architecture / Reflection Test** (hoặc Roslyn/source scan test) cảnh báo/fail CI nếu có lời gọi `.IgnoreQueryFilters()` trần bên ngoài danh sách ngoại lệ được phê duyệt (`SuperAdmin`, `BackgroundServices`, `SePayWebhook`, `DevDataSeeder`, `IgnoreSoftDeleteFilter`).
 
 ### 3.2. Raw SQL / Stored Query
-- **Hiện trạng:** Quét toàn bộ `src/` — **0 chỗ** dùng `FromSqlRaw`, `FromSqlInterpolated`, `ExecuteSqlRaw`, `ExecuteSqlInterpolated`. Toàn bộ truy vấn đi qua LINQ EF Core.
+- **Hiện trạng:** Quét toàn bộ `src/` - **0 chỗ** dùng `FromSqlRaw`, `FromSqlInterpolated`, `ExecuteSqlRaw`, `ExecuteSqlInterpolated`. Toàn bộ truy vấn đi qua LINQ EF Core.
 - **Rủi ro tương lai:** Nếu về sau bổ sung raw SQL cho báo cáo, bắt buộc có `WHERE "TenantId" = @tenantId` (cấm phụ thuộc EF query filter vì raw SQL không áp dụng filter).
 
 ### 3.3. Thống kê, Báo cáo & Export (CSV / iCal / PDF)
-- **Thống kê & Item Analysis** (`GetExamStatistics.cs`, `GetExamQuestionAnalytics.cs`, `ItemAnalysisAndReport.cs`): đều có `.IgnoreQueryFilters()` khi join `Users` / `Questions` → cần chuyển sang `IgnoreSoftDeleteFilter(tenantId)`. Ngoài ra cần kiểm tra `examId` thuộc đúng tenant (query filter sẽ tự trả `404 NotFound` nếu khác tenant — chống đoán ID).
-- **Báo cáo tài chính** (`BillingExtensionsFeatures.cs` — `GetFinancialSummary`): tổng hợp doanh thu theo tháng/lớp và công nợ; phải lọc theo `TenantId` và thay `.IgnoreQueryFilters()` khi lấy tên `ClassGroups`.
+- **Thống kê & Item Analysis** (`GetExamStatistics.cs`, `GetExamQuestionAnalytics.cs`, `ItemAnalysisAndReport.cs`): đều có `.IgnoreQueryFilters()` khi join `Users` / `Questions` → cần chuyển sang `IgnoreSoftDeleteFilter(tenantId)`. Ngoài ra cần kiểm tra `examId` thuộc đúng tenant (query filter sẽ tự trả `404 NotFound` nếu khác tenant - chống đoán ID).
+- **Báo cáo tài chính** (`BillingExtensionsFeatures.cs` - `GetFinancialSummary`): tổng hợp doanh thu theo tháng/lớp và công nợ; phải lọc theo `TenantId` và thay `.IgnoreQueryFilters()` khi lấy tên `ClassGroups`.
 - **Export CSV** (`ExamsController.ExportReport`, `LmsLearningController.ExportGradebook`): chỉ xuất dữ liệu của tenant hiện tại; kiểm tra `classGroupId`/`examId` nằm trong tenant.
 - **Export iCal (`.ics`)** (`LmsLearningController.ExportIcal`): hiện đang hardcode `PRODID:-//VinaExam//LMS Schedule//EN` → cần đổi theo thương hiệu/tên tenant và chỉ xuất buổi học thuộc tenant hiện tại.
-- **Hóa đơn / Biên lai PDF**: hiện tại thực hiện qua chế độ in PDF trên frontend (`AdminInvoicesPage.tsx` — `window.print()`) → GĐ 17d sẽ hiển thị logo, tên, thông tin liên hệ và màu nhấn của tenant hiện tại.
+- **Hóa đơn / Biên lai PDF**: hiện tại thực hiện qua chế độ in PDF trên frontend (`AdminInvoicesPage.tsx` - `window.print()`) → GĐ 17d sẽ hiển thị logo, tên, thông tin liên hệ và màu nhấn của tenant hiện tại.
 - **Chứng chỉ PDF & Tìm kiếm toàn cục:** Hiện trạng codebase **chưa có** module sinh chứng chỉ PDF hay endpoint tìm kiếm toàn cục; nếu bổ sung sau này phải kế thừa trực tiếp `AppDbContext` có `TenantId` filter và gắn thương hiệu tenant.
 
 ### 3.4. Caching (In-Memory / Redis) & Realtime (SignalR / SSE)
-- **Hiện trạng:** Quét toàn bộ `src/` — **chưa có** `IMemoryCache`, `IDistributedCache`, Redis, SignalR Hub, hay SSE endpoint (thông báo hiện dùng polling 30s qua REST API).
+- **Hiện trạng:** Quét toàn bộ `src/` - **chưa có** `IMemoryCache`, `IDistributedCache`, Redis, SignalR Hub, hay SSE endpoint (thông báo hiện dùng polling 30s qua REST API).
 - **Quy ước bắt buộc khi thêm cache (ví dụ cache `TenantInfo` theo `slug`/`id`):**
   - Mọi cache key nghiệp vụ phải có tiền tố `t:{tenantId}:{module}:{key}`.
   - Riêng cache metadata tenant (cho Tenant Resolution Middleware) dùng key `platform:tenant:slug:{slug}` và `platform:tenant:id:{id}`, **phải invalidate ngay** khi SuperAdmin sửa branding, thanh toán, hoặc đổi trạng thái `Active` ↔ `Suspended`.
@@ -144,7 +144,7 @@ Quét toàn bộ `src/` phát hiện **43 chỗ** đang gọi `.IgnoreQueryFilte
 | Worker | Hiện trạng | Nguy cơ khi Multi-Tenant | Cách xử lý chuẩn |
 |---|---|---|---|
 | `AutoSubmitExpiredAttemptsWorker` | Query thẳng `dbContext.ExamAttempts` không có `HttpContext` / `TenantContext`. | Query filter sẽ trả rỗng (nếu `CurrentTenantId == null`) hoặc xử lý cả attempt của tenant đang bị `Suspended`. | Lấy danh sách `TenantId` có `Status == Active` (bypass có chú thích), vòng lặp theo từng tenant, tạo `AsyncScope`, set `ITenantContext.SetTenant(tenantId)` rồi mới query & dispatch `AutoSubmitAttemptCommand`. |
-| `OverdueInvoiceReminderWorker` | Query `Invoices`, `InvoiceInstallments`, `Users.IgnoreQueryFilters()`, hardcode `"VinaExam — ..."` và link `"/vi/student/invoices"`. | Lẫn dữ liệu giữa tenant, nhắc nợ cả tenant `Suspended`, email sai thương hiệu & thiếu slug tenant. | Lặp theo từng tenant `Active`, set `ITenantContext`, dùng `Tenant.Name`, `Tenant.DefaultLocale`, `PublicBaseUrl` + slug/subdomain, và gán `TenantId` vào `Notification` + `OutboxMessage`. |
+| `OverdueInvoiceReminderWorker` | Query `Invoices`, `InvoiceInstallments`, `Users.IgnoreQueryFilters()`, hardcode `"VinaExam - ..."` và link `"/vi/student/invoices"`. | Lẫn dữ liệu giữa tenant, nhắc nợ cả tenant `Suspended`, email sai thương hiệu & thiếu slug tenant. | Lặp theo từng tenant `Active`, set `ITenantContext`, dùng `Tenant.Name`, `Tenant.DefaultLocale`, `PublicBaseUrl` + slug/subdomain, và gán `TenantId` vào `Notification` + `OutboxMessage`. |
 | `OutboxEmailWorker` | Query `OutboxMessages` không phân biệt tenant, gửi bằng 1 `EmailOptions.FromName = "VinaExam"` duy nhất. | Gửi email của tenant đang `Suspended`; hiển thị sai tên trung tâm ở `FromName`; retry chưa có exponential backoff. | Đọc `OutboxMessages` (bypass có chú thích) kèm `TenantId`, bỏ qua/hoãn message của tenant `Suspended`, lấy `FromName` theo tenant (fallback `EmailOptions.FromName`), bổ sung `NextRetryAt` (exponential backoff) để tránh spam SMTP. |
 | `ExpiredRegistrationCleanupWorker` (mới ở GĐ 17c) | Chưa có. | Quét tài khoản `PendingEmailVerification` hết hạn. | Lặp theo từng tenant `Active` để dọn dẹp và ghi `AuditLog` đúng `TenantId`. |
 
@@ -200,7 +200,7 @@ Quét toàn bộ `src/` phát hiện **43 chỗ** đang gọi `.IgnoreQueryFilte
   - Hiện kiểm tra trùng theo global `IgnoreQueryFilters()`. Cần nâng cấp để:
     1. Seed 1 tài khoản `SuperAdmin` (`superadmin@vinaexam.vn`, `TenantId = null`).
     2. Seed **Tenant mặc định (`default`)** chứa dữ liệu demo cũ (`admin@vinaexam.vn`, `teacher@vinaexam.vn`, `student@vinaexam.vn`, `parent@vinaexam.vn`, khóa IELTS...) để không phá bất kỳ kịch bản/test cũ nào.
-    3. Seed **Tenant thứ 2 (`sunshine` — Trung tâm Anh ngữ Sunshine)** với dữ liệu riêng biệt (giáo viên, học viên, khóa học, đề thi, hóa đơn, màu nhấn riêng, thậm chí có 1 email học viên trùng với tenant `default` để demo thực tế email trùng giữa 2 tenant!).
+    3. Seed **Tenant thứ 2 (`sunshine` - Trung tâm Anh ngữ Sunshine)** với dữ liệu riêng biệt (giáo viên, học viên, khóa học, đề thi, hóa đơn, màu nhấn riêng, thậm chí có 1 email học viên trùng với tenant `default` để demo thực tế email trùng giữa 2 tenant!).
 - **Email Templates:**
   - Hiện đang hardcode `"VinaExam"` rải rác trong `PasswordResetAndProfile.cs`, `OverdueInvoiceReminderWorker.cs`, `ProcessSePayWebhook.cs`. Cần gom về 1 `ITenantEmailTemplateRenderer` song ngữ `vi`/`en` gắn tên, logo, màu nhấn, và `PublicBaseUrl` của từng tenant.
 
@@ -208,7 +208,7 @@ Quét toàn bộ `src/` phát hiện **43 chỗ** đang gọi `.IgnoreQueryFilte
 - **Routing hiện tại:** `/:lang/...` (`/vi/login`, `/en/admin/...`).
 - **Cần mở rộng (không phá route cũ):**
   - Hỗ trợ xác định tenant qua **subdomain** (`sunshine.vinaexam.vn`) HOẶC **path prefix** (`/t/:tenantSlug/:lang/login`, `/t/:tenantSlug/:lang/register`) + giữ `/vi/login` mặc định trỏ về tenant `default` (hoặc cho phép nhập/chọn mã trung tâm trên trang Login) để dev local `localhost:5173` chạy mượt không cần sửa file `hosts`.
-  - `api.ts`: gửi header `X-Tenant-Slug` trên các request public (login, forgot-password, register, public tenant branding) — còn các request đã đăng nhập thì backend vẫn lấy `TenantId` từ JWT claim.
+  - `api.ts`: gửi header `X-Tenant-Slug` trên các request public (login, forgot-password, register, public tenant branding) - còn các request đã đăng nhập thì backend vẫn lấy `TenantId` từ JWT claim.
   - `localStorage` key (`vinaexam_auth`): lưu kèm `tenantSlug` và kiểm tra khớp khi chuyển giữa 2 tenant trên cùng trình duyệt; khi 401 redirect về đúng trang login của tenant đó.
   - White-label (GĐ 17d): nạp `GET /api/v1/tenants/public/{slug}` để áp CSS variable `--accent` (với kiểm tra tự động độ tương phản WCAG AA trên nền trắng/đen), logo, tên trung tâm, ngôn ngữ mặc định.
 
@@ -222,7 +222,7 @@ Quét toàn bộ `src/` phát hiện **43 chỗ** đang gọi `.IgnoreQueryFilte
 | Mức độ | Rủi ro | Giảm thiểu |
 |---|---|---|
 | **Cao** | **43 lời gọi `.IgnoreQueryFilters()` cũ làm thủng cô lập tenant** | Thay thế toàn bộ bằng `IgnoreSoftDeleteFilter(tenantId)` + thêm Architecture Test fail CI nếu có `.IgnoreQueryFilters()` trần không nằm trong whitelist. |
-| **Cao** | **Thêm entity mới trong tương lai mà quên gắn `ITenantEntity` hoặc query filter** | Viết Automated Reflection Test (`TenancyFilterCoverageTests`) quét toàn bộ `Model.GetEntityTypes()` trong `AppDbContext`: mọi entity có `TenantId` bắt buộc có QueryFilter chứa `TenantId`, và mọi `DbSet` ngoài danh sách global (`Tenant`) bắt buộc implement `ITenantEntity` hoặc `IOptionalTenantEntity` — fail CI ngay nếu thiếu. |
+| **Cao** | **Thêm entity mới trong tương lai mà quên gắn `ITenantEntity` hoặc query filter** | Viết Automated Reflection Test (`TenancyFilterCoverageTests`) quét toàn bộ `Model.GetEntityTypes()` trong `AppDbContext`: mọi entity có `TenantId` bắt buộc có QueryFilter chứa `TenantId`, và mọi `DbSet` ngoài danh sách global (`Tenant`) bắt buộc implement `ITenantEntity` hoặc `IOptionalTenantEntity` - fail CI ngay nếu thiếu. |
 | **Cao** | **IDOR chéo tenant khi truyền ID trực tiếp, hoặc gán FK chéo tenant** (VD: tạo `Exam` ở tenant A nhưng truyền `SubjectId` của tenant B) | Query filter tự chặn khi handler validate `await dbContext.Subjects.AnyAsync(s => s.Id == req.SubjectId)` → trả `404`. Viết Integration Test cô lập bắt buộc cho **tất cả các module** (Exam, Question, Attempt, Grading, Appeal, Analytics, LMS, Attendance, Gradebook, Assignment, Material, Notification, Billing/Webhook, AuditLog, Export). |
 | **Cao** | **Migration dữ liệu cũ thất bại do NOT NULL `TenantId` hoặc phá unique constraint cũ** | Migration 3 bước trong cùng 1 transaction: (1) tạo bảng `Tenants` + insert tenant `default` với `Guid` cố định; (2) thêm cột `TenantId` nullable → `UPDATE` toàn bộ bản ghi cũ gán `default` → `ALTER COLUMN SET NOT NULL` (trừ 5 bảng nullable); (3) drop unique index cũ → tạo unique index mới theo `(TenantId, ...)`. |
 | **Trung bình** | **PostgreSQL `NULL` uniqueness trên `Users(TenantId, NormalizedEmail)`** | Dùng 2 partial unique index (`WHERE "TenantId" IS NOT NULL` và `WHERE "TenantId" IS NULL`) thay vì 1 unique index thường. |
@@ -233,21 +233,21 @@ Quét toàn bộ `src/` phát hiện **43 chỗ** đang gọi `.IgnoreQueryFilte
 
 ## 5. Đề Xuất Thứ Tự Triển Khai (GĐ 17a → 17d)
 
-1. **Giai đoạn 17a — Lõi Multi-Tenant, Migration, Test Cô lập & Load Test:**
+1. **Giai đoạn 17a - Lõi Multi-Tenant, Migration, Test Cô lập & Load Test:**
    - Thêm entity `Tenant`, interface `ITenantEntity` / `IOptionalTenantEntity`, `ITenantContext`, `TenantResolutionMiddleware`, `TenantSaveChangesInterceptor`.
    - Thêm `TenantId` vào toàn bộ 36 entity, gộp query filter `(TenantId + IsDeleted)` trong `AppDbContext`, sửa toàn bộ 43 chỗ `.IgnoreQueryFilters()`.
    - Cập nhật JWT (`tenant_id`, `tenant_slug`), `Login` (theo `tenantSlug`/subdomain, cho phép trùng email giữa tenant), `RefreshSession`, `ForgotPassword`, `WebhooksController` (`/sepay/{tenantSlug}`), `FileStorageService` (prefix theo tenant), 3 BackgroundWorkers, `DevDataSeeder` (2 tenant demo `default` & `sunshine` + `SuperAdmin`).
    - Tạo migration PostgreSQL an toàn (giữ nguyên 100% dữ liệu cũ trong tenant `default`), cập nhật toàn bộ unique & composite index có `TenantId` đứng đầu.
    - Viết **Test tự động quét entity thiếu filter** (`TenancyFilterCoverageTests`), **Test cô lập chéo tenant cho từng module**, ghi **ADR-023** vào `docs/DECISIONS.md`, và chạy lại k6 load test so sánh trước/sau.
-2. **Giai đoạn 17b — SuperAdmin & Luồng Onboarding Chính:**
+2. **Giai đoạn 17b - SuperAdmin & Luồng Onboarding Chính:**
    - Vai trò `SuperAdmin` + giao diện quản lý Tenant (tạo trung tâm + gửi thư mời Admin đầu tiên, khóa/mở tenant thu hồi refresh token & dừng job, thống kê sử dụng, chỉnh giới hạn gói `MaxUsers`/`MaxStorageBytes`, Platform Audit Logs).
    - Thư mời qua email (`TenantInvitations`) gán sẵn vai trò/lớp, nâng cấp Import CSV/Excel theo tenant (tôn trọng giới hạn gói + gửi mời hàng loạt), mã/link tham gia lớp (`ClassJoinCodes`), mã liên kết phụ huynh (`ParentLinkCodes`).
-3. **Giai đoạn 17c — Tự Đăng Ký Tùy Chọn, Duyệt Tài Khoản & Email/Thông Báo Theo Tenant:**
+3. **Giai đoạn 17c - Tự Đăng Ký Tùy Chọn, Duyệt Tài Khoản & Email/Thông Báo Theo Tenant:**
    - `AccountStatus` (`PendingEmailVerification`, `PendingApproval`, `Active`, `Rejected`, `Suspended`) + `AccountStatusHistory` + migration đặt user cũ là `Active`.
    - Trang `/t/{slug}/register` (tôn trọng cấu hình `AllowSelfRegistration`, `RequireApproval`, domain email, chống Admin), captcha interface (có `FakeCaptchaVerifier`), rate limit theo `(IP, Tenant, Email)`, anti-enumeration, worker dọn đăng ký hết hạn.
    - Màn hình duyệt/từ chối hàng loạt cho Admin trung tâm (optimistic concurrency, lý do bắt buộc khi từ chối, badge chờ duyệt trên sidebar/dashboard).
    - Nâng cấp Outbox + `ITenantEmailTemplateRenderer` song ngữ vi/en, `FromName` theo tenant, retry/backoff, màn hình xem email lỗi cho Admin tenant.
-4. **Giai đoạn 17d — White-Label Nhẹ, Thanh Toán Riêng, Rà Bảo Mật & Tài Liệu:**
+4. **Giai đoạn 17d - White-Label Nhẹ, Thanh Toán Riêng, Rà Bảo Mật & Tài Liệu:**
    - Giao diện cấu hình thương hiệu trung tâm (logo, tên, màu nhấn với kiểm tra tự động WCAG AA, ngôn ngữ/múi giờ mặc định) áp lên Login, AppShell, Email, Hóa đơn in PDF, iCal.
    - Giao diện cấu hình VietQR + SePay API key riêng (lưu mã hóa) cho từng trung tâm.
    - Rà soát bảo mật OWASP & IDOR chéo tenant; cập nhật `README.md`, `docs/ARCHITECTURE.md` (sơ đồ tenancy + state machine Mermaid), `docs/DECISIONS.md`, `docs/DEPLOYMENT.md` (biến môi trường mới, wildcard subdomain/DNS).
@@ -256,6 +256,6 @@ Quét toàn bộ `src/` phát hiện **43 chỗ** đang gọi `.IgnoreQueryFilte
 
 ## 6. Điểm Cần Xác Nhận Trước Khi Code GĐ 17a
 
-1. **Cách định danh tenant khi đăng nhập / truy cập:** Bạn đã chốt cho phép trùng email giữa các tenant và xác định tenant qua **slug/subdomain**. Mình đề xuất hỗ trợ **cả hai** (ưu tiên subdomain `{slug}.domain` ở Production; fallback đường dẫn `/t/{slug}/:lang/...` và/hoặc ô chọn/nhập mã trung tâm ở local dev `localhost:5173`, mặc định `default` cho URL `/vi/login` cũ) — bạn có đồng ý không?
-2. **Webhook SePay:** Chuyển sang `POST /api/v1/webhooks/sepay/{tenantSlug}` để xác thực đúng `SePayApiKey` của từng trung tâm (và giữ route cũ `/api/v1/webhooks/sepay` map về tenant `default` để không phá tích hợp cũ) — bạn có đồng ý không?
-3. **Denormalize `TenantId` lên toàn bộ bảng con:** Để mọi `DbSet<T>` đều có flat query filter và index nhanh không cần JOIN bảng cha — bạn xác nhận triển khai theo phương án này chứ?
+1. **Cách định danh tenant khi đăng nhập / truy cập:** Bạn đã chốt cho phép trùng email giữa các tenant và xác định tenant qua **slug/subdomain**. Mình đề xuất hỗ trợ **cả hai** (ưu tiên subdomain `{slug}.domain` ở Production; fallback đường dẫn `/t/{slug}/:lang/...` và/hoặc ô chọn/nhập mã trung tâm ở local dev `localhost:5173`, mặc định `default` cho URL `/vi/login` cũ) - bạn có đồng ý không?
+2. **Webhook SePay:** Chuyển sang `POST /api/v1/webhooks/sepay/{tenantSlug}` để xác thực đúng `SePayApiKey` của từng trung tâm (và giữ route cũ `/api/v1/webhooks/sepay` map về tenant `default` để không phá tích hợp cũ) - bạn có đồng ý không?
+3. **Denormalize `TenantId` lên toàn bộ bảng con:** Để mọi `DbSet<T>` đều có flat query filter và index nhanh không cần JOIN bảng cha - bạn xác nhận triển khai theo phương án này chứ?

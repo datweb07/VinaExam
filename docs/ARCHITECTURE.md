@@ -1,4 +1,4 @@
-# Kiến trúc hệ thống — VinaExam
+# Kiến trúc hệ thống - VinaExam
 
 > Tài liệu mô tả kiến trúc tổng thể, sơ đồ dữ liệu (ERD) và các luồng kỹ thuật trọng tâm của VinaExam.
 
@@ -21,7 +21,7 @@ flowchart LR
 
 ---
 
-## 2. Sơ đồ thực thể — quan hệ (ERD)
+## 2. Sơ đồ thực thể - quan hệ (ERD)
 
 ```mermaid
 erDiagram
@@ -213,7 +213,7 @@ stateDiagram-v2
 ```
 
 
-## 8. Máy trạng thái Đăng ký Trung tâm (`TenantSignupRequest` — Mục 2b)
+## 8. Máy trạng thái Đăng ký Trung tâm (`TenantSignupRequest` - Mục 2b)
 
 ```mermaid
 stateDiagram-v2

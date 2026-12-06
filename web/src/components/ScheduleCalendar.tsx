@@ -67,7 +67,7 @@ export function ScheduleCalendar({ sessions }: { sessions: ClassSessionDto[] }) 
     if (mode === 'week') {
       const first = weekDays[0];
       const last = weekDays[6];
-      return `${first.toLocaleDateString(intlLocale, { day: '2-digit', month: 'short' })} — ${last.toLocaleDateString(intlLocale, { day: '2-digit', month: 'short', year: 'numeric' })}`;
+      return `${first.toLocaleDateString(intlLocale, { day: '2-digit', month: 'short' })} - ${last.toLocaleDateString(intlLocale, { day: '2-digit', month: 'short', year: 'numeric' })}`;
     }
     return anchor.toLocaleDateString(intlLocale, { month: 'long', year: 'numeric' });
   }, [anchor, intlLocale, mode, weekDays]);

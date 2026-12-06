@@ -187,7 +187,7 @@ export function TeacherGradingPage() {
                           <div className="text-ds-xs font-semibold text-fg-secondary mb-1">
                             {t('grading.studentAnswer')}
                           </div>
-                          {item.studentTextAnswer || '—'}
+                          {item.studentTextAnswer || '-'}
                         </div>
                       </Card>
                     ))}
@@ -347,7 +347,7 @@ export function TeacherGradingPage() {
             className="space-y-4"
           >
             <div className="rounded-control bg-surface p-3 text-ds-sm text-fg">
-              {gradingItem.studentTextAnswer || '—'}
+              {gradingItem.studentTextAnswer || '-'}
             </div>
             <Input
               label={`${t('grading.enterScore')} (0 – ${gradingItem.maxPoints})`}
