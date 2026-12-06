@@ -113,18 +113,18 @@ public sealed class MultiTenantIsolationTests(ApiFactory factory)
 
         // 5. Billing & Invoices isolation + SePay Webhook cross-tenant protection
         var sunshineInvoices = await sunshineClient.GetFromJsonAsync<PagedResult<InvoiceSummaryDto>>("/api/v1/invoices?page=1&pageSize=20", JsonOptions);
-        sunshineInvoices!.Items.Should().Contain(i => i.InvoiceCode == "SUN-INV-001");
-        var sunshineInvoiceId = sunshineInvoices.Items.First(i => i.InvoiceCode == "SUN-INV-001").Id;
+        sunshineInvoices!.Items.Should().Contain(i => i.InvoiceCode == "VEXSUN202601");
+        var sunshineInvoiceId = sunshineInvoices.Items.First(i => i.InvoiceCode == "VEXSUN202601").Id;
         (await defaultClient.GetAsync($"/api/v1/invoices/{sunshineInvoiceId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
-        // Default tenant's SePay webhook key MUST NOT reconcile Sunshine's SUN-INV-001 invoice!
+        // Default tenant's SePay webhook key MUST NOT reconcile Sunshine's VEXSUN202601 invoice!
         using var webhookReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/webhooks/sepay/default")
         {
             Content = JsonContent.Create(new
             {
                 id = "TX-CROSS-TENANT-001",
                 gateway = "MB",
-                content = "Thanh toan SUN-INV-001",
+                content = "Thanh toan VEXSUN202601",
                 transferType = "in",
                 transferAmount = 5000000m,
                 referenceCode = "REF-CROSS-001",

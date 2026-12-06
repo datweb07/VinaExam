@@ -66,7 +66,7 @@ public sealed class TenantBrandingAndPaymentTests(ApiFactory factory)
 
         // 3. Invoice detail in Sunshine MUST generate VietQR with VCB / 999988887777.
         var invoices = await adminClient.GetFromJsonAsync<PagedResult<InvoiceSummaryDto>>("/api/v1/invoices?page=1&pageSize=10", JsonOptions);
-        var sunInv = invoices!.Items.First(i => i.InvoiceCode == "SUN-INV-001");
+        var sunInv = invoices!.Items.First(i => i.InvoiceCode == "VEXSUN202601");
         var detail = await adminClient.GetFromJsonAsync<InvoiceDetailDto>($"/api/v1/invoices/{sunInv.Id}", JsonOptions);
         detail!.VietQr.Should().NotBeNull();
         detail.VietQr!.BankCode.Should().Be("VCB");
@@ -79,7 +79,7 @@ public sealed class TenantBrandingAndPaymentTests(ApiFactory factory)
             {
                 id = "TX-SUN-WRONG",
                 gateway = "VCB",
-                content = "Thanh toan SUN-INV-001",
+                content = "Thanh toan VEXSUN202601",
                 transferType = "in",
                 transferAmount = 1000000m,
             }),
@@ -93,7 +93,7 @@ public sealed class TenantBrandingAndPaymentTests(ApiFactory factory)
             {
                 id = "TX-SUN-VALID-001",
                 gateway = "VCB",
-                content = "Thanh toan SUN-INV-001",
+                content = "Thanh toan VEXSUN202601",
                 transferType = "in",
                 transferAmount = 1000000m,
                 referenceCode = "REF-SUN-001",
@@ -104,7 +104,7 @@ public sealed class TenantBrandingAndPaymentTests(ApiFactory factory)
         validRes.StatusCode.Should().Be(HttpStatusCode.OK);
         var webhookResult = (await validRes.Content.ReadFromJsonAsync<SePayWebhookResult>(JsonOptions))!;
         webhookResult.Processed.Should().BeTrue();
-        webhookResult.InvoiceCode.Should().Be("SUN-INV-001");
+        webhookResult.InvoiceCode.Should().Be("VEXSUN202601");
     }
 
     private static async Task<AuthResponse> LoginAsync(
