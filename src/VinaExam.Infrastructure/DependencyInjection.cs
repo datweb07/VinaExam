@@ -89,13 +89,12 @@ public static class DependencyInjection
                 ?? throw new InvalidOperationException(
                     "Connection string 'Database' is not configured (env var ConnectionStrings__Database).");
 
-            // The only place that knows the provider is SQL Server. Switching to PostgreSQL means
-            // changing this call (UseNpgsql) and regenerating migrations — see docs/DECISIONS.md.
-            options.UseSqlServer(connectionString, sql =>
+            // PostgreSQL via Npgsql 8 (Neon.tech / Supabase / local Postgres compatible).
+            options.UseNpgsql(connectionString, npgsql =>
             {
-                sql.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName);
-                sql.EnableRetryOnFailure(dbOptions.MaxRetryCount);
-                sql.CommandTimeout(dbOptions.CommandTimeoutSeconds);
+                npgsql.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName);
+                npgsql.EnableRetryOnFailure(dbOptions.MaxRetryCount);
+                npgsql.CommandTimeout(dbOptions.CommandTimeoutSeconds);
             });
 
             options.AddInterceptors(serviceProvider.GetRequiredService<AuditableEntityInterceptor>());

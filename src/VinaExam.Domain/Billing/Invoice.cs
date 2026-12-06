@@ -82,7 +82,7 @@ public sealed class LedgerEntry : Entity
 
 /// <summary>
 /// Tuition invoice whose balance is backed by an immutable append-only <see cref="LedgerEntry"/> log.
-/// Protected by optimistic concurrency (<see cref="RowVersion"/>).
+/// Protected by optimistic concurrency (<see cref="Version"/> mapped to PostgreSQL <c>xmin</c>).
 /// </summary>
 public sealed class Invoice : Entity, IAuditableEntity, IAuditLogged
 {
@@ -112,9 +112,8 @@ public sealed class Invoice : Entity, IAuditableEntity, IAuditLogged
 
     public InvoiceStatus Status { get; private set; }
 
-#pragma warning disable CA1819
-    public byte[] RowVersion { get; private set; } = [];
-#pragma warning restore CA1819
+    /// <summary>Optimistic concurrency token mapped to PostgreSQL system column <c>xmin</c>.</summary>
+    public uint Version { get; private set; }
 
     public IReadOnlyCollection<LedgerEntry> LedgerEntries => _ledgerEntries.AsReadOnly();
 

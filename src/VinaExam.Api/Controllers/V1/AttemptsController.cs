@@ -59,7 +59,7 @@ public sealed class AttemptsController(ISender sender) : ControllerBase
         Ok(await sender.Send(new SaveAttemptAnswersCommand(attemptId, request.Answers), cancellationToken));
 
     /// <summary>
-    /// Submits and grades an attempt immediately. Idempotent and protected by optimistic concurrency (RowVersion),
+    /// Submits and grades an attempt immediately. Idempotent and protected by optimistic concurrency (PostgreSQL <c>xmin</c>),
     /// so duplicate or concurrent submit requests return the same graded result without double-grading.
     /// </summary>
     [HttpPost("attempts/{attemptId:guid}/submit")]

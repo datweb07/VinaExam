@@ -1,29 +1,28 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.SqlClient;
-using Testcontainers.MsSql;
+using Testcontainers.PostgreSql;
 
 namespace VinaExam.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// Hosts the real API in-memory against a real SQL Server 2022 started in Docker by Testcontainers.
-/// One container is shared by all tests in <see cref="ApiCollection"/> (startup takes ~10-20s).
+/// Hosts the real API in-memory against a real PostgreSQL 16 started in Docker by Testcontainers.
+/// One container is shared by all tests in <see cref="ApiCollection"/>.
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly MsSqlContainer _sqlServer = new MsSqlBuilder()
-        .WithImage("mcr.microsoft.com/mssql/server:2022-latest")
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder()
+        .WithImage("postgres:16-alpine")
+        .WithDatabase("vinaexam_integration_tests")
+        .WithUsername("postgres")
+        .WithPassword("postgres")
         .Build();
 
     public string ConnectionString { get; private set; } = string.Empty;
 
     public async Task InitializeAsync()
     {
-        await _sqlServer.StartAsync();
-        ConnectionString = new SqlConnectionStringBuilder(_sqlServer.GetConnectionString())
-        {
-            InitialCatalog = "VinaExam_IntegrationTests",
-        }.ConnectionString;
+        await _postgres.StartAsync();
+        ConnectionString = _postgres.GetConnectionString();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -42,7 +41,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     async Task IAsyncLifetime.DisposeAsync()
     {
-        await _sqlServer.DisposeAsync();
+        await _postgres.DisposeAsync();
         await base.DisposeAsync();
     }
 }

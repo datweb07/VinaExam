@@ -19,7 +19,7 @@ internal sealed class ExamAttemptConfiguration : IEntityTypeConfiguration<ExamAt
         builder.Property(a => a.Score).HasPrecision(10, 2);
         builder.Property(a => a.MaxScore).HasPrecision(10, 2);
         builder.Property(a => a.ReviewNotes).HasMaxLength(1000);
-        builder.Property(a => a.RowVersion).IsRowVersion();
+        builder.Property(a => a.Version).IsRowVersion();
 
         // Provider-independent single-active-attempt guarantee:
         // ActiveSlot == Guid.Empty while InProgress; set to Id once finalized.
