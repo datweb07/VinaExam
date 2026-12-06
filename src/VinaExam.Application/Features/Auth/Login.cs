@@ -93,9 +93,24 @@ internal sealed class LoginCommandHandler(
             throw new UnauthorizedException("Invalid email or password.");
         }
 
-        if (!user.IsActive)
+        if (user.Status == AccountStatus.PendingEmailVerification)
         {
-            throw new UnauthorizedException("This account has been deactivated.");
+            throw new UnauthorizedException("Please verify your email address before signing in.");
+        }
+
+        if (user.Status == AccountStatus.PendingApproval)
+        {
+            throw new UnauthorizedException("Your account is awaiting administrator approval.");
+        }
+
+        if (user.Status == AccountStatus.Rejected)
+        {
+            throw new UnauthorizedException("Your registration request was declined.");
+        }
+
+        if (user.Status == AccountStatus.Suspended || !user.IsActive)
+        {
+            throw new UnauthorizedException("This account has been suspended or deactivated.");
         }
 
         if (user.IsLockedOut(now))

@@ -182,6 +182,19 @@ internal static class DependencyInjection
                     AutoReplenishment = true,
                 });
             });
+
+            options.AddPolicy(RateLimitSettings.RegistrationPolicyName, httpContext =>
+            {
+                var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                var slug = TenantResolutionMiddleware.ResolveSlugFromRequest(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter($"{slug}:{ip}", _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = Math.Max(5, settings.AuthPermitLimit),
+                    Window = TimeSpan.FromSeconds(settings.AuthWindowSeconds),
+                    QueueLimit = 0,
+                    AutoReplenishment = true,
+                });
+            });
         });
 
         return services;

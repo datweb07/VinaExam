@@ -115,6 +115,10 @@ public sealed class AppDbContext : DbContext, IAppDbContext
 
     public DbSet<ParentLinkCode> ParentLinkCodes => Set<ParentLinkCode>();
 
+    public DbSet<AccountStatusHistory> AccountStatusHistories => Set<AccountStatusHistory>();
+
+    public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
+
     public void ClearChangeTracker() => ChangeTracker.Clear();
 
     public void RestoreSoftDeleted(ISoftDeletable entity)

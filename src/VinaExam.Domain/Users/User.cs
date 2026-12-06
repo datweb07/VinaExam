@@ -30,7 +30,13 @@ public sealed class User : Entity, IOptionalTenantEntity, IAuditableEntity, ISof
 
     public UserRole Role { get; private set; }
 
+    public AccountStatus Status { get; private set; } = AccountStatus.Active;
+
+    public string? RejectionReason { get; private set; }
+
     public bool IsActive { get; private set; } = true;
+
+    public uint Version { get; private set; }
 
     public DateTimeOffset? LastLoginAt { get; private set; }
 
@@ -68,8 +74,86 @@ public sealed class User : Entity, IOptionalTenantEntity, IAuditableEntity, ISof
             NormalizedEmail = NormalizeEmail(trimmedEmail),
             FullName = fullName.Trim(),
             Role = role,
+            Status = AccountStatus.Active,
             IsActive = true,
         };
+    }
+
+    public static User CreateSelfRegistered(string email, string fullName, UserRole role)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullName);
+        if (role is UserRole.Admin or UserRole.SuperAdmin)
+        {
+            throw new DomainException("Self-registration is never permitted for Admin or SuperAdmin roles.");
+        }
+
+        var trimmedEmail = email.Trim();
+        return new User
+        {
+            Email = trimmedEmail,
+            NormalizedEmail = NormalizeEmail(trimmedEmail),
+            FullName = fullName.Trim(),
+            Role = role,
+            Status = AccountStatus.PendingEmailVerification,
+            IsActive = false,
+        };
+    }
+
+    public AccountStatus VerifyEmail(bool requireApproval)
+    {
+        if (Status != AccountStatus.PendingEmailVerification)
+        {
+            throw new DomainException($"Cannot verify email when account status is '{Status}'.");
+        }
+
+        Status = requireApproval ? AccountStatus.PendingApproval : AccountStatus.Active;
+        IsActive = Status == AccountStatus.Active;
+        return Status;
+    }
+
+    public void Approve()
+    {
+        if (Status != AccountStatus.PendingApproval)
+        {
+            throw new DomainException($"Only accounts in PendingApproval status can be approved (current: '{Status}').");
+        }
+
+        Status = AccountStatus.Active;
+        IsActive = true;
+        RejectionReason = null;
+    }
+
+    public void Reject(string reason)
+    {
+        if (Status != AccountStatus.PendingApproval)
+        {
+            throw new DomainException($"Only accounts in PendingApproval status can be rejected (current: '{Status}').");
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        Status = AccountStatus.Rejected;
+        IsActive = false;
+        RejectionReason = reason.Trim();
+    }
+
+    public void Suspend(string? reason = null)
+    {
+        Status = AccountStatus.Suspended;
+        IsActive = false;
+        if (!string.IsNullOrWhiteSpace(reason))
+        {
+            RejectionReason = reason.Trim();
+        }
+    }
+
+    public void Unsuspend()
+    {
+        Status = AccountStatus.Active;
+        IsActive = true;
+        FailedLoginCount = 0;
+        LockoutEndAt = null;
+        RejectionReason = null;
     }
 
     public void SetPasswordHash(string passwordHash)

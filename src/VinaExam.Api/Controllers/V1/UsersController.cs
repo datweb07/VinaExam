@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VinaExam.Api.Auth;
 using VinaExam.Application.Common.Pagination;
+using VinaExam.Application.Features.Onboarding;
 using VinaExam.Application.Features.Users;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -80,5 +81,30 @@ public sealed class UsersController(
 
         await using var stream = file.OpenReadStream();
         return Ok(await sender.Send(new ImportUsersCsvCommand(stream, sendInvitations), cancellationToken));
+    }
+
+    public sealed record SuspendUserBody(string? Reason);
+
+    /// <summary>Suspends a user in the current tenant, revoking all active refresh tokens immediately.</summary>
+    [HttpPost("{id:guid}/suspend")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Suspend(
+        Guid id,
+        [FromBody] SuspendUserBody? body,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new SuspendUserCommand(id, body?.Reason), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Reactivates a suspended user in the current tenant.</summary>
+    [HttpPost("{id:guid}/unsuspend")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Unsuspend(Guid id, CancellationToken cancellationToken)
+    {
+        await sender.Send(new UnsuspendUserCommand(id), cancellationToken);
+        return NoContent();
     }
 }

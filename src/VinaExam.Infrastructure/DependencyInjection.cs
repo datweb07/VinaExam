@@ -64,6 +64,8 @@ public static class DependencyInjection
         services.AddHostedService<AutoSubmitExpiredAttemptsWorker>();
         services.AddHostedService<OutboxEmailWorker>();
         services.AddHostedService<OverdueInvoiceReminderWorker>();
+        services.AddHostedService<ExpiredRegistrationCleanupWorker>();
+        services.AddSingleton<ICaptchaVerifier, FakeCaptchaVerifier>();
 
         services.AddDataProtection();
         services.AddScoped<ITenantContext, TenantContext>();
