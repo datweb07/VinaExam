@@ -23,6 +23,8 @@ public interface IAppDbContext
 
     DbSet<PlatformSubscriptionInvoice> PlatformSubscriptionInvoices { get; }
 
+    DbSet<TenantAiUsage> TenantAiUsages { get; }
+
     DbSet<Tenant> Tenants { get; }
 
     DbSet<TenantSignupRequest> TenantSignupRequests { get; }

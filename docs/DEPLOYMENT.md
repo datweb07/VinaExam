@@ -138,3 +138,9 @@ Hệ thống đã chuyển hoàn toàn sang **PostgreSQL 16 (Npgsql 8)** và h�
 | `TenantSignup__SuspendOnTrialExpired` | `true` | Tự tạm khóa & thu hồi phiên khi hết hạn Trial (nhắc trước 3 ngày) |
 | `TenantSignup__NotifyEmails` | *(rỗng)* | Email bổ sung nhận thông báo khi có trung tâm mới đăng ký |
 | `TenantSignup__ReservedSlugs` | `admin,api,www,...` | Danh sách slug hệ thống cấm đăng ký |
+
+
+## Phase 18 Environment Variables (Platform Billing & Real AI)
+- **Platform SaaS VietQR / SePay**: See [`docs/SEPAY-SETUP.md`](SEPAY-SETUP.md) (`PlatformBilling__BankCode`, `PlatformBilling__AccountNumber`, `PlatformBilling__AccountName`, `PlatformBilling__SePayApiKey`).
+- **Real Multi-Provider AI Wrapper (Max Plan)**: See [`docs/AI-SETUP.md`](AI-SETUP.md) (`Ai__Provider`, `Ai__BaseUrl`, `Ai__ApiKey`, `Ai__Model`, `Ai__SiteUrl`, `Ai__SiteName`).
+- **Trial & Data Retention**: `TenantSignup__TrialDays` (default `7`), `TenantSignup__GracePeriodDays` (default `7`), `TenantSignup__DataRetentionDays` (default `30`).

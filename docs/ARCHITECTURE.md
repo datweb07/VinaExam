@@ -224,3 +224,9 @@ stateDiagram-v2
     PendingApproval --> Approved: SuperAdmin duyệt (1 transaction: Tenant + Admin Invite + Seed mẫu)
     PendingApproval --> Rejected: SuperAdmin từ chối (bắt buộc lý do, cho phép đăng ký lại)
 ```
+
+
+## Phase 18: SaaS Commercialization, Platform Billing & Real AI Wrapper
+- **Entitlements & Narrow-Zone Locking**: `IEntitlementService` resolves active plan quotas and feature flags from global `Plans` + `Tenants`. `TenantLockEnforcementMiddleware` blocks `Suspended` tenants (`TENANT_SUSPENDED`) and confines `Locked` tenants to Center Admins inside an explicit narrow zone (`/auth`, `/tenants/entitlements`, `/tenants/settings`, `/plans`, `/platform-billing`, and CSV/iCal exports).
+- **Platform SaaS Billing (`PlatformSubscriptionInvoices`)**: Separate from tenant tuition (`VEX...`), platform subscription invoices use `SUB...` transfer codes, generate VietQR payloads strictly from `PlatformBillingOptions`, reconcile idempotently via `POST /api/v1/webhooks/sepay/platform` (constant-time `Apikey` verification + unique partial index on `IdempotencyKey`), and automatically unlock/extend tenant plans.
+- **Multi-Provider Real AI Wrapper (`ConfigurableAiProvider`)**: Reads `AiOptions` via `IOptionsMonitor<AiOptions>` supporting both `OpenAiCompatible` (`/chat/completions`) and `Gemini` (`:generateContent` with `x-goog-api-key` header). Every AI endpoint enforces Max-plan feature entitlements and monthly quotas tracked in tenant-scoped `TenantAiUsages`.

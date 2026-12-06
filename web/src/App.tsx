@@ -17,6 +17,7 @@ const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then(
 const AdminInvoicesPage = lazy(() => import('./pages/AdminInvoicesPage').then((m) => ({ default: m.AdminInvoicesPage })));
 const AdminTenantSettingsPage = lazy(() => import('./pages/AdminTenantSettingsPage').then((m) => ({ default: m.AdminTenantSettingsPage })));
 const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })));
+const AiAssistantPage = lazy(() => import('./pages/AiAssistantPage').then((m) => ({ default: m.AiAssistantPage })));
 const AttemptResultPage = lazy(() => import('./pages/AttemptResultPage').then((m) => ({ default: m.AttemptResultPage })));
 const ClassWorkspacePage = lazy(() => import('./pages/ClassWorkspacePage').then((m) => ({ default: m.ClassWorkspacePage })));
 const DesignSystemPage = lazy(() => import('./pages/DesignSystemPage').then((m) => ({ default: m.DesignSystemPage })));
@@ -277,6 +278,14 @@ export function App() {
             />
 
             {/* Common */}
+            <Route
+              path="ai"
+              element={
+                <RoleGuard allowedRoles={['Admin', 'Teacher', 'Student']}>
+                  <AiAssistantPage />
+                </RoleGuard>
+              }
+            />
             <Route
               path="classes/workspace"
               element={
