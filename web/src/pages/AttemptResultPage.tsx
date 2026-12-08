@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
+  Download,
   Flag,
   Info,
   MessageSquareWarning,
@@ -52,6 +53,21 @@ export function AttemptResultPage() {
     },
     onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
   });
+
+  async function handleDownloadPdf() {
+    if (!attemptId) return;
+    try {
+      const res = await api.get<Blob>(`/attempts/${attemptId}/certificate.pdf`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `score-report-${attemptId}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) });
+    }
+  }
 
   const appealMutation = useMutation({
     mutationFn: async () => {
@@ -234,13 +250,22 @@ export function AttemptResultPage() {
             {t('exams.result.backToExams')}
           </Button>
         </Link>
-        <Button
-          variant="secondary"
-          leftIcon={<MessageSquareWarning className="h-4 w-4" />}
-          onClick={() => setAppealOpen(true)}
-        >
-          {t('grading.requestAppeal')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            leftIcon={<Download className="h-4 w-4" />}
+            onClick={() => void handleDownloadPdf()}
+          >
+            {t('phase22.downloadPdf')}
+          </Button>
+          <Button
+            variant="secondary"
+            leftIcon={<MessageSquareWarning className="h-4 w-4" />}
+            onClick={() => setAppealOpen(true)}
+          >
+            {t('grading.requestAppeal')}
+          </Button>
+        </div>
       </div>
 
       <Dialog

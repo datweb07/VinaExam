@@ -28,6 +28,7 @@ import {
   Progress,
 } from '../components/ui';
 import { useLocale } from '../i18n/useLocale';
+import { ExamAutosaveController } from '../hooks/useExamAutosave';
 import { api, extractErrorMessage } from '../lib/api';
 import { cn } from '../lib/cn';
 import type { AttemptPaperDto, AttemptResultDto, QuestionType } from '../lib/types';
@@ -66,6 +67,37 @@ export function TakeExamPage() {
   answersRef.current = answers;
   const textAnswersRef = useRef(textAnswers);
   textAnswersRef.current = textAnswers;
+  const submittedOnceRef = useRef(false);
+  const sessionTokenRef = useRef(
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `sess-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
+
+  const autosaveController = useMemo(() => {
+    if (!attemptId) return null;
+    return new ExamAutosaveController({
+      attemptId,
+      transport: {
+        saveAnswers: async (id, payload) => {
+          const { data } = await api.put<{ remainingSeconds: number }>(`/attempts/${id}/answers`, {
+            answers: payload,
+          });
+          return data;
+        },
+      },
+      onServerTimeSync: (sec) => setRemainingSeconds(sec),
+      onStateChange: (state, _pending, errMsg) => {
+        setSyncState(state);
+        if (state === 'saved') {
+          setLastSaved(new Date().toLocaleTimeString(locale === 'vi' ? 'vi-VN' : 'en-US'));
+          setError(null);
+        } else if (errMsg) {
+          setError(errMsg);
+        }
+      },
+    });
+  }, [attemptId, locale]);
 
   const {
     data: paper,
@@ -96,37 +128,19 @@ export function TakeExamPage() {
     setRemainingSeconds(paper.remainingSeconds);
   }, [paper, navigate, to]);
 
-  const saveAnswers = useCallback(async () => {
-    if (!attemptId) return;
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setSyncState('offline');
-      return;
-    }
-
-    setSyncState('saving');
+  const buildPayload = useCallback(() => {
     const allIds = new Set([...Object.keys(answersRef.current), ...Object.keys(textAnswersRef.current)]);
-    const payload = Array.from(allIds).map((questionId) => ({
+    return Array.from(allIds).map((questionId) => ({
       questionId,
       selectedOptionIds: answersRef.current[questionId] ?? [],
       textAnswer: textAnswersRef.current[questionId] ?? null,
     }));
-    try {
-      const { data } = await api.put<{ remainingSeconds: number }>(`/attempts/${attemptId}/answers`, {
-        answers: payload,
-      });
-      setRemainingSeconds(data.remainingSeconds);
-      setLastSaved(new Date().toLocaleTimeString(locale === 'vi' ? 'vi-VN' : 'en-US'));
-      setSyncState('saved');
-      setError(null);
-    } catch (err) {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        setSyncState('offline');
-      } else {
-        setSyncState('offline');
-        setError(extractErrorMessage(err));
-      }
-    }
-  }, [attemptId, locale]);
+  }, []);
+
+  const saveAnswers = useCallback(async () => {
+    if (!autosaveController) return;
+    await autosaveController.enqueueAndSync(buildPayload());
+  }, [autosaveController, buildPayload]);
 
   const submitMutation = useMutation({
     mutationFn: async () => {
@@ -138,43 +152,67 @@ export function TakeExamPage() {
       navigate(to(`/student/attempts/${res.attemptId}/result`), { replace: true });
     },
     onError: (err) => {
+      submittedOnceRef.current = false;
       setConfirmOpen(false);
       setError(extractErrorMessage(err));
     },
   });
 
-  // Sync network online/offline status and auto-flush on reconnect.
+  // Sync network online/offline status and auto-flush IndexedDB queue on reconnect.
   useEffect(() => {
     const onOffline = () => setSyncState('offline');
-    const onOnline = () => void saveAnswers();
+    const onOnline = () => {
+      if (autosaveController) void autosaveController.flush();
+    };
     window.addEventListener('offline', onOffline);
     window.addEventListener('online', onOnline);
     return () => {
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('online', onOnline);
     };
-  }, [saveAnswers]);
+  }, [autosaveController]);
 
-  // Countdown tick synced with server remainingSeconds.
+  // Single stable 1s countdown interval (no recreate-per-second bug) synced by server responses & heartbeat.
+  const hasTimerStarted = remainingSeconds !== null;
   useEffect(() => {
-    if (remainingSeconds === null) return;
-    if (remainingSeconds <= 0) {
-      if (!submitMutation.isPending) submitMutation.mutate();
-      return;
-    }
+    if (!hasTimerStarted) return;
     const timer = setInterval(() => {
       setRemainingSeconds((prev) => (prev !== null && prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(timer);
+  }, [hasTimerStarted]);
+
+  // Auto-submit exactly once when server-synced timer reaches 0.
+  useEffect(() => {
+    if (remainingSeconds === 0 && !submittedOnceRef.current && !submitMutation.isPending) {
+      submittedOnceRef.current = true;
+      submitMutation.mutate();
+    }
   }, [remainingSeconds, submitMutation]);
 
-  // Periodic autosave every 15 seconds.
+  // Periodic autosave & server-time heartbeat every 15 seconds.
   useEffect(() => {
+    if (!attemptId) return;
     const interval = setInterval(() => {
       void saveAnswers();
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        api
+          .post<{ remainingSeconds: number; status: string; suspiciousEventCount: number }>(
+            `/attempts/${attemptId}/heartbeat`,
+            { sessionToken: sessionTokenRef.current }
+          )
+          .then(({ data }) => {
+            setRemainingSeconds(data.remainingSeconds);
+            setTabWarnings(data.suspiciousEventCount);
+            if (data.status !== 'InProgress') {
+              navigate(to(`/student/attempts/${attemptId}/result`), { replace: true });
+            }
+          })
+          .catch(() => {});
+      }
     }, 15000);
     return () => clearInterval(interval);
-  }, [saveAnswers]);
+  }, [attemptId, saveAnswers, navigate, to]);
 
   // Anti-cheat: report tab switches, copy/paste attempts, and right-click context menu to server.
   useEffect(() => {

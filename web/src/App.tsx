@@ -31,6 +31,7 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ defa
 const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })));
+const VerifyCertificatePage = lazy(() => import('./pages/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage })));
 const StudentDashboardPage = lazy(() => import('./pages/StudentDashboardPage').then((m) => ({ default: m.StudentDashboardPage })));
 const StudentExamsPage = lazy(() => import('./pages/StudentExamsPage').then((m) => ({ default: m.StudentExamsPage })));
 const TakeExamPage = lazy(() => import('./pages/TakeExamPage').then((m) => ({ default: m.TakeExamPage })));
@@ -79,6 +80,7 @@ export function App() {
         <Route path="/billing-terms" element={<Navigate to={buildLocalePath(getStoredLocale(), '/billing-terms')} replace />} />
         <Route path="/dpa" element={<Navigate to={buildLocalePath(getStoredLocale(), '/dpa')} replace />} />
         <Route path="/cookies" element={<Navigate to={buildLocalePath(getStoredLocale(), '/cookies')} replace />} />
+        <Route path="/verify/:code" element={<VerifyCertificatePage />} />
         <Route path="/t/:tenantSlug/:lang" element={<LocaleWrapper />}>
           <Route path="login" element={<LoginRoute />} />
           <Route path="register" element={<RegisterPage />} />
@@ -86,6 +88,7 @@ export function App() {
           <Route path="accept-invite" element={<AcceptInvitePage />} />
           <Route path="forgot-password" element={<ForgotPasswordPage />} />
           <Route path="reset-password" element={<ResetPasswordPage />} />
+          <Route path="verify/:code" element={<VerifyCertificatePage />} />
         </Route>
 
         <Route path="/:lang" element={<LocaleWrapper />}>
@@ -103,6 +106,7 @@ export function App() {
           <Route path="accept-invite" element={<AcceptInvitePage />} />
           <Route path="forgot-password" element={<ForgotPasswordPage />} />
           <Route path="reset-password" element={<ResetPasswordPage />} />
+          <Route path="verify/:code" element={<VerifyCertificatePage />} />
 
           {/* Focused Exam Taking Mode (no distracting sidebar/top-nav) */}
           <Route

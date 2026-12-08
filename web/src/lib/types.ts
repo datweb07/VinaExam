@@ -207,6 +207,77 @@ export interface RegradeRunDto {
   deltas: RegradeAttemptDeltaDto[];
 }
 
+export interface LiveMonitorStudentRowDto {
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  monitorStatus: 'NotStarted' | 'InProgress' | 'Submitted' | 'AutoSubmitted';
+  attemptId?: string | null;
+  answeredCount: number;
+  totalQuestions: number;
+  remainingSeconds: number;
+  suspiciousEventCount: number;
+  suspicionScore: number;
+  flaggedForReview: boolean;
+  lastHeartbeatAt?: string | null;
+  submittedAt?: string | null;
+  score?: number | null;
+  maxScore?: number | null;
+  incidentNotes?: string | null;
+}
+
+export interface ExamLiveMonitorDto {
+  examId: string;
+  examTitle: string;
+  serverTimeUtc: string;
+  resultsPublishedAt?: string | null;
+  notStartedCount: number;
+  inProgressCount: number;
+  submittedCount: number;
+  flaggedCount: number;
+  students: LiveMonitorStudentRowDto[];
+}
+
+export interface AttemptEvidenceTimelineDto {
+  attemptId: string;
+  examId: string;
+  studentId: string;
+  studentName: string;
+  suspiciousEventCount: number;
+  suspicionScore: number;
+  flaggedForReview: boolean;
+  lastClientIp?: string | null;
+  lastUserAgent?: string | null;
+  lastHeartbeatAt?: string | null;
+  incidentNotes?: string | null;
+  reviewNotes?: string | null;
+  reviewedAt?: string | null;
+  suspiciousEvents: Array<{ id: string; eventType: string; details?: string | null; occurredAt: string }>;
+  interventions: Array<{
+    id: string;
+    action: string;
+    deltaMinutes?: number | null;
+    scoreDelta?: number | null;
+    reason: string;
+    performedAt: string;
+  }>;
+}
+
+export interface PublicCertificateVerificationDto {
+  verificationCode: string;
+  tenantName: string;
+  studentName: string;
+  examTitle: string;
+  subjectName: string;
+  score: number;
+  maxScore: number;
+  scaledScore10: number;
+  percentage: number;
+  isPassed: boolean;
+  submittedAtUtc: string;
+  isValid: boolean;
+}
+
 export interface ExamAccommodationDto {
   id: string;
   examId: string;
