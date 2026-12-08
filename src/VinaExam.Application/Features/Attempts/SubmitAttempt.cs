@@ -83,7 +83,7 @@ internal static class AttemptSubmissionProcessor
         // Idempotency fast path: already graded -> return persisted result without re-grading.
         if (attempt.IsFinished)
         {
-            return await AttemptResultLoader.LoadResultAsync(dbContext, attemptId, cancellationToken);
+            return await AttemptResultLoader.LoadSubmissionResultAsync(dbContext, attemptId, isSystemAutoSubmit, now, cancellationToken);
         }
 
         var gradableQuestions = attempt.Questions
@@ -141,9 +141,9 @@ internal static class AttemptSubmissionProcessor
             // Another concurrent submit or the background auto-submit worker won the RowVersion race.
             // Clear stale tracked entities and return the already-persisted result idempotently.
             dbContext.ClearChangeTracker();
-            return await AttemptResultLoader.LoadResultAsync(dbContext, attemptId, cancellationToken);
+            return await AttemptResultLoader.LoadSubmissionResultAsync(dbContext, attemptId, isSystemAutoSubmit, now, cancellationToken);
         }
 
-        return await AttemptResultLoader.LoadResultAsync(dbContext, attemptId, cancellationToken);
+        return await AttemptResultLoader.LoadSubmissionResultAsync(dbContext, attemptId, isSystemAutoSubmit, now, cancellationToken);
     }
 }

@@ -201,6 +201,18 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
     public bool IsWithinWindow(DateTimeOffset now) =>
         (!StartsAt.HasValue || now >= StartsAt.Value)
         && (!EndsAt.HasValue || now <= EndsAt.Value);
+
+    /// <summary>
+    /// Determines whether a student may view graded results at <paramref name="now"/> under
+    /// <see cref="ResultPolicy"/> and <see cref="EndsAt"/>. Instructors and Admins always bypass this restriction.
+    /// </summary>
+    public bool AreResultsVisibleToStudent(DateTimeOffset now) => ResultPolicy switch
+    {
+        ResultVisibilityPolicy.Immediate => true,
+        ResultVisibilityPolicy.AfterExamCloses => !EndsAt.HasValue || now >= EndsAt.Value,
+        ResultVisibilityPolicy.Hidden => false,
+        _ => false,
+    };
 }
 
 /// <summary>

@@ -73,4 +73,6 @@ public sealed record AttemptResultDto(
     bool FlaggedForReview,
     int SuspiciousEventCount,
     IReadOnlyList<QuestionResultDto> Questions,
-    IReadOnlyList<SuspiciousActivityDto> SuspiciousActivities);
+    IReadOnlyList<SuspiciousActivityDto> SuspiciousActivities,
+    bool ResultsVisible = true,
+    bool CorrectAnswersVisible = true);
