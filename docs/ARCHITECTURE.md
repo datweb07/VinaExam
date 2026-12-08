@@ -1,6 +1,6 @@
 # Kiến trúc hệ thống - VinaExam
 
-> **English Summary:** High-level system architecture for **VinaExam** (.NET 8 Clean Architecture + PostgreSQL 16 / Npgsql 8 + React 18 / Vite / TypeScript / Tailwind). Covers Clean Architecture dependency rules enforced by NetArchTest, shared-DB multi-tenant isolation (`TenantId` + combined global query filters + interceptors across 48 `DbSet<T>` entities), optimistic concurrency via PostgreSQL `xmin`, append-only tuition & SaaS subscription ledgers with idempotent SePay webhooks, 5 hosted `BackgroundService` workers, SaaS entitlements & narrow-zone locking, real multi-provider AI wrapper, 11 rate-limiting policies across 156 endpoints, bounded multi-tenant `IMemoryCache` + `ETag/304`, 39 composite/partial performance indexes, and lightweight operational observability.
+> **English Summary:** High-level system architecture for **VinaExam** (.NET 8 Clean Architecture + PostgreSQL 16 / Npgsql 8 + React 18 / Vite / TypeScript / Tailwind). Covers Clean Architecture dependency rules enforced by NetArchTest, shared-DB multi-tenant isolation (`TenantId` + combined global query filters + interceptors across 60 `DbSet<T>` entities), optimistic concurrency via PostgreSQL `xmin`, append-only tuition & SaaS subscription ledgers with idempotent SePay webhooks, 6 hosted `BackgroundService` workers protected by PostgreSQL advisory locks (`IDistributedLockService`), SaaS entitlements & narrow-zone locking (with tenant ZIP export), real multi-provider AI wrapper, 11 rate-limiting policies across 227 endpoints (29 controllers), bounded multi-tenant `IMemoryCache` + `ETag/304`, 39 composite/partial performance indexes, QuestPDF scorecards, RFC 6238 2FA TOTP, and lightweight operational observability.
 
 ---
 
@@ -10,11 +10,11 @@ Phụ thuộc chỉ đi theo một chiều **từ ngoài vào trong** và đư�
 
 ```mermaid
 flowchart LR
-    Web["React 18 SPA + Nginx / Vercel<br/>(web/, CSP + i18n VI/EN)"] -->|"HTTP/JSON + JWT + X-Request-Id"| Api["VinaExam.Api<br/>25 Controllers (156 EP), ForwardedHeaders,<br/>11 Rate-Limit Policies, ETag/304, Compression"]
+    Web["React 18 SPA + Nginx / Vercel<br/>(web/, CSP + i18n VI/EN + IndexedDB Offline Queue)"] -->|"HTTP/JSON + JWT + X-Request-Id"| Api["VinaExam.Api<br/>29 Controllers (227 EP), ForwardedHeaders,<br/>11 Rate-Limit Policies, ETag/304, Compression"]
     Api --> App["VinaExam.Application<br/>MediatR CQRS, FluentValidation, ICacheService,<br/>Manual LINQ Projections, Keyset Pagination"]
-    Api -.->|"DI Wiring"| Infra["VinaExam.Infrastructure<br/>EF Core 8 + PostgreSQL 16 (Npgsql MaxPool=25),<br/>4 Interceptors, IMemoryCache, 5 Background Workers,<br/>DataProtection Key Ring, Storage/SePay/AI/MailKit"]
+    Api -.->|"DI Wiring"| Infra["VinaExam.Infrastructure<br/>EF Core 8 + PostgreSQL 16 (Npgsql MaxPool=25),<br/>4 Interceptors, IMemoryCache, 6 Workers + Advisory Locks,<br/>DataProtection Key Ring, QuestPDF, Storage/SePay/AI/MailKit"]
     Infra --> App
-    App --> Domain["VinaExam.Domain<br/>48 Entities, ErrorCodes,<br/>ExamPaperGenerator, ExamGrader,<br/>ScheduleConflictDetector"]
+    App --> Domain["VinaExam.Domain<br/>60 Entities, ErrorCodes, TotpAuthenticator,<br/>ExamPaperGenerator, ExamGrader,<br/>ScheduleConflictDetector"]
     Infra --> Pg[("PostgreSQL 16<br/>(Supabase / Docker)")]
     Infra --> Ext["External Adapters<br/>(Local/Cloudinary, VietQR/SePay,<br/>Mailpit/SMTP, OpenRouter/Groq/Gemini)"]
 ```

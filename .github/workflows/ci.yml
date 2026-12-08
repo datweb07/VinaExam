@@ -59,6 +59,26 @@ jobs:
           --collect:"XPlat Code Coverage"
           --results-directory ./TestResults
 
+      - name: Enforce Domain coverage gate (>= 60%)
+        run: |
+          python3 - <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          files = glob.glob("TestResults/**/coverage.cobertura.xml", recursive=True)
+          rates = []
+          for f in files:
+              root = ET.parse(f).getroot()
+              for pkg in root.findall(".//package[@name='VinaExam.Domain']"):
+                  rates.append(float(pkg.attrib.get("line-rate", 0.0)) * 100.0)
+          if not rates:
+              print("::warning::No VinaExam.Domain coverage entries found.")
+              sys.exit(0)
+          best = max(rates)
+          print(f"VinaExam.Domain max line coverage across test suites: {best:.2f}% (rates: {[round(r, 2) for r in rates]})")
+          if best < 60.0:
+              print(f"::error::Domain line coverage {best:.2f}% is below the 60.0% CI gate.")
+              sys.exit(1)
+          PY
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -68,7 +88,7 @@ jobs:
           retention-days: 7
 
   build-web:
-    name: Build frontend (React + Vite)
+    name: Test & Build frontend (React + Vite)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -78,10 +98,11 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install & Build
+      - name: Install, Unit Test (Vitest) & Build
         working-directory: web
         run: |
           npm install
+          npm test
           npm run build
 
   docker:

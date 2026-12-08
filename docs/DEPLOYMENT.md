@@ -12,7 +12,8 @@
   - `Observability__DiagnosticsApiKey`: chuỗi bí mật nội bộ để đọc `/health/ready` chi tiết và `GET /api/v1/system/metrics`.
   - Tài khoản PostgreSQL riêng cho ứng dụng với quyền tối thiểu (`SELECT, INSERT, UPDATE, DELETE`, không cấp quyền `SUPERUSER`/DDL ở runtime).
 - [ ] **Tắt auto-migration & dev seed khi app khởi động:** `Database__ApplyMigrationsOnStartup=false`, `Database__SeedDevData=false`, `Database__EnableSensitiveDataLogging=false`.
-- [ ] **Chạy EF Core Migration Bundle như một bước deploy riêng** qua kết nối **Direct / Session (cổng 5432)** (xem Mục 3 & 4).
+- [ ] **Chạy EF Core Migration Bundle như một bước deploy riêng** qua kết nối **Direct / Session (cổng 5432)** (xem Mục 3 & 4). Khi khởi động với `ApplyMigrationsOnStartup=false`, `DatabaseInitializer` sẽ tự ghi cảnh báo `Warning` liệt kê các migration đang chờ nếu DB chưa được cập nhật.
+- [ ] **Tham khảo sổ tay vận hành:** xem thêm [`docs/RUNBOOK-OPERATIONS.md`](RUNBOOK-OPERATIONS.md) cho quy trình Backup/Restore drill, Capacity Plan (50–100 users) và Checklist Ngày thi.
 - [ ] **Bật HTTPS / TLS** ở Reverse Proxy (Render / Cloudflare / Nginx) và đặt `SSL Mode=Require` trong `ConnectionStrings__Database`.
 - [ ] **Cấu hình `ForwardedHeaders__*` đúng với hạ tầng proxy:** đặt `ForwardedHeaders__KnownProxies` / `KnownNetworks` cho Nginx/VPS, hoặc `ForwardedHeaders__TrustAllProxies=true` + `ForwardLimit=1` trên Render (xem [`docs/RATE-LIMITING.md`](RATE-LIMITING.md)).
 - [ ] **Tắt Swagger ở Production** (`Swagger__Enabled=false`) và giới hạn `Cors__AllowedOrigins__0` đúng domain frontend Vercel/custom domain.

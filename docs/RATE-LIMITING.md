@@ -1,6 +1,6 @@
 # Chiến Lược Rate Limiting & Reverse Proxy Real IP (`UseForwardedHeaders`)
 
-> **English Summary:** Complete specification of VinaExam's 11 ASP.NET Core rate-limiting policies (Fixed Window, Sliding Window, Token Bucket, and Concurrency Limiter) protecting **156 / 156 API endpoints across all 25 controllers**, backed by trusted-proxy `UseForwardedHeaders` resolution, an RFC 7807 `429 Too Many Requests` + `Retry-After` contract, structured logging + `System.Diagnostics.Metrics` counters, an outbound SMTP token bucket in `OutboxEmailWorker`, and an automated CI reflection guardrail (`RateLimitingArchitectureTests`).
+> **English Summary:** Complete specification of VinaExam's 11 ASP.NET Core rate-limiting policies (Fixed Window, Sliding Window, Token Bucket, and Concurrency Limiter) protecting **100% of API endpoints (227 endpoints across all 29 controllers as of Phase 25)**, backed by trusted-proxy `UseForwardedHeaders` resolution, an RFC 7807 `429 Too Many Requests` + `Retry-After` contract, structured logging + `System.Diagnostics.Metrics` counters, an outbound SMTP token bucket in `OutboxEmailWorker`, and an automated CI reflection guardrail (`RateLimitingArchitectureTests`).
 
 ---
 
@@ -86,7 +86,7 @@ Mọi endpoint mới thêm trong tương lai **bắt buộc** có `[EnableRateLi
 | `TenantSignupController` (`/api/v1/signup`) | 3 | *(per-action)* | `POST /` → **`registration`**; `POST verify-email`, `POST resend-verification` → **`public-form`** |
 | `UsersController` (`/api/v1/users`) | 6 | `api-default` | `POST import` → **`heavy-export`** (5 endpoint còn lại giữ `api-default`) |
 | `WebhooksController` (`/api/v1/webhooks`) | 3 | **`webhook`** | `POST sepay`, `POST sepay/platform`, `POST sepay/{tenantSlug}` → **`webhook`** |
-| **Tổng cộng** | **156** | | **156 / 156 endpoint được bảo vệ** *(endpoints hạ tầng `/health/live`, `/health/ready`, `/swagger` không áp rate limit để probe orchestrator không bị chặn)* |
+| **Tổng cộng (GĐ 19 baseline)** | **156** | | **Đến GĐ 25: 227 / 227 endpoint trên 29 controller** *(bổ sung `PassagesController`, `VerifyController`, `PayrollController`, `PrivacyController`, và các endpoint GĐ 21–25: `live-monitor`, `heavy-export` cho PDF/ZIP/GDPR, `auth` cho 2FA & anonymize — 100% kiểm tra tự động bởi `RateLimitingArchitectureTests`)* |
 
 > **Phân bổ tổng theo policy hiện tại:** `api-default`: **125**, `heavy-export`: **6**, `auth`: **5**, `public-form`: **5**, `registration`: **3**, `ai`: **3**, `webhook`: **3**, `exam-start-submit`: **2**, `exam-autosave`: **2**, `upload`: **2**, `live-monitor`: **đã đăng ký & test, sẵn sàng gắn vào GĐ 22** *(tổng = **156** action trên 25 controllers)*.
 

@@ -31,6 +31,11 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 024 | Đăng ký Trung tâm (`/signup`): Xác thực Email trước khi Duyệt & Khởi tạo Tenant trong 1 Transaction | 17d / 2b |
 | 025 | SaaS Commercialization: Plans/Entitlements, Narrow-Zone `Locked`, Platform Billing (`SUB...`) & Real AI Wrapper | 18 |
 | 026 | Nền tảng Vận hành: 11 Rate-Limit Policies, `UseForwardedHeaders`, Data Protection DB Key Ring, Correlation ID & Lightweight Metrics | 19 |
+| 027 | Multi-Tenant `IMemoryCache` (`ICacheService`), Post-Commit Interceptor & HTTP `ETag`/`304` | 20 |
+| 028 | 39 Composite/Partial Indexes, Tách Truy vấn Chống Cartesian Explosion, Keyset Pagination & Npgsql Pool Cap | 20 |
+| 029 | Bất biến `QuestionVersion`, Chấm lại Theo lô Idempotent (`RegradeRun`) & `ExamReminderDispatch` | 21 |
+| 030 | Sinh Phiếu điểm / Chứng chỉ PDF bằng QuestPDF sau Interface `IPdfDocumentGenerator` | 22 |
+| 031 | Khóa Phân tán PostgreSQL Advisory Locks cho Multi-Instance Workers & Ẩn danh PII Bảo toàn Sổ cái | 25 |
 
 ---
 
@@ -309,3 +314,13 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 **Phương án dự phòng (Fallback).** Nếu tổ chức thương mại hóa vượt ngưỡng doanh thu Community License hoặc triển khai cho đơn vị công không đủ điều kiện và không muốn mua giấy phép trả phí, chỉ cần thay duy nhất 1 class implement `IPdfDocumentGenerator` sang **MigraDoc/PDFsharp (MIT)** hoặc dịch vụ HTML-to-PDF ngoài mà không sửa bất kỳ handler hay endpoint nào.
 
 **Đánh đổi.** QuestPDF mang theo native SkiaSharp library làm kích thước image tăng nhẹ (~25–35 MB), nhưng đổi lại tốc độ sinh PDF dưới 30 ms trong tiến trình, tiêu tốn rất ít RAM (phù hợp Render 512 MB) và bố cục đẹp, nhất quán trên cả Windows lẫn Linux.
+
+## ADR-031: Khóa Phân tán PostgreSQL Advisory Locks cho Multi-Instance Workers & Ẩn danh PII Bảo toàn Sổ cái (GĐ 25 — A8 + B4)
+
+**Bối cảnh.** Khi mở rộng API từ 1 lên 2+ container (zero-downtime deploy hoặc mùa thi cao điểm), các background worker định kỳ (`AutoSubmitExpiredAttemptsWorker`, `ExamReminderWorker`) có thể chạy song song trên nhiều instance. Đồng thời, yêu cầu tuân thủ quyền dữ liệu cá nhân (GDPR / Nghị định 13/2023/NĐ-CP) đòi hỏi người dùng tự xuất dữ liệu và yêu cầu xóa tài khoản mà không phá vỡ tính bất biến của sổ cái kế toán (`LedgerEntries`).
+
+**Quyết định.**
+- **PostgreSQL Session Advisory Lock (`IDistributedLockService` / `PostgresAdvisoryLockService`):** Dùng `pg_try_advisory_lock(bigint)` với khóa FNV-1a 64-bit cố định theo tên worker thay vì dựng thêm cụm Redis/Redlock. Nếu instance giữ khóa gặp sự cố và tắt đột ngột, PostgreSQL tự động giải phóng khóa ngay khi kết nối TCP đóng — không tồn tại rủi ro deadlock vĩnh viễn và không phát sinh chi phí hạ tầng.
+- **Ẩn danh PII (`User.AnonymizeForPrivacy`) & Xuất ZIP Tenant không khóa chân (`GET /api/v1/tenants/export-data`):** Yêu cầu xác nhận email + mật khẩu hiện tại, thay email/tên bằng chuỗi ẩn danh bất biến, tắt 2FA và thu hồi toàn bộ `RefreshToken` trong khi giữ nguyên toàn bộ `LedgerEntries` và thống kê `ExamAttempts`. Endpoint xuất ZIP toàn bộ dữ liệu trung tâm được mở sẵn trong vùng hẹp `TenantLockEnforcementMiddleware` ngay cả khi tenant ở trạng thái `Locked`.
+
+**Đánh đổi.** Session advisory lock yêu cầu kết nối giữ mở trong suốt chu kỳ quét ngắn (vài chục đến vài trăm mili-giây) và tương thích tốt nhất với direct connection / session pooler. Đổi lại, kiến trúc giữ nguyên sự tối giản 1 database duy nhất mà vẫn an toàn khi chạy đa phiên bản.
