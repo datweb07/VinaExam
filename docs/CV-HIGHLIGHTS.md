@@ -63,3 +63,13 @@
 
 - **Sửa triệt để lỗi nghiệp vụ Sổ điểm (`GetClassGradebookQueryHandler`) lọc điểm thi chính xác theo lớp** (qua cả `Exam.AssignedClassGroupId` cũ lẫn bảng `ExamAssignments` mới, không để điểm thi từ lớp khác làm sai lệch sổ điểm lớp hiện tại) và nâng tổng bộ kiểm thử tự động lên **255 / 255 backend + 2 / 2 Vitest (0 cảnh báo)**, frontend build 0 lỗi.
   - *Bằng chứng:* [`LmsLearningFeatures.cs`](../src/VinaExam.Application/Features/Lms/LmsLearningFeatures.cs), [`Phase23ClassOperationsTests.cs`](../tests/VinaExam.IntegrationTests/Phase23ClassOperationsTests.cs).
+
+---
+
+## Giai đoạn 24 — Tài chính, Lương Giáo viên & Bảo mật 2FA TOTP (A5 + B5)
+
+- **Hoàn thiện nghiệp vụ tài chính trung tâm & bảng lương giáo viên (10 endpoint mới, 2 bảng additive `DiscountCoupons` và `TeacherPayRates`):** mã giảm giá / học bổng (% có trần tối đa hoặc số tiền cố định, giới hạn lượt/hạn dùng) ghi bút toán `Discount` bất biến vào sổ cái; tạo hóa đơn học phí hàng loạt theo lớp (idempotent); thu tiền mặt / chuyển khoản tại quầy tự sinh số phiếu thu (`PT-YYYYMM-XXXX`) chống ghi trùng bằng `IdempotencyKey`; báo cáo tuổi nợ 4 nhóm (`NotDue`, `1–15d`, `16–30d`, `>30d`); và bảng lương tháng giáo viên tự tổng hợp theo số buổi dạy chính, dạy thay và phụ cấp dạy bù (loại trừ buổi hủy).
+  - *Bằng chứng:* [`FinanceProEntities.cs`](../src/VinaExam.Domain/Billing/FinanceProEntities.cs), [`FinanceAndPayrollFeatures.cs`](../src/VinaExam.Application/Features/Billing/FinanceAndPayrollFeatures.cs), [`PayrollController.cs`](../src/VinaExam.Api/Controllers/V1/PayrollController.cs), [`Phase24FinanceAndSecurityTests.cs`](../tests/VinaExam.IntegrationTests/Phase24FinanceAndSecurityTests.cs).
+
+- **Xây dựng xác thực 2 lớp 2FA TOTP chuẩn RFC 6238 (0 thư viện ngoài) & quản lý phiên đăng nhập từ xa (6 endpoint mới):** tự hiện thực `TotpAuthenticator` (HMAC-SHA1, cửa sổ 30s, dung sai ±1 bước, `otpauth://` tương thích Google/Microsoft Authenticator), mã hóa secret bằng Data Protection key ring trong PostgreSQL (`[AuditMasked]`), 8 mã dự phòng one-time lưu dạng SHA-256 hash, mã lỗi chuẩn `TWO_FACTOR_REQUIRED`, và quản lý/thu hồi phiên đăng nhập hàng loạt bằng `ExecuteUpdateAsync` — nâng tổng bộ test lên **259 / 259 backend + 2 / 2 Vitest (0 cảnh báo)**.
+  - *Bằng chứng:* [`TotpAuthenticator.cs`](../src/VinaExam.Domain/Users/TotpAuthenticator.cs), [`TwoFactorAndSessionsFeatures.cs`](../src/VinaExam.Application/Features/Auth/TwoFactorAndSessionsFeatures.cs), [`ProfilePage.tsx`](../web/src/pages/ProfilePage.tsx), [`Phase24FinanceAndSecurityTests.cs`](../tests/VinaExam.IntegrationTests/Phase24FinanceAndSecurityTests.cs).

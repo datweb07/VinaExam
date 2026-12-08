@@ -30,6 +30,7 @@ Mọi phản hồi lỗi 4xx/5xx đều tuân theo chuẩn RFC 7807 kèm 2 trư�
 | --- | :---: | --- | --- | --- |
 | `VALIDATION_FAILED` | `400` | Dữ liệu đầu vào không hợp lệ (kèm `errors` theo từng trường). | Input validation failed (`errors` map by field). | Gắn lỗi vào đúng ô input qua `extractFieldErrors()`. |
 | `AUTH_UNAUTHORIZED` | `401` | Chưa đăng nhập, JWT hết hạn, hoặc sai thông tin đăng nhập / bị khóa tạm thời. | Unauthenticated, expired token, or invalid credentials. | Tự động gọi `/auth/refresh` 1 lần; thất bại thì chuyển về `/login`. |
+| `TWO_FACTOR_REQUIRED` | `401` | Tài khoản đã bật 2FA TOTP nên cần gửi kèm mã 6 chữ số hoặc mã dự phòng ở lần đăng nhập. | Account has 2FA enabled; retry login with `twoFactorCode`. | Hiển thị ô nhập mã Authenticator 6 số / recovery code ngay trên form đăng nhập. |
 | `AUTH_FORBIDDEN` | `403` | Đã đăng nhập nhưng không đủ vai trò hoặc không sở hữu tài nguyên. | Authenticated user lacks role/ownership permission. | Hiện thông báo không có quyền truy cập kèm `traceId`. |
 | `TENANT_LOCKED` | `403` | Trung tâm đang ở trạng thái `Locked` (hết dùng thử / hết hạn gói, kèm `lockReason`). | Organization workspace is locked (expired trial/plan). | Admin chuyển sang `/admin/billing` để gia hạn; role khác báo liên hệ Admin. |
 | `TENANT_SUSPENDED` | `403` | Trung tâm đã bị quản trị nền tảng tạm khóa (`Suspended`). | Organization has been suspended by platform admin. | Hiện màn hình thông báo liên hệ hỗ trợ nền tảng. |
