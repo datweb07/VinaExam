@@ -26,8 +26,8 @@ internal sealed class TenantLockEnforcementMiddleware(RequestDelegate next)
 
     private static readonly string[] AdminNarrowZoneSuffixes =
     [
-        "/report.csv",
-        "/gradebook.csv",
+        "/report/csv",
+        "/gradebook/csv",
         "/ical",
     ];
 
@@ -71,7 +71,7 @@ internal sealed class TenantLockEnforcementMiddleware(RequestDelegate next)
 
         // Tenant is Locked (TrialExpired or SubscriptionExpired).
         var path = context.Request.Path.Value ?? string.Empty;
-        if (currentUser.Role == UserRole.Admin && IsAllowedInAdminNarrowZone(path))
+        if (currentUser.Role == UserRole.Admin && IsAllowedInAdminNarrowZone(path, context.Request.Method))
         {
             await next(context);
             return;
@@ -88,9 +88,17 @@ internal sealed class TenantLockEnforcementMiddleware(RequestDelegate next)
             tenant.LockReason);
     }
 
-    private static bool IsAllowedInAdminNarrowZone(string path) =>
-        AdminNarrowZonePrefixes.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase))
-        || AdminNarrowZoneSuffixes.Any(s => path.EndsWith(s, StringComparison.OrdinalIgnoreCase));
+    private static bool IsAllowedInAdminNarrowZone(string path, string method)
+    {
+        if (AdminNarrowZonePrefixes.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        var normalizedPath = path.TrimEnd('/');
+        return HttpMethods.IsGet(method)
+            && AdminNarrowZoneSuffixes.Any(s => normalizedPath.EndsWith(s, StringComparison.OrdinalIgnoreCase));
+    }
 
     private static Task WriteBlockedResponse(
         HttpContext context,

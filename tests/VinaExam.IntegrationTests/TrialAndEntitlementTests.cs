@@ -129,4 +129,87 @@ public sealed class TrialAndEntitlementTests(ApiFactory factory)
             await db.SaveChangesAsync();
         }
     }
+
+    [Fact]
+    public async Task LockedTenant_AllowsAdminCsvAndIcalExports_AndBlocksOtherOperationalEndpoints()
+    {
+        Guid sunshineId;
+        Guid examId;
+        Guid classGroupId;
+
+        // 1. Obtain Teacher token BEFORE locking so we can verify non-Admin tokens are rejected even on export routes.
+        using var teacherClient = factory.CreateClient();
+        var teacherLoginRes = await teacherClient.PostAsJsonAsync("/api/v1/auth/login", new
+        {
+            email = "teacher@sunshine.edu.vn",
+            password = "Teacher@123",
+            tenantSlug = "sunshine",
+        });
+        teacherLoginRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var teacherAuth = (await teacherLoginRes.Content.ReadFromJsonAsync<AuthResponse>(JsonOptions))!;
+        teacherClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", teacherAuth.AccessToken);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tenant = await db.Tenants.SingleAsync(t => t.Slug == "sunshine");
+            sunshineId = tenant.Id;
+
+            tenantContext.SetTenant(sunshineId, tenant.Slug);
+            examId = await db.Exams.Select(e => e.Id).FirstAsync();
+            classGroupId = await db.ClassGroups.Select(c => c.Id).FirstAsync();
+
+            tenant.Lock("TrialExpired", DateTimeOffset.UtcNow);
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            using var adminClient = factory.CreateClient();
+            var adminLoginRes = await adminClient.PostAsJsonAsync("/api/v1/auth/login", new
+            {
+                email = "admin@sunshine.edu.vn",
+                password = "Admin@123",
+                tenantSlug = "sunshine",
+            });
+            adminLoginRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            var adminAuth = (await adminLoginRes.Content.ReadFromJsonAsync<AuthResponse>(JsonOptions))!;
+            adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+            // 2. Center Admin CAN export exam report CSV, class gradebook CSV, and iCal schedule while Locked.
+            var examCsvRes = await adminClient.GetAsync($"/api/v1/exams/{examId}/report/csv");
+            examCsvRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            examCsvRes.Content.Headers.ContentType?.MediaType.Should().Be("text/csv");
+
+            var gradebookCsvRes = await adminClient.GetAsync($"/api/v1/classes/{classGroupId}/gradebook/csv");
+            gradebookCsvRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            gradebookCsvRes.Content.Headers.ContentType?.MediaType.Should().Be("text/csv");
+
+            var icalRes = await adminClient.GetAsync("/api/v1/sessions/ical");
+            icalRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            icalRes.Content.Headers.ContentType?.MediaType.Should().Be("text/calendar");
+
+            // 3. Center Admin is STILL blocked from operational endpoints outside the narrow zone.
+            foreach (var blockedPath in new[] { "/api/v1/exams", "/api/v1/classes", "/api/v1/questions" })
+            {
+                var blockedRes = await adminClient.GetAsync(blockedPath);
+                blockedRes.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"path {blockedPath} must stay blocked");
+                (await blockedRes.Content.ReadAsStringAsync()).Should().Contain("TENANT_LOCKED");
+            }
+
+            // 4. Non-Admin (Teacher) is blocked even on narrow-zone CSV export routes.
+            var teacherExportRes = await teacherClient.GetAsync($"/api/v1/exams/{examId}/report/csv");
+            teacherExportRes.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await teacherExportRes.Content.ReadAsStringAsync()).Should().Contain("TENANT_LOCKED");
+        }
+        finally
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tenant = await db.Tenants.SingleAsync(t => t.Id == sunshineId);
+            tenant.Unlock();
+            await db.SaveChangesAsync();
+        }
+    }
 }
