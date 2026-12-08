@@ -9,7 +9,7 @@ namespace VinaExam.Infrastructure.Persistence.Interceptors;
 /// <summary>
 /// Automatically stamps <c>TenantId</c> onto newly added <see cref="ITenantEntity"/> and
 /// <see cref="IOptionalTenantEntity"/> rows, and blocks accidental cross-tenant writes at the persistence boundary.
-/// Registered before <see cref="AuditableEntityInterceptor"/> so generated audit logs inherit the resolved tenant.
+/// Registered after <see cref="AuditableEntityInterceptor"/> so generated audit logs inherit the resolved tenant.
 /// </summary>
 internal sealed class TenantSaveChangesInterceptor(ITenantContext tenantContext) : SaveChangesInterceptor
 {
@@ -93,7 +93,8 @@ internal sealed class TenantSaveChangesInterceptor(ITenantContext tenantContext)
                     if (currentTenantId.HasValue && !isBypassed)
                     {
                         var originalTenantId = (Guid?)prop.OriginalValue;
-                        if (originalTenantId != currentTenantId.Value)
+                        var newTenantId = (Guid?)prop.CurrentValue;
+                        if (originalTenantId != currentTenantId.Value || newTenantId != currentTenantId.Value)
                         {
                             throw new ForbiddenException("Cross-tenant mutation attempt was blocked.");
                         }

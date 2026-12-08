@@ -3,6 +3,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Auth;
 using VinaExam.Application.Features.Billing;
@@ -11,6 +14,9 @@ using VinaExam.Application.Features.Lms;
 using VinaExam.Application.Features.Questions;
 using VinaExam.Application.Features.Subjects;
 using VinaExam.Application.Features.Users;
+using VinaExam.Domain.Common;
+using VinaExam.Domain.Notifications;
+using VinaExam.Infrastructure.Persistence;
 using VinaExam.IntegrationTests.Infrastructure;
 
 namespace VinaExam.IntegrationTests;
@@ -142,6 +148,105 @@ public sealed class MultiTenantIsolationTests(ApiFactory factory)
         defaultAudit.StatusCode.Should().Be(HttpStatusCode.OK);
         var auditText = await defaultAudit.Content.ReadAsStringAsync();
         auditText.Should().NotContain("admin@sunshine.edu.vn");
+    }
+
+    [Fact]
+    public async Task TenantSaveChangesInterceptor_BlocksReassigningOptionalTenantEntity_ToAnotherTenantOrNull()
+    {
+        Guid defaultTenantId;
+        Guid sunshineTenantId;
+        Guid outboxId;
+
+        using (var setupScope = factory.Services.CreateScope())
+        {
+            var db = setupScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tenantContext = setupScope.ServiceProvider.GetRequiredService<ITenantContext>();
+
+            defaultTenantId = await db.Tenants.Where(t => t.Slug == "default").Select(t => t.Id).SingleAsync();
+            sunshineTenantId = await db.Tenants.Where(t => t.Slug == "sunshine").Select(t => t.Id).SingleAsync();
+
+            tenantContext.SetTenant(defaultTenantId, "default");
+            var msg = OutboxMessage.Create("TestIsolation", "{}", DateTimeOffset.UtcNow);
+            db.OutboxMessages.Add(msg);
+            await db.SaveChangesAsync();
+            outboxId = msg.Id;
+        }
+
+        try
+        {
+            // 1. Mutating an IOptionalTenantEntity's TenantId from Tenant A -> Tenant B must be blocked.
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+                tenantContext.SetTenant(defaultTenantId, "default");
+
+                var entity = await db.OutboxMessages.SingleAsync(o => o.Id == outboxId);
+                db.Entry(entity).Property(nameof(IOptionalTenantEntity.TenantId)).CurrentValue = sunshineTenantId;
+
+                var act = () => db.SaveChangesAsync();
+                await act.Should().ThrowAsync<ForbiddenException>();
+            }
+
+            // 2. Mutating an IOptionalTenantEntity's TenantId from Tenant A -> null (platform-global) must be blocked.
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+                tenantContext.SetTenant(defaultTenantId, "default");
+
+                var entity = await db.OutboxMessages.SingleAsync(o => o.Id == outboxId);
+                db.Entry(entity).Property(nameof(IOptionalTenantEntity.TenantId)).CurrentValue = null;
+
+                var act = () => db.SaveChangesAsync();
+                await act.Should().ThrowAsync<ForbiddenException>();
+            }
+
+            // 3. Mutating Tenant A's IOptionalTenantEntity while scoped to Tenant B must be blocked.
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+
+                OutboxMessage entity;
+                using (tenantContext.BeginBypassScope("Load cross-tenant entity to test write barrier"))
+                {
+                    entity = await db.OutboxMessages.SingleAsync(o => o.Id == outboxId);
+                }
+
+                tenantContext.SetTenant(sunshineTenantId, "sunshine");
+                entity.MarkProcessed(DateTimeOffset.UtcNow);
+
+                var act = () => db.SaveChangesAsync();
+                await act.Should().ThrowAsync<ForbiddenException>();
+            }
+
+            // 4. Legitimate same-tenant mutation succeeds and DB TenantId remained untouched.
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+                tenantContext.SetTenant(defaultTenantId, "default");
+
+                var entity = await db.OutboxMessages.SingleAsync(o => o.Id == outboxId);
+                entity.TenantId.Should().Be(defaultTenantId);
+                entity.MarkProcessed(DateTimeOffset.UtcNow);
+                await db.SaveChangesAsync();
+            }
+        }
+        finally
+        {
+            using var cleanupScope = factory.Services.CreateScope();
+            var db = cleanupScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tenantContext = cleanupScope.ServiceProvider.GetRequiredService<ITenantContext>();
+            tenantContext.SetTenant(defaultTenantId, "default");
+            var entity = await db.OutboxMessages.SingleOrDefaultAsync(o => o.Id == outboxId);
+            if (entity is not null)
+            {
+                db.OutboxMessages.Remove(entity);
+                await db.SaveChangesAsync();
+            }
+        }
     }
 
     private static async Task<AuthResponse> LoginAsync(
