@@ -93,9 +93,7 @@ internal sealed partial class OverdueInvoiceReminderWorker(
                 .Take(50)
                 .ToListAsync(cancellationToken);
 
-            var invoiceLink = string.Equals(tenantSlug, Tenant.DefaultTenantSlug, StringComparison.OrdinalIgnoreCase)
-                ? $"/{defaultLocale}/student/invoices"
-                : $"/t/{tenantSlug}/{defaultLocale}/student/invoices";
+            var invoiceLink = BuildStudentInvoicesPath(defaultLocale);
 
             foreach (var inv in overdueInvoices)
             {
@@ -150,5 +148,15 @@ internal sealed partial class OverdueInvoiceReminderWorker(
                 await dbContext.SaveChangesAsync(cancellationToken);
             }
         }
+    }
+
+    /// <summary>
+    /// Builds the authenticated SPA route for student invoices (matches <c>web/src/App.tsx</c> <c>/:lang/student/invoices</c>;
+    /// authenticated tenant context comes from the JWT so tenant prefix <c>/t/{slug}</c> is not used after sign-in).
+    /// </summary>
+    internal static string BuildStudentInvoicesPath(string? defaultLocale)
+    {
+        var locale = string.Equals(defaultLocale?.Trim(), "en", StringComparison.OrdinalIgnoreCase) ? "en" : "vi";
+        return $"/{locale}/student/invoices";
     }
 }

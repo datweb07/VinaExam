@@ -46,9 +46,17 @@
     "copy": "Copy",
     "copied": "Copied",
     "optional": "Optional",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "requestRef": "Request ID",
+    "rateLimited": "Too many requests. Please wait {{seconds}} seconds before trying again.",
+    "concurrencyConflict": "This record was modified by another user. Please refresh the page before saving.",
+    "conflictError": "The request conflicts with the current data state.",
+    "unexpectedErrorTitle": "Something went wrong",
+    "unexpectedErrorDesc": "The application encountered an unexpected error. Please reload to continue.",
+    "reloadPage": "Reload page"
   },
   "roles": {
+    "SuperAdmin": "Platform SuperAdmin",
     "Admin": "Administrator",
     "Teacher": "Teacher",
     "Student": "Student",

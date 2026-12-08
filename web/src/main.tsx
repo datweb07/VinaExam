@@ -3,32 +3,36 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider, TooltipProvider } from './components/ui';
 import './i18n';
 import './index.css';
+import { shouldRetryQuery } from './lib/api';
 import { AuthProvider } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1, refetchOnWindowFocus: false },
+    queries: { retry: shouldRetryQuery, refetchOnWindowFocus: false },
   },
 });
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider>
-      <TooltipProvider>
-        <ToastProvider>
-          <QueryClientProvider client={queryClient}>
-            <BrowserRouter>
-              <AuthProvider>
-                <App />
-              </AuthProvider>
-            </BrowserRouter>
-          </QueryClientProvider>
-        </ToastProvider>
-      </TooltipProvider>
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <TooltipProvider>
+          <ToastProvider>
+            <QueryClientProvider client={queryClient}>
+              <BrowserRouter>
+                <AuthProvider>
+                  <App />
+                </AuthProvider>
+              </BrowserRouter>
+            </QueryClientProvider>
+          </ToastProvider>
+        </TooltipProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   </StrictMode>
 );

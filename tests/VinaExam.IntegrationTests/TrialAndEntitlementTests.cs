@@ -30,7 +30,12 @@ public sealed class TrialAndEntitlementTests(ApiFactory factory)
     public async Task PublicPlansEndpoint_ReturnsSeededFreeProMaxPlans()
     {
         using var client = factory.CreateClient();
-        var plans = await client.GetFromJsonAsync<List<PublicPlanDto>>("/api/v1/plans", JsonOptions);
+        var response = await client.GetAsync("/api/v1/plans");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Headers.CacheControl?.Public.Should().BeTrue();
+        response.Headers.CacheControl?.MaxAge.Should().Be(TimeSpan.FromSeconds(300));
+
+        var plans = await response.Content.ReadFromJsonAsync<List<PublicPlanDto>>(JsonOptions);
 
         plans.Should().NotBeNull();
         plans!.Select(p => p.Code).Should().Contain(["free", "pro", "max"]);

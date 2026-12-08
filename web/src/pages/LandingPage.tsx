@@ -12,13 +12,15 @@ import {
   Sparkles,
   Sun,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { OfficeMap } from '../components/OfficeMap';
 import { defaultRouteForRole } from '../components/RoleGuard';
-import { Badge, Button, Card, Drawer, DropdownMenu, IconButton } from '../components/ui';
-import { formatPlanPrice, LANDING_PLANS, legalEntity } from '../config/legalEntity';
+import { Badge, Button, Card, CardSkeleton, Drawer, DropdownMenu, IconButton } from '../components/ui';
+import { formatPlanPrice, legalEntity, mergeLivePlans, type PublicPlanDto } from '../config/legalEntity';
 import { useLocale } from '../i18n/useLocale';
+import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/cn';
 import { useTheme } from '../lib/theme';
@@ -33,6 +35,15 @@ export function LandingPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [activeSection, setActiveSection] = useState<string>('features');
+
+  const plansQuery = useQuery({
+    queryKey: ['public-plans'],
+    queryFn: async () => (await api.get<PublicPlanDto[]>('/plans')).data,
+    staleTime: 5 * 60 * 1000,
+    retry: 0,
+  });
+
+  const displayPlans = useMemo(() => mergeLivePlans(plansQuery.data), [plansQuery.data]);
 
   useEffect(() => {
     const ids = ['features', 'pricing', 'security', 'faq', 'contact'];
@@ -541,80 +552,88 @@ export function LandingPage() {
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
-          {LANDING_PLANS.map((plan) => {
-            const features = isEn ? plan.featuresEn : plan.featuresVi;
-            const ctaPath =
-              plan.code === 'free'
-                ? to('/signup')
-                : user?.role === 'Admin'
-                  ? to('/admin/settings')
-                  : `${to('/signup')}?plan=${plan.code}`;
+          {plansQuery.isLoading ? (
+            <>
+              <CardSkeleton rows={6} />
+              <CardSkeleton rows={6} />
+              <CardSkeleton rows={6} />
+            </>
+          ) : (
+            displayPlans.map((plan) => {
+              const features = isEn ? plan.featuresEn : plan.featuresVi;
+              const ctaPath =
+                plan.code === 'free'
+                  ? to('/signup')
+                  : user?.role === 'Admin'
+                    ? to('/admin/billing')
+                    : `${to('/signup')}?plan=${plan.code}`;
 
-            return (
-              <Card
-                key={plan.code}
-                padding="lg"
-                className={cn(
-                  'flex flex-col justify-between space-y-6',
-                  plan.popular && 'border-2 border-primary'
-                )}
-              >
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-ds-lg font-semibold text-fg flex items-center gap-1.5">
-                      {plan.code === 'max' && <Sparkles className="h-4 w-4 text-info" />}
-                      {plan.name}
-                    </h3>
-                    {plan.popular && (
-                      <Badge tone="success">{isEn ? plan.badgeEn : plan.badgeVi}</Badge>
-                    )}
-                  </div>
-
-                  <div>
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-3xl font-semibold text-fg">
-                        {formatPlanPrice(plan, billingCycle, locale)}
-                      </span>
-                      {plan.monthlyVnd > 0 && (
-                        <span className="text-ds-xs text-fg-secondary">
-                          /{isEn ? 'month' : 'tháng'}
-                        </span>
+              return (
+                <Card
+                  key={plan.code}
+                  padding="lg"
+                  className={cn(
+                    'flex flex-col justify-between space-y-6',
+                    plan.popular && 'border-2 border-primary'
+                  )}
+                >
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-ds-lg font-semibold text-fg flex items-center gap-1.5">
+                        {plan.code === 'max' && <Sparkles className="h-4 w-4 text-info" />}
+                        {plan.name}
+                      </h3>
+                      {plan.popular && (
+                        <Badge tone="success">{isEn ? plan.badgeEn : plan.badgeVi}</Badge>
                       )}
                     </div>
-                    {billingCycle === 'yearly' && plan.monthlyVnd > 0 && (
-                      <p className="mt-1 text-ds-xs text-success">
-                        {isEn
-                          ? 'Billed annually (Save 20%)'
-                          : `Thanh toán theo năm (Tiết kiệm 20%)`}
-                      </p>
-                    )}
+
+                    <div>
+                      <div className="flex items-baseline gap-1">
+                        <span className="text-3xl font-semibold text-fg">
+                          {formatPlanPrice(plan, billingCycle, locale)}
+                        </span>
+                        {plan.monthlyVnd > 0 && (
+                          <span className="text-ds-xs text-fg-secondary">
+                            /{isEn ? 'month' : 'tháng'}
+                          </span>
+                        )}
+                      </div>
+                      {billingCycle === 'yearly' && plan.monthlyVnd > 0 && (
+                        <p className="mt-1 text-ds-xs text-success">
+                          {isEn
+                            ? 'Billed annually (Save 20%)'
+                            : `Thanh toán theo năm (Tiết kiệm 20%)`}
+                        </p>
+                      )}
+                    </div>
+
+                    <p className="text-ds-sm text-fg-secondary">
+                      {isEn ? plan.descEn : plan.descVi}
+                    </p>
+
+                    <ul className="space-y-2.5 pt-2 border-t border-border text-ds-sm text-fg">
+                      {features.map((f, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <Check className="h-4 w-4 text-success shrink-0 mt-0.5" />
+                          <span className="text-ds-xs leading-relaxed text-fg-secondary">{f}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
 
-                  <p className="text-ds-sm text-fg-secondary">
-                    {isEn ? plan.descEn : plan.descVi}
-                  </p>
-
-                  <ul className="space-y-2.5 pt-2 border-t border-border text-ds-sm text-fg">
-                    {features.map((f, i) => (
-                      <li key={i} className="flex items-start gap-2">
-                        <Check className="h-4 w-4 text-success shrink-0 mt-0.5" />
-                        <span className="text-ds-xs leading-relaxed text-fg-secondary">{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <Link to={ctaPath}>
-                  <Button
-                    variant={plan.popular ? 'primary' : 'secondary'}
-                    className="w-full"
-                  >
-                    {isEn ? plan.ctaEn : plan.ctaVi}
-                  </Button>
-                </Link>
-              </Card>
-            );
-          })}
+                  <Link to={ctaPath}>
+                    <Button
+                      variant={plan.popular ? 'primary' : 'secondary'}
+                      className="w-full"
+                    >
+                      {isEn ? plan.ctaEn : plan.ctaVi}
+                    </Button>
+                  </Link>
+                </Card>
+              );
+            })
+          )}
         </div>
 
         {isEn && (

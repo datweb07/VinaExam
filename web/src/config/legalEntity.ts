@@ -36,6 +36,23 @@ export const officeLocation: OfficeLocationConfig = {
   address: import.meta.env.VITE_OFFICE_ADDRESS || legalEntity.address,
 };
 
+export interface PublicPlanDto {
+  id: string;
+  code: string;
+  name: string;
+  planType: string;
+  monthlyPriceVnd: number;
+  yearlyPriceVnd: number;
+  monthlyPriceUsd: number;
+  yearlyPriceUsd: number;
+  trialDays: number;
+  maxUsers: number;
+  maxStorageBytes: number;
+  aiMonthlyRequests: number;
+  features: string[];
+  isPopular: boolean;
+}
+
 export interface LandingPlanConfig {
   code: 'free' | 'pro' | 'max';
   name: string;
@@ -44,6 +61,10 @@ export interface LandingPlanConfig {
   yearlyVnd: number;
   monthlyUsd: number;
   yearlyUsd: number;
+  trialDays: number;
+  maxUsers: number;
+  maxStorageBytes: number;
+  aiMonthlyRequests: number;
   badgeVi?: string;
   badgeEn?: string;
   descVi: string;
@@ -54,6 +75,19 @@ export interface LandingPlanConfig {
   featuresEn: string[];
 }
 
+function formatStorageLabel(bytes: number): string {
+  const gb = bytes / (1024 * 1024 * 1024);
+  if (gb >= 1) {
+    return `${Math.round(gb)} GB`;
+  }
+  const mb = Math.round(bytes / (1024 * 1024));
+  return `${mb} MB`;
+}
+
+/**
+ * Static fallback synchronized with the authoritative PostgreSQL `Plans` seed (`DevDataSeeder.cs`).
+ * Used automatically when `GET /api/v1/plans` is unreachable or cold-starting.
+ */
 export const LANDING_PLANS: LandingPlanConfig[] = [
   {
     code: 'free',
@@ -62,22 +96,26 @@ export const LANDING_PLANS: LandingPlanConfig[] = [
     yearlyVnd: 0,
     monthlyUsd: 0,
     yearlyUsd: 0,
+    trialDays: 7,
+    maxUsers: 50,
+    maxStorageBytes: 536_870_912, // 512 MB
+    aiMonthlyRequests: 0,
     descVi: 'Dùng thử đầy đủ 7 ngày kể từ lúc tạo trung tâm, không cần thẻ thanh toán.',
     descEn: 'Full 7-day trial from center creation, no credit card required.',
     ctaVi: 'Bắt đầu dùng thử 7 ngày',
     ctaEn: 'Start 7-day free trial',
     featuresVi: [
+      'Tối đa 50 tài khoản & 512 MB dung lượng lưu trữ',
       'Toàn bộ tính năng Thi online & Chống gian lận',
       'Toàn bộ tính năng Mini LMS, Lịch học & Gradebook',
-      'Sổ cái học phí bất biến & VietQR/SePay riêng',
-      'Đa ngôn ngữ VI/EN, Dark mode & White-label cơ bản',
+      'Sổ cái học phí bất biến & VietQR/SePay',
       'Thời hạn sử dụng 7 ngày dùng thử',
     ],
     featuresEn: [
+      'Up to 50 users & 512 MB file storage',
       'Full Online Exam & Anti-cheat suite',
       'Full Mini LMS, Schedules & Weighted Gradebook',
-      'Append-only Tuition Ledger & dedicated VietQR/SePay',
-      'VI/EN i18n, Dark mode & Basic White-label',
+      'Append-only Tuition Ledger & VietQR/SePay',
       '7-day full-featured evaluation window',
     ],
   },
@@ -85,58 +123,124 @@ export const LANDING_PLANS: LandingPlanConfig[] = [
     code: 'pro',
     name: 'Pro',
     popular: true,
-    monthlyVnd: 490_000,
-    yearlyVnd: 4_704_000, // 20% off
+    monthlyVnd: 499_000,
+    yearlyVnd: 4_790_000, // ~20% off
     monthlyUsd: 19,
     yearlyUsd: 182,
+    trialDays: 7,
+    maxUsers: 500,
+    maxStorageBytes: 10_737_418_240, // 10 GB
+    aiMonthlyRequests: 0,
     badgeVi: 'Phổ biến',
     badgeEn: 'Popular',
-    descVi: 'Mở khóa không giới hạn thời gian dùng thử cho trung tâm vận hành ổn định.',
+    descVi: 'Mở khóa vận hành lâu dài cho trung tâm & trường học ổn định.',
     descEn: 'Unlocks continuous production access for growing centers and schools.',
     ctaVi: 'Chọn gói Pro',
     ctaEn: 'Choose Pro',
     featuresVi: [
-      'Tất cả tính năng của gói Free, không giới hạn 7 ngày',
-      'Tối đa 500 tài khoản & 5 GB dung lượng lưu trữ',
+      'Tối đa 500 tài khoản & 10 GB dung lượng lưu trữ',
       'Tự đăng ký + Duyệt tài khoản & Import CSV hàng loạt',
       'Thương hiệu riêng (Logo, màu nhấn AA, Email FromName)',
+      'Phân tích câu hỏi Item Analysis (độ khó p, độ phân biệt D)',
       'Nhật ký kiểm toán (Audit Log) & Khôi phục dữ liệu xóa mềm',
     ],
     featuresEn: [
-      'Everything in Free with continuous subscription access',
-      'Up to 500 users & 5 GB file storage',
+      'Up to 500 users & 10 GB file storage',
       'Self-registration approvals & bulk CSV invitations',
       'White-label branding (Logo, WCAG AA accent, Email FromName)',
+      'Psychometric Item Analysis (difficulty p, discrimination D)',
       'Full Audit Logs & Soft-delete record recovery',
     ],
   },
   {
     code: 'max',
     name: 'Max',
-    monthlyVnd: 990_000,
-    yearlyVnd: 9_504_000, // 20% off
-    monthlyUsd: 39,
-    yearlyUsd: 374,
-    descVi: 'Toàn bộ tính năng Pro kèm bộ trợ lý AI & hỗ trợ mở rộng cho hệ thống lớn.',
-    descEn: 'Everything in Pro plus AI teaching assistants and priority support.',
+    monthlyVnd: 1_290_000,
+    yearlyVnd: 12_384_000, // 20% off
+    monthlyUsd: 49,
+    yearlyUsd: 470,
+    trialDays: 7,
+    maxUsers: 5_000,
+    maxStorageBytes: 107_374_182_400, // 100 GB
+    aiMonthlyRequests: 500,
+    descVi: 'Toàn bộ tính năng Pro kèm bộ trợ lý AI (500 lượt/tháng) & quy mô lớn.',
+    descEn: 'Everything in Pro plus AI teaching assistants (500 requests/mo) and priority support.',
     ctaVi: 'Chọn gói Max',
     ctaEn: 'Choose Max',
     featuresVi: [
-      'Toàn bộ tính năng gói Pro (tối đa 2.000 user, 20 GB)',
-      'AI sinh câu hỏi trắc nghiệm từ tài liệu giáo viên dán vào',
-      'AI gợi ý điểm & nhận xét bài tự luận (GV duyệt điểm cuối)',
-      'AI tóm tắt kết quả học tập gửi phụ huynh',
-      'AI phát hiện câu hỏi trùng / mơ hồ & Hỗ trợ ưu tiên',
+      'Tối đa 5.000 tài khoản & 100 GB dung lượng lưu trữ',
+      'AI sinh câu hỏi trắc nghiệm từ nội dung giáo viên cung cấp',
+      'AI gợi ý chấm điểm & nhận xét bài tự luận (GV duyệt cuối)',
+      'AI tạo lộ trình ôn tập cá nhân hóa cho học viên',
+      'Hạn mức 500 lượt AI/tháng & Hỗ trợ ưu tiên',
     ],
     featuresEn: [
-      'Everything in Pro (up to 2,000 users, 20 GB storage)',
+      'Up to 5,000 users & 100 GB file storage',
       'AI MCQ generation from teacher-provided study material',
       'AI essay grading & feedback suggestions (teacher-approved)',
-      'AI student progress summaries for parents',
-      'AI duplicate/ambiguous question detection & priority support',
+      'AI personalized study plan generation for students',
+      '500 AI requests/month quota & priority support',
     ],
   },
 ];
+
+/**
+ * Merges live backend `GET /api/v1/plans` rows (authoritative prices, limits, quotas)
+ * onto the localized Landing Page presentation model, falling back to `LANDING_PLANS` on error.
+ */
+export function mergeLivePlans(livePlans?: PublicPlanDto[]): LandingPlanConfig[] {
+  if (!livePlans || livePlans.length === 0) {
+    return LANDING_PLANS;
+  }
+
+  const byCode = new Map(livePlans.map((p) => [p.code.toLowerCase(), p]));
+  return LANDING_PLANS.map((fallback) => {
+    const live = byCode.get(fallback.code);
+    if (!live) return fallback;
+
+    const storage = formatStorageLabel(live.maxStorageBytes);
+    const usersVi = live.maxUsers.toLocaleString('vi-VN');
+    const usersEn = live.maxUsers.toLocaleString('en-US');
+
+    const featuresVi = [
+      `Tối đa ${usersVi} tài khoản & ${storage} dung lượng lưu trữ`,
+      ...fallback.featuresVi.slice(1).map((line) =>
+        fallback.code === 'max' && line.includes('lượt AI/tháng')
+          ? `Hạn mức ${live.aiMonthlyRequests.toLocaleString('vi-VN')} lượt AI/tháng & Hỗ trợ ưu tiên`
+          : fallback.code === 'free' && line.includes('dùng thử')
+            ? `Thời hạn sử dụng ${live.trialDays} ngày dùng thử`
+            : line
+      ),
+    ];
+
+    const featuresEn = [
+      `Up to ${usersEn} users & ${storage} file storage`,
+      ...fallback.featuresEn.slice(1).map((line) =>
+        fallback.code === 'max' && line.includes('AI requests/month')
+          ? `${live.aiMonthlyRequests.toLocaleString('en-US')} AI requests/month quota & priority support`
+          : fallback.code === 'free' && line.includes('evaluation window')
+            ? `${live.trialDays}-day full-featured evaluation window`
+            : line
+      ),
+    ];
+
+    return {
+      ...fallback,
+      name: live.name,
+      popular: live.isPopular,
+      monthlyVnd: live.monthlyPriceVnd,
+      yearlyVnd: live.yearlyPriceVnd,
+      monthlyUsd: live.monthlyPriceUsd,
+      yearlyUsd: live.yearlyPriceUsd,
+      trialDays: live.trialDays,
+      maxUsers: live.maxUsers,
+      maxStorageBytes: live.maxStorageBytes,
+      aiMonthlyRequests: live.aiMonthlyRequests,
+      featuresVi,
+      featuresEn,
+    };
+  });
+}
 
 export function formatPlanPrice(plan: LandingPlanConfig, billingCycle: 'monthly' | 'yearly', locale: 'vi' | 'en'): string {
   if (plan.monthlyVnd === 0) {

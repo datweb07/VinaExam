@@ -36,7 +36,11 @@ export function setStoredLocale(locale: AppLocale): void {
 }
 
 export function getLocaleFromPathname(pathname: string): AppLocale {
-  const seg = pathname.split('/').filter(Boolean)[0];
+  const segments = pathname.split('/').filter(Boolean);
+  if (segments[0] === 't' && segments.length >= 3 && isSupportedLocale(segments[2])) {
+    return segments[2];
+  }
+  const seg = segments[0];
   return isSupportedLocale(seg) ? seg : getStoredLocale();
 }
 
@@ -48,6 +52,10 @@ export function buildLocalePath(locale: AppLocale, path: string): string {
 
 export function replaceLocaleInPath(pathname: string, nextLocale: AppLocale): string {
   const segments = pathname.split('/').filter(Boolean);
+  if (segments[0] === 't' && segments.length >= 3 && isSupportedLocale(segments[2])) {
+    segments[2] = nextLocale;
+    return `/${segments.join('/')}`;
+  }
   if (segments.length > 0 && isSupportedLocale(segments[0])) {
     segments[0] = nextLocale;
     return `/${segments.join('/')}`;

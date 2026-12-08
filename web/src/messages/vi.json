@@ -46,9 +46,17 @@
     "copy": "Sao chép",
     "copied": "Đã sao chép",
     "optional": "Tùy chọn",
-    "refresh": "Làm mới"
+    "refresh": "Làm mới",
+    "requestRef": "Mã tra cứu",
+    "rateLimited": "Bạn thao tác quá nhanh. Vui lòng thử lại sau {{seconds}} giây.",
+    "concurrencyConflict": "Dữ liệu vừa được người khác cập nhật. Vui lòng tải lại trang trước khi lưu.",
+    "conflictError": "Yêu cầu xung đột với dữ liệu hiện tại.",
+    "unexpectedErrorTitle": "Đã xảy ra sự cố hiển thị",
+    "unexpectedErrorDesc": "Ứng dụng gặp lỗi ngoài dự kiến. Hãy tải lại trang để tiếp tục.",
+    "reloadPage": "Tải lại trang"
   },
   "roles": {
+    "SuperAdmin": "Quản trị nền tảng",
     "Admin": "Quản trị viên",
     "Teacher": "Giáo viên",
     "Student": "Học sinh",

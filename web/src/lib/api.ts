@@ -115,20 +115,96 @@ api.interceptors.response.use(
 interface ProblemDetailsPayload {
   detail?: string;
   title?: string;
+  errorCode?: string;
+  traceId?: string;
+  retryAfterSeconds?: number;
   errors?: Record<string, string[]>;
 }
 
+/**
+ * Extracts the server correlation identifier (<c>X-Request-Id</c> header or ProblemDetails <c>traceId</c>)
+ * so users can quote it when reporting errors to support.
+ */
+export function extractRequestId(err: unknown): string | null {
+  if (!axios.isAxiosError(err)) return null;
+  const headerId = err.response?.headers?.['x-request-id'];
+  if (typeof headerId === 'string' && headerId.trim().length > 0) {
+    return headerId.trim();
+  }
+  const data = err.response?.data as ProblemDetailsPayload | undefined;
+  if (typeof data?.traceId === 'string' && data.traceId.trim().length > 0) {
+    return data.traceId.trim();
+  }
+  return null;
+}
+
+/**
+ * TanStack Query retry policy: never retry 4xx client / auth / validation / conflict / rate-limit errors.
+ * Only retry transient network or 5xx errors once.
+ */
+export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
+  if (failureCount >= 1) return false;
+  if (axios.isAxiosError(error)) {
+    const status = error.response?.status;
+    if (status !== undefined && status >= 400 && status < 500) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function extractErrorMessage(err: unknown): string {
+  const requestId = extractRequestId(err);
+  const appendRef = (message: string) =>
+    requestId ? `${message} (${i18n.t('common.requestRef', { defaultValue: 'Request ID' })}: ${requestId})` : message;
+
   if (axios.isAxiosError(err)) {
+    const status = err.response?.status;
     const data = err.response?.data as ProblemDetailsPayload | undefined;
-    if (data?.detail) return data.detail;
+
+    if (status === 429) {
+      const headerRetry = err.response?.headers?.['retry-after'];
+      const parsedHeader = typeof headerRetry === 'string' ? Number.parseInt(headerRetry, 10) : Number.NaN;
+      const seconds =
+        Number.isFinite(parsedHeader) && parsedHeader > 0
+          ? parsedHeader
+          : data?.retryAfterSeconds && data.retryAfterSeconds > 0
+            ? data.retryAfterSeconds
+            : 15;
+      return appendRef(
+        i18n.t('common.rateLimited', {
+          seconds,
+          defaultValue: `Too many requests. Please wait ${seconds} seconds before trying again.`,
+        })
+      );
+    }
+
+    if (status === 412 || (status === 409 && data?.errorCode === 'CONCURRENCY_CONFLICT')) {
+      return appendRef(
+        i18n.t('common.concurrencyConflict', {
+          defaultValue: 'This record was modified by another user. Please refresh the page before saving.',
+        })
+      );
+    }
+
+    if (status === 409) {
+      return appendRef(
+        data?.detail ||
+          i18n.t('common.conflictError', {
+            defaultValue: 'The request conflicts with the current data state.',
+          })
+      );
+    }
+
+    if (data?.detail) return appendRef(data.detail);
     if (data?.errors) {
       const first = Object.values(data.errors).flat()[0];
-      if (first) return first;
+      if (first) return appendRef(first);
     }
-    if (data?.title) return data.title;
+    if (data?.title) return appendRef(data.title);
   }
-  return err instanceof Error ? err.message : i18n.t('common.errorFallback');
+  const fallback = err instanceof Error ? err.message : i18n.t('common.errorFallback');
+  return appendRef(fallback);
 }
 
 /**
