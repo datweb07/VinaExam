@@ -10,6 +10,7 @@ using VinaExam.Infrastructure.Auth;
 using VinaExam.Infrastructure.BackgroundServices;
 using VinaExam.Infrastructure.Billing;
 using VinaExam.Infrastructure.Email;
+using VinaExam.Infrastructure.Health;
 using VinaExam.Infrastructure.Import;
 using VinaExam.Infrastructure.Persistence;
 using VinaExam.Infrastructure.Persistence.Interceptors;
@@ -71,6 +72,11 @@ public static class DependencyInjection
         services.AddOptions<TenantSignupOptions>()
             .BindConfiguration(TenantSignupOptions.SectionName);
 
+        services.AddOptions<ObservabilityOptions>()
+            .BindConfiguration(ObservabilityOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         services.AddOptions<AiOptions>()
             .BindConfiguration(AiOptions.SectionName);
         services.AddHttpClient(ConfigurableAiProvider.HttpClientName);
@@ -107,6 +113,7 @@ public static class DependencyInjection
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddScoped<AuditableEntityInterceptor>();
         services.AddScoped<TenantSaveChangesInterceptor>();
+        services.AddScoped<SlowQueryLoggingInterceptor>();
         services.AddScoped<DevDataSeeder>();
 
         // The connection string is resolved lazily (per DbContext creation), so tests and hosting
@@ -131,14 +138,16 @@ public static class DependencyInjection
             // TenantSaveChangesInterceptor runs second so both domain entities and AuditLogs receive TenantId.
             options.AddInterceptors(
                 serviceProvider.GetRequiredService<AuditableEntityInterceptor>(),
-                serviceProvider.GetRequiredService<TenantSaveChangesInterceptor>());
+                serviceProvider.GetRequiredService<TenantSaveChangesInterceptor>(),
+                serviceProvider.GetRequiredService<SlowQueryLoggingInterceptor>());
             options.EnableSensitiveDataLogging(dbOptions.EnableSensitiveDataLogging);
         });
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
         services.AddHealthChecks()
-            .AddDbContextCheck<AppDbContext>("database", tags: [ReadyHealthCheckTag]);
+            .AddDbContextCheck<AppDbContext>("database", tags: [ReadyHealthCheckTag])
+            .AddCheck<WorkerHeartbeatHealthCheck>("workers", tags: [ReadyHealthCheckTag]);
 
         return services;
     }

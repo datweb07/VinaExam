@@ -1,6 +1,6 @@
 # Chiến Lược Rate Limiting & Reverse Proxy Real IP (`UseForwardedHeaders`)
 
-> **English Summary:** Complete specification of VinaExam's 11 ASP.NET Core rate-limiting policies (Fixed Window, Sliding Window, Token Bucket, and Concurrency Limiter) protecting **154 / 154 API endpoints across all 25 controllers**, backed by trusted-proxy `UseForwardedHeaders` resolution, an RFC 7807 `429 Too Many Requests` + `Retry-After` contract, structured logging + `System.Diagnostics.Metrics` counters, an outbound SMTP token bucket in `OutboxEmailWorker`, and an automated CI reflection guardrail (`RateLimitingArchitectureTests`).
+> **English Summary:** Complete specification of VinaExam's 11 ASP.NET Core rate-limiting policies (Fixed Window, Sliding Window, Token Bucket, and Concurrency Limiter) protecting **155 / 155 API endpoints across all 25 controllers**, backed by trusted-proxy `UseForwardedHeaders` resolution, an RFC 7807 `429 Too Many Requests` + `Retry-After` contract, structured logging + `System.Diagnostics.Metrics` counters, an outbound SMTP token bucket in `OutboxEmailWorker`, and an automated CI reflection guardrail (`RateLimitingArchitectureTests`).
 
 ---
 
@@ -55,7 +55,7 @@ Toàn bộ cấu hình nằm trong section `RateLimiting` ([RateLimitSettings.cs
 
 ---
 
-## 3. Ánh Xạ Đầy Đủ Toàn Bộ 154 Endpoint ↔ Policy (25 Controllers)
+## 3. Ánh Xạ Đầy Đủ Toàn Bộ 155 Endpoint ↔ Policy (25 Controllers)
 
 Mọi endpoint mới thêm trong tương lai **bắt buộc** có `[EnableRateLimiting]` (ở cấp action hoặc controller) hoặc `[DisableRateLimiting]` tường minh — nếu quên, test kiến trúc [`RateLimitingArchitectureTests`](../tests/VinaExam.ArchitectureTests/RateLimitingArchitectureTests.cs) sẽ **làm đỏ CI ngay lập tức**.
 
@@ -81,14 +81,14 @@ Mọi endpoint mới thêm trong tương lai **bắt buộc** có `[EnableRateLi
 | `QuestionsController` (`/api/v1/questions`) | 7 | `api-default` | `POST {id}/image` → **`upload`**; `POST import` → **`heavy-export`** (5 endpoint CRUD giữ `api-default`) |
 | `RegistrationController` (`/api/v1/registration`) | 9 | `api-default` | `POST register` → **`registration`**; `POST verify-email` → **`public-form`** (7 endpoint Admin giữ `api-default`) |
 | `SubjectsController` (`/api/v1/subjects`) | 3 | `api-default` | — |
-| `SystemController` (`/api/v1/system`) | 1 | `api-default` | `GET info` → `api-default` (fallback IP vì ẩn danh) |
+| `SystemController` (`/api/v1/system`) | 2 | `api-default` | `GET info`, `GET metrics` → `api-default` |
 | `TenantsController` (`/api/v1/tenants`) | 5 | `api-default` | `GET public/{slug}` → **`public-form`** (4 endpoint nội bộ giữ `api-default`) |
 | `TenantSignupController` (`/api/v1/signup`) | 3 | *(per-action)* | `POST /` → **`registration`**; `POST verify-email`, `POST resend-verification` → **`public-form`** |
 | `UsersController` (`/api/v1/users`) | 6 | `api-default` | `POST import` → **`heavy-export`** (5 endpoint còn lại giữ `api-default`) |
 | `WebhooksController` (`/api/v1/webhooks`) | 3 | **`webhook`** | `POST sepay`, `POST sepay/platform`, `POST sepay/{tenantSlug}` → **`webhook`** |
-| **Tổng cộng** | **154** | | **154 / 154 endpoint được bảo vệ** *(endpoints hạ tầng `/health/live`, `/health/ready`, `/swagger` không áp rate limit để probe orchestrator không bị chặn)* |
+| **Tổng cộng** | **155** | | **155 / 155 endpoint được bảo vệ** *(endpoints hạ tầng `/health/live`, `/health/ready`, `/swagger` không áp rate limit để probe orchestrator không bị chặn)* |
 
-> **Phân bổ tổng theo policy hiện tại:** `api-default`: **123**, `heavy-export`: **6**, `auth`: **5**, `public-form`: **5**, `registration`: **3**, `ai`: **3**, `webhook`: **3**, `exam-start-submit`: **2**, `exam-autosave`: **2**, `upload`: **2**, `live-monitor`: **đã đăng ký & test, sẵn sàng gắn vào GĐ 22** *(tổng = **154** action trên 25 controllers)*.
+> **Phân bổ tổng theo policy hiện tại:** `api-default`: **124**, `heavy-export`: **6**, `auth`: **5**, `public-form`: **5**, `registration`: **3**, `ai`: **3**, `webhook`: **3**, `exam-start-submit`: **2**, `exam-autosave`: **2**, `upload`: **2**, `live-monitor`: **đã đăng ký & test, sẵn sàng gắn vào GĐ 22** *(tổng = **155** action trên 25 controllers)*.
 
 ---
 

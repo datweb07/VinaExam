@@ -1,5 +1,7 @@
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Domain.Common;
 using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
 
@@ -41,12 +43,20 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next)
                     && !string.Equals(headerSlug, currentUser.TenantSlug, StringComparison.OrdinalIgnoreCase))
                 {
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                    await context.Response.WriteAsJsonAsync(new
+                    var problem = new ProblemDetails
                     {
-                        status = StatusCodes.Status403Forbidden,
-                        title = "Tenant context mismatch.",
-                        detail = "The requested organization does not match your authenticated session.",
-                    });
+                        Status = StatusCodes.Status403Forbidden,
+                        Title = "Tenant context mismatch.",
+                        Detail = "The requested organization does not match your authenticated session.",
+                        Instance = context.Request.Path,
+                    };
+                    problem.Extensions["errorCode"] = ErrorCodes.TenantContextMismatch;
+                    problem.Extensions["traceId"] = context.TraceIdentifier;
+                    await context.Response.WriteAsJsonAsync(
+                        problem,
+                        options: null,
+                        contentType: "application/problem+json; charset=utf-8",
+                        cancellationToken: context.RequestAborted);
                     return;
                 }
 

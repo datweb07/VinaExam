@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Application.Common.Diagnostics;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Domain.Common;
 
 namespace VinaExam.Api.Common;
 
@@ -16,7 +17,6 @@ namespace VinaExam.Api.Common;
 internal static partial class RateLimitingExtensions
 {
     private const string RateLimitPolicyItemKey = "__VinaExamRateLimitPolicy";
-    private const string RateLimitErrorCode = "RATE_LIMIT_EXCEEDED";
 
     public static IServiceCollection AddVinaExamRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -59,7 +59,7 @@ internal static partial class RateLimitingExtensions
                     Title = "Too many requests.",
                     Detail = "Rate limit exceeded. Please wait before trying again.",
                 };
-                problem.Extensions["errorCode"] = RateLimitErrorCode;
+                problem.Extensions["errorCode"] = ErrorCodes.RateLimitExceeded;
                 problem.Extensions["policy"] = policyName;
                 problem.Extensions["retryAfterSeconds"] = retryAfterSeconds;
 

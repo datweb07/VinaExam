@@ -51,6 +51,11 @@ public sealed class ForbiddenException : DomainException
     {
     }
 
+    public ForbiddenException(string message, string? errorCode)
+        : base(message, errorCode)
+    {
+    }
+
     public ForbiddenException(string message, Exception innerException)
         : base(message, innerException)
     {
@@ -66,6 +71,11 @@ public sealed class ConflictException : DomainException
 
     public ConflictException(string message)
         : base(message)
+    {
+    }
+
+    public ConflictException(string message, string? errorCode)
+        : base(message, errorCode)
     {
     }
 

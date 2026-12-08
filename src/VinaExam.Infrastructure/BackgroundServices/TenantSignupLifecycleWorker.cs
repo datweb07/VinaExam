@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Diagnostics;
 using VinaExam.Application.Common.Email;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Options;
@@ -26,6 +27,7 @@ internal sealed partial class TenantSignupLifecycleWorker(
     IServiceScopeFactory scopeFactory,
     IOptions<TenantSignupOptions> options,
     TimeProvider timeProvider,
+    WorkerHeartbeatRegistry heartbeats,
     ILogger<TenantSignupLifecycleWorker> logger) : BackgroundService
 {
     private const int BitTrial3Days = 1;
@@ -43,12 +45,14 @@ internal sealed partial class TenantSignupLifecycleWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        heartbeats.Register(nameof(TenantSignupLifecycleWorker), PollInterval, timeProvider.GetUtcNow());
         using var timer = new PeriodicTimer(PollInterval);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 await RunSweepAsync(stoppingToken);
+                heartbeats.RecordBeat(nameof(TenantSignupLifecycleWorker), timeProvider.GetUtcNow());
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -57,6 +61,7 @@ internal sealed partial class TenantSignupLifecycleWorker(
             catch (Exception ex)
             {
                 LogWorkerError(logger, ex);
+                heartbeats.RecordError(nameof(TenantSignupLifecycleWorker), timeProvider.GetUtcNow(), ex.Message);
             }
 
             try

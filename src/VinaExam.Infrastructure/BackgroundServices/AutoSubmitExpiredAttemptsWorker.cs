@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Diagnostics;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Options;
 using VinaExam.Application.Features.Attempts;
@@ -21,6 +22,7 @@ internal sealed partial class AutoSubmitExpiredAttemptsWorker(
     IServiceScopeFactory scopeFactory,
     TimeProvider timeProvider,
     IOptions<ExamAttemptOptions> options,
+    WorkerHeartbeatRegistry heartbeats,
     ILogger<AutoSubmitExpiredAttemptsWorker> logger) : BackgroundService
 {
     private const int BatchSize = 50;
@@ -28,6 +30,7 @@ internal sealed partial class AutoSubmitExpiredAttemptsWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = TimeSpan.FromSeconds(options.Value.AutoSubmitPollIntervalSeconds);
+        heartbeats.Register(nameof(AutoSubmitExpiredAttemptsWorker), interval, timeProvider.GetUtcNow());
         using var timer = new PeriodicTimer(interval);
 
         while (!stoppingToken.IsCancellationRequested)
@@ -35,6 +38,7 @@ internal sealed partial class AutoSubmitExpiredAttemptsWorker(
             try
             {
                 await ProcessExpiredBatchAsync(stoppingToken);
+                heartbeats.RecordBeat(nameof(AutoSubmitExpiredAttemptsWorker), timeProvider.GetUtcNow());
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -43,6 +47,7 @@ internal sealed partial class AutoSubmitExpiredAttemptsWorker(
             catch (Exception ex)
             {
                 LogWorkerError(logger, ex);
+                heartbeats.RecordError(nameof(AutoSubmitExpiredAttemptsWorker), timeProvider.GetUtcNow(), ex.Message);
             }
 
             try

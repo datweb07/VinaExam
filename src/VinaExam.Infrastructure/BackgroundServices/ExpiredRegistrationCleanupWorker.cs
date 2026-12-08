@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using VinaExam.Application.Common.Diagnostics;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
@@ -15,6 +16,7 @@ namespace VinaExam.Infrastructure.BackgroundServices;
 internal sealed partial class ExpiredRegistrationCleanupWorker(
     IServiceScopeFactory scopeFactory,
     TimeProvider timeProvider,
+    WorkerHeartbeatRegistry heartbeats,
     ILogger<ExpiredRegistrationCleanupWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromHours(1);
@@ -28,12 +30,14 @@ internal sealed partial class ExpiredRegistrationCleanupWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        heartbeats.Register(nameof(ExpiredRegistrationCleanupWorker), PollInterval, timeProvider.GetUtcNow());
         using var timer = new PeriodicTimer(PollInterval);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 await CleanupExpiredAsync(stoppingToken);
+                heartbeats.RecordBeat(nameof(ExpiredRegistrationCleanupWorker), timeProvider.GetUtcNow());
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -42,6 +46,7 @@ internal sealed partial class ExpiredRegistrationCleanupWorker(
             catch (Exception ex)
             {
                 LogWorkerError(logger, ex);
+                heartbeats.RecordError(nameof(ExpiredRegistrationCleanupWorker), timeProvider.GetUtcNow(), ex.Message);
             }
 
             try

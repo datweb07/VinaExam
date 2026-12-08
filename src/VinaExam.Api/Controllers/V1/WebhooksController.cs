@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using VinaExam.Api.Common;
+using VinaExam.Application.Common.Diagnostics;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Options;
 using VinaExam.Application.Features.Billing;
@@ -29,7 +30,8 @@ public sealed class WebhooksController(
     ITenantContext tenantContext,
     ITenantSecretProtector secretProtector,
     IOptions<BillingOptions> billingOptions,
-    IOptions<PlatformBillingOptions> platformBillingOptions) : ControllerBase
+    IOptions<PlatformBillingOptions> platformBillingOptions,
+    VinaExamMetrics metrics) : ControllerBase
 {
     /// <summary>Payload shape sent by SePay when an incoming bank transfer occurs.</summary>
     public sealed record SePayWebhookPayload(
@@ -73,6 +75,7 @@ public sealed class WebhooksController(
 
         if (!IsValidSePayApiKey(Request.Headers.Authorization.ToString(), expectedKey))
         {
+            metrics.RecordWebhookResult("platform", succeeded: false);
             return Unauthorized(new ProblemDetails
             {
                 Status = StatusCodes.Status401Unauthorized,
@@ -97,6 +100,7 @@ public sealed class WebhooksController(
                 payload.TransactionDate),
             cancellationToken);
 
+        metrics.RecordWebhookResult("platform", succeeded: true);
         return Ok(result);
     }
 
@@ -125,6 +129,7 @@ public sealed class WebhooksController(
 
         if (tenant is null || !tenant.IsActive)
         {
+            metrics.RecordWebhookResult("tenant", succeeded: false);
             return Unauthorized(new ProblemDetails
             {
                 Status = StatusCodes.Status401Unauthorized,
@@ -141,6 +146,7 @@ public sealed class WebhooksController(
 
         if (!IsValidSePayApiKey(Request.Headers.Authorization.ToString(), expectedKey ?? string.Empty))
         {
+            metrics.RecordWebhookResult("tenant", succeeded: false);
             return Unauthorized(new ProblemDetails
             {
                 Status = StatusCodes.Status401Unauthorized,
@@ -168,6 +174,7 @@ public sealed class WebhooksController(
                 payload.TransactionDate),
             cancellationToken);
 
+        metrics.RecordWebhookResult("tenant", succeeded: true);
         return Ok(result);
     }
 

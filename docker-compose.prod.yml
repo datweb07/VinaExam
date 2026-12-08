@@ -27,6 +27,9 @@ services:
       Jwt__Audience: ${JWT_AUDIENCE:-VinaExam.Client}
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:?CORS_ALLOWED_ORIGIN is required}
       Swagger__Enabled: ${SWAGGER_ENABLED:-false}
+      Observability__DiagnosticsApiKey: ${Observability__DiagnosticsApiKey:-}
+      Observability__SlowRequestThresholdMs: ${Observability__SlowRequestThresholdMs:-500}
+      Observability__SlowQueryThresholdMs: ${Observability__SlowQueryThresholdMs:-200}
       ForwardedHeaders__Enabled: ${ForwardedHeaders__Enabled:-true}
       ForwardedHeaders__ForwardLimit: ${ForwardedHeaders__ForwardLimit:-1}
       ForwardedHeaders__TrustAllProxies: ${ForwardedHeaders__TrustAllProxies:-false}

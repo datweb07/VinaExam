@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using VinaExam.Application.Common.Diagnostics;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Features.Auth;
@@ -19,6 +20,7 @@ namespace VinaExam.Infrastructure.BackgroundServices;
 internal sealed partial class OverdueInvoiceReminderWorker(
     IServiceScopeFactory scopeFactory,
     TimeProvider timeProvider,
+    WorkerHeartbeatRegistry heartbeats,
     ILogger<OverdueInvoiceReminderWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(15);
@@ -28,12 +30,14 @@ internal sealed partial class OverdueInvoiceReminderWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        heartbeats.Register(nameof(OverdueInvoiceReminderWorker), PollInterval, timeProvider.GetUtcNow());
         using var timer = new PeriodicTimer(PollInterval);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 await SweepOverdueAsync(stoppingToken);
+                heartbeats.RecordBeat(nameof(OverdueInvoiceReminderWorker), timeProvider.GetUtcNow());
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -42,6 +46,7 @@ internal sealed partial class OverdueInvoiceReminderWorker(
             catch (Exception ex)
             {
                 LogWorkerError(logger, ex);
+                heartbeats.RecordError(nameof(OverdueInvoiceReminderWorker), timeProvider.GetUtcNow(), ex.Message);
             }
 
             try

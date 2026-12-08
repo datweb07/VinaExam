@@ -1,0 +1,49 @@
+# Bảng Mã Lỗi Chuẩn (Error Codes — RFC 7807 `ProblemDetails`)
+
+> **English Summary:** Authoritative catalog of stable machine-readable error codes emitted in `ProblemDetails.extensions["errorCode"]` across VinaExam APIs. Clients (React SPA, mobile, integrations) must branch on `errorCode` + HTTP status rather than matching localized text, and display `traceId` (matching response header `X-Request-Id`) so operators can correlate errors directly in Serilog logs.
+
+---
+
+## 1. Cấu trúc phản hồi lỗi chuẩn (`application/problem+json`)
+
+Mọi phản hồi lỗi 4xx/5xx đều tuân theo chuẩn RFC 7807 kèm 2 trường mở rộng bắt buộc:
+- **`errorCode`**: mã ổn định dạng `UPPER_SNAKE_CASE` (định nghĩa tại [`ErrorCodes.cs`](../src/VinaExam.Domain/Common/ErrorCodes.cs)).
+- **`traceId`**: khớp tuyệt đối với HTTP response header **`X-Request-Id`** và trường `CorrelationId` trong Serilog / `AuditLogs`.
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.4",
+  "title": "Forbidden.",
+  "status": 403,
+  "detail": "Exam results are currently hidden by the instructor.",
+  "instance": "/api/v1/attempts/9a8b.../result",
+  "traceId": "4f8c9a12b6e4401fb9c23f7a1c02e9d1",
+  "errorCode": "EXAM_RESULT_HIDDEN"
+}
+```
+
+---
+
+## 2. Danh mục Mã Lỗi Ổn Định
+
+| Mã lỗi (`errorCode`) | HTTP | Ý nghĩa (Tiếng Việt) | Meaning (English) | Xử lý khuyến nghị ở Frontend |
+| --- | :---: | --- | --- | --- |
+| `VALIDATION_FAILED` | `400` | Dữ liệu đầu vào không hợp lệ (kèm `errors` theo từng trường). | Input validation failed (`errors` map by field). | Gắn lỗi vào đúng ô input qua `extractFieldErrors()`. |
+| `AUTH_UNAUTHORIZED` | `401` | Chưa đăng nhập, JWT hết hạn, hoặc sai thông tin đăng nhập / bị khóa tạm thời. | Unauthenticated, expired token, or invalid credentials. | Tự động gọi `/auth/refresh` 1 lần; thất bại thì chuyển về `/login`. |
+| `AUTH_FORBIDDEN` | `403` | Đã đăng nhập nhưng không đủ vai trò hoặc không sở hữu tài nguyên. | Authenticated user lacks role/ownership permission. | Hiện thông báo không có quyền truy cập kèm `traceId`. |
+| `TENANT_LOCKED` | `403` | Trung tâm đang ở trạng thái `Locked` (hết dùng thử / hết hạn gói, kèm `lockReason`). | Organization workspace is locked (expired trial/plan). | Admin chuyển sang `/admin/billing` để gia hạn; role khác báo liên hệ Admin. |
+| `TENANT_SUSPENDED` | `403` | Trung tâm đã bị quản trị nền tảng tạm khóa (`Suspended`). | Organization has been suspended by platform admin. | Hiện màn hình thông báo liên hệ hỗ trợ nền tảng. |
+| `TENANT_CONTEXT_MISMATCH` | `403` | Header `X-Tenant-Slug` lệch với `tenant_slug` trong JWT hiện tại. | Requested organization slug conflicts with JWT session. | Xóa phiên cũ hoặc điều hướng về đúng trung tâm của phiên. |
+| `EXAM_RESULT_HIDDEN` | `403` | Giảng viên đang ẩn kết quả thi (`Hidden`) hoặc kỳ thi chưa đóng (`AfterExamCloses`). | Exam results are hidden or not yet released until close. | Hiện thông báo thân thiện thay vì coi là lỗi hệ thống. |
+| `RESOURCE_NOT_FOUND` | `404` | Không tìm thấy bản ghi (hoặc bản ghi thuộc tenant khác — fail-closed chống dò ID). | Entity not found (or isolated in another tenant). | Hiện trạng thái không tìm thấy kèm nút quay lại. |
+| `RESOURCE_CONFLICT` | `409` | Xung đột dữ liệu nghiệp vụ (trùng email, trùng mã, trùng lịch phòng/GV/học viên). | Business state conflict (duplicate code/email, schedule overlap). | Hiển thị rõ nguyên nhân xung đột, không tự động retry. |
+| `CONCURRENCY_CONFLICT` | `409` / `412` | Bản ghi vừa bị người khác hoặc tiến trình nền cập nhật đồng thời (`xmin` / `ETag`). | Optimistic concurrency conflict (stale version). | Thông báo dữ liệu đã thay đổi và yêu cầu tải lại trang trước khi lưu. |
+| `BUSINESS_RULE_VIOLATION` | `422` | Vi phạm quy tắc nghiệp vụ miền (ví dụ: vượt số lượt thi, quá hạn, số tiền hoàn vượt số đã đóng). | Domain business rule violation. | Hiển thị trực tiếp `detail` cho người dùng. |
+| `RATE_LIMIT_EXCEEDED` | `429` | Vượt giới hạn tần suất request (kèm header `Retry-After` và trường `policy`, `retryAfterSeconds`). | Rate limit exceeded (includes `Retry-After` header). | Hiện thông báo đợi `retryAfterSeconds` giây rồi thử lại; **không** tự retry ngay. |
+| `INTERNAL_SERVER_ERROR` | `500` | Lỗi ngoài dự kiến phía máy chủ (chi tiết ẩn, chỉ ghi Serilog theo `traceId`). | Unexpected server failure (stack trace redacted). | Hiện thông báo lỗi chung kèm mã **`X-Request-Id` / `traceId`** để người dùng gửi hỗ trợ. |
+
+---
+
+## 3. Quy ước Mở Rộng
+- Khi thêm lỗi nghiệp vụ chuyên biệt ở GĐ 21–26, khai báo hằng số mới trong [`src/VinaExam.Domain/Common/ErrorCodes.cs`](../src/VinaExam.Domain/Common/ErrorCodes.cs), truyền vào `DomainException(message, ErrorCodes.X)` / `ForbiddenException(message, ErrorCodes.X)` / `ConflictException(message, ErrorCodes.X)`, và bổ sung 1 dòng vào bảng trên.
+- Tuyệt đối không thay đổi chuỗi mã lỗi đã công bố (chỉ thêm mới để giữ tương thích ngược).

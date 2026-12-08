@@ -28,6 +28,7 @@ internal sealed partial class OutboxEmailWorker : BackgroundService
     private readonly TimeProvider _timeProvider;
     private readonly VinaExamMetrics _metrics;
     private readonly ILogger<OutboxEmailWorker> _logger;
+    private readonly WorkerHeartbeatRegistry? _heartbeats;
     private readonly TokenBucketRateLimiter? _outboundLimiter;
 
     public OutboxEmailWorker(
@@ -36,13 +37,15 @@ internal sealed partial class OutboxEmailWorker : BackgroundService
         TimeProvider timeProvider,
         IOptions<EmailOptions> emailOptions,
         VinaExamMetrics metrics,
-        ILogger<OutboxEmailWorker> logger)
+        ILogger<OutboxEmailWorker> logger,
+        WorkerHeartbeatRegistry? heartbeats = null)
     {
         _scopeFactory = scopeFactory;
         _emailSender = emailSender;
         _timeProvider = timeProvider;
         _metrics = metrics;
         _logger = logger;
+        _heartbeats = heartbeats;
 
         var opts = emailOptions.Value;
         if (opts.EnableOutboundRateLimit)
@@ -69,12 +72,14 @@ internal sealed partial class OutboxEmailWorker : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        _heartbeats?.Register(nameof(OutboxEmailWorker), PollInterval, _timeProvider.GetUtcNow());
         using var timer = new PeriodicTimer(PollInterval);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 await ProcessBatchAsync(stoppingToken);
+                _heartbeats?.RecordBeat(nameof(OutboxEmailWorker), _timeProvider.GetUtcNow());
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -83,6 +88,7 @@ internal sealed partial class OutboxEmailWorker : BackgroundService
             catch (Exception ex)
             {
                 LogPollingError(_logger, ex);
+                _heartbeats?.RecordError(nameof(OutboxEmailWorker), _timeProvider.GetUtcNow(), ex.Message);
             }
 
             try
@@ -165,11 +171,13 @@ internal sealed partial class OutboxEmailWorker : BackgroundService
 
                     await _emailSender.SendAsync(payload.ToEmail, payload.Subject, payload.HtmlBody, fromNameOverride, cancellationToken);
                     message.MarkProcessed(_timeProvider.GetUtcNow());
+                    _metrics.RecordEmailDispatched(succeeded: true);
                 }
                 catch (Exception ex)
                 {
                     LogDispatchError(_logger, ex, message.Id, message.Attempts + 1);
                     message.RecordFailure(ex.Message, now);
+                    _metrics.RecordEmailDispatched(succeeded: false);
                 }
             }
 

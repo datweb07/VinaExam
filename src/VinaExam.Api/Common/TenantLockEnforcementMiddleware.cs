@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Domain.Common;
 using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
 
@@ -63,7 +64,7 @@ internal sealed class TenantLockEnforcementMiddleware(RequestDelegate next)
             await WriteBlockedResponse(
                 context,
                 StatusCodes.Status403Forbidden,
-                "TENANT_SUSPENDED",
+                ErrorCodes.TenantSuspended,
                 "Organization suspended",
                 "This organization has been suspended by the platform administrator.");
             return;
@@ -80,7 +81,7 @@ internal sealed class TenantLockEnforcementMiddleware(RequestDelegate next)
         await WriteBlockedResponse(
             context,
             StatusCodes.Status403Forbidden,
-            "TENANT_LOCKED",
+            ErrorCodes.TenantLocked,
             "Organization workspace is locked",
             currentUser.Role == UserRole.Admin
                 ? "Your trial or subscription has expired. Please upgrade your plan to restore full access."
@@ -109,7 +110,6 @@ internal sealed class TenantLockEnforcementMiddleware(RequestDelegate next)
         string? lockReason = null)
     {
         context.Response.StatusCode = statusCode;
-        context.Response.ContentType = "application/problem+json";
 
         var problem = new ProblemDetails
         {
@@ -119,11 +119,16 @@ internal sealed class TenantLockEnforcementMiddleware(RequestDelegate next)
             Instance = context.Request.Path,
         };
         problem.Extensions["errorCode"] = errorCode;
+        problem.Extensions["traceId"] = context.TraceIdentifier;
         if (!string.IsNullOrWhiteSpace(lockReason))
         {
             problem.Extensions["lockReason"] = lockReason;
         }
 
-        return context.Response.WriteAsJsonAsync(problem);
+        return context.Response.WriteAsJsonAsync(
+            problem,
+            options: null,
+            contentType: "application/problem+json; charset=utf-8",
+            cancellationToken: context.RequestAborted);
     }
 }

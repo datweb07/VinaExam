@@ -32,7 +32,7 @@ internal sealed class GetAttemptResultQueryHandler(
             var reason = attempt.Exam.ResultPolicy == ResultVisibilityPolicy.Hidden
                 ? "Exam results are currently hidden by the instructor."
                 : $"Exam results will be available after the exam closes ({attempt.Exam.EndsAt:O}).";
-            throw new ForbiddenException(reason);
+            throw new ForbiddenException(reason, ErrorCodes.ExamResultHidden);
         }
 
         var includeCorrectAnswers = isPrivileged || attempt.Exam.ShowCorrectAnswers;

@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Diagnostics;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Options;
 using VinaExam.Domain.Attempts;
@@ -20,7 +22,8 @@ internal sealed class SubmitAttemptCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
     TimeProvider timeProvider,
-    IOptions<ExamAttemptOptions> options) : IRequestHandler<SubmitAttemptCommand, AttemptResultDto>
+    IOptions<ExamAttemptOptions> options,
+    VinaExamMetrics metrics) : IRequestHandler<SubmitAttemptCommand, AttemptResultDto>
 {
     public async Task<AttemptResultDto> Handle(SubmitAttemptCommand request, CancellationToken cancellationToken)
     {
@@ -32,6 +35,7 @@ internal sealed class SubmitAttemptCommandHandler(
             isSystemAutoSubmit: false,
             timeProvider.GetUtcNow(),
             options.Value.GracePeriodSeconds,
+            metrics,
             cancellationToken);
     }
 }
@@ -39,7 +43,8 @@ internal sealed class SubmitAttemptCommandHandler(
 internal sealed class AutoSubmitAttemptCommandHandler(
     IAppDbContext dbContext,
     TimeProvider timeProvider,
-    IOptions<ExamAttemptOptions> options) : IRequestHandler<AutoSubmitAttemptCommand, bool>
+    IOptions<ExamAttemptOptions> options,
+    VinaExamMetrics metrics) : IRequestHandler<AutoSubmitAttemptCommand, bool>
 {
     public async Task<bool> Handle(AutoSubmitAttemptCommand request, CancellationToken cancellationToken)
     {
@@ -50,6 +55,7 @@ internal sealed class AutoSubmitAttemptCommandHandler(
             isSystemAutoSubmit: true,
             timeProvider.GetUtcNow(),
             options.Value.GracePeriodSeconds,
+            metrics,
             cancellationToken);
         return true;
     }
@@ -64,8 +70,10 @@ internal static class AttemptSubmissionProcessor
         bool isSystemAutoSubmit,
         DateTimeOffset now,
         int gracePeriodSeconds,
+        VinaExamMetrics metrics,
         CancellationToken cancellationToken)
     {
+        var startedTicks = Stopwatch.GetTimestamp();
         var attempt = await dbContext.ExamAttempts
             .Include(a => a.Exam)
             .Include(a => a.Questions)
@@ -135,6 +143,10 @@ internal static class AttemptSubmissionProcessor
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+            metrics.RecordExamSubmission(
+                autoSubmitted,
+                isLate,
+                Stopwatch.GetElapsedTime(startedTicks).TotalMilliseconds);
         }
         catch (DbUpdateConcurrencyException)
         {

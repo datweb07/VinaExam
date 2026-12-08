@@ -1,4 +1,7 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.IO.Compression;
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 using Asp.Versioning;
@@ -6,12 +9,16 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
+using Serilog.Events;
 using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
 using VinaExam.Api.OpenApi;
+using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Options;
 using VinaExam.Domain.Users;
 using VinaExam.Infrastructure.Auth;
 
@@ -56,6 +63,7 @@ internal static class DependencyInjection
         services.AddAuthServices();
         services.AddForwardedHeadersServices(configuration);
         services.AddVinaExamRateLimiting(configuration);
+        services.AddVinaExamCompression(configuration);
 
         services.AddOptions<CorsSettings>()
             .Bind(configuration.GetSection(CorsSettings.SectionName));
@@ -78,10 +86,54 @@ internal static class DependencyInjection
             app.UseForwardedHeaders();
         }
 
+        // Correlation ID runs immediately after ForwardedHeaders so ExceptionHandler, Serilog,
+        // ProblemDetails.traceId, and AuditLogs all share the same validated X-Request-Id.
+        app.UseMiddleware<CorrelationIdMiddleware>();
         app.UseSecurityHeaders();
+        app.UseResponseCompression();
         app.UseExceptionHandler();
         app.UseStatusCodePages(); // empty 401/403/404/405... responses become ProblemDetails too
-        app.UseSerilogRequestLogging();
+
+        var observability = app.Services.GetRequiredService<IOptions<ObservabilityOptions>>().Value;
+        app.UseSerilogRequestLogging(options =>
+        {
+            options.MessageTemplate = "HTTP {RequestMethod} {Endpoint} responded {StatusCode} in {Elapsed:0.0} ms";
+            options.GetLevel = (httpContext, elapsed, ex) =>
+            {
+                if (ex is not null || httpContext.Response.StatusCode >= StatusCodes.Status500InternalServerError)
+                {
+                    return LogEventLevel.Error;
+                }
+
+                if (elapsed >= observability.SlowRequestThresholdMs
+                    || httpContext.Response.StatusCode >= StatusCodes.Status400BadRequest)
+                {
+                    return LogEventLevel.Warning;
+                }
+
+                return LogEventLevel.Information;
+            };
+            options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
+            {
+                var endpoint = httpContext.GetEndpoint() is RouteEndpoint re && !string.IsNullOrWhiteSpace(re.RoutePattern.RawText)
+                    ? "/" + re.RoutePattern.RawText.TrimStart('/')
+                    : httpContext.Request.Path.Value ?? "/";
+
+                var tenantContext = httpContext.RequestServices.GetService<ITenantContext>();
+                var tenantId = tenantContext?.CurrentTenantId?.ToString("N")
+                    ?? httpContext.User.FindFirstValue("tenant_id")
+                    ?? "anonymous";
+                var userId = httpContext.User.FindFirstValue(JwtRegisteredClaimNames.Sub)
+                    ?? httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                    ?? "anonymous";
+
+                diagnosticContext.Set("CorrelationId", httpContext.TraceIdentifier);
+                diagnosticContext.Set("Endpoint", endpoint);
+                diagnosticContext.Set("TenantId", tenantId);
+                diagnosticContext.Set("UserId", userId);
+                diagnosticContext.Set("RemoteIp", httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+            };
+        });
 
         if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
         {
@@ -107,7 +159,7 @@ internal static class DependencyInjection
             ResponseWriter = HealthCheckResponseWriter.WriteAsync,
         });
 
-        // Readiness: dependencies (SQL Server) reachable -> only then route traffic here.
+        // Readiness: dependencies (PostgreSQL + background worker heartbeats) reachable -> only then route traffic here.
         app.MapHealthChecks("/health/ready", new HealthCheckOptions
         {
             Predicate = check => check.Tags.Contains(Infrastructure.DependencyInjection.ReadyHealthCheckTag),
@@ -149,6 +201,36 @@ internal static class DependencyInjection
             .AddPolicy(Policies.ParentOnly, p => p.RequireRole(nameof(UserRole.Parent)));
 
         services.AddScoped<IAuthorizationHandler, ResourceOwnerAuthorizationHandler>();
+
+        return services;
+    }
+
+    private static IServiceCollection AddVinaExamCompression(this IServiceCollection services, IConfiguration configuration)
+    {
+        var observability = configuration.GetSection(ObservabilityOptions.SectionName).Get<ObservabilityOptions>()
+            ?? new ObservabilityOptions();
+
+        services.AddResponseCompression(options =>
+        {
+            // Disabled over direct HTTPS by default (BREACH mitigation). Reverse proxies (Render/Nginx)
+            // terminate TLS ahead of Kestrel HTTP so JSON/CSV/iCal payloads are still compressed safely.
+            options.EnableForHttps = observability.EnableHttpsCompression;
+            options.Providers.Add<BrotliCompressionProvider>();
+            options.Providers.Add<GzipCompressionProvider>();
+            options.MimeTypes =
+            [
+                "application/json",
+                "application/problem+json",
+                "text/plain",
+                "text/csv",
+                "text/calendar",
+                "text/html",
+                "application/xml",
+            ];
+        });
+
+        services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+        services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 
         return services;
     }
