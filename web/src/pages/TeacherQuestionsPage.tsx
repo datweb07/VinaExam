@@ -1,15 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
+  BookOpen,
+  Check,
   CheckCircle2,
   Edit3,
   FileQuestion,
+  Flag,
   FolderPlus,
+  History,
   ImagePlus,
   Plus,
   Search,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -32,13 +37,18 @@ import {
   Textarea,
   useToast,
 } from '../components/ui';
+import { useAuth } from '../lib/auth';
 import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage } from '../lib/api';
 import type {
   Difficulty,
   PagedResult,
+  QuestionApprovalStatus,
   QuestionDto,
+  QuestionIssueReportDto,
+  QuestionPassageDto,
   QuestionType,
+  QuestionVersionDto,
   SubjectDto,
 } from '../lib/types';
 
@@ -49,17 +59,29 @@ interface OptionDraft {
 
 export function TeacherQuestionsPage() {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const { to } = useLocale();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
+  const isAdmin = user?.role === 'Admin';
 
   // Filters
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState('');
+  const [approvalFilter, setApprovalFilter] = useState<'' | QuestionApprovalStatus>('');
   const [tagFilter, setTagFilter] = useState('');
   const [search, setSearch] = useState(searchParams.get('q') ?? '');
   const [page, setPage] = useState(1);
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
+
+  // Phase 21 dialogs: version history, issue reports, passages
+  const [versionQuestionId, setVersionQuestionId] = useState<string | null>(null);
+  const [issuesOpen, setIssuesOpen] = useState(false);
+  const [passagesOpen, setPassagesOpen] = useState(false);
+  const [passageTitle, setPassageTitle] = useState('');
+  const [passageContent, setPassageContent] = useState('');
+  const [passageAudioUrl, setPassageAudioUrl] = useState('');
 
   // Import errors
   const [importErrors, setImportErrors] = useState<Array<{ rowNumber: number; message: string }>>([]);
@@ -102,15 +124,93 @@ export function TeacherQuestionsPage() {
   const activeSubject = subjects.find((s) => s.id === selectedSubjectId) ?? subjects[0];
 
   const questionsQuery = useQuery({
-    queryKey: ['questions', activeSubject?.id, difficultyFilter, tagFilter, search, page],
+    queryKey: ['questions', activeSubject?.id, difficultyFilter, approvalFilter, tagFilter, search, page],
     queryFn: async () => {
       const params = new URLSearchParams({ page: String(page), pageSize: '15' });
       if (activeSubject?.id) params.set('subjectId', activeSubject.id);
       if (difficultyFilter) params.set('difficulty', difficultyFilter);
+      if (approvalFilter) params.set('approvalStatus', approvalFilter);
       if (tagFilter.trim()) params.set('tag', tagFilter.trim());
       if (search.trim()) params.set('search', search.trim());
       return (await api.get<PagedResult<QuestionDto>>(`/questions?${params}`)).data;
     },
+  });
+
+  const versionsQuery = useQuery({
+    queryKey: ['question-versions', versionQuestionId],
+    queryFn: async () => (await api.get<QuestionVersionDto[]>(`/questions/${versionQuestionId}/versions`)).data,
+    enabled: Boolean(versionQuestionId),
+  });
+
+  const issueReportsQuery = useQuery({
+    queryKey: ['question-issue-reports'],
+    queryFn: async () => (await api.get<QuestionIssueReportDto[]>('/questions/issue-reports')).data,
+    enabled: issuesOpen,
+  });
+
+  const passagesQuery = useQuery({
+    queryKey: ['question-passages', activeSubject?.id],
+    queryFn: async () =>
+      (await api.get<QuestionPassageDto[]>(`/passages${activeSubject?.id ? `?subjectId=${activeSubject.id}` : ''}`)).data,
+    enabled: passagesOpen,
+  });
+
+  const approveMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await api.post(`/questions/${id}/approve`, {});
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['questions'] }),
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const rejectMutation = useMutation({
+    mutationFn: async ({ id, reason }: { id: string; reason: string }) => {
+      await api.post(`/questions/${id}/reject`, { reason });
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['questions'] }),
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const bulkActionMutation = useMutation({
+    mutationFn: async (payload: { approvalStatus?: QuestionApprovalStatus; archive?: boolean }) => {
+      await api.post('/questions/bulk-action', {
+        questionIds: selectedQuestionIds,
+        ...payload,
+      });
+    },
+    onSuccess: () => {
+      setSelectedQuestionIds([]);
+      void queryClient.invalidateQueries({ queryKey: ['questions'] });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const updateIssueMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: 'Resolved' | 'Dismissed' }) => {
+      await api.patch(`/questions/issue-reports/${id}`, { status });
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['question-issue-reports'] }),
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const createPassageMutation = useMutation({
+    mutationFn: async () => {
+      if (!activeSubject || !activeSubject.topics[0]) return;
+      await api.post('/passages', {
+        subjectId: activeSubject.id,
+        topicId: activeSubject.topics[0].id,
+        title: passageTitle.trim(),
+        content: passageContent.trim(),
+        audioUrl: passageAudioUrl.trim() || null,
+      });
+    },
+    onSuccess: () => {
+      setPassageTitle('');
+      setPassageContent('');
+      setPassageAudioUrl('');
+      void queryClient.invalidateQueries({ queryKey: ['question-passages'] });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
   });
 
   function openCreateQuestion() {
@@ -307,6 +407,23 @@ export function TeacherQuestionsPage() {
           <Button
             variant="secondary"
             size="sm"
+            leftIcon={<BookOpen className="h-4 w-4" />}
+            onClick={() => setPassagesOpen(true)}
+            disabled={!activeSubject}
+          >
+            {t('phase21.passages')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={<Flag className="h-4 w-4" />}
+            onClick={() => setIssuesOpen(true)}
+          >
+            {t('phase21.issueReports')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             leftIcon={<FolderPlus className="h-4 w-4" />}
             onClick={() => setSubjectDialogOpen(true)}
           >
@@ -417,6 +534,49 @@ export function TeacherQuestionsPage() {
               />
             ))}
           </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['', 'Draft', 'Approved', 'Rejected'] as const).map((st) => (
+              <Chip
+                key={st || 'all-approval'}
+                label={
+                  st === ''
+                    ? t('phase21.approvalAll')
+                    : st === 'Draft'
+                      ? t('phase21.approvalDraft')
+                      : st === 'Approved'
+                        ? t('phase21.approvalApproved')
+                        : t('phase21.approvalRejected')
+                }
+                selected={approvalFilter === st}
+                onClick={() => {
+                  setApprovalFilter(st);
+                  setPage(1);
+                }}
+              />
+            ))}
+          </div>
+          {selectedQuestionIds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border-subtle">
+              {isAdmin && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={bulkActionMutation.isPending}
+                  onClick={() => bulkActionMutation.mutate({ approvalStatus: 'Approved' })}
+                >
+                  {t('phase21.bulkApprove', { count: selectedQuestionIds.length })}
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="danger"
+                loading={bulkActionMutation.isPending}
+                onClick={() => bulkActionMutation.mutate({ archive: true })}
+              >
+                {t('phase21.bulkArchive', { count: selectedQuestionIds.length })}
+              </Button>
+            </div>
+          )}
         </div>
       </Card>
 
@@ -454,6 +614,17 @@ export function TeacherQuestionsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="checkbox"
+                        aria-label="Select question"
+                        className="h-4 w-4 rounded border-border"
+                        checked={selectedQuestionIds.includes(q.id)}
+                        onChange={(e) =>
+                          setSelectedQuestionIds((prev) =>
+                            e.target.checked ? [...prev, q.id] : prev.filter((id) => id !== q.id)
+                          )
+                        }
+                      />
                       <Badge tone="info">{q.topicName}</Badge>
                       <Badge
                         tone={
@@ -467,6 +638,24 @@ export function TeacherQuestionsPage() {
                         {t(`difficulty.${q.difficulty}`)}
                       </Badge>
                       <Badge tone="neutral">{t(`questionType.${q.type}`)}</Badge>
+                      {q.approvalStatus && (
+                        <Badge
+                          tone={
+                            q.approvalStatus === 'Approved'
+                              ? 'success'
+                              : q.approvalStatus === 'Rejected'
+                                ? 'danger'
+                                : 'warning'
+                          }
+                        >
+                          {q.approvalStatus === 'Draft'
+                            ? t('phase21.approvalDraft')
+                            : q.approvalStatus === 'Approved'
+                              ? t('phase21.approvalApproved')
+                              : t('phase21.approvalRejected')}
+                        </Badge>
+                      )}
+                      {q.passageTitle && <Badge tone="info">{q.passageTitle}</Badge>}
                       {typeof q.usageCount === 'number' && (
                         <Badge tone="neutral">{t('questions.usageCount', { count: q.usageCount })}</Badge>
                       )}
@@ -478,6 +667,36 @@ export function TeacherQuestionsPage() {
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
+                    <Button
+                      variant="text"
+                      size="sm"
+                      leftIcon={<History className="h-3.5 w-3.5" />}
+                      onClick={() => setVersionQuestionId(q.id)}
+                    >
+                      {t('phase21.versions', { version: q.currentVersion ?? 1 })}
+                    </Button>
+                    {isAdmin && q.approvalStatus !== 'Approved' && (
+                      <IconButton
+                        aria-label={t('phase21.approve')}
+                        size="sm"
+                        onClick={() => approveMutation.mutate(q.id)}
+                      >
+                        <Check className="h-4 w-4 text-success" />
+                      </IconButton>
+                    )}
+                    {isAdmin && q.approvalStatus === 'Draft' && (
+                      <IconButton
+                        aria-label={t('phase21.reject')}
+                        size="sm"
+                        variant="danger"
+                        onClick={() => {
+                          const reason = window.prompt(t('phase21.rejectReason'));
+                          if (reason?.trim()) rejectMutation.mutate({ id: q.id, reason: reason.trim() });
+                        }}
+                      >
+                        <X className="h-4 w-4" />
+                      </IconButton>
+                    )}
                     <label
                       title={t('questions.uploadImage')}
                       className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-pill text-fg-secondary hover:bg-surface-hover hover:text-fg transition-colors"
@@ -791,6 +1010,144 @@ export function TeacherQuestionsPage() {
             </Button>
           </div>
         </form>
+      </Dialog>
+      {/* Version History Dialog */}
+      <Dialog
+        open={Boolean(versionQuestionId)}
+        onOpenChange={(open) => {
+          if (!open) setVersionQuestionId(null);
+        }}
+        title={t('phase21.versionsTitle')}
+        size="lg"
+      >
+        {versionsQuery.isLoading ? (
+          <CardSkeleton rows={3} />
+        ) : (
+          <div className="space-y-3 max-h-96 overflow-y-auto">
+            {(versionsQuery.data ?? []).map((v) => (
+              <div key={v.id} className="rounded-control border border-border p-3 space-y-2">
+                <div className="flex items-center justify-between text-ds-xs">
+                  <Badge tone="info">v{v.versionNumber}</Badge>
+                  <span className="text-fg-secondary">{new Date(v.createdAt).toLocaleString()}</span>
+                </div>
+                <p className="text-ds-sm text-fg whitespace-pre-wrap">{v.content}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {v.options.map((opt) => (
+                    <Badge key={opt.optionId} tone={opt.isCorrect ? 'success' : 'neutral'}>
+                      {opt.content}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Dialog>
+
+      {/* Question Issue Reports Dialog */}
+      <Dialog
+        open={issuesOpen}
+        onOpenChange={setIssuesOpen}
+        title={t('phase21.issueReports')}
+        size="lg"
+      >
+        {issueReportsQuery.isLoading ? (
+          <CardSkeleton rows={3} />
+        ) : (issueReportsQuery.data?.length ?? 0) === 0 ? (
+          <p className="text-ds-sm text-fg-secondary">{t('phase21.noIssueReports')}</p>
+        ) : (
+          <div className="space-y-3 max-h-96 overflow-y-auto">
+            {issueReportsQuery.data?.map((r) => (
+              <div key={r.id} className="rounded-control border border-border p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2 text-ds-xs">
+                  <span className="font-medium text-fg">{r.examTitle} · {r.studentName}</span>
+                  <Badge tone={r.status === 'Open' ? 'warning' : r.status === 'Resolved' ? 'success' : 'neutral'}>
+                    {r.status}
+                  </Badge>
+                </div>
+                <p className="text-ds-xs text-fg-secondary">{r.questionContentPreview}</p>
+                <p className="text-ds-sm text-fg">{r.reason}</p>
+                {r.status === 'Open' && (
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => updateIssueMutation.mutate({ id: r.id, status: 'Dismissed' })}
+                    >
+                      {t('phase21.dismissIssue')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => updateIssueMutation.mutate({ id: r.id, status: 'Resolved' })}
+                    >
+                      {t('phase21.resolveIssue')}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </Dialog>
+
+      {/* Reading/Listening Passages Dialog */}
+      <Dialog
+        open={passagesOpen}
+        onOpenChange={setPassagesOpen}
+        title={t('phase21.passagesTitle')}
+        size="lg"
+      >
+        <div className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (passageTitle.trim() && passageContent.trim()) createPassageMutation.mutate();
+            }}
+            className="space-y-3 border-b border-border-subtle pb-4"
+          >
+            <Input
+              label={t('phase21.passageTitle')}
+              required
+              value={passageTitle}
+              onChange={(e) => setPassageTitle(e.target.value)}
+            />
+            <Textarea
+              label={t('phase21.passageContent')}
+              required
+              rows={3}
+              value={passageContent}
+              onChange={(e) => setPassageContent(e.target.value)}
+            />
+            <Input
+              label={t('phase21.passageAudioUrl')}
+              value={passageAudioUrl}
+              onChange={(e) => setPassageAudioUrl(e.target.value)}
+            />
+            <div className="flex justify-end">
+              <Button type="submit" size="sm" loading={createPassageMutation.isPending}>
+                {t('phase21.addPassage')}
+              </Button>
+            </div>
+          </form>
+
+          {passagesQuery.isLoading ? (
+            <CardSkeleton rows={2} />
+          ) : (passagesQuery.data?.length ?? 0) === 0 ? (
+            <p className="text-ds-sm text-fg-secondary">{t('phase21.noPassages')}</p>
+          ) : (
+            <div className="space-y-2 max-h-60 overflow-y-auto">
+              {passagesQuery.data?.map((p) => (
+                <div key={p.id} className="rounded-control border border-border p-3 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ds-sm font-medium text-fg">{p.title}</span>
+                    <Badge tone="neutral">{p.questionCount}</Badge>
+                  </div>
+                  <p className="text-ds-xs text-fg-secondary line-clamp-2">{p.content}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </Dialog>
     </div>
   );

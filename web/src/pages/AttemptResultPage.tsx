@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
+  Flag,
   Info,
   MessageSquareWarning,
   XCircle,
@@ -34,6 +35,23 @@ export function AttemptResultPage() {
   const { toast } = useToast();
   const [appealOpen, setAppealOpen] = useState(false);
   const [appealReason, setAppealReason] = useState('');
+  const [reportQuestionId, setReportQuestionId] = useState<string | null>(null);
+  const [issueReason, setIssueReason] = useState('');
+
+  const reportIssueMutation = useMutation({
+    mutationFn: async () => {
+      if (!attemptId || !reportQuestionId) return;
+      await api.post(`/attempts/${attemptId}/questions/${reportQuestionId}/report-issue`, {
+        reason: issueReason.trim(),
+      });
+    },
+    onSuccess: () => {
+      setReportQuestionId(null);
+      setIssueReason('');
+      toast({ tone: 'success', title: t('phase21.reportIssueSuccess') });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
 
   const appealMutation = useMutation({
     mutationFn: async () => {
@@ -178,9 +196,22 @@ export function AttemptResultPage() {
                     {q.content}
                   </div>
                 </div>
-                <Badge tone={q.isCorrect ? 'success' : partial ? 'warning' : 'danger'}>
-                  {q.earnedPoints} / {q.maxPoints}
-                </Badge>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Badge tone={q.isCorrect ? 'success' : partial ? 'warning' : 'danger'}>
+                    {q.earnedPoints} / {q.maxPoints}
+                  </Badge>
+                  <Button
+                    variant="text"
+                    size="sm"
+                    leftIcon={<Flag className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      setReportQuestionId(q.questionId);
+                      setIssueReason('');
+                    }}
+                  >
+                    {t('phase21.reportIssue')}
+                  </Button>
+                </div>
               </div>
 
               {q.explanation && (
@@ -237,6 +268,38 @@ export function AttemptResultPage() {
               {t('common.cancel')}
             </Button>
             <Button type="submit" loading={appealMutation.isPending}>
+              {t('common.confirm')}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+      <Dialog
+        open={Boolean(reportQuestionId)}
+        onOpenChange={(open) => {
+          if (!open) setReportQuestionId(null);
+        }}
+        title={t('phase21.reportIssueTitle')}
+        size="sm"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (issueReason.trim()) reportIssueMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          <Textarea
+            label={t('phase21.reportIssueReason')}
+            required
+            rows={4}
+            value={issueReason}
+            onChange={(e) => setIssueReason(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setReportQuestionId(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" loading={reportIssueMutation.isPending}>
               {t('common.confirm')}
             </Button>
           </div>

@@ -1,17 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  Archive,
   BarChart3,
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Copy,
   Download,
   Eye,
   Plus,
   RefreshCw,
+  RotateCcw,
   Send,
   Trash2,
   Trophy,
+  Users,
 } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -38,15 +42,19 @@ import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage } from '../lib/api';
 import { cn } from '../lib/cn';
 import type {
+  AttemptScoringMethod,
   ClassGroupDto,
   Difficulty,
   ExamAccommodationDto,
+  ExamAssignmentDto,
   ExamItemAnalysisDto,
   ExamQuestionAnalyticsDto,
   ExamStatisticsDto,
   ExamSummaryDto,
   GeneratedExamPaperDto,
   PagedResult,
+  RegradeAction,
+  RegradeRunDto,
   ResultVisibilityPolicy,
   SubjectDto,
 } from '../lib/types';
@@ -83,8 +91,21 @@ export function TeacherExamsPage() {
   const [assignedClassId, setAssignedClassId] = useState('');
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
   const [shuffleOptions, setShuffleOptions] = useState(true);
+  const [lateEntryMinutes, setLateEntryMinutes] = useState('');
+  const [cooldownMinutes, setCooldownMinutes] = useState(0);
+  const [scoringMethod, setScoringMethod] = useState<AttemptScoringMethod>('Highest');
+  const [isTemplate, setIsTemplate] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const [rules, setRules] = useState<MatrixRuleDraft[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Assignments & Regrade dialogs
+  const [assignExamId, setAssignExamId] = useState<string | null>(null);
+  const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
+  const [regradeExamId, setRegradeExamId] = useState<string | null>(null);
+  const [regradeQuestionId, setRegradeQuestionId] = useState('');
+  const [regradeAction, setRegradeAction] = useState<RegradeAction>('VoidQuestionAwardAll');
+  const [regradeReason, setRegradeReason] = useState('');
 
   // Preview & Accommodations dialogs
   const [previewExamId, setPreviewExamId] = useState<string | null>(null);
@@ -101,8 +122,111 @@ export function TeacherExamsPage() {
   });
 
   const examsQuery = useQuery({
-    queryKey: ['teacher-exams'],
-    queryFn: async () => (await api.get<PagedResult<ExamSummaryDto>>('/exams?page=1&pageSize=50')).data,
+    queryKey: ['teacher-exams', showArchived],
+    queryFn: async () =>
+      (await api.get<PagedResult<ExamSummaryDto>>(`/exams?page=1&pageSize=50&includeArchived=${showArchived}`)).data,
+  });
+
+  const assignmentsQuery = useQuery({
+    queryKey: ['exam-assignments', assignExamId],
+    queryFn: async () => {
+      const data = (await api.get<ExamAssignmentDto[]>(`/exams/${assignExamId}/assignments`)).data;
+      setSelectedClassIds(data.filter((a) => a.classGroupId).map((a) => a.classGroupId!));
+      return data;
+    },
+    enabled: Boolean(assignExamId),
+  });
+
+  const regradeRunsQuery = useQuery({
+    queryKey: ['exam-regrade-runs', regradeExamId],
+    queryFn: async () => (await api.get<RegradeRunDto[]>(`/exams/${regradeExamId}/regrade-runs`)).data,
+    enabled: Boolean(regradeExamId),
+  });
+
+  const duplicateMutation = useMutation({
+    mutationFn: async (examId: string) => {
+      await api.post(`/exams/${examId}/duplicate`, {});
+    },
+    onSuccess: () => {
+      toast({ tone: 'success', title: t('phase21.duplicateSuccess') });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-exams'] });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const archiveMutation = useMutation({
+    mutationFn: async ({ examId, archive }: { examId: string; archive: boolean }) => {
+      await api.post(`/exams/${examId}/${archive ? 'archive' : 'unarchive'}`);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['teacher-exams'] });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const unpublishMutation = useMutation({
+    mutationFn: async (examId: string) => {
+      await api.post(`/exams/${examId}/unpublish`);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['teacher-exams'] });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const deleteExamMutation = useMutation({
+    mutationFn: async (examId: string) => {
+      await api.delete(`/exams/${examId}`);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['teacher-exams'] });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const saveAssignmentsMutation = useMutation({
+    mutationFn: async () => {
+      if (!assignExamId) return;
+      await api.put(`/exams/${assignExamId}/assignments`, {
+        classGroupIds: selectedClassIds,
+        studentIds: [],
+        notifyNewStudents: true,
+      });
+    },
+    onSuccess: () => {
+      toast({ tone: 'success', title: t('phase21.assignmentsSaved') });
+      setAssignExamId(null);
+      void queryClient.invalidateQueries({ queryKey: ['teacher-exams'] });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const runRegradeMutation = useMutation({
+    mutationFn: async () => {
+      if (!regradeExamId) return null;
+      const res = await api.post<RegradeRunDto>(`/exams/${regradeExamId}/regrade`, {
+        questionId: regradeQuestionId.trim(),
+        action: regradeAction,
+        reason: regradeReason.trim(),
+        idempotencyKey: `ui-${regradeExamId}-${regradeQuestionId.trim()}-${Date.now()}`,
+      });
+      return res.data;
+    },
+    onSuccess: (data) => {
+      if (data) {
+        toast({
+          tone: 'success',
+          title: t('phase21.regradeSuccess', {
+            affected: data.affectedAttemptCount,
+            changed: data.scoreChangedCount,
+          }),
+        });
+      }
+      setRegradeReason('');
+      void queryClient.invalidateQueries({ queryKey: ['exam-regrade-runs', regradeExamId] });
+      void queryClient.invalidateQueries({ queryKey: ['exam-stats'] });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
   });
 
   const classesQuery = useQuery({
@@ -228,6 +352,10 @@ export function TeacherExamsPage() {
         showCorrectAnswers,
         accessCode: accessCode.trim() || null,
         assignedClassGroupId: assignedClassId || null,
+        lateEntryMinutes: lateEntryMinutes ? Number(lateEntryMinutes) : null,
+        cooldownMinutes,
+        scoringMethod,
+        isTemplate,
       });
     },
     onSuccess: () => {
@@ -275,15 +403,22 @@ export function TeacherExamsPage() {
           <p className="mt-1 text-ds-sm text-fg-secondary">{t('exams.teacher.subtitle')}</p>
         </div>
 
-        <Button
-          variant="primary"
-          size="sm"
-          leftIcon={<Plus className="h-4 w-4" />}
-          onClick={openCreateDialog}
-          disabled={subjects.length === 0}
-        >
-          {t('exams.teacher.createExam')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Checkbox
+            checked={showArchived}
+            onCheckedChange={setShowArchived}
+            label={t('phase21.showArchived')}
+          />
+          <Button
+            variant="primary"
+            size="sm"
+            leftIcon={<Plus className="h-4 w-4" />}
+            onClick={openCreateDialog}
+            disabled={subjects.length === 0}
+          >
+            {t('exams.teacher.createExam')}
+          </Button>
+        </div>
       </div>
 
       {examsQuery.isError ? (
@@ -337,19 +472,47 @@ export function TeacherExamsPage() {
                     </div>
 
                     <div className="flex flex-col items-end gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-                      <Badge
-                        tone={exam.isPublished ? 'success' : 'neutral'}
-                        icon={exam.isPublished ? <CheckCircle2 className="h-3 w-3" /> : undefined}
-                      >
-                        {exam.isPublished ? t('status.Published') : t('status.Draft')}
-                      </Badge>
-                      <div className="flex items-center gap-1">
+                      <div className="flex flex-wrap items-center justify-end gap-1">
+                        {exam.isTemplate && <Badge tone="info">{t('phase21.template')}</Badge>}
+                        {exam.isArchived && <Badge tone="warning">{t('phase21.archived')}</Badge>}
+                        <Badge
+                          tone={exam.isPublished ? 'success' : 'neutral'}
+                          icon={exam.isPublished ? <CheckCircle2 className="h-3 w-3" /> : undefined}
+                        >
+                          {exam.isPublished ? t('status.Published') : t('status.Draft')}
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-end gap-1">
+                        <Button
+                          variant="text"
+                          size="sm"
+                          leftIcon={<Users className="h-3.5 w-3.5" />}
+                          onClick={() => setAssignExamId(exam.id)}
+                        >
+                          {t('phase21.assignments')}
+                        </Button>
                         <Button
                           variant="text"
                           size="sm"
                           onClick={() => setAccomExamId(exam.id)}
                         >
                           {t('exams.teacher.accommodations')}
+                        </Button>
+                        <Button
+                          variant="text"
+                          size="sm"
+                          leftIcon={<Copy className="h-3.5 w-3.5" />}
+                          onClick={() => duplicateMutation.mutate(exam.id)}
+                        >
+                          {t('phase21.duplicate')}
+                        </Button>
+                        <Button
+                          variant="text"
+                          size="sm"
+                          leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                          onClick={() => setRegradeExamId(exam.id)}
+                        >
+                          {t('phase21.regrade')}
                         </Button>
                         <Button
                           variant="text"
@@ -362,6 +525,33 @@ export function TeacherExamsPage() {
                         >
                           {t('exams.teacher.preview')}
                         </Button>
+                        <Button
+                          variant="text"
+                          size="sm"
+                          leftIcon={<Archive className="h-3.5 w-3.5" />}
+                          onClick={() => archiveMutation.mutate({ examId: exam.id, archive: !exam.isArchived })}
+                        >
+                          {exam.isArchived ? t('phase21.unarchive') : t('phase21.archive')}
+                        </Button>
+                        {exam.isPublished && (exam.attemptCount ?? 0) === 0 && (
+                          <Button
+                            variant="text"
+                            size="sm"
+                            onClick={() => unpublishMutation.mutate(exam.id)}
+                          >
+                            {t('phase21.unpublish')}
+                          </Button>
+                        )}
+                        {(exam.attemptCount ?? 0) === 0 && (
+                          <IconButton
+                            aria-label={t('phase21.deleteExam')}
+                            variant="danger"
+                            size="sm"
+                            onClick={() => deleteExamMutation.mutate(exam.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </IconButton>
+                        )}
                         {!exam.isPublished && (
                           <Button
                             variant="primary"
@@ -711,6 +901,38 @@ export function TeacherExamsPage() {
               onCheckedChange={setShowCorrectAnswers}
               label={t('exams.teacher.showCorrectAnswers')}
             />
+            <Checkbox
+              checked={isTemplate}
+              onCheckedChange={setIsTemplate}
+              label={t('phase21.isTemplate')}
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Input
+              label={t('phase21.lateEntryMinutes')}
+              type="number"
+              min={1}
+              value={lateEntryMinutes}
+              onChange={(e) => setLateEntryMinutes(e.target.value)}
+            />
+            <Input
+              label={t('phase21.cooldownMinutes')}
+              type="number"
+              min={0}
+              value={cooldownMinutes}
+              onChange={(e) => setCooldownMinutes(Number(e.target.value))}
+            />
+            <Select
+              label={t('phase21.scoringMethod')}
+              value={scoringMethod}
+              onValueChange={(v) => setScoringMethod(v as AttemptScoringMethod)}
+              options={[
+                { value: 'Highest', label: t('phase21.scoringHighest') },
+                { value: 'Latest', label: t('phase21.scoringLatest') },
+                { value: 'Average', label: t('phase21.scoringAverage') },
+              ]}
+            />
           </div>
 
           {/* Matrix Rules */}
@@ -942,6 +1164,129 @@ export function TeacherExamsPage() {
             ))}
           </div>
         ) : null}
+      </Dialog>
+
+      {/* Multi-class Assignments Dialog */}
+      <Dialog
+        open={Boolean(assignExamId)}
+        onOpenChange={(open) => {
+          if (!open) setAssignExamId(null);
+        }}
+        title={t('phase21.assignmentsTitle')}
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setAssignExamId(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              loading={saveAssignmentsMutation.isPending}
+              onClick={() => saveAssignmentsMutation.mutate()}
+            >
+              {t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        {assignmentsQuery.isLoading ? (
+          <CardSkeleton rows={3} />
+        ) : (
+          <div className="space-y-2 max-h-72 overflow-y-auto">
+            {(classesQuery.data ?? []).map((cls) => {
+              const checked = selectedClassIds.includes(cls.id);
+              return (
+                <div key={cls.id} className="rounded-control border border-border p-2.5">
+                  <Checkbox
+                    checked={checked}
+                    onCheckedChange={(next) =>
+                      setSelectedClassIds((prev) =>
+                        next ? [...prev, cls.id] : prev.filter((id) => id !== cls.id)
+                      )
+                    }
+                    label={`${cls.name} (${cls.code})`}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Dialog>
+
+      {/* Batch Regrade Dialog */}
+      <Dialog
+        open={Boolean(regradeExamId)}
+        onOpenChange={(open) => {
+          if (!open) setRegradeExamId(null);
+        }}
+        title={t('phase21.regradeTitle')}
+        size="lg"
+      >
+        <div className="space-y-5">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (regradeQuestionId.trim() && regradeReason.trim()) {
+                runRegradeMutation.mutate();
+              }
+            }}
+            className="space-y-3"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label="Question ID"
+                required
+                value={regradeQuestionId}
+                onChange={(e) => setRegradeQuestionId(e.target.value)}
+                placeholder="UUID"
+              />
+              <Select
+                label={t('phase21.regradeAction')}
+                value={regradeAction}
+                onValueChange={(v) => setRegradeAction(v as RegradeAction)}
+                options={[
+                  { value: 'VoidQuestionAwardAll', label: t('phase21.regradeVoid') },
+                  { value: 'ChangeCorrectOptions', label: t('phase21.regradeChange') },
+                  { value: 'AcceptMultipleOptions', label: t('phase21.regradeAcceptMultiple') },
+                ]}
+              />
+            </div>
+            <Textarea
+              label={t('phase21.regradeReason')}
+              required
+              rows={2}
+              value={regradeReason}
+              onChange={(e) => setRegradeReason(e.target.value)}
+            />
+            <div className="flex justify-end">
+              <Button type="submit" loading={runRegradeMutation.isPending}>
+                {t('phase21.regradeRun')}
+              </Button>
+            </div>
+          </form>
+
+          <div className="border-t border-border-subtle pt-4 space-y-2">
+            <h3 className="text-ds-sm font-semibold text-fg">{t('phase21.regradeHistory')}</h3>
+            {regradeRunsQuery.isLoading ? (
+              <CardSkeleton rows={2} />
+            ) : (regradeRunsQuery.data?.length ?? 0) === 0 ? (
+              <p className="text-ds-xs text-fg-secondary">{t('phase21.noRegradeRuns')}</p>
+            ) : (
+              <div className="space-y-2 max-h-60 overflow-y-auto">
+                {regradeRunsQuery.data?.map((run) => (
+                  <div key={run.id} className="rounded-control border border-border p-3 text-ds-xs space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge tone="info">{run.action}</Badge>
+                      <span className="text-fg-secondary">
+                        {run.affectedAttemptCount} / {run.scoreChangedCount} changed
+                      </span>
+                    </div>
+                    <p className="text-fg">{run.reason}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </Dialog>
     </div>
   );

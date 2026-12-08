@@ -68,6 +68,10 @@ export type QuestionType =
   | 'Ordering';
 
 export type ResultVisibilityPolicy = 'Immediate' | 'AfterExamCloses' | 'Hidden';
+export type AttemptScoringMethod = 'Highest' | 'Latest' | 'Average';
+export type RegradeAction = 'ChangeCorrectOptions' | 'AcceptMultipleOptions' | 'VoidQuestionAwardAll';
+export type QuestionApprovalStatus = 'Draft' | 'Approved' | 'Rejected';
+export type QuestionIssueStatus = 'Open' | 'Reviewed' | 'Resolved' | 'Dismissed';
 
 export interface QuestionDto {
   id: string;
@@ -83,6 +87,54 @@ export interface QuestionDto {
   tags?: string[] | null;
   usageCount?: number;
   metadataJson?: string | null;
+  currentVersion?: number;
+  approvalStatus?: QuestionApprovalStatus;
+  reviewNotes?: string | null;
+  passageId?: string | null;
+  passageTitle?: string | null;
+}
+
+export interface QuestionVersionDto {
+  id: string;
+  questionId: string;
+  versionNumber: number;
+  difficulty: Difficulty;
+  type: QuestionType;
+  content: string;
+  imageUrl?: string | null;
+  explanation?: string | null;
+  metadataJson?: string | null;
+  options: Array<{ optionId: string; content: string; isCorrect: boolean; displayOrder: number }>;
+  createdAt: string;
+  createdByUserId?: string | null;
+}
+
+export interface QuestionPassageDto {
+  id: string;
+  subjectId: string;
+  topicId: string;
+  title: string;
+  content: string;
+  audioUrl?: string | null;
+  imageUrl?: string | null;
+  questionCount: number;
+  createdAt: string;
+}
+
+export interface QuestionIssueReportDto {
+  id: string;
+  questionId: string;
+  questionContentPreview: string;
+  examId: string;
+  examTitle: string;
+  attemptId: string;
+  reportedByStudentId: string;
+  studentName: string;
+  reason: string;
+  status: QuestionIssueStatus;
+  resolutionNotes?: string | null;
+  createdAt: string;
+  resolvedAt?: string | null;
 }
 
 export interface ExamMatrixRuleDto {
@@ -113,6 +165,46 @@ export interface ExamSummaryDto {
   showCorrectAnswers?: boolean;
   hasAccessCode?: boolean;
   assignedClassGroupId?: string | null;
+  isArchived?: boolean;
+  isTemplate?: boolean;
+  lateEntryMinutes?: number | null;
+  cooldownMinutes?: number;
+  scoringMethod?: AttemptScoringMethod;
+  attemptCount?: number;
+}
+
+export interface ExamAssignmentDto {
+  id: string;
+  examId: string;
+  classGroupId?: string | null;
+  classGroupName?: string | null;
+  studentId?: string | null;
+  studentName?: string | null;
+  studentEmail?: string | null;
+  assignedAt: string;
+}
+
+export interface RegradeAttemptDeltaDto {
+  attemptId: string;
+  studentId: string;
+  oldScore: number;
+  newScore: number;
+  oldPassed: boolean;
+  newPassed: boolean;
+}
+
+export interface RegradeRunDto {
+  id: string;
+  examId: string;
+  questionId: string;
+  action: RegradeAction;
+  reason: string;
+  triggeredByUserId: string;
+  triggeredAt: string;
+  affectedAttemptCount: number;
+  scoreChangedCount: number;
+  idempotencyKey?: string | null;
+  deltas: RegradeAttemptDeltaDto[];
 }
 
 export interface ExamAccommodationDto {
