@@ -35,8 +35,8 @@ internal sealed class SaveAttemptAnswersCommandHandler(
         var studentId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
         var now = timeProvider.GetUtcNow();
 
+        // Load ONLY Attempt + Answers (single collection -> zero Cartesian explosion on every 15s autosave).
         var attempt = await dbContext.ExamAttempts
-            .Include(a => a.Questions)
             .Include(a => a.Answers)
             .SingleOrDefaultAsync(a => a.Id == request.AttemptId, cancellationToken)
             ?? throw NotFoundException.For<ExamAttempt>(request.AttemptId);
@@ -57,7 +57,12 @@ internal sealed class SaveAttemptAnswersCommandHandler(
             throw new DomainException("The exam time has expired. Please submit your attempt.");
         }
 
-        var validQuestionIds = attempt.Questions.Select(q => q.QuestionId).ToHashSet();
+        var validQuestionIds = (await dbContext.AttemptQuestions
+            .AsNoTracking()
+            .Where(q => q.AttemptId == attempt.Id)
+            .Select(q => q.QuestionId)
+            .ToListAsync(cancellationToken))
+            .ToHashSet();
         var existingByQuestion = attempt.Answers.ToDictionary(a => a.QuestionId);
 
         var savedCount = 0;

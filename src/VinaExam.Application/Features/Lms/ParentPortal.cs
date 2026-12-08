@@ -108,10 +108,13 @@ internal sealed class GetMyChildrenOverviewQueryHandler(
             .Select(g => new { g.Key.StudentId, g.Key.Status, Count = g.Count() })
             .ToListAsync(cancellationToken);
 
+        var perParentRowCap = Math.Min(200, Math.Max(20, studentIds.Count * 20));
         var grades = await dbContext.ProgressGrades
             .AsNoTracking()
             .Where(g => studentIds.Contains(g.StudentId))
             .OrderByDescending(g => g.GradedAt)
+            .ThenByDescending(g => g.Id)
+            .Take(perParentRowCap)
             .Select(g => new
             {
                 g.Id,
@@ -130,6 +133,8 @@ internal sealed class GetMyChildrenOverviewQueryHandler(
             .AsNoTracking()
             .Where(a => studentIds.Contains(a.StudentId) && a.Status != AttemptStatus.InProgress)
             .OrderByDescending(a => a.SubmittedAt)
+            .ThenByDescending(a => a.Id)
+            .Take(perParentRowCap)
             .Select(a => new
             {
                 a.StudentId,
@@ -142,10 +147,14 @@ internal sealed class GetMyChildrenOverviewQueryHandler(
             })
             .ToListAsync(cancellationToken);
 
+        var enrollmentsByStudent = enrollments.ToLookup(e => e.StudentId, e => e.ClassName);
+        var attendanceByStudent = attendance.ToLookup(a => a.StudentId);
+        var gradesByStudent = grades.ToLookup(g => g.StudentId);
+        var examsByStudent = exams.ToLookup(e => e.StudentId);
+
         return links.Select(link =>
         {
-            var attMap = attendance
-                .Where(a => a.StudentId == link.StudentId)
+            var attMap = attendanceByStudent[link.StudentId]
                 .ToDictionary(a => a.Status, a => a.Count);
 
             return new ChildOverviewDto(
@@ -153,11 +162,12 @@ internal sealed class GetMyChildrenOverviewQueryHandler(
                 link.FullName,
                 link.Email,
                 link.Relationship,
-                enrollments.Where(e => e.StudentId == link.StudentId).Select(e => e.ClassName).ToList(),
+                enrollmentsByStudent[link.StudentId].ToList(),
                 attMap.GetValueOrDefault(AttendanceStatus.Present),
                 attMap.GetValueOrDefault(AttendanceStatus.Absent),
                 attMap.GetValueOrDefault(AttendanceStatus.Late),
-                grades.Where(g => g.StudentId == link.StudentId)
+                gradesByStudent[link.StudentId]
+                    .Take(20)
                     .Select(g => new ProgressGradeDto(
                         g.Id,
                         g.ClassGroupId,
@@ -170,7 +180,7 @@ internal sealed class GetMyChildrenOverviewQueryHandler(
                         g.Comment,
                         g.GradedAt))
                     .ToList(),
-                exams.Where(e => e.StudentId == link.StudentId)
+                examsByStudent[link.StudentId]
                     .Take(10)
                     .Select(e => new ChildExamSummaryDto(e.Id, e.ExamTitle, e.Score, e.MaxScore, e.IsPassed, e.SubmittedAt))
                     .ToList());

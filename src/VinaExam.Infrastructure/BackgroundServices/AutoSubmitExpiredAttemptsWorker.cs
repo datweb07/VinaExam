@@ -65,49 +65,49 @@ internal sealed partial class AutoSubmitExpiredAttemptsWorker(
     {
         var cutoff = timeProvider.GetUtcNow().AddSeconds(-options.Value.GracePeriodSeconds);
 
-        List<(Guid Id, string Slug)> activeTenants;
-        await using (var tenantScope = scopeFactory.CreateAsyncScope())
+        // Single indexed cross-tenant lookup instead of N empty per-tenant queries on every poll tick.
+        List<(Guid AttemptId, Guid TenantId, string TenantSlug)> expiredTargets;
+        await using (var scanScope = scopeFactory.CreateAsyncScope())
         {
-            var db = tenantScope.ServiceProvider.GetRequiredService<AppDbContext>();
-            activeTenants = (await db.Tenants
-                .AsNoTracking()
-                .Where(t => t.Status == TenantStatus.Active)
-                .Select(t => new { t.Id, t.Slug })
-                .ToListAsync(cancellationToken))
-                .Select(t => (t.Id, t.Slug))
-                .ToList();
+            var tenantContext = scanScope.ServiceProvider.GetRequiredService<ITenantContext>();
+            var db = scanScope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            using (tenantContext.BeginBypassScope("AutoSubmitExpiredAttemptsWorker scan expired attempts across active tenants"))
+            {
+                expiredTargets = (await (
+                    from a in db.ExamAttempts.AsNoTracking()
+                    join t in db.Tenants.AsNoTracking() on a.TenantId equals t.Id
+                    where t.Status == TenantStatus.Active
+                        && a.Status == AttemptStatus.InProgress
+                        && a.ExpiresAt <= cutoff
+                    orderby a.ExpiresAt, a.Id
+                    select new { a.Id, a.TenantId, t.Slug })
+                    .Take(BatchSize)
+                    .ToListAsync(cancellationToken))
+                    .Select(x => (x.Id, x.TenantId, x.Slug))
+                    .ToList();
+            }
+        }
+
+        if (expiredTargets.Count == 0)
+        {
+            return 0;
         }
 
         var processed = 0;
-        foreach (var (tenantId, tenantSlug) in activeTenants)
+        foreach (var (attemptId, tenantId, tenantSlug) in expiredTargets)
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
-            tenantContext.SetTenant(tenantId, tenantSlug);
-            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-            var expiredIds = await dbContext.ExamAttempts
-                .AsNoTracking()
-                .Where(a => a.Status == AttemptStatus.InProgress && a.ExpiresAt <= cutoff)
-                .OrderBy(a => a.ExpiresAt)
-                .Select(a => a.Id)
-                .Take(BatchSize)
-                .ToListAsync(cancellationToken);
-
-            foreach (var attemptId in expiredIds)
+            try
             {
-                try
-                {
-                    await using var itemScope = scopeFactory.CreateAsyncScope();
-                    itemScope.ServiceProvider.GetRequiredService<ITenantContext>().SetTenant(tenantId, tenantSlug);
-                    var sender = itemScope.ServiceProvider.GetRequiredService<ISender>();
-                    await sender.Send(new AutoSubmitAttemptCommand(attemptId), cancellationToken);
-                    processed++;
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    LogAttemptAutoSubmitFailed(logger, attemptId, ex);
-                }
+                await using var itemScope = scopeFactory.CreateAsyncScope();
+                itemScope.ServiceProvider.GetRequiredService<ITenantContext>().SetTenant(tenantId, tenantSlug);
+                var sender = itemScope.ServiceProvider.GetRequiredService<ISender>();
+                await sender.Send(new AutoSubmitAttemptCommand(attemptId), cancellationToken);
+                processed++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogAttemptAutoSubmitFailed(logger, attemptId, ex);
             }
         }
 

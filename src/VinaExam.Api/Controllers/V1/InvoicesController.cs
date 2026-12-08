@@ -106,6 +106,17 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
     public async Task<ActionResult<FinancialSummaryDto>> GetFinancialSummary(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetFinancialSummaryQuery(), cancellationToken));
 
+    /// <summary>Keyset-paginated append-only financial ledger entries (Admin only).</summary>
+    [HttpGet("ledger")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ConditionalETag]
+    [ProducesResponseType<KeysetPageResult<LedgerStreamItemDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
+    public async Task<ActionResult<KeysetPageResult<LedgerStreamItemDto>>> GetLedger(
+        [FromQuery] GetLedgerEntriesQuery query,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(query, cancellationToken));
+
     /// <summary>Gets installment schedule items for an invoice.</summary>
     [HttpGet("{id:guid}/installments")]
     [ProducesResponseType<IReadOnlyList<InvoiceInstallmentDto>>(StatusCodes.Status200OK)]

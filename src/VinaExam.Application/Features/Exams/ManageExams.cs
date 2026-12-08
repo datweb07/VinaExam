@@ -43,12 +43,25 @@ internal sealed class GetExamsQueryHandler(
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            var term = request.Search.Trim();
-            query = query.Where(e => e.Title.Contains(term));
+            var term = request.Search.Trim().ToLowerInvariant();
+#pragma warning disable CA1304, CA1311, CA1862 // EF Core translates ToLower() to SQL LOWER().
+            query = query.Where(e => e.Title.ToLower().Contains(term));
+#pragma warning restore CA1304, CA1311, CA1862
         }
 
-        return await query
-            .OrderByDescending(e => e.CreatedAt)
+        var ordered = (request.SortBy?.ToUpperInvariant(), request.SortDesc) switch
+        {
+            ("TITLE", false) => query.OrderBy(e => e.Title).ThenBy(e => e.Id),
+            ("TITLE", true) => query.OrderByDescending(e => e.Title).ThenByDescending(e => e.Id),
+            ("DURATIONMINUTES", false) => query.OrderBy(e => e.DurationMinutes).ThenByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id),
+            ("DURATIONMINUTES", true) => query.OrderByDescending(e => e.DurationMinutes).ThenByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id),
+            ("STARTSAT", false) => query.OrderBy(e => e.StartsAt).ThenByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id),
+            ("STARTSAT", true) => query.OrderByDescending(e => e.StartsAt).ThenByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id),
+            ("CREATEDAT", false) => query.OrderBy(e => e.CreatedAt).ThenBy(e => e.Id),
+            _ => query.OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id),
+        };
+
+        return await ordered
             .Select(e => new ExamSummaryDto(
                 e.Id,
                 e.SubjectId,

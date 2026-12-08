@@ -65,20 +65,75 @@ internal sealed class GetAuditLogsQueryHandler(IAppDbContext dbContext)
             query = query.Where(a => a.OccurredAt <= request.ToUtc.Value);
         }
 
-        return await query
-            .OrderByDescending(a => a.OccurredAt)
-            .Select(a => new AuditLogDto(
-                a.Id,
-                a.UserId,
-                a.UserEmail,
-                a.Action,
-                a.EntityName,
-                a.EntityId,
-                a.OldValues,
-                a.NewValues,
-                a.IpAddress,
-                a.TraceId,
-                a.OccurredAt))
-            .ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
+        // Keyset pagination path: O(1) seek on (OccurredAt DESC, Id DESC), skipping OFFSET and COUNT(*).
+        if (string.IsNullOrWhiteSpace(request.SortBy)
+            && KeysetCursor.TryDecode(request.Cursor, out var cursorTs, out var cursorId))
+        {
+            var pageSize = request.NormalizedPageSize;
+            var batch = await query
+                .Where(a => a.OccurredAt < cursorTs || (a.OccurredAt == cursorTs && a.Id.CompareTo(cursorId) < 0))
+                .OrderByDescending(a => a.OccurredAt)
+                .ThenByDescending(a => a.Id)
+                .Take(pageSize + 1)
+                .Select(a => new AuditLogDto(
+                    a.Id,
+                    a.UserId,
+                    a.UserEmail,
+                    a.Action,
+                    a.EntityName,
+                    a.EntityId,
+                    a.OldValues,
+                    a.NewValues,
+                    a.IpAddress,
+                    a.TraceId,
+                    a.OccurredAt))
+                .ToListAsync(cancellationToken);
+
+            var hasNext = batch.Count > pageSize;
+            if (hasNext)
+            {
+                batch.RemoveAt(batch.Count - 1);
+            }
+
+            var nextCursor = hasNext && batch.Count > 0
+                ? KeysetCursor.Encode(batch[^1].OccurredAt, batch[^1].Id)
+                : null;
+
+            return new PagedResult<AuditLogDto>(batch, request.NormalizedPage, pageSize, TotalCount: -1, nextCursor);
+        }
+
+        var isDefaultDesc = string.IsNullOrWhiteSpace(request.SortBy);
+        var ordered = (request.SortBy?.ToUpperInvariant(), request.SortDesc) switch
+        {
+            ("ACTION", false) => query.OrderBy(a => a.Action).ThenByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id),
+            ("ACTION", true) => query.OrderByDescending(a => a.Action).ThenByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id),
+            ("ENTITYNAME", false) => query.OrderBy(a => a.EntityName).ThenByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id),
+            ("ENTITYNAME", true) => query.OrderByDescending(a => a.EntityName).ThenByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id),
+            ("USEREMAIL", false) => query.OrderBy(a => a.UserEmail).ThenByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id),
+            ("USEREMAIL", true) => query.OrderByDescending(a => a.UserEmail).ThenByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id),
+            ("OCCURREDAT", false) => query.OrderBy(a => a.OccurredAt).ThenBy(a => a.Id),
+            _ => query.OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id),
+        };
+
+        var projected = ordered.Select(a => new AuditLogDto(
+            a.Id,
+            a.UserId,
+            a.UserEmail,
+            a.Action,
+            a.EntityName,
+            a.EntityId,
+            a.OldValues,
+            a.NewValues,
+            a.IpAddress,
+            a.TraceId,
+            a.OccurredAt));
+
+        return isDefaultDesc
+            ? await projected.ToPagedResultWithCursorAsync(
+                request.NormalizedPage,
+                request.NormalizedPageSize,
+                item => (item.OccurredAt, item.Id),
+                cancellationToken)
+            : await projected.ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
     }
 }

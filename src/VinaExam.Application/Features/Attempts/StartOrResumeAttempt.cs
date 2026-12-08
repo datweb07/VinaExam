@@ -2,9 +2,11 @@ using System.Security.Cryptography;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
+using VinaExam.Domain.Questions;
 
 namespace VinaExam.Application.Features.Attempts;
 
@@ -17,6 +19,7 @@ public sealed record StartExamAttemptCommand(Guid ExamId, string? AccessCode = n
 internal sealed class StartExamAttemptCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     TimeProvider timeProvider) : IRequestHandler<StartExamAttemptCommand, AttemptPaperDto>
 {
     public async Task<AttemptPaperDto> Handle(StartExamAttemptCommand request, CancellationToken cancellationToken)
@@ -54,7 +57,7 @@ internal sealed class StartExamAttemptCommandHandler(
 
         if (existingId.HasValue)
         {
-            return await AttemptPaperLoader.LoadPaperAsync(dbContext, existingId.Value, studentId, now, cancellationToken);
+            return await AttemptPaperLoader.LoadPaperAsync(dbContext, tenantContext, existingId.Value, studentId, now, cancellationToken);
         }
 
         // Enforce optional access code.
@@ -96,11 +99,12 @@ internal sealed class StartExamAttemptCommandHandler(
             }
         }
 
-        // Generate a fresh seeded paper from the question bank.
+        // Generate a fresh seeded paper from the question bank using split query to avoid option duplication.
         var topicIds = exam.MatrixRules.Select(r => r.TopicId).Distinct().ToList();
         var pool = await dbContext.Questions
             .AsNoTracking()
             .Include(q => q.Options)
+            .AsSplitQuery()
             .Where(q => q.SubjectId == exam.SubjectId && topicIds.Contains(q.TopicId))
             .ToListAsync(cancellationToken);
 
@@ -115,16 +119,6 @@ internal sealed class StartExamAttemptCommandHandler(
         var effectiveDuration = exam.DurationMinutes + (accommodation?.ExtraMinutes ?? 0);
         var attempt = ExamAttempt.Start(exam.Id, studentId, paper, now, effectiveDuration);
         dbContext.ExamAttempts.Add(attempt);
-
-        // Increment usage counters on selected questions.
-        var usedQuestionIds = paper.Questions.Select(q => q.QuestionId).ToList();
-        var trackedQuestions = await dbContext.Questions
-            .Where(q => usedQuestionIds.Contains(q.Id))
-            .ToListAsync(cancellationToken);
-        foreach (var q in trackedQuestions)
-        {
-            q.IncrementUsage();
-        }
 
         try
         {
@@ -143,13 +137,70 @@ internal sealed class StartExamAttemptCommandHandler(
 
             if (racedAttemptId.HasValue)
             {
-                return await AttemptPaperLoader.LoadPaperAsync(dbContext, racedAttemptId.Value, studentId, now, cancellationToken);
+                return await AttemptPaperLoader.LoadPaperAsync(dbContext, tenantContext, racedAttemptId.Value, studentId, now, cancellationToken);
             }
 
             throw;
         }
 
-        return await AttemptPaperLoader.LoadPaperAsync(dbContext, attempt.Id, studentId, now, cancellationToken);
+        // Bulk increment usage counters in a single SQL UPDATE (no entity tracking or N UPDATE statements).
+        var usedQuestionIds = paper.Questions.Select(q => q.QuestionId).Distinct().ToList();
+        if (usedQuestionIds.Count > 0)
+        {
+            await dbContext.Questions
+                .Where(q => usedQuestionIds.Contains(q.Id))
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(q => q.UsageCount, q => q.UsageCount + 1),
+                    cancellationToken);
+        }
+
+        // Build paper response directly from in-memory pool instead of re-querying the DB.
+        return BuildFreshPaperDto(attempt, exam.Title, pool, now);
+    }
+
+    private static AttemptPaperDto BuildFreshPaperDto(
+        ExamAttempt attempt,
+        string examTitle,
+        IReadOnlyList<Question> pool,
+        DateTimeOffset now)
+    {
+        var poolById = pool.ToDictionary(q => q.Id);
+        var questionViews = attempt.Questions
+            .OrderBy(aq => aq.DisplayOrder)
+            .Select(aq =>
+            {
+                var q = poolById[aq.QuestionId];
+                var optionsById = q.Options.ToDictionary(o => o.Id);
+                var orderedIds = aq.GetOrderedOptionIds();
+                var options = orderedIds
+                    .Where(optionsById.ContainsKey)
+                    .Select((optId, idx) => new AttemptOptionViewDto(optId, optionsById[optId].Content, idx + 1))
+                    .ToList();
+
+                return new AttemptQuestionViewDto(
+                    aq.QuestionId,
+                    aq.DisplayOrder,
+                    aq.Points,
+                    q.Type,
+                    q.Content,
+                    q.ImageUrl,
+                    options,
+                    [],
+                    TextAnswer: null);
+            })
+            .ToList();
+
+        return new AttemptPaperDto(
+            attempt.Id,
+            attempt.ExamId,
+            examTitle,
+            attempt.Status,
+            attempt.StartedAt,
+            attempt.ExpiresAt,
+            now,
+            attempt.GetRemainingSeconds(now),
+            attempt.MaxScore,
+            questionViews);
     }
 }
 
@@ -158,6 +209,7 @@ public sealed record GetActiveAttemptQuery(Guid AttemptId) : IRequest<AttemptPap
 internal sealed class GetActiveAttemptQueryHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     TimeProvider timeProvider) : IRequestHandler<GetActiveAttemptQuery, AttemptPaperDto>
 {
     public async Task<AttemptPaperDto> Handle(GetActiveAttemptQuery request, CancellationToken cancellationToken)
@@ -165,6 +217,7 @@ internal sealed class GetActiveAttemptQueryHandler(
         var studentId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
         return await AttemptPaperLoader.LoadPaperAsync(
             dbContext,
+            tenantContext,
             request.AttemptId,
             studentId,
             timeProvider.GetUtcNow(),
@@ -174,8 +227,13 @@ internal sealed class GetActiveAttemptQueryHandler(
 
 internal static class AttemptPaperLoader
 {
+    /// <summary>
+    /// Loads an active exam paper via targeted split queries instead of a 3-collection Cartesian JOIN,
+    /// preserving soft-deleted questions if an instructor archives a question mid-exam.
+    /// </summary>
     public static async Task<AttemptPaperDto> LoadPaperAsync(
         IAppDbContext dbContext,
+        ITenantContext tenantContext,
         Guid attemptId,
         Guid studentId,
         DateTimeOffset now,
@@ -184,10 +242,6 @@ internal static class AttemptPaperLoader
         var attempt = await dbContext.ExamAttempts
             .AsNoTracking()
             .Include(a => a.Exam)
-            .Include(a => a.Questions)
-                .ThenInclude(aq => aq.Question)
-                    .ThenInclude(q => q.Options)
-            .Include(a => a.Answers)
             .SingleOrDefaultAsync(a => a.Id == attemptId, cancellationToken)
             ?? throw NotFoundException.For<ExamAttempt>(attemptId);
 
@@ -196,13 +250,33 @@ internal static class AttemptPaperLoader
             throw new ForbiddenException("You do not have access to this exam attempt.");
         }
 
-        var answersByQuestion = attempt.Answers.ToDictionary(a => a.QuestionId);
-
-        var questionViews = attempt.Questions
+        var attemptQuestions = await dbContext.AttemptQuestions
+            .AsNoTracking()
+            .Where(aq => aq.AttemptId == attemptId)
             .OrderBy(aq => aq.DisplayOrder)
+            .ToListAsync(cancellationToken);
+
+        var questionIds = attemptQuestions.Select(aq => aq.QuestionId).Distinct().ToList();
+        var questionsById = questionIds.Count == 0
+            ? new Dictionary<Guid, Question>()
+            : await dbContext.Questions
+                .AsNoTracking()
+                .IncludeSoftDeletedForTenant(tenantContext)
+                .Include(q => q.Options)
+                .AsSplitQuery()
+                .Where(q => questionIds.Contains(q.Id))
+                .ToDictionaryAsync(q => q.Id, cancellationToken);
+
+        var answersByQuestion = await dbContext.AttemptAnswers
+            .AsNoTracking()
+            .Where(a => a.AttemptId == attemptId)
+            .ToDictionaryAsync(a => a.QuestionId, cancellationToken);
+
+        var questionViews = attemptQuestions
             .Select(aq =>
             {
-                var optionsById = aq.Question.Options.ToDictionary(o => o.Id);
+                questionsById.TryGetValue(aq.QuestionId, out var question);
+                var optionsById = question?.Options.ToDictionary(o => o.Id) ?? new Dictionary<Guid, QuestionOption>();
                 var orderedIds = aq.GetOrderedOptionIds();
                 var options = orderedIds
                     .Where(optionsById.ContainsKey)
@@ -216,9 +290,9 @@ internal static class AttemptPaperLoader
                     aq.QuestionId,
                     aq.DisplayOrder,
                     aq.Points,
-                    aq.Question.Type,
-                    aq.Question.Content,
-                    aq.Question.ImageUrl,
+                    question?.Type ?? QuestionType.SingleChoice,
+                    question?.Content ?? string.Empty,
+                    question?.ImageUrl,
                     options,
                     selected,
                     existingAns?.TextAnswer);

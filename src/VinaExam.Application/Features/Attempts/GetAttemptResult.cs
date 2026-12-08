@@ -1,9 +1,11 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
+using VinaExam.Domain.Questions;
 using VinaExam.Domain.Users;
 
 namespace VinaExam.Application.Features.Attempts;
@@ -13,36 +15,52 @@ public sealed record GetAttemptResultQuery(Guid AttemptId) : IRequest<AttemptRes
 internal sealed class GetAttemptResultQueryHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     TimeProvider timeProvider) : IRequestHandler<GetAttemptResultQuery, AttemptResultDto>
 {
     public async Task<AttemptResultDto> Handle(GetAttemptResultQuery request, CancellationToken cancellationToken)
     {
         var isPrivileged = currentUser.Role is UserRole.Admin or UserRole.Teacher;
-        var attempt = await AttemptResultLoader.LoadAttemptAsync(dbContext, request.AttemptId, cancellationToken);
+        var summary = await AttemptResultLoader.LoadAttemptSummaryAsync(dbContext, request.AttemptId, cancellationToken);
 
         if (!isPrivileged
-            && (!currentUser.UserId.HasValue || currentUser.UserId.Value != attempt.StudentId))
+            && (!currentUser.UserId.HasValue || currentUser.UserId.Value != summary.Attempt.StudentId))
         {
             throw new ForbiddenException("You do not have access to this exam result.");
         }
 
         var now = timeProvider.GetUtcNow();
-        if (!isPrivileged && !attempt.Exam.AreResultsVisibleToStudent(now))
+        if (!isPrivileged && !summary.Exam.AreResultsVisibleToStudent(now))
         {
-            var reason = attempt.Exam.ResultPolicy == ResultVisibilityPolicy.Hidden
+            var reason = summary.Exam.ResultPolicy == ResultVisibilityPolicy.Hidden
                 ? "Exam results are currently hidden by the instructor."
-                : $"Exam results will be available after the exam closes ({attempt.Exam.EndsAt:O}).";
+                : $"Exam results will be available after the exam closes ({summary.Exam.EndsAt:O}).";
             throw new ForbiddenException(reason, ErrorCodes.ExamResultHidden);
         }
 
-        var includeCorrectAnswers = isPrivileged || attempt.Exam.ShowCorrectAnswers;
-        return AttemptResultLoader.MapResult(attempt, includeCorrectAnswers);
+        var includeCorrectAnswers = isPrivileged || summary.Exam.ShowCorrectAnswers;
+        return await AttemptResultLoader.LoadFullResultAsync(
+            dbContext,
+            tenantContext,
+            summary.Attempt,
+            summary.Exam.Title,
+            includeCorrectAnswers,
+            cancellationToken);
     }
 }
 
 internal static class AttemptResultLoader
 {
-    public static async Task<ExamAttempt> LoadAttemptAsync(
+    internal sealed record AttemptSummaryRow(ExamAttempt Attempt, Exam Exam);
+
+    internal sealed record QuestionDetailSnapshot(
+        Guid Id,
+        string Content,
+        QuestionType Type,
+        string? Explanation,
+        IReadOnlyList<Guid> CorrectOptionIds);
+
+    public static async Task<AttemptSummaryRow> LoadAttemptSummaryAsync(
         IAppDbContext dbContext,
         Guid attemptId,
         CancellationToken cancellationToken)
@@ -50,11 +68,6 @@ internal static class AttemptResultLoader
         var attempt = await dbContext.ExamAttempts
             .AsNoTracking()
             .Include(a => a.Exam)
-            .Include(a => a.Questions)
-                .ThenInclude(aq => aq.Question)
-                    .ThenInclude(q => q.Options)
-            .Include(a => a.Answers)
-            .Include(a => a.SuspiciousActivities)
             .SingleOrDefaultAsync(a => a.Id == attemptId, cancellationToken)
             ?? throw NotFoundException.For<ExamAttempt>(attemptId);
 
@@ -63,47 +76,121 @@ internal static class AttemptResultLoader
             throw new DomainException("Results are only available after the exam attempt is submitted.");
         }
 
-        return attempt;
+        return new AttemptSummaryRow(attempt, attempt.Exam);
     }
 
     public static async Task<AttemptResultDto> LoadSubmissionResultAsync(
         IAppDbContext dbContext,
+        ITenantContext tenantContext,
         Guid attemptId,
         bool isSystemAutoSubmit,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var attempt = await LoadAttemptAsync(dbContext, attemptId, cancellationToken);
+        var summary = await LoadAttemptSummaryAsync(dbContext, attemptId, cancellationToken);
 
-        if (!isSystemAutoSubmit && !attempt.Exam.AreResultsVisibleToStudent(now))
+        if (!isSystemAutoSubmit && !summary.Exam.AreResultsVisibleToStudent(now))
         {
-            return MapHiddenResult(attempt);
+            return MapHiddenResult(summary.Attempt, summary.Exam.Title);
         }
 
-        var includeCorrectAnswers = isSystemAutoSubmit || attempt.Exam.ShowCorrectAnswers;
-        return MapResult(attempt, includeCorrectAnswers);
+        var includeCorrectAnswers = isSystemAutoSubmit || summary.Exam.ShowCorrectAnswers;
+        return await LoadFullResultAsync(
+            dbContext,
+            tenantContext,
+            summary.Attempt,
+            summary.Exam.Title,
+            includeCorrectAnswers,
+            cancellationToken);
     }
 
-    public static AttemptResultDto MapResult(ExamAttempt attempt, bool includeCorrectAnswers)
+    /// <summary>
+    /// Loads attempt questions, question options (including soft-deleted historical questions),
+    /// answers, and suspicious activities via targeted split queries instead of a 4-collection
+    /// Cartesian JOIN.
+    /// </summary>
+    public static async Task<AttemptResultDto> LoadFullResultAsync(
+        IAppDbContext dbContext,
+        ITenantContext tenantContext,
+        ExamAttempt attempt,
+        string examTitle,
+        bool includeCorrectAnswers,
+        CancellationToken cancellationToken)
     {
-        var answersByQuestion = attempt.Answers.ToDictionary(a => a.QuestionId);
+        var attemptQuestions = await dbContext.AttemptQuestions
+            .AsNoTracking()
+            .Where(aq => aq.AttemptId == attempt.Id)
+            .OrderBy(aq => aq.DisplayOrder)
+            .Select(aq => new { aq.QuestionId, aq.DisplayOrder, aq.Points })
+            .ToListAsync(cancellationToken);
 
-        var questionResults = attempt.Questions
+        var questionIds = attemptQuestions.Select(aq => aq.QuestionId).Distinct().ToList();
+        var questionsById = questionIds.Count == 0
+            ? new Dictionary<Guid, QuestionDetailSnapshot>()
+            : await dbContext.Questions
+                .AsNoTracking()
+                .IncludeSoftDeletedForTenant(tenantContext)
+                .Where(q => questionIds.Contains(q.Id))
+                .Select(q => new QuestionDetailSnapshot(
+                    q.Id,
+                    q.Content,
+                    q.Type,
+                    q.Explanation,
+                    q.Options.Where(o => o.IsCorrect).Select(o => o.Id).ToList()))
+                .ToDictionaryAsync(q => q.Id, cancellationToken);
+
+        var answers = await dbContext.AttemptAnswers
+            .AsNoTracking()
+            .Where(a => a.AttemptId == attempt.Id)
+            .ToListAsync(cancellationToken);
+
+        IReadOnlyList<SuspiciousActivityDto> activities = attempt.SuspiciousEventCount > 0
+            ? await dbContext.SuspiciousActivityLogs
+                .AsNoTracking()
+                .Where(s => s.AttemptId == attempt.Id)
+                .OrderBy(s => s.OccurredAt)
+                .Select(s => new SuspiciousActivityDto(s.Id, s.EventType, s.Details, s.OccurredAt))
+                .ToListAsync(cancellationToken)
+            : [];
+
+        return BuildResultDto(
+            attempt,
+            examTitle,
+            attemptQuestions.Select(aq => (aq.QuestionId, aq.DisplayOrder, aq.Points)).ToList(),
+            questionsById,
+            answers,
+            activities,
+            includeCorrectAnswers);
+    }
+
+    public static AttemptResultDto BuildResultDto(
+        ExamAttempt attempt,
+        string examTitle,
+        IReadOnlyList<(Guid QuestionId, int DisplayOrder, decimal Points)> orderedQuestions,
+        IReadOnlyDictionary<Guid, QuestionDetailSnapshot> questionsById,
+        IReadOnlyCollection<AttemptAnswer> answers,
+        IReadOnlyList<SuspiciousActivityDto> activities,
+        bool includeCorrectAnswers)
+    {
+        var answersByQuestion = answers.ToDictionary(a => a.QuestionId);
+
+        var questionResults = orderedQuestions
             .OrderBy(aq => aq.DisplayOrder)
             .Select(aq =>
             {
                 answersByQuestion.TryGetValue(aq.QuestionId, out var answer);
+                questionsById.TryGetValue(aq.QuestionId, out var question);
                 var selected = answer?.GetSelectedOptionIds() ?? [];
-                IReadOnlyList<Guid> correct = includeCorrectAnswers
-                    ? aq.Question.Options.Where(o => o.IsCorrect).Select(o => o.Id).ToList()
+                IReadOnlyList<Guid> correct = includeCorrectAnswers && question is not null
+                    ? question.CorrectOptionIds
                     : [];
-                var explanation = includeCorrectAnswers ? aq.Question.Explanation : null;
+                var explanation = includeCorrectAnswers ? question?.Explanation : null;
 
                 return new QuestionResultDto(
                     aq.QuestionId,
                     aq.DisplayOrder,
-                    aq.Question.Content,
-                    aq.Question.Type,
+                    question?.Content ?? string.Empty,
+                    question?.Type ?? QuestionType.SingleChoice,
                     aq.Points,
                     answer?.EarnedPoints ?? 0m,
                     answer?.IsCorrect ?? false,
@@ -113,15 +200,10 @@ internal static class AttemptResultLoader
             })
             .ToList();
 
-        var activities = attempt.SuspiciousActivities
-            .OrderBy(s => s.OccurredAt)
-            .Select(s => new SuspiciousActivityDto(s.Id, s.EventType, s.Details, s.OccurredAt))
-            .ToList();
-
         return new AttemptResultDto(
             attempt.Id,
             attempt.ExamId,
-            attempt.Exam.Title,
+            examTitle,
             attempt.StudentId,
             attempt.Status,
             attempt.StartedAt,
@@ -144,10 +226,10 @@ internal static class AttemptResultLoader
     /// Returns a redacted confirmation DTO on student submit when the exam's <see cref="ResultVisibilityPolicy"/>
     /// hides scores/answers so the submission completes without leaking graded data.
     /// </summary>
-    private static AttemptResultDto MapHiddenResult(ExamAttempt attempt) => new(
+    public static AttemptResultDto MapHiddenResult(ExamAttempt attempt, string examTitle) => new(
         attempt.Id,
         attempt.ExamId,
-        attempt.Exam.Title,
+        examTitle,
         attempt.StudentId,
         attempt.Status,
         attempt.StartedAt,

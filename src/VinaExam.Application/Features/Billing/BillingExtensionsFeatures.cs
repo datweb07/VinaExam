@@ -1,4 +1,3 @@
-using System.Globalization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +5,7 @@ using Microsoft.Extensions.Options;
 using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Options;
+using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Billing;
 using VinaExam.Domain.Common;
@@ -141,55 +141,79 @@ internal sealed class GetFinancialSummaryQueryHandler(
 
     private async Task<FinancialSummaryDto> ComputeSummaryAsync(CancellationToken cancellationToken)
     {
-        var invoices = await dbContext.Invoices
+        // Query 1: SQL GroupBy per ClassGroupId computes both overall totals and per-class breakdown without loading raw rows.
+        var classAggs = await dbContext.Invoices
             .AsNoTracking()
-            .Select(i => new
+            .GroupBy(i => i.ClassGroupId)
+            .Select(g => new
             {
-                i.ClassGroupId,
-                Net = i.OriginalAmount - i.DiscountAmount,
-                i.PaidAmount,
-                i.RefundedAmount,
-                i.Status,
+                ClassGroupId = g.Key,
+                Billed = g.Sum(x => x.OriginalAmount - x.DiscountAmount),
+                Collected = g.Sum(x => x.PaidAmount),
+                Refunded = g.Sum(x => x.RefundedAmount),
+                Outstanding = g.Sum(x => x.OriginalAmount - x.DiscountAmount > x.PaidAmount
+                    ? x.OriginalAmount - x.DiscountAmount - x.PaidAmount
+                    : 0m),
+                TotalInvoices = g.Count(),
+                PaidCount = g.Count(x => x.Status == InvoiceStatus.Paid),
+                OverdueCount = g.Count(x => x.Status == InvoiceStatus.Overdue),
             })
             .ToListAsync(cancellationToken);
 
-        var totalBilled = invoices.Sum(i => i.Net);
-        var totalCollected = invoices.Sum(i => i.PaidAmount);
-        var totalRefunded = invoices.Sum(i => i.RefundedAmount);
-        var totalOutstanding = invoices.Sum(i => Math.Max(0m, i.Net - i.PaidAmount));
-        var paidCount = invoices.Count(i => i.Status == InvoiceStatus.Paid);
-        var overdueCount = invoices.Count(i => i.Status == InvoiceStatus.Overdue);
+        var totalBilled = classAggs.Sum(x => x.Billed);
+        var totalCollected = classAggs.Sum(x => x.Collected);
+        var totalRefunded = classAggs.Sum(x => x.Refunded);
+        var totalOutstanding = classAggs.Sum(x => x.Outstanding);
+        var totalInvoices = classAggs.Sum(x => x.TotalInvoices);
+        var paidCount = classAggs.Sum(x => x.PaidCount);
+        var overdueCount = classAggs.Sum(x => x.OverdueCount);
 
-        var ledger = await dbContext.LedgerEntries
+        // Query 2: SQL GroupBy for monthly collected/refunded revenue (at most ~24 aggregated rows instead of full ledger history).
+        var monthlyAggs = await dbContext.LedgerEntries
             .AsNoTracking()
             .Where(l => l.Type == LedgerEntryType.Payment || l.Type == LedgerEntryType.Refund)
-            .Select(l => new { l.Type, l.Amount, l.OccurredAt })
+            .GroupBy(l => new { l.OccurredAt.Year, l.OccurredAt.Month, l.Type })
+            .Select(g => new
+            {
+                g.Key.Year,
+                g.Key.Month,
+                g.Key.Type,
+                Total = g.Sum(x => x.Amount),
+            })
             .ToListAsync(cancellationToken);
 
-        var monthly = ledger
-            .GroupBy(l => l.OccurredAt.UtcDateTime.ToString("yyyy-MM", CultureInfo.InvariantCulture))
-            .OrderBy(g => g.Key)
+        var monthly = monthlyAggs
+            .GroupBy(x => $"{x.Year:D4}-{x.Month:D2}")
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
             .TakeLast(12)
             .Select(g =>
             {
-                var collected = g.Where(x => x.Type == LedgerEntryType.Payment).Sum(x => x.Amount);
-                var refunded = g.Where(x => x.Type == LedgerEntryType.Refund).Sum(x => x.Amount);
+                var collected = g.Where(x => x.Type == LedgerEntryType.Payment).Sum(x => x.Total);
+                var refunded = g.Where(x => x.Type == LedgerEntryType.Refund).Sum(x => x.Total);
                 return new MonthlyRevenuePointDto(g.Key, collected, refunded, collected - refunded);
             })
             .ToList();
 
-        var classNames = await dbContext.ClassGroups.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext)
-            .ToDictionaryAsync(c => c.Id, c => c.Name, cancellationToken);
+        // Query 3: Fetch names ONLY for ClassGroups referenced in the aggregated invoices.
+        var referencedClassIds = classAggs
+            .Where(x => x.ClassGroupId.HasValue)
+            .Select(x => x.ClassGroupId!.Value)
+            .Distinct()
+            .ToList();
 
-        var byClass = invoices
-            .GroupBy(i => i.ClassGroupId)
+        var classNames = referencedClassIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await dbContext.ClassGroups
+                .AsNoTracking()
+                .IncludeSoftDeletedForTenant(tenantContext)
+                .Where(c => referencedClassIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id, c => c.Name, cancellationToken);
+
+        var byClass = classAggs
             .Select(g =>
             {
-                var name = g.Key.HasValue && classNames.TryGetValue(g.Key.Value, out var n) ? n : "General";
-                var billed = g.Sum(x => x.Net);
-                var collected = g.Sum(x => x.PaidAmount);
-                var outstanding = g.Sum(x => Math.Max(0m, x.Net - x.PaidAmount));
-                return new ClassRevenuePointDto(g.Key, name, billed, collected, outstanding);
+                var name = g.ClassGroupId.HasValue && classNames.TryGetValue(g.ClassGroupId.Value, out var n) ? n : "General";
+                return new ClassRevenuePointDto(g.ClassGroupId, name, g.Billed, g.Collected, g.Outstanding);
             })
             .OrderByDescending(c => c.CollectedAmount)
             .ToList();
@@ -200,7 +224,7 @@ internal sealed class GetFinancialSummaryQueryHandler(
             totalRefunded,
             totalCollected - totalRefunded,
             totalOutstanding,
-            invoices.Count,
+            totalInvoices,
             paidCount,
             overdueCount,
             monthly,
@@ -332,7 +356,6 @@ internal sealed class ResolveRefundApprovalRequestCommandHandler(
         if (request.Approve)
         {
             var invoice = await dbContext.Invoices
-                .Include(i => i.LedgerEntries)
                 .SingleOrDefaultAsync(i => i.Id == refundRequest.InvoiceId, cancellationToken)
                 ?? throw NotFoundException.For<Invoice>(refundRequest.InvoiceId);
 
@@ -351,5 +374,98 @@ internal sealed class ResolveRefundApprovalRequestCommandHandler(
         {
             cache.InvalidateTenantFinancialSummary(tenantContext.CurrentTenantId.Value);
         }
+    }
+}
+
+// --- Keyset-Paginated Append-Only Ledger Stream ---
+
+public sealed record LedgerStreamItemDto(
+    Guid Id,
+    Guid InvoiceId,
+    string InvoiceCode,
+    LedgerEntryType Type,
+    decimal Amount,
+    decimal SignedAmount,
+    string IdempotencyKey,
+    string? ExternalTransactionId,
+    string? Note,
+    DateTimeOffset OccurredAt);
+
+public sealed record GetLedgerEntriesQuery(
+    Guid? InvoiceId = null,
+    LedgerEntryType? Type = null,
+    DateTimeOffset? FromUtc = null,
+    DateTimeOffset? ToUtc = null,
+    string? Cursor = null,
+    int PageSize = PagedRequest.DefaultPageSize) : IRequest<KeysetPageResult<LedgerStreamItemDto>>;
+
+internal sealed class GetLedgerEntriesQueryHandler(IAppDbContext dbContext)
+    : IRequestHandler<GetLedgerEntriesQuery, KeysetPageResult<LedgerStreamItemDto>>
+{
+    public async Task<KeysetPageResult<LedgerStreamItemDto>> Handle(
+        GetLedgerEntriesQuery request,
+        CancellationToken cancellationToken)
+    {
+        var pageSize = Math.Clamp(request.PageSize, 1, PagedRequest.MaxPageSize);
+
+        var query =
+            from l in dbContext.LedgerEntries.AsNoTracking()
+            join inv in dbContext.Invoices.AsNoTracking() on l.InvoiceId equals inv.Id
+            select new { Entry = l, inv.InvoiceCode };
+
+        if (request.InvoiceId.HasValue)
+        {
+            query = query.Where(x => x.Entry.InvoiceId == request.InvoiceId.Value);
+        }
+
+        if (request.Type.HasValue)
+        {
+            query = query.Where(x => x.Entry.Type == request.Type.Value);
+        }
+
+        if (request.FromUtc.HasValue)
+        {
+            query = query.Where(x => x.Entry.OccurredAt >= request.FromUtc.Value);
+        }
+
+        if (request.ToUtc.HasValue)
+        {
+            query = query.Where(x => x.Entry.OccurredAt <= request.ToUtc.Value);
+        }
+
+        if (KeysetCursor.TryDecode(request.Cursor, out var cursorTs, out var cursorId))
+        {
+            query = query.Where(x => x.Entry.OccurredAt < cursorTs
+                || (x.Entry.OccurredAt == cursorTs && x.Entry.Id.CompareTo(cursorId) < 0));
+        }
+
+        var batch = await query
+            .OrderByDescending(x => x.Entry.OccurredAt)
+            .ThenByDescending(x => x.Entry.Id)
+            .Take(pageSize + 1)
+            .Select(x => new LedgerStreamItemDto(
+                x.Entry.Id,
+                x.Entry.InvoiceId,
+                x.InvoiceCode,
+                x.Entry.Type,
+                x.Entry.Amount,
+                x.Entry.SignedAmount,
+                x.Entry.IdempotencyKey,
+                x.Entry.ExternalTransactionId,
+                x.Entry.Note,
+                x.Entry.OccurredAt))
+            .ToListAsync(cancellationToken);
+
+        var hasNext = batch.Count > pageSize;
+        if (hasNext)
+        {
+            batch.RemoveAt(batch.Count - 1);
+        }
+
+        var nextCursor = hasNext && batch.Count > 0
+            ? KeysetCursor.Encode(batch[^1].OccurredAt, batch[^1].Id)
+            : null;
+
+        return new KeysetPageResult<LedgerStreamItemDto>(batch, pageSize, hasNext, nextCursor);
     }
 }

@@ -111,6 +111,8 @@ internal sealed partial class TenantSignupLifecycleWorker(
         var expiryCutoff = now.AddDays(-Math.Max(1, settings.PendingExpiryDays));
         var staleSignups = await dbContext.TenantSignupRequests
             .Where(r => r.Status == TenantSignupStatus.PendingEmailVerification && r.CreatedAt <= expiryCutoff)
+            .OrderBy(r => r.CreatedAt)
+            .ThenBy(r => r.Id)
             .Take(50)
             .ToListAsync(cancellationToken);
 
@@ -135,10 +137,16 @@ internal sealed partial class TenantSignupLifecycleWorker(
         List<(Guid Id, string Slug)> invalidatedTenants,
         CancellationToken cancellationToken)
     {
+        // Filter to ONLY trial tenants expiring within the 3-day action window (or already expired)
+        // and sort by earliest TrialEndsAt first so >100 active trials can never starve expired tenants.
+        var actionWindowCutoff = now.AddDays(3);
         var trialTenants = await dbContext.Tenants
             .Where(t => t.Status == TenantStatus.Active
                 && t.PlanType == TenantPlanType.Trial
-                && t.TrialEndsAt != null)
+                && t.TrialEndsAt != null
+                && t.TrialEndsAt <= actionWindowCutoff)
+            .OrderBy(t => t.TrialEndsAt)
+            .ThenBy(t => t.Id)
             .Take(100)
             .ToListAsync(cancellationToken);
 
@@ -196,10 +204,16 @@ internal sealed partial class TenantSignupLifecycleWorker(
         List<(Guid Id, string Slug)> invalidatedTenants,
         CancellationToken cancellationToken)
     {
+        // Filter to ONLY paid tenants within the 7-day renewal window (or already expired/past grace)
+        // and sort by earliest PlanExpiresAt first to prevent batch starvation.
+        var renewalWindowCutoff = now.AddDays(7);
         var paidTenants = await dbContext.Tenants
             .Where(t => t.Status == TenantStatus.Active
                 && t.PlanType != TenantPlanType.Trial
-                && t.PlanExpiresAt != null)
+                && t.PlanExpiresAt != null
+                && t.PlanExpiresAt <= renewalWindowCutoff)
+            .OrderBy(t => t.PlanExpiresAt)
+            .ThenBy(t => t.Id)
             .Take(100)
             .ToListAsync(cancellationToken);
 
@@ -258,8 +272,15 @@ internal sealed partial class TenantSignupLifecycleWorker(
         CancellationToken cancellationToken)
     {
         var retentionDays = Math.Max(7, settings.DataRetentionDays);
+        // Only tenants within 7 days of purge (or already past retentionDays) need action; oldest LockedAt first.
+        var purgeActionCutoff = now.AddDays(-(retentionDays - 7));
         var lockedTenants = await dbContext.Tenants
-            .Where(t => t.Status == TenantStatus.Locked && t.LockedAt != null && !t.PreventAutoPurge)
+            .Where(t => t.Status == TenantStatus.Locked
+                && t.LockedAt != null
+                && !t.PreventAutoPurge
+                && t.LockedAt <= purgeActionCutoff)
+            .OrderBy(t => t.LockedAt)
+            .ThenBy(t => t.Id)
             .Take(50)
             .ToListAsync(cancellationToken);
 
@@ -270,24 +291,22 @@ internal sealed partial class TenantSignupLifecycleWorker(
 
             if (remaining <= TimeSpan.Zero)
             {
-                // Deactivate operational users & suspend tenant after retention window while keeping audit & ledger intact.
+                // Deactivate operational users & revoke tokens in bulk SQL UPDATEs while keeping audit & ledger intact.
                 using (tenantContext.BeginBypassScope("Purge locked tenant past data retention window"))
                 {
-                    var users = await dbContext.Users
+                    await dbContext.Users
                         .Where(u => u.TenantId == tenant.Id && u.IsActive)
-                        .ToListAsync(cancellationToken);
-                    foreach (var user in users)
-                    {
-                        user.Deactivate();
-                    }
+                        .ExecuteUpdateAsync(
+                            setters => setters.SetProperty(u => u.IsActive, false),
+                            cancellationToken);
 
-                    var activeTokens = await dbContext.RefreshTokens
+                    await dbContext.RefreshTokens
                         .Where(rt => rt.TenantId == tenant.Id && rt.RevokedAt == null)
-                        .ToListAsync(cancellationToken);
-                    foreach (var rt in activeTokens)
-                    {
-                        rt.Revoke(now, ipAddress: null, "Tenant purged after retention window");
-                    }
+                        .ExecuteUpdateAsync(
+                            setters => setters
+                                .SetProperty(rt => rt.RevokedAt, now)
+                                .SetProperty(rt => rt.RevokedReason, "Tenant purged after retention window"),
+                            cancellationToken);
                 }
 
                 tenant.Suspend();
@@ -325,14 +344,13 @@ internal sealed partial class TenantSignupLifecycleWorker(
     {
         using (tenantContext.BeginBypassScope("Revoke non-Admin refresh tokens on tenant lock"))
         {
-            var tokens = await dbContext.RefreshTokens
-                .Include(rt => rt.User)
+            await dbContext.RefreshTokens
                 .Where(rt => rt.TenantId == tenantId && rt.RevokedAt == null && rt.User.Role != UserRole.Admin)
-                .ToListAsync(cancellationToken);
-            foreach (var rt in tokens)
-            {
-                rt.Revoke(now, ipAddress: null, reason);
-            }
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(rt => rt.RevokedAt, now)
+                        .SetProperty(rt => rt.RevokedReason, reason),
+                    cancellationToken);
         }
     }
 

@@ -429,14 +429,11 @@ internal sealed class GetClassGradebookQueryHandler(
 
         var studentIds = students.Select(s => s.StudentId).ToList();
 
-        var sessionIds = await dbContext.ClassSessions.AsNoTracking()
-            .Where(s => s.ClassGroupId == request.ClassGroupId)
-            .Select(s => s.Id)
-            .ToListAsync(cancellationToken);
-
-        var attendance = await dbContext.AttendanceRecords.AsNoTracking()
-            .Where(a => sessionIds.Contains(a.ClassSessionId) && studentIds.Contains(a.StudentId))
-            .Select(a => new { a.StudentId, a.Status })
+        var attendance = await (
+            from a in dbContext.AttendanceRecords.AsNoTracking()
+            join s in dbContext.ClassSessions.AsNoTracking() on a.ClassSessionId equals s.Id
+            where s.ClassGroupId == request.ClassGroupId && studentIds.Contains(a.StudentId)
+            select new { a.StudentId, a.Status })
             .ToListAsync(cancellationToken);
 
         var assignmentScores = await (
@@ -456,9 +453,14 @@ internal sealed class GetClassGradebookQueryHandler(
             .Select(g => new { g.StudentId, Ratio = (g.Score / g.MaxScore) * 10m })
             .ToListAsync(cancellationToken);
 
+        var attendanceByStudent = attendance.ToLookup(a => a.StudentId);
+        var assignmentByStudent = assignmentScores.ToLookup(a => a.StudentId, a => a.Ratio);
+        var examByStudent = examScores.ToLookup(e => e.StudentId, e => e.Ratio);
+        var progressByStudent = progressGrades.ToLookup(p => p.StudentId, p => p.Ratio);
+
         var rows = students.Select(st =>
         {
-            var stAtt = attendance.Where(a => a.StudentId == st.StudentId).ToList();
+            var stAtt = attendanceByStudent[st.StudentId].ToList();
             var attScore10 = stAtt.Count == 0
                 ? 10m
                 : Math.Round(
@@ -467,13 +469,13 @@ internal sealed class GetClassGradebookQueryHandler(
                     2,
                     MidpointRounding.AwayFromZero);
 
-            var stAsg = assignmentScores.Where(a => a.StudentId == st.StudentId).Select(a => a.Ratio).ToList();
+            var stAsg = assignmentByStudent[st.StudentId].ToList();
             var asgScore10 = stAsg.Count == 0 ? 0m : Math.Round(stAsg.Average(), 2, MidpointRounding.AwayFromZero);
 
-            var stExam = examScores.Where(e => e.StudentId == st.StudentId).Select(e => e.Ratio).ToList();
+            var stExam = examByStudent[st.StudentId].ToList();
             var examScore10 = stExam.Count == 0 ? 0m : Math.Round(stExam.Average(), 2, MidpointRounding.AwayFromZero);
 
-            var stProg = progressGrades.Where(p => p.StudentId == st.StudentId).Select(p => p.Ratio).ToList();
+            var stProg = progressByStudent[st.StudentId].ToList();
             var progScore10 = stProg.Count == 0 ? 0m : Math.Round(stProg.Average(), 2, MidpointRounding.AwayFromZero);
 
             var final10 = GradebookCalculator.ComputeFinalScore(

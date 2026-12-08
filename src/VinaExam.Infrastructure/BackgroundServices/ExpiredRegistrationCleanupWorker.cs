@@ -65,46 +65,38 @@ internal sealed partial class ExpiredRegistrationCleanupWorker(
 
     internal async Task<int> CleanupExpiredAsync(CancellationToken cancellationToken)
     {
-        List<(Guid Id, string Slug)> activeTenants;
-        using (var scope = scopeFactory.CreateScope())
+        var now = timeProvider.GetUtcNow();
+        var cutoff = now.Subtract(UnverifiedMaxAge);
+
+        // Bulk SQL UPDATE across all active tenants (eliminates N+1 tenant loops & loading tracked entities).
+        using var scope = scopeFactory.CreateScope();
+        var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
+
+        int totalRemoved;
+        using (tenantContext.BeginBypassScope("ExpiredRegistrationCleanupWorker bulk soft-delete unverified accounts"))
         {
-            var db = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
-            activeTenants = (await db.Tenants
+            var activeTenantIds = dbContext.Tenants
                 .AsNoTracking()
                 .Where(t => t.Status == TenantStatus.Active)
-                .Select(t => new { t.Id, t.Slug })
-                .ToListAsync(cancellationToken))
-                .Select(t => (t.Id, t.Slug))
-                .ToList();
+                .Select(t => (Guid?)t.Id);
+
+            totalRemoved = await dbContext.Users
+                .Where(u => u.TenantId != null
+                    && activeTenantIds.Contains(u.TenantId)
+                    && u.Status == AccountStatus.PendingEmailVerification
+                    && u.CreatedAt <= cutoff)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(u => u.IsDeleted, true)
+                        .SetProperty(u => u.DeletedAt, now)
+                        .SetProperty(u => u.UpdatedAt, now),
+                    cancellationToken);
         }
 
-        var cutoff = timeProvider.GetUtcNow().Subtract(UnverifiedMaxAge);
-        var totalRemoved = 0;
-
-        foreach (var (tenantId, slug) in activeTenants)
+        if (totalRemoved > 0)
         {
-            using var scope = scopeFactory.CreateScope();
-            scope.ServiceProvider.GetRequiredService<ITenantContext>().SetTenant(tenantId, slug);
-            var dbContext = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
-
-            var expiredUsers = await dbContext.Users
-                .Where(u => u.Status == AccountStatus.PendingEmailVerification && u.CreatedAt <= cutoff)
-                .Take(50)
-                .ToListAsync(cancellationToken);
-
-            if (expiredUsers.Count == 0)
-            {
-                continue;
-            }
-
-            foreach (var user in expiredUsers)
-            {
-                dbContext.Users.Remove(user); // Converted to SoftDelete by AuditableEntityInterceptor.
-            }
-
-            await dbContext.SaveChangesAsync(cancellationToken);
-            totalRemoved += expiredUsers.Count;
-            LogCleanedUp(logger, expiredUsers.Count, slug);
+            LogCleanedUp(logger, totalRemoved, "all-active");
         }
 
         return totalRemoved;

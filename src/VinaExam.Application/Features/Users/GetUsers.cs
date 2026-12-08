@@ -32,20 +32,22 @@ internal sealed class GetUsersQueryHandler(IAppDbContext dbContext)
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            var term = request.Search.Trim();
-            query = query.Where(u => u.Email.Contains(term) || u.FullName.Contains(term));
+            var term = request.Search.Trim().ToLowerInvariant();
+#pragma warning disable CA1304, CA1311, CA1862 // EF Core translates ToLower() to SQL LOWER(); ToLowerInvariant/StringComparison are not translated by Npgsql.
+            query = query.Where(u => u.NormalizedEmail.Contains(term) || u.FullName.ToLower().Contains(term));
+#pragma warning restore CA1304, CA1311, CA1862
         }
 
         query = (request.SortBy?.ToUpperInvariant(), request.SortDesc) switch
         {
-            ("EMAIL", false) => query.OrderBy(u => u.Email),
-            ("EMAIL", true) => query.OrderByDescending(u => u.Email),
-            ("FULLNAME", false) => query.OrderBy(u => u.FullName),
-            ("FULLNAME", true) => query.OrderByDescending(u => u.FullName),
-            ("ROLE", false) => query.OrderBy(u => u.Role).ThenBy(u => u.FullName),
-            ("ROLE", true) => query.OrderByDescending(u => u.Role).ThenBy(u => u.FullName),
-            (_, true) => query.OrderByDescending(u => u.CreatedAt),
-            _ => query.OrderBy(u => u.CreatedAt),
+            ("EMAIL", false) => query.OrderBy(u => u.Email).ThenBy(u => u.Id),
+            ("EMAIL", true) => query.OrderByDescending(u => u.Email).ThenByDescending(u => u.Id),
+            ("FULLNAME", false) => query.OrderBy(u => u.FullName).ThenBy(u => u.Id),
+            ("FULLNAME", true) => query.OrderByDescending(u => u.FullName).ThenByDescending(u => u.Id),
+            ("ROLE", false) => query.OrderBy(u => u.Role).ThenBy(u => u.FullName).ThenBy(u => u.Id),
+            ("ROLE", true) => query.OrderByDescending(u => u.Role).ThenBy(u => u.FullName).ThenByDescending(u => u.Id),
+            (_, true) => query.OrderByDescending(u => u.CreatedAt).ThenByDescending(u => u.Id),
+            _ => query.OrderBy(u => u.CreatedAt).ThenBy(u => u.Id),
         };
 
         return await query

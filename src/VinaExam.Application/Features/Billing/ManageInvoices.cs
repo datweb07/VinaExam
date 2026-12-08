@@ -54,31 +54,96 @@ internal sealed class GetInvoicesQueryHandler(
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            var term = request.Search.Trim();
-            query = query.Where(x => x.Invoice.InvoiceCode.Contains(term) || x.StudentName.Contains(term));
+            var term = request.Search.Trim().ToLowerInvariant();
+#pragma warning disable CA1304, CA1311, CA1862 // EF Core translates ToLower() to SQL LOWER().
+            query = query.Where(x => x.Invoice.InvoiceCode.ToLower().Contains(term) || x.StudentName.ToLower().Contains(term));
+#pragma warning restore CA1304, CA1311, CA1862
         }
 
-        return await query
-            .OrderByDescending(x => x.Invoice.CreatedAt)
-            .Select(x => new InvoiceSummaryDto(
-                x.Invoice.Id,
-                x.Invoice.InvoiceCode,
-                x.Invoice.StudentId,
-                x.StudentName,
-                x.Invoice.ClassGroupId,
-                x.Invoice.Description,
-                x.Invoice.OriginalAmount,
-                x.Invoice.DiscountAmount,
-                x.Invoice.OriginalAmount - x.Invoice.DiscountAmount,
-                x.Invoice.PaidAmount,
-                x.Invoice.RefundedAmount,
-                x.Invoice.OriginalAmount - x.Invoice.DiscountAmount - x.Invoice.PaidAmount < 0
-                    ? 0
-                    : x.Invoice.OriginalAmount - x.Invoice.DiscountAmount - x.Invoice.PaidAmount,
-                x.Invoice.DueDate,
-                x.Invoice.Status,
-                x.Invoice.CreatedAt))
-            .ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
+        if (string.IsNullOrWhiteSpace(request.SortBy)
+            && KeysetCursor.TryDecode(request.Cursor, out var cursorTs, out var cursorId))
+        {
+            var pageSize = request.NormalizedPageSize;
+            var batch = await query
+                .Where(x => x.Invoice.CreatedAt < cursorTs
+                    || (x.Invoice.CreatedAt == cursorTs && x.Invoice.Id.CompareTo(cursorId) < 0))
+                .OrderByDescending(x => x.Invoice.CreatedAt)
+                .ThenByDescending(x => x.Invoice.Id)
+                .Take(pageSize + 1)
+                .Select(x => new InvoiceSummaryDto(
+                    x.Invoice.Id,
+                    x.Invoice.InvoiceCode,
+                    x.Invoice.StudentId,
+                    x.StudentName,
+                    x.Invoice.ClassGroupId,
+                    x.Invoice.Description,
+                    x.Invoice.OriginalAmount,
+                    x.Invoice.DiscountAmount,
+                    x.Invoice.OriginalAmount - x.Invoice.DiscountAmount,
+                    x.Invoice.PaidAmount,
+                    x.Invoice.RefundedAmount,
+                    x.Invoice.OriginalAmount - x.Invoice.DiscountAmount - x.Invoice.PaidAmount < 0
+                        ? 0
+                        : x.Invoice.OriginalAmount - x.Invoice.DiscountAmount - x.Invoice.PaidAmount,
+                    x.Invoice.DueDate,
+                    x.Invoice.Status,
+                    x.Invoice.CreatedAt))
+                .ToListAsync(cancellationToken);
+
+            var hasNext = batch.Count > pageSize;
+            if (hasNext)
+            {
+                batch.RemoveAt(batch.Count - 1);
+            }
+
+            var nextCursor = hasNext && batch.Count > 0
+                ? KeysetCursor.Encode(batch[^1].CreatedAt, batch[^1].Id)
+                : null;
+
+            return new PagedResult<InvoiceSummaryDto>(batch, request.NormalizedPage, pageSize, TotalCount: -1, nextCursor);
+        }
+
+        var isDefaultDesc = string.IsNullOrWhiteSpace(request.SortBy);
+        var ordered = (request.SortBy?.ToUpperInvariant(), request.SortDesc) switch
+        {
+            ("DUEDATE", false) => query.OrderBy(x => x.Invoice.DueDate).ThenByDescending(x => x.Invoice.Id),
+            ("DUEDATE", true) => query.OrderByDescending(x => x.Invoice.DueDate).ThenByDescending(x => x.Invoice.Id),
+            ("INVOICECODE", false) => query.OrderBy(x => x.Invoice.InvoiceCode).ThenBy(x => x.Invoice.Id),
+            ("INVOICECODE", true) => query.OrderByDescending(x => x.Invoice.InvoiceCode).ThenByDescending(x => x.Invoice.Id),
+            ("STATUS", false) => query.OrderBy(x => x.Invoice.Status).ThenByDescending(x => x.Invoice.CreatedAt).ThenByDescending(x => x.Invoice.Id),
+            ("STATUS", true) => query.OrderByDescending(x => x.Invoice.Status).ThenByDescending(x => x.Invoice.CreatedAt).ThenByDescending(x => x.Invoice.Id),
+            ("PAIDAMOUNT", false) => query.OrderBy(x => x.Invoice.PaidAmount).ThenByDescending(x => x.Invoice.Id),
+            ("PAIDAMOUNT", true) => query.OrderByDescending(x => x.Invoice.PaidAmount).ThenByDescending(x => x.Invoice.Id),
+            ("CREATEDAT", false) => query.OrderBy(x => x.Invoice.CreatedAt).ThenBy(x => x.Invoice.Id),
+            _ => query.OrderByDescending(x => x.Invoice.CreatedAt).ThenByDescending(x => x.Invoice.Id),
+        };
+
+        var projected = ordered.Select(x => new InvoiceSummaryDto(
+            x.Invoice.Id,
+            x.Invoice.InvoiceCode,
+            x.Invoice.StudentId,
+            x.StudentName,
+            x.Invoice.ClassGroupId,
+            x.Invoice.Description,
+            x.Invoice.OriginalAmount,
+            x.Invoice.DiscountAmount,
+            x.Invoice.OriginalAmount - x.Invoice.DiscountAmount,
+            x.Invoice.PaidAmount,
+            x.Invoice.RefundedAmount,
+            x.Invoice.OriginalAmount - x.Invoice.DiscountAmount - x.Invoice.PaidAmount < 0
+                ? 0
+                : x.Invoice.OriginalAmount - x.Invoice.DiscountAmount - x.Invoice.PaidAmount,
+            x.Invoice.DueDate,
+            x.Invoice.Status,
+            x.Invoice.CreatedAt));
+
+        return isDefaultDesc
+            ? await projected.ToPagedResultWithCursorAsync(
+                request.NormalizedPage,
+                request.NormalizedPageSize,
+                item => (item.CreatedAt, item.Id),
+                cancellationToken)
+            : await projected.ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
     }
 }
 

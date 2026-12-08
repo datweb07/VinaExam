@@ -79,13 +79,32 @@ internal sealed class GetManualGradingQueueQueryHandler(
             baseQuery = baseQuery.Where(x => x.ExamId == request.ExamId.Value);
         }
 
-        var pendingCount = await baseQuery.CountAsync(x => x.RequiresManualGrading, cancellationToken);
-        var gradedCount = await baseQuery.CountAsync(x => !x.RequiresManualGrading, cancellationToken);
+        // Single lightweight SQL GroupBy for pending/graded counts (avoids running the 5-table JOIN twice).
+        var countBase =
+            from ans in dbContext.AttemptAnswers.AsNoTracking()
+            join att in dbContext.ExamAttempts.AsNoTracking() on ans.AttemptId equals att.Id
+            where att.Status != AttemptStatus.InProgress
+                && (ans.RequiresManualGrading || ans.ManuallyGradedAt != null)
+            select new { att.ExamId, ans.RequiresManualGrading };
+
+        if (request.ExamId.HasValue)
+        {
+            countBase = countBase.Where(x => x.ExamId == request.ExamId.Value);
+        }
+
+        var countGroups = await countBase
+            .GroupBy(x => x.RequiresManualGrading)
+            .Select(g => new { RequiresManualGrading = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var pendingCount = countGroups.FirstOrDefault(g => g.RequiresManualGrading)?.Count ?? 0;
+        var gradedCount = countGroups.FirstOrDefault(g => !g.RequiresManualGrading)?.Count ?? 0;
 
         var filtered = request.IncludeGraded ? baseQuery : baseQuery.Where(x => x.RequiresManualGrading);
 
         var items = await filtered
             .OrderBy(x => x.SubmittedAt)
+            .ThenBy(x => x.Id)
             .Take(100)
             .Select(x => new ManualGradingItemDto(
                 x.Id,
@@ -138,17 +157,26 @@ internal sealed class GradeManualAnswerCommandHandler(
 
         var attempt = await dbContext.ExamAttempts
             .Include(a => a.Exam)
-            .Include(a => a.Questions)
-            .Include(a => a.Answers)
             .SingleOrDefaultAsync(a => a.Id == answer.AttemptId, cancellationToken)
             ?? throw NotFoundException.For<ExamAttempt>(answer.AttemptId);
 
-        var attemptQuestion = attempt.Questions.Single(q => q.QuestionId == answer.QuestionId);
+        var maxQuestionPoints = await dbContext.AttemptQuestions
+            .AsNoTracking()
+            .Where(q => q.AttemptId == attempt.Id && q.QuestionId == answer.QuestionId)
+            .Select(q => (decimal?)q.Points)
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException($"Question '{answer.QuestionId}' was not found on attempt '{attempt.Id}'.");
+
         var oldScore = attempt.Score ?? 0m;
 
-        answer.ApplyManualGrade(request.Score, attemptQuestion.Points, request.Comment, teacherId, now);
+        answer.ApplyManualGrade(request.Score, maxQuestionPoints, request.Comment, teacherId, now);
 
-        var newTotal = Math.Max(0m, attempt.Answers.Sum(a => a.EarnedPoints ?? 0m));
+        var otherEarnedPoints = await dbContext.AttemptAnswers
+            .AsNoTracking()
+            .Where(a => a.AttemptId == attempt.Id && a.Id != answer.Id)
+            .SumAsync(a => a.EarnedPoints ?? 0m, cancellationToken);
+
+        var newTotal = Math.Max(0m, otherEarnedPoints + (answer.EarnedPoints ?? 0m));
         attempt.RecalculateScore(newTotal, attempt.Exam.PassScore);
 
         dbContext.AuditLogs.Add(AuditLog.Create(

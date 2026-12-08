@@ -65,23 +65,49 @@ internal sealed partial class OverdueInvoiceReminderWorker(
 
     internal async Task SweepOverdueAsync(CancellationToken cancellationToken)
     {
-        List<(Guid Id, string Slug, string Name, string DefaultLocale)> activeTenants;
-        using (var tenantScope = scopeFactory.CreateScope())
-        {
-            var db = tenantScope.ServiceProvider.GetRequiredService<IAppDbContext>();
-            activeTenants = (await db.Tenants
-                .AsNoTracking()
-                .Where(t => t.Status == TenantStatus.Active)
-                .Select(t => new { t.Id, t.Slug, t.Name, t.DefaultLocale })
-                .ToListAsync(cancellationToken))
-                .Select(t => (t.Id, t.Slug, t.Name, t.DefaultLocale))
-                .ToList();
-        }
-
         var now = timeProvider.GetUtcNow();
         var today = DateOnly.FromDateTime(now.UtcDateTime);
 
-        foreach (var (tenantId, tenantSlug, tenantName, defaultLocale) in activeTenants)
+        // Identify only active tenants that actually have overdue invoices or installments to avoid N idle roundtrips.
+        List<(Guid Id, string Slug, string Name, string DefaultLocale)> targetTenants;
+        using (var tenantScope = scopeFactory.CreateScope())
+        {
+            var tenantContext = tenantScope.ServiceProvider.GetRequiredService<ITenantContext>();
+            var db = tenantScope.ServiceProvider.GetRequiredService<IAppDbContext>();
+
+            using (tenantContext.BeginBypassScope("OverdueInvoiceReminderWorker find tenants with overdue items"))
+            {
+                var invoiceTenantIds = await db.Invoices
+                    .AsNoTracking()
+                    .Where(i => i.DueDate < today && (i.Status == InvoiceStatus.Issued || i.Status == InvoiceStatus.PartiallyPaid))
+                    .Select(i => i.TenantId)
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
+
+                var installmentTenantIds = await db.InvoiceInstallments
+                    .AsNoTracking()
+                    .Where(x => x.DueDate < today && x.Status == InstallmentStatus.Pending && x.ReminderSentAt == null)
+                    .Select(x => x.TenantId)
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
+
+                var candidateIds = invoiceTenantIds.Union(installmentTenantIds).ToList();
+                if (candidateIds.Count == 0)
+                {
+                    return;
+                }
+
+                targetTenants = (await db.Tenants
+                    .AsNoTracking()
+                    .Where(t => t.Status == TenantStatus.Active && candidateIds.Contains(t.Id))
+                    .Select(t => new { t.Id, t.Slug, t.Name, t.DefaultLocale })
+                    .ToListAsync(cancellationToken))
+                    .Select(t => (t.Id, t.Slug, t.Name, t.DefaultLocale))
+                    .ToList();
+            }
+        }
+
+        foreach (var (tenantId, tenantSlug, tenantName, defaultLocale) in targetTenants)
         {
             using var scope = scopeFactory.CreateScope();
             var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
@@ -90,6 +116,8 @@ internal sealed partial class OverdueInvoiceReminderWorker(
 
             var overdueInvoices = await dbContext.Invoices
                 .Where(i => i.DueDate < today && (i.Status == InvoiceStatus.Issued || i.Status == InvoiceStatus.PartiallyPaid))
+                .OrderBy(i => i.DueDate)
+                .ThenBy(i => i.Id)
                 .Take(50)
                 .ToListAsync(cancellationToken);
 
@@ -109,6 +137,8 @@ internal sealed partial class OverdueInvoiceReminderWorker(
 
             var overdueInstallments = await dbContext.InvoiceInstallments
                 .Where(x => x.DueDate < today && x.Status == InstallmentStatus.Pending && x.ReminderSentAt == null)
+                .OrderBy(x => x.DueDate)
+                .ThenBy(x => x.Id)
                 .Take(50)
                 .ToListAsync(cancellationToken);
 

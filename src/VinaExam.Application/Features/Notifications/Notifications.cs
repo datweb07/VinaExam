@@ -47,18 +47,69 @@ internal sealed class GetMyNotificationsQueryHandler(
 
         var filtered = request.UnreadOnly ? baseQuery.Where(n => !n.IsRead) : baseQuery;
 
-        var paged = await filtered
-            .OrderByDescending(n => n.CreatedAt)
-            .Select(n => new NotificationDto(
-                n.Id,
-                n.Type,
-                n.Title,
-                n.Message,
-                n.LinkUrl,
-                n.IsRead,
-                n.ReadAt,
-                n.CreatedAt))
-            .ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
+        if (string.IsNullOrWhiteSpace(request.SortBy)
+            && KeysetCursor.TryDecode(request.Cursor, out var cursorTs, out var cursorId))
+        {
+            var pageSize = request.NormalizedPageSize;
+            var batch = await filtered
+                .Where(n => n.CreatedAt < cursorTs || (n.CreatedAt == cursorTs && n.Id.CompareTo(cursorId) < 0))
+                .OrderByDescending(n => n.CreatedAt)
+                .ThenByDescending(n => n.Id)
+                .Take(pageSize + 1)
+                .Select(n => new NotificationDto(
+                    n.Id,
+                    n.Type,
+                    n.Title,
+                    n.Message,
+                    n.LinkUrl,
+                    n.IsRead,
+                    n.ReadAt,
+                    n.CreatedAt))
+                .ToListAsync(cancellationToken);
+
+            var hasNext = batch.Count > pageSize;
+            if (hasNext)
+            {
+                batch.RemoveAt(batch.Count - 1);
+            }
+
+            var nextCursor = hasNext && batch.Count > 0
+                ? KeysetCursor.Encode(batch[^1].CreatedAt, batch[^1].Id)
+                : null;
+
+            return new NotificationFeedResponse(
+                unreadCount,
+                new PagedResult<NotificationDto>(batch, request.NormalizedPage, pageSize, TotalCount: -1, nextCursor));
+        }
+
+        var isDefaultDesc = string.IsNullOrWhiteSpace(request.SortBy);
+        var ordered = (request.SortBy?.ToUpperInvariant(), request.SortDesc) switch
+        {
+            ("TYPE", false) => filtered.OrderBy(n => n.Type).ThenByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id),
+            ("TYPE", true) => filtered.OrderByDescending(n => n.Type).ThenByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id),
+            ("ISREAD", false) => filtered.OrderBy(n => n.IsRead).ThenByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id),
+            ("ISREAD", true) => filtered.OrderByDescending(n => n.IsRead).ThenByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id),
+            ("CREATEDAT", false) => filtered.OrderBy(n => n.CreatedAt).ThenBy(n => n.Id),
+            _ => filtered.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id),
+        };
+
+        var projected = ordered.Select(n => new NotificationDto(
+            n.Id,
+            n.Type,
+            n.Title,
+            n.Message,
+            n.LinkUrl,
+            n.IsRead,
+            n.ReadAt,
+            n.CreatedAt));
+
+        var paged = isDefaultDesc
+            ? await projected.ToPagedResultWithCursorAsync(
+                request.NormalizedPage,
+                request.NormalizedPageSize,
+                item => (item.CreatedAt, item.Id),
+                cancellationToken)
+            : await projected.ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
 
         return new NotificationFeedResponse(unreadCount, paged);
     }
@@ -95,19 +146,14 @@ internal sealed class MarkAllNotificationsReadCommandHandler(
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
         var now = timeProvider.GetUtcNow();
 
-        var unread = await dbContext.Notifications
+        // Single bulk SQL UPDATE instead of loading every unread notification into the change tracker.
+        await dbContext.Notifications
             .Where(n => n.UserId == userId && !n.IsRead)
-            .ToListAsync(cancellationToken);
-
-        foreach (var item in unread)
-        {
-            item.MarkRead(now);
-        }
-
-        if (unread.Count > 0)
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(n => n.IsRead, true)
+                    .SetProperty(n => n.ReadAt, now),
+                cancellationToken);
     }
 }
 

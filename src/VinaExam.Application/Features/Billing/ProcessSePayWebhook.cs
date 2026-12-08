@@ -54,7 +54,6 @@ internal sealed partial class SePayWebhookCommandHandler(
         }
 
         var invoice = await dbContext.Invoices
-            .Include(i => i.LedgerEntries)
             .SingleOrDefaultAsync(i => i.InvoiceCode == invoiceCode, cancellationToken);
 
         if (invoice is null)
@@ -64,13 +63,14 @@ internal sealed partial class SePayWebhookCommandHandler(
         }
 
         var now = request.TransactionDate ?? timeProvider.GetUtcNow();
-        invoice.RecordPayment(
+        var entry = invoice.RecordPayment(
             request.TransferAmount,
             request.ExternalTransactionId.Trim(),
             $"SePay auto-reconciled ({request.Gateway ?? "Bank"}): {request.Content}",
             actorId: null,
             now,
             idempotencyKey);
+        dbContext.LedgerEntries.Add(entry);
 
         try
         {

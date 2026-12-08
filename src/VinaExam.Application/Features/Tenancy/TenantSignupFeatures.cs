@@ -433,44 +433,69 @@ internal sealed class GetTenantSignupRequestsQueryHandler(IAppDbContext dbContex
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            var term = request.Search.Trim();
+            var term = request.Search.Trim().ToLowerInvariant();
+#pragma warning disable CA1304, CA1311, CA1862 // EF Core translates ToLower() to SQL LOWER().
             query = query.Where(r =>
-                r.CenterName.Contains(term)
-                || r.DesiredSlug.Contains(term)
-                || r.RepresentativeEmail.Contains(term)
-                || r.ReferenceCode.Contains(term));
+                r.CenterName.ToLower().Contains(term)
+                || r.DesiredSlug.ToLower().Contains(term)
+                || r.NormalizedEmail.Contains(term)
+                || r.ReferenceCode.ToLower().Contains(term));
+#pragma warning restore CA1304, CA1311, CA1862
         }
 
         var list = await query
             .OrderByDescending(r => r.CreatedAt)
+            .ThenByDescending(r => r.Id)
             .Take(200)
             .ToListAsync(cancellationToken);
 
-        // Compute duplicate warnings (matching email, phone, or center name in existing Tenants or other requests).
-        var existingTenants = await dbContext.Tenants
-            .AsNoTracking()
-            .Select(t => new { t.Id, t.Name, t.Slug, t.ContactEmail, t.ContactPhone })
-            .ToListAsync(cancellationToken);
+        // Compute duplicate warnings using targeted SQL filter + O(1) dictionary lookups (never loads entire Tenants table).
+        var candidateSlugs = list.Select(r => r.DesiredSlug.ToLowerInvariant()).Distinct().ToList();
+        var candidateEmails = list.Select(r => r.RepresentativeEmail.ToLowerInvariant()).Distinct().ToList();
+        var candidatePhones = list.Select(r => r.RepresentativePhone.ToLowerInvariant()).Distinct().ToList();
+        var candidateNames = list.Select(r => r.CenterName.ToLowerInvariant()).Distinct().ToList();
+
+#pragma warning disable CA1304, CA1311 // EF Core translates ToLower() to SQL LOWER().
+        var existingTenants = list.Count == 0
+            ? []
+            : await dbContext.Tenants
+                .AsNoTracking()
+                .Where(t => candidateSlugs.Contains(t.Slug.ToLower())
+                    || (t.ContactEmail != null && candidateEmails.Contains(t.ContactEmail.ToLower()))
+                    || (t.ContactPhone != null && candidatePhones.Contains(t.ContactPhone.ToLower()))
+                    || candidateNames.Contains(t.Name.ToLower()))
+                .Select(t => new { t.Id, t.Name, t.Slug, t.ContactEmail, t.ContactPhone })
+                .ToListAsync(cancellationToken);
+#pragma warning restore CA1304, CA1311
+
+        var slugLookup = existingTenants.ToLookup(t => t.Slug, t => t.Id, StringComparer.OrdinalIgnoreCase);
+        var emailLookup = existingTenants
+            .Where(t => !string.IsNullOrWhiteSpace(t.ContactEmail))
+            .ToLookup(t => t.ContactEmail!, t => t.Id, StringComparer.OrdinalIgnoreCase);
+        var phoneLookup = existingTenants
+            .Where(t => !string.IsNullOrWhiteSpace(t.ContactPhone))
+            .ToLookup(t => t.ContactPhone!, t => t.Id, StringComparer.OrdinalIgnoreCase);
+        var nameLookup = existingTenants.ToLookup(t => t.Name, t => t.Id, StringComparer.OrdinalIgnoreCase);
 
         var items = list.Select(r =>
         {
             var warnings = new List<string>();
-            if (existingTenants.Any(t => string.Equals(t.Slug, r.DesiredSlug, StringComparison.OrdinalIgnoreCase) && t.Id != r.ApprovedTenantId))
+            if (slugLookup[r.DesiredSlug].Any(id => id != r.ApprovedTenantId))
             {
                 warnings.Add($"Slug '{r.DesiredSlug}' already exists on an active tenant.");
             }
 
-            if (existingTenants.Any(t => !string.IsNullOrWhiteSpace(t.ContactEmail) && string.Equals(t.ContactEmail, r.RepresentativeEmail, StringComparison.OrdinalIgnoreCase) && t.Id != r.ApprovedTenantId))
+            if (emailLookup[r.RepresentativeEmail].Any(id => id != r.ApprovedTenantId))
             {
                 warnings.Add("Contact email matches an existing tenant.");
             }
 
-            if (existingTenants.Any(t => !string.IsNullOrWhiteSpace(t.ContactPhone) && string.Equals(t.ContactPhone, r.RepresentativePhone, StringComparison.OrdinalIgnoreCase) && t.Id != r.ApprovedTenantId))
+            if (phoneLookup[r.RepresentativePhone].Any(id => id != r.ApprovedTenantId))
             {
                 warnings.Add("Phone number matches an existing tenant.");
             }
 
-            if (existingTenants.Any(t => string.Equals(t.Name, r.CenterName, StringComparison.OrdinalIgnoreCase) && t.Id != r.ApprovedTenantId))
+            if (nameLookup[r.CenterName].Any(id => id != r.ApprovedTenantId))
             {
                 warnings.Add("Similar organization name already exists.");
             }

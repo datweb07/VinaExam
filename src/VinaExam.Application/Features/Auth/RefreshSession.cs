@@ -75,14 +75,14 @@ internal sealed class RefreshTokenCommandHandler(
         // Assume token theft and revoke the entire rotation family immediately.
         if (existingToken.IsRevoked)
         {
-            var activeFamilyTokens = await dbContext.RefreshTokens
+            await dbContext.RefreshTokens
                 .Where(rt => rt.FamilyId == existingToken.FamilyId && rt.RevokedAt == null)
-                .ToListAsync(cancellationToken);
-
-            foreach (var token in activeFamilyTokens)
-            {
-                token.Revoke(now, currentUser.IpAddress, "Refresh token reuse detected");
-            }
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(rt => rt.RevokedAt, now)
+                        .SetProperty(rt => rt.RevokedByIp, currentUser.IpAddress)
+                        .SetProperty(rt => rt.RevokedReason, "Refresh token reuse detected"),
+                    cancellationToken);
 
             dbContext.AuditLogs.Add(AuditLog.Create(
                 existingToken.UserId,

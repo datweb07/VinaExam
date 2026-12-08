@@ -49,17 +49,16 @@ internal sealed class LogoutCommandHandler(
             tenantContext.ClearTenant();
         }
 
-        List<RefreshToken> familyTokens;
         using (tenantContext.BeginBypassScope("Revoke refresh token family on logout"))
         {
-            familyTokens = await dbContext.RefreshTokens
+            await dbContext.RefreshTokens
                 .Where(rt => rt.FamilyId == token.FamilyId && rt.RevokedAt == null)
-                .ToListAsync(cancellationToken);
-        }
-
-        foreach (var active in familyTokens)
-        {
-            active.Revoke(now, currentUser.IpAddress, "User logged out");
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(rt => rt.RevokedAt, now)
+                        .SetProperty(rt => rt.RevokedByIp, currentUser.IpAddress)
+                        .SetProperty(rt => rt.RevokedReason, "User logged out"),
+                    cancellationToken);
         }
 
         dbContext.AuditLogs.Add(AuditLog.Create(

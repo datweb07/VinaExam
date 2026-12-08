@@ -115,17 +115,15 @@ internal sealed partial class OutboxEmailWorker : BackgroundService
         using (tenantContext.BeginBypassScope("OutboxEmailWorker cross-tenant email dispatch"))
         {
             var now = _timeProvider.GetUtcNow();
-            var tenantMeta = await dbContext.Tenants
-                .AsNoTracking()
-                .Select(t => new { t.Id, t.Status, t.FromName, t.Name })
-                .ToDictionaryAsync(t => t.Id, cancellationToken);
 
+            // Query pending outbox messages FIRST so idle ticks never scan the Tenants table.
             var pending = await dbContext.OutboxMessages
                 .Where(m => m.ProcessedAt == null
                     && m.Attempts < MaxAttempts
                     && (m.NextRetryAt == null || m.NextRetryAt <= now)
                     && m.Type == EmailOutboxPayload.OutboxType)
                 .OrderBy(m => m.OccurredAt)
+                .ThenBy(m => m.Id)
                 .Take(20)
                 .ToListAsync(cancellationToken);
 
@@ -133,6 +131,20 @@ internal sealed partial class OutboxEmailWorker : BackgroundService
             {
                 return;
             }
+
+            var tenantIds = pending
+                .Where(m => m.TenantId.HasValue)
+                .Select(m => m.TenantId!.Value)
+                .Distinct()
+                .ToList();
+
+            var tenantMeta = tenantIds.Count == 0
+                ? []
+                : await dbContext.Tenants
+                    .AsNoTracking()
+                    .Where(t => tenantIds.Contains(t.Id))
+                    .Select(t => new { t.Id, t.Status, t.FromName, t.Name })
+                    .ToDictionaryAsync(t => t.Id, cancellationToken);
 
             for (var i = 0; i < pending.Count; i++)
             {

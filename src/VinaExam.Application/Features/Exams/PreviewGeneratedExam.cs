@@ -28,6 +28,7 @@ internal sealed class PreviewGeneratedExamQueryHandler(IAppDbContext dbContext)
         var pool = await dbContext.Questions
             .AsNoTracking()
             .Include(q => q.Options)
+            .AsSplitQuery()
             .Where(q => q.SubjectId == exam.SubjectId && topicIds.Contains(q.TopicId))
             .ToListAsync(cancellationToken);
 

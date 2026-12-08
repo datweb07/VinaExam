@@ -49,22 +49,28 @@ internal sealed class GetQuestionsQueryHandler(IAppDbContext dbContext)
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            var term = request.Search.Trim();
-            query = query.Where(q => q.Content.Contains(term));
+            var term = request.Search.Trim().ToLowerInvariant();
+#pragma warning disable CA1304, CA1311, CA1862 // EF Core translates ToLower() to SQL LOWER().
+            query = query.Where(q => q.Content.ToLower().Contains(term));
+#pragma warning restore CA1304, CA1311, CA1862
         }
 
         if (!string.IsNullOrWhiteSpace(request.Tag))
         {
-            var tag = request.Tag.Trim().ToLowerInvariant();
-            query = query.Where(q => q.TagsCsv != null && q.TagsCsv.Contains(tag));
+            var exactBoundedTag = $",{request.Tag.Trim().ToLowerInvariant()},";
+#pragma warning disable CA1304, CA1311, CA1862 // EF Core translates ToLower() to SQL LOWER().
+            query = query.Where(q => q.TagsCsv != null && ("," + q.TagsCsv.ToLower() + ",").Contains(exactBoundedTag));
+#pragma warning restore CA1304, CA1311, CA1862
         }
 
         query = (request.SortBy?.ToUpperInvariant(), request.SortDesc) switch
         {
-            ("DIFFICULTY", false) => query.OrderBy(q => q.Difficulty).ThenByDescending(q => q.CreatedAt),
-            ("DIFFICULTY", true) => query.OrderByDescending(q => q.Difficulty).ThenByDescending(q => q.CreatedAt),
-            (_, false) => query.OrderBy(q => q.CreatedAt),
-            _ => query.OrderByDescending(q => q.CreatedAt),
+            ("DIFFICULTY", false) => query.OrderBy(q => q.Difficulty).ThenByDescending(q => q.CreatedAt).ThenByDescending(q => q.Id),
+            ("DIFFICULTY", true) => query.OrderByDescending(q => q.Difficulty).ThenByDescending(q => q.CreatedAt).ThenByDescending(q => q.Id),
+            ("USAGECOUNT", false) => query.OrderBy(q => q.UsageCount).ThenByDescending(q => q.CreatedAt).ThenByDescending(q => q.Id),
+            ("USAGECOUNT", true) => query.OrderByDescending(q => q.UsageCount).ThenByDescending(q => q.CreatedAt).ThenByDescending(q => q.Id),
+            ("CREATEDAT", false) => query.OrderBy(q => q.CreatedAt).ThenBy(q => q.Id),
+            _ => query.OrderByDescending(q => q.CreatedAt).ThenByDescending(q => q.Id),
         };
 
         return await query

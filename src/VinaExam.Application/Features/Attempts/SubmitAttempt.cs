@@ -6,8 +6,11 @@ using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Diagnostics;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Options;
+using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
+using VinaExam.Domain.Exams;
+using VinaExam.Domain.Questions;
 
 namespace VinaExam.Application.Features.Attempts;
 
@@ -85,11 +88,9 @@ internal static class AttemptSubmissionProcessor
         CancellationToken cancellationToken)
     {
         var startedTicks = Stopwatch.GetTimestamp();
+
+        // Track ONLY ExamAttempt + Answers (single collection, zero Cartesian product, zero tracking of Exam/Questions/Options).
         var attempt = await dbContext.ExamAttempts
-            .Include(a => a.Exam)
-            .Include(a => a.Questions)
-                .ThenInclude(aq => aq.Question)
-                    .ThenInclude(q => q.Options)
             .Include(a => a.Answers)
             .SingleOrDefaultAsync(a => a.Id == attemptId, cancellationToken)
             ?? throw NotFoundException.For<ExamAttempt>(attemptId);
@@ -102,22 +103,53 @@ internal static class AttemptSubmissionProcessor
         // Idempotency fast path: already graded -> return persisted result without re-grading.
         if (attempt.IsFinished)
         {
-            return await AttemptResultLoader.LoadSubmissionResultAsync(dbContext, attemptId, isSystemAutoSubmit, now, cancellationToken);
+            return await AttemptResultLoader.LoadSubmissionResultAsync(
+                dbContext,
+                tenantContext,
+                attemptId,
+                isSystemAutoSubmit,
+                now,
+                cancellationToken);
         }
 
-        var gradableQuestions = attempt.Questions
+        var exam = await dbContext.Exams
+            .AsNoTracking()
+            .SingleOrDefaultAsync(e => e.Id == attempt.ExamId, cancellationToken)
+            ?? throw NotFoundException.For<Exam>(attempt.ExamId);
+
+        var attemptQuestions = await dbContext.AttemptQuestions
+            .AsNoTracking()
+            .Where(aq => aq.AttemptId == attemptId)
+            .OrderBy(aq => aq.DisplayOrder)
+            .Select(aq => new { aq.QuestionId, aq.DisplayOrder, aq.Points })
+            .ToListAsync(cancellationToken);
+
+        var questionIds = attemptQuestions.Select(aq => aq.QuestionId).Distinct().ToList();
+        var questionsById = questionIds.Count == 0
+            ? new Dictionary<Guid, Question>()
+            : await dbContext.Questions
+                .AsNoTracking()
+                .IncludeSoftDeletedForTenant(tenantContext)
+                .Include(q => q.Options)
+                .AsSplitQuery()
+                .Where(q => questionIds.Contains(q.Id))
+                .ToDictionaryAsync(q => q.Id, cancellationToken);
+
+        var gradableQuestions = attemptQuestions
+            .Where(aq => questionsById.ContainsKey(aq.QuestionId))
             .Select(aq =>
             {
-                var orderedOptions = aq.Question.Options.OrderBy(o => o.DisplayOrder).ToList();
+                var q = questionsById[aq.QuestionId];
+                var orderedOptions = q.Options.OrderBy(o => o.DisplayOrder).ToList();
                 return new GradableQuestion(
                     aq.QuestionId,
-                    aq.Question.Type,
+                    q.Type,
                     aq.Points,
                     orderedOptions.Where(o => o.IsCorrect).Select(o => o.Id).ToHashSet(),
-                    AcceptedAnswers: aq.Question.Type == Domain.Questions.QuestionType.FillInTheBlank
+                    AcceptedAnswers: q.Type == QuestionType.FillInTheBlank
                         ? orderedOptions.Select(o => o.Content).ToList()
                         : null,
-                    ExpectedSequence: aq.Question.Type is Domain.Questions.QuestionType.Matching or Domain.Questions.QuestionType.Ordering
+                    ExpectedSequence: q.Type is QuestionType.Matching or QuestionType.Ordering
                         ? orderedOptions.Select(o => o.Content).ToList()
                         : null);
             })
@@ -129,7 +161,7 @@ internal static class AttemptSubmissionProcessor
                 a.GetSelectedOptionIds().ToHashSet(),
                 a.TextAnswer));
 
-        var grading = ExamGrader.Grade(gradableQuestions, submittedByQuestion, attempt.Exam.WrongAnswerPenaltyRatio);
+        var grading = ExamGrader.Grade(gradableQuestions, submittedByQuestion, exam.WrongAnswerPenaltyRatio);
 
         foreach (var answer in attempt.Answers)
         {
@@ -146,7 +178,7 @@ internal static class AttemptSubmissionProcessor
         attempt.CompleteGrading(
             grading.TotalScore,
             grading.MaxScore,
-            attempt.Exam.PassScore,
+            exam.PassScore,
             now,
             autoSubmitted,
             isLate);
@@ -169,9 +201,47 @@ internal static class AttemptSubmissionProcessor
             // Another concurrent submit or the background auto-submit worker won the PostgreSQL xmin race.
             // Clear stale tracked entities and return the already-persisted result idempotently.
             dbContext.ClearChangeTracker();
-            return await AttemptResultLoader.LoadSubmissionResultAsync(dbContext, attemptId, isSystemAutoSubmit, now, cancellationToken);
+            return await AttemptResultLoader.LoadSubmissionResultAsync(
+                dbContext,
+                tenantContext,
+                attemptId,
+                isSystemAutoSubmit,
+                now,
+                cancellationToken);
         }
 
-        return await AttemptResultLoader.LoadSubmissionResultAsync(dbContext, attemptId, isSystemAutoSubmit, now, cancellationToken);
+        // Build result directly from in-memory data instead of re-querying Attempt + Questions + Options + Answers.
+        if (!isSystemAutoSubmit && !exam.AreResultsVisibleToStudent(now))
+        {
+            return AttemptResultLoader.MapHiddenResult(attempt, exam.Title);
+        }
+
+        var includeCorrectAnswers = isSystemAutoSubmit || exam.ShowCorrectAnswers;
+        var questionSnapshots = questionsById.ToDictionary(
+            kvp => kvp.Key,
+            kvp => new AttemptResultLoader.QuestionDetailSnapshot(
+                kvp.Value.Id,
+                kvp.Value.Content,
+                kvp.Value.Type,
+                kvp.Value.Explanation,
+                kvp.Value.Options.Where(o => o.IsCorrect).Select(o => o.Id).ToList()));
+
+        IReadOnlyList<SuspiciousActivityDto> activities = attempt.SuspiciousEventCount > 0
+            ? await dbContext.SuspiciousActivityLogs
+                .AsNoTracking()
+                .Where(s => s.AttemptId == attempt.Id)
+                .OrderBy(s => s.OccurredAt)
+                .Select(s => new SuspiciousActivityDto(s.Id, s.EventType, s.Details, s.OccurredAt))
+                .ToListAsync(cancellationToken)
+            : [];
+
+        return AttemptResultLoader.BuildResultDto(
+            attempt,
+            exam.Title,
+            attemptQuestions.Select(aq => (aq.QuestionId, aq.DisplayOrder, aq.Points)).ToList(),
+            questionSnapshots,
+            attempt.Answers,
+            activities,
+            includeCorrectAnswers);
     }
 }
