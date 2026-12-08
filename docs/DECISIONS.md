@@ -282,3 +282,14 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Kiểm soát hồi quy tự động:** Thêm `SqlCommandCounterInterceptor` trong `IntegrationTests` (bật `TestServer.PreserveExecutionContext = true`) để fail CI ngay nếu bất kỳ endpoint nóng nào phát sinh N+1.
 
 **Đánh đổi.** 39 index mới làm tăng nhẹ chi phí ghi (`INSERT`/`UPDATE`) và dung lượng đĩa ~10–15%; tuy nhiên phần lớn là partial index rất nhỏ (chỉ chứa 0.5–1% số dòng) và hệ thống mang đặc thù đọc/lọc nặng nên lợi ích đọc & ổn định p95 vượt xa chi phí ghi.
+
+## ADR-029: Bất biến Phiên bản Câu hỏi (`QuestionVersion`), Chấm lại Theo lô Idempotent (`RegradeRun`) & Nhắc lịch Thi Idempotent (`ExamReminderDispatch`) (GĐ 21 — A1 + A2)
+
+**Bối cảnh.** Trong vận hành thực tế trung tâm/trường học, có 3 rủi ro nghiêm trọng nếu không thiết kế kỹ: (1) giáo viên sửa câu hỏi đang có trong bài thi cũ làm xóa cứng `QuestionOptions` (lỗi đã ghi nhận ở `AUDIT-V2`) khiến kết quả bài thi lịch sử bị mất đáp án/lệch đề; (2) giáo viên phát hiện đáp án sai sau khi hàng chục/hàng trăm học sinh đã nộp bài và cần chấm lại toàn bộ mà không gây race condition hoặc gửi trùng thông báo nếu bấm hai lần; (3) worker gửi nhắc lịch thi 24h/1h có thể gửi email trùng nếu chạy lặp hoặc mở rộng lên 2 instance.
+
+**Quyết định.**
+- **Immutable `QuestionVersion` + Lazy Backfill:** Mỗi lần tạo hoặc sửa `Question`, hệ thống lưu snapshot JSON đầy đủ (nội dung, giải thích, options + `OptionId` + `IsCorrect`) vào `QuestionVersions`. `AttemptQuestion.QuestionVersionId` trỏ cố định tới phiên bản học sinh đã thấy lúc bắt đầu thi (với dữ liệu cũ trước GĐ 21, `UpdateQuestionCommandHandler` tự động tạo snapshot v1 và backfill `AttemptQuestions` cũ trước khi thay options). Nhờ vậy, sửa câu hỏi v2 không bao giờ làm biến đổi kết quả bài thi v1.
+- **Batch Idempotent `RegradeRun` với `xmin` Retry:** `RegradeExamCommandHandler` kiểm tra `IdempotencyKey` (unique index theo tenant) trước khi xử lý; duyệt bài đã nộp theo lô 50 bản ghi, cập nhật điểm câu + tổng điểm dưới cơ chế optimistic concurrency `xmin` (retry tối đa 3 lần khi gặp `DbUpdateConcurrencyException`), ghi nhật ký bất biến `RegradeRun` (có delta điểm trước/sau), gửi `Notification(GradePublished)` chỉ cho học sinh đổi điểm, và invalidate cache thống kê kỳ thi.
+- **Idempotent `ExamReminderWorker`:** Bảng `ExamReminderDispatches` đặt unique index `(TenantId, ExamId, StudentId, ReminderKind)` giúp worker an toàn khi chạy lặp và cả khi chạy 2 instance song song.
+
+**Đánh đổi.** Lưu thêm bảng `QuestionVersions` tăng nhẹ dung lượng JSON theo số lần sửa câu hỏi, nhưng mỗi snapshot rất nhỏ (~0.5–1 KB) và tách biệt hoàn toàn lịch sử bài thi khỏi ngân hàng câu hỏi đang biên tập — đơn giản hơn nhiều so với Event Sourcing mà vẫn đảm bảo tính kiểm toán tuyệt đối.

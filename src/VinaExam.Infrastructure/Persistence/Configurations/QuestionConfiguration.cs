@@ -31,7 +31,8 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
             .HasConversion<string>()
             .HasMaxLength(32)
             .IsRequired()
-            .HasDefaultValue(QuestionApprovalStatus.Approved);
+            .HasDefaultValue(QuestionApprovalStatus.Approved)
+            .ValueGeneratedNever();
         builder.Property(q => q.ReviewNotes).HasMaxLength(1000);
 
         // Hot index for exam matrix generation: filter by (SubjectId, TopicId, Difficulty, ApprovalStatus).
