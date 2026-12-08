@@ -150,7 +150,7 @@ internal static class AttemptSubmissionProcessor
         }
         catch (DbUpdateConcurrencyException)
         {
-            // Another concurrent submit or the background auto-submit worker won the RowVersion race.
+            // Another concurrent submit or the background auto-submit worker won the PostgreSQL xmin race.
             // Clear stale tracked entities and return the already-persisted result idempotently.
             dbContext.ClearChangeTracker();
             return await AttemptResultLoader.LoadSubmissionResultAsync(dbContext, attemptId, isSystemAutoSubmit, now, cancellationToken);

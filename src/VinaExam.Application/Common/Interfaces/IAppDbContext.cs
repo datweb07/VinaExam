@@ -15,7 +15,7 @@ namespace VinaExam.Application.Common.Interfaces;
 
 /// <summary>
 /// Application-level database abstraction backed directly by EF Core's DbContext.
-/// Avoids redundant generic repositories while keeping Application independent of SQL Server.
+/// Avoids redundant generic repositories while keeping Application independent of the database provider (PostgreSQL/Npgsql).
 /// </summary>
 public interface IAppDbContext
 {

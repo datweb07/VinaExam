@@ -8,8 +8,8 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 001 | Clean Architecture 4 project                            | 0         |
 | 002 | CQRS nhẹ với MediatR 12.x (bản Apache-2.0 cuối cùng)    | 0         |
 | 003 | Tự quản lý User + `PasswordHasher<T>` thay vì Identity  | 0 (áp dụng ở GĐ1) |
-| 004 | Mapster thay vì AutoMapper                              | 0         |
-| 005 | SQL Server, nhưng giữ EF Core độc lập provider          | 0         |
+| 004 | ~~Mapster~~ → Map thủ công / LINQ projection (`Superseded` GĐ 19) | 0 → 19 |
+| 005 | ~~SQL Server~~ → PostgreSQL 16 / Npgsql 8 (`Superseded` GĐ 17a) | 0 → 17a |
 | 006 | `TimeProvider` thay vì `DateTime.UtcNow`                | 0         |
 | 007 | Migration: tự động ở Dev, tách bước ở Production        | 0         |
 | 008 | Controllers thay vì Minimal APIs                        | 0         |
@@ -29,6 +29,8 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 022 | Kế hoạch Trả góp Exact-Sum, Worker Nhắc hạn Quá hạn Idempotent & Quy trình Duyệt Hoàn tiền | 15 |
 | 023 | Kiến trúc Multi-Tenant Shared-DB + `TenantId`, Global Query Filter, SuperAdmin & Background Jobs | 17a |
 | 024 | Đăng ký Trung tâm (`/signup`): Xác thực Email trước khi Duyệt & Khởi tạo Tenant trong 1 Transaction | 17d / 2b |
+| 025 | SaaS Commercialization: Plans/Entitlements, Narrow-Zone `Locked`, Platform Billing (`SUB...`) & Real AI Wrapper | 18 |
+| 026 | Nền tảng Vận hành: 11 Rate-Limit Policies, `UseForwardedHeaders`, Data Protection DB Key Ring, Correlation ID & Lightweight Metrics | 19 |
 
 ---
 
@@ -58,20 +60,23 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 
 **Đánh đổi.** Phải tự làm lockout, đổi mật khẩu, refresh token. Đổi lại domain sạch và mọi bước auth đều hiểu/giải thích được.
 
-## ADR-004: Mapster
+## ADR-004: ~~Mapster~~ → Gỡ bỏ, ưu tiên Map thủ công & LINQ Projection (Superseded ở GĐ 19)
 
-**Quyết định.** Mapster (MIT, nhanh, gần như không cần cấu hình). AutoMapper từ v15 đã thương mại hóa. Với truy vấn đọc, ưu tiên **projection LINQ (`Select`/`ProjectToType`)** để EF chỉ SELECT các cột cần.
+**Bối cảnh.** Ban đầu cài `Mapster` 7.4.0 (MIT) thay AutoMapper. Tuy nhiên qua khảo sát GĐ 19 (`AUDIT-V2`), thực tế toàn bộ `src/` có **0 lượt sử dụng** `Mapster` — mọi truy vấn đọc đều viết projection `Select(...)` trực tiếp sang DTO và mọi command map tường minh để EF Core sinh câu SQL gọn nhất và đảm bảo kiểm tra kiểu lúc biên dịch.
 
-## ADR-005: SQL Server, nhưng EF Core độc lập provider
+**Quyết định (GĐ 19.6).** Gỡ bỏ hoàn toàn gói `Mapster` khỏi `Directory.Packages.props` và `VinaExam.Application.csproj`. Tiếp tục dùng projection LINQ `Select` + constructor DTO tường minh.
 
-**Bối cảnh.** Đa số doanh nghiệp .NET tại VN dùng SQL Server; nhưng hosting miễn phí thường là PostgreSQL.
+**Đánh đổi.** Viết thêm vài dòng gán trường khi thêm DTO mới; đổi lại giảm phụ thuộc thừa, không có lỗi reflection lúc runtime, kiểm soát tuyệt đối các cột SQL được SELECT và dễ giải thích khi phỏng vấn.
 
-**Quyết định.**
-- Chỉ **một chỗ** biết provider: `UseSqlServer(...)` trong `Infrastructure/DependencyInjection.cs`.
-- Mapping bằng Fluent API, không dùng kiểu cột đặc thù (`nvarchar(max)`, `datetime2`...) nếu không cần; dùng `HasMaxLength`, `IsRowVersion`... để EF tự chọn kiểu phù hợp từng provider.
-- Nếu bắt buộc raw SQL: gói trong một lớp riêng (sẽ có ở giai đoạn sau) và ghi chú rõ.
+## ADR-005: ~~SQL Server~~ → Chuyển hoàn toàn sang PostgreSQL 16 / Npgsql 8 (Superseded ở GĐ 17a)
 
-**Đổi sang PostgreSQL cần:** thay package + `UseNpgsql`, tạo lại migrations, thay cơ chế `RowVersion` (`xmin` của Postgres), rà lại raw SQL. Chi tiết trong `docs/DEPLOYMENT.md` (GĐ8).
+**Bối cảnh.** Giai đoạn 0 khởi tạo trên SQL Server nhưng thiết kế EF Core độc lập provider để sẵn sàng chuyển sang hosting PostgreSQL miễn phí (Supabase/Neon). Đến GĐ 17a, dự án đã chuyển hoàn toàn sang **PostgreSQL 16 (Npgsql 8.0.11)** và GĐ 19.1 đã đồng bộ toàn bộ Docker Compose, `appsettings.Development.json`, CI và Testcontainers sang `postgres:16-alpine`.
+
+**Quyết định hiện hành.**
+- Dùng duy nhất `Npgsql.EntityFrameworkCore.PostgreSQL` (`UseNpgsql`) trong `Infrastructure/DependencyInjection.cs`.
+- Concurrency token dùng system column `xmin` của PostgreSQL (`uint Version` + `.IsRowVersion()`).
+- Toàn bộ timestamp UTC được chuẩn hóa bằng `UtcDateTimeOffsetConverter` trong `AppDbContext.ConfigureConventions`.
+- Chi tiết cấu hình Supabase Transaction Pooler (`6543`) vs Session/Direct (`5432`) xem trong [`docs/DEPLOYMENT.md`](DEPLOYMENT.md).
 
 ## ADR-006: `TimeProvider` thay vì `DateTime.UtcNow`
 
@@ -131,13 +136,13 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - `IFileStorageService` áp dụng Strategy pattern: `Storage:Provider = Local` dùng `LocalFileStorageService` (lưu file cục bộ), `Storage:Provider = Cloudinary` dùng `CloudinaryFileStorageService`.
 - Import câu hỏi từ `.xlsx` (ClosedXML) và `.csv` chạy **atomic**: validate toàn bộ dòng trước, nếu có lỗi trả danh sách lỗi theo số dòng mà không ghi dở dang vào DB.
 
-## ADR-015: An toàn đồng thời khi làm/nộp bài (`ActiveSlot` + `RowVersion`)
+## ADR-015: An toàn đồng thời khi làm/nộp bài (`ActiveSlot` + PostgreSQL `xmin`)
 
 **Bối cảnh.** Hai tình huống tranh chấp (race condition) dễ gây bug nặng nhất trong hệ thống thi online: (1) học sinh bấm "Bắt đầu thi" 2 lần cùng lúc sinh ra 2 bài thi song song; (2) 200 học sinh nộp cùng lúc hoặc học sinh bấm nộp trùng lúc `AutoSubmitExpiredAttemptsWorker` chạy gây chấm trùng hoặc lỗi 500.
 
 **Quyết định.**
-- **1 attempt `InProgress` duy nhất (độc lập DB provider)**: Thay vì dùng filtered unique index đặc thù T-SQL (`WHERE Status = 'InProgress'`), `ExamAttempt` có cột `ActiveSlot` (`Guid.Empty` khi `InProgress`, đổi thành `Id` khi đã nộp) + `UNIQUE INDEX (ExamId, StudentId, ActiveSlot)`. Chạy y hệt trên SQL Server lẫn PostgreSQL. Nếu 2 request `start` va nhau, request thứ 2 bắt `DbUpdateException` và trả về attempt đang chạy.
-- **Nộp bài idempotent + Optimistic Concurrency**: `ExamAttempt` có `RowVersion` (`IsRowVersion()`). Nếu request nộp bài đã thấy `IsFinished == true` thì trả ngay kết quả cũ; nếu 2 request cùng chấm đồng thời, SQL Server chỉ cho 1 request update thành công, request còn lại bắt `DbUpdateConcurrencyException`, xóa change tracker và đọc lại kết quả đã lưu trả HTTP 200.
+- **1 attempt `InProgress` duy nhất (độc lập DB provider)**: Thay vì dùng filtered unique index đặc thù T-SQL (`WHERE Status = 'InProgress'`), `ExamAttempt` có cột `ActiveSlot` (`Guid.Empty` khi `InProgress`, đổi thành `Id` khi đã nộp) + `UNIQUE INDEX (TenantId, ExamId, StudentId, ActiveSlot)`. Nếu 2 request `start` va nhau, request thứ 2 bắt `DbUpdateException` và trả về attempt đang chạy.
+- **Nộp bài idempotent + Optimistic Concurrency (`xmin`)**: `ExamAttempt` dùng `uint Version` ánh xạ tới system column `xmin` của PostgreSQL qua `.IsRowVersion()`. Nếu request nộp bài đã thấy `IsFinished == true` thì trả ngay kết quả cũ; nếu 2 request cùng chấm đồng thời, PostgreSQL chỉ cho 1 request update thành công, request còn lại bắt `DbUpdateConcurrencyException`, xóa change tracker và đọc lại kết quả đã lưu trả HTTP 200 (vẫn tuân thủ `Exam.ResultPolicy` & `ShowCorrectAnswers` từ GĐ 19.2d).
 - **Chấm điểm một phần `MultipleChoice`**: `netCorrect = correctSelected - wrongSelected`; điểm = `Points * (netCorrect / totalCorrect)` nếu `netCorrect > 0`, ngược lại `0`. Công bằng cho người biết một phần và chặn hành vi tích chọn tất cả đáp án.
 
 ## ADR-016: Sổ cái học phí bất biến (Append-only Ledger) & SePay Idempotency
@@ -146,7 +151,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 
 **Quyết định.**
 - Mọi biến động tiền (`Charge`, `Discount`, `Payment`, `Refund`) đều ghi thành dòng mới trong `LedgerEntries` (append-only). `AuditableEntityInterceptor` chặn cứng mọi thao tác `Modified`/`Deleted` lên `LedgerEntry`.
-- `LedgerEntry.IdempotencyKey` có `UNIQUE INDEX` độc lập DB provider (ví dụ `SEPAY-<RefCode>`). Nếu webhook SePay gọi trùng 2 lần (kể cả đồng thời), hệ thống chỉ ghi tiền đúng 1 lần và trả HTTP 200 idempotent.
+- `LedgerEntry.IdempotencyKey` có composite `UNIQUE INDEX (TenantId, IdempotencyKey)` (ví dụ `SEPAY-<RefCode>`). Nếu webhook SePay gọi trùng 2 lần (kể cả đồng thời), hệ thống chỉ ghi tiền đúng 1 lần và trả HTTP 200 idempotent.
 - Xác thực webhook dùng `CryptographicOperations.FixedTimeEquals` trên header `Authorization: Apikey <secret>` để tránh timing attack. Email biên lai gửi best-effort qua `IEmailSender` (MailKit trỏ vào Mailpit ở local).
 
 ## ADR-017: Design System tối giản kiểu Google & Đa ngôn ngữ `react-i18next` (`/:lang/...`)
@@ -168,7 +173,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Transactional Outbox (`OutboxMessages` + `OutboxEmailWorker`):** Thay vì gọi SMTP trực tiếp trong HTTP request handler, handler lưu `OutboxMessage` trong cùng transaction DB với thay đổi nghiệp vụ. `OutboxEmailWorker` (`BackgroundService`) quét định kỳ mỗi 10 giây, gửi qua `IEmailSender` và retry tối đa 5 lần nếu SMTP tạm thời gián đoạn.
 - **Thông báo Polling 30s thay vì SignalR/SSE:** Ở quy mô trung tâm đào tạo, polling `GET /api/v1/notifications` mỗi 30 giây qua TanStack Query (`refetchInterval: 30000`) đơn giản, stateless, không cần sticky session hay Redis backplane khi scale ngang API. Khi cần real-time dưới 1 giây có thể bổ sung SSE sau.
 - **Password Reset Token chỉ lưu SHA-256 hash:** Áp dụng cùng nguyên tắc với `RefreshToken` (ADR-012) - token gốc gửi qua email, DB chỉ giữ hash + hạn 30 phút, dùng 1 lần và thu hồi toàn bộ refresh token đang hoạt động sau khi đặt lại mật khẩu; `POST /auth/forgot-password` luôn trả 204 để chống dò email (email enumeration).
-- **Ranh giới bảo mật `.env` Frontend:** Mọi API key/secret (`SePay`, `SMTP`, `Cloudinary`, `JWT`, `SQL Server`) chỉ tồn tại ở backend (`D:\VinaExam\.env`). `web/.env.example` chỉ chứa cấu hình công khai `VITE_API_BASE_URL=/api/v1` vì Vite nhúng mọi biến `VITE_*` thẳng vào JS bundle trình duyệt.
+- **Ranh giới bảo mật `.env` Frontend:** Mọi API key/secret (`SePay`, `SMTP`, `Cloudinary`, `JWT`, `PostgreSQL`, `Ai__ApiKey`) chỉ tồn tại ở backend (`D:\VinaExam\.env`). `web/.env.example` chỉ chứa cấu hình công khai (`VITE_API_BASE_URL`, `VITE_OFFICE_*`, `VITE_LEGAL_ENTITY_*` — 12 biến công khai) vì Vite nhúng mọi biến `VITE_*` thẳng vào JS bundle trình duyệt.
 
 ## ADR-019: Strategy Pattern cho Chấm điểm 7 Loại Câu hỏi (`IQuestionGradingStrategy`)
 
@@ -186,7 +191,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 
 **Quyết định.**
 - **Item Analysis (`ItemAnalysisCalculator`):** Dùng chuẩn trắc nghiệm học (Kelley 27%): Độ khó $p = \frac{\text{số đúng}}{N}$, Độ phân biệt $D = p_{\text{top }27\%} - p_{\text{bottom }27\%}$. Câu hỏi có $D < 0.15$ (không phân loại được học sinh giỏi/yếu) hoặc $p < 0.25$ / $p > 0.90$ tự động gắn cờ `ShouldReview`.
-- **Weighted Suspicion Score:** Mỗi sự kiện chống gian lận có trọng số riêng (`ConcurrentSession` +40, `DeviceOrIpChanged` +30, `CopyPasteAttempt` +20, `TabSwitch` +15, `WindowBlur` +10, `RightClick`/`WindowResize` +5) thay vì đếm cào bằng, giúp giáo viên sắp xếp ưu tiên bài rủi ro cao nhất.
+- **Weighted Suspicion Score:** Mỗi sự kiện chống gian lận có trọng số riêng (`ConcurrentSession` +40, `DeviceOrIpChanged` +30, `CopyPasteAttempt` +20, `TabSwitch` +15, `FullscreenExit` +15, `WindowBlur` +10, `RightClick`/`WindowResize` +5) thay vì đếm cào bằng, giúp giáo viên sắp xếp ưu tiên bài rủi ro cao nhất.
 - **Chấm tay & Phúc khảo:** Mọi cập nhật điểm tự luận và quyết định phúc khảo đều chạy trong cùng transaction tính lại `ExamAttempt.Score`, ghi `AuditLog` và tạo `Notification` cho học sinh.
 
 ## ADR-021: Sổ điểm Tổng hợp (Gradebook) & Xuất lịch iCal (`.ics`)
@@ -212,11 +217,11 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 **Bối cảnh.** VinaExam chuyển sang mô hình SaaS cho nhiều trung tâm/trường thuê lại trên cùng hạ tầng (bao gồm môi trường free-tier PostgreSQL như Neon.tech / Supabase và Docker Compose 1 lệnh), nhưng phải đảm bảo cô lập dữ liệu tuyệt đối giữa các tenant, giữ nguyên toàn bộ dữ liệu/chức năng cũ, và không làm suy giảm đáng kể hiệu năng truy vấn.
 
 **Quyết định.**
-- **Shared Database, Shared Schema + Cột `TenantId` (Denormalized):** Mọi bảng nghiệp vụ (kể cả bảng con bị truy vấn trực tiếp qua `DbSet<T>`) đều có cột `TenantId` làm cột dẫn đầu trong các composite/unique index. 5 bảng có thể tồn tại ở cấp nền tảng (`Users`, `RefreshTokens`, `PasswordResetTokens`, `AuditLogs`, `OutboxMessages`) dùng `Guid? TenantId` (`IOptionalTenantEntity`); 31 bảng thuần tenant dùng `Guid TenantId` (`ITenantEntity`); bảng `Tenants` là bảng toàn cục.
-- **Kết hợp Global Query Filter (`IsDeleted` + `TenantId`) & Interceptor:** EF Core 8 chỉ cho phép 1 `HasQueryFilter` mỗi entity nên `AppDbContext` gộp cả 2 điều kiện vào một biểu thức tham số hóa theo `ITenantContext` (fail-closed: nếu chưa resolve được tenant thì trả 0 dòng). `TenantSaveChangesInterceptor` tự động gán `TenantId` khi `Added` và chặn mọi ghi/sửa/xóa chéo tenant ở tầng persistence.
-- **Tránh bẫy `.IgnoreQueryFilters()`:** Cấm gọi `.IgnoreQueryFilters()` trần trong các handler nghiệp vụ (vì sẽ vô tình tắt luôn lọc tenant); thay bằng extension `IncludeSoftDeletedForTenant(tenantContext)` và bảo vệ bằng **Architecture Test tự động** (`TenancyFilterCoverageTests` + `NoRawIgnoreQueryFiltersOutsideApprovedFiles`).
+- **Shared Database, Shared Schema + Cột `TenantId` (Denormalized):** Mọi bảng nghiệp vụ (kể cả bảng con bị truy vấn trực tiếp qua `DbSet<T>`) đều có cột `TenantId` làm cột dẫn đầu trong các composite/unique index. 5 bảng có thể tồn tại ở cấp nền tảng (`Users`, `RefreshTokens`, `PasswordResetTokens`, `AuditLogs`, `OutboxMessages`) dùng `Guid? TenantId` (`IOptionalTenantEntity`); **37** bảng thuần tenant dùng `Guid TenantId` (`ITenantEntity`); **6** bảng toàn cục (`Tenants`, `Plans`, `PlatformSubscriptionInvoices`, `TenantSignupRequests`, `TenantSignupStatusHistories`, `DataProtectionKeys`) — tổng **48** `DbSet<T>`.
+- **Kết hợp Global Query Filter (`IsDeleted` + `TenantId`) & Interceptor:** EF Core 8 chỉ cho phép 1 `HasQueryFilter` mỗi entity nên `AppDbContext` gộp cả 2 điều kiện vào một biểu thức tham số hóa theo `ITenantContext` (fail-closed: nếu chưa resolve được tenant thì trả 0 dòng). `TenantSaveChangesInterceptor` tự động gán `TenantId` khi `Added` và chặn mọi ghi/sửa/xóa/đổi `TenantId` chéo tenant (kể cả trên `IOptionalTenantEntity`) ở tầng persistence.
+- **Tránh bẫy `.IgnoreQueryFilters()`:** Cấm gọi `.IgnoreQueryFilters()` trần trong các handler nghiệp vụ (vì sẽ vô tình tắt luôn lọc tenant); thay bằng extension `IncludeSoftDeletedForTenant(tenantContext)` và bảo vệ bằng **Architecture Test tự động** trong `TenancyArchitectureTests` (`EveryNonGlobalEntity_ShouldImplementTenancyInterface_AndHaveTenantQueryFilter` + `ApplicationHandlers_ShouldNotCallRawIgnoreQueryFilters_OutsideSafeHelper`).
 - **Trùng Email giữa các Tenant & Bẫy `NULL` của PostgreSQL:** Dùng **2 partial unique index** trên `Users`: `(TenantId, NormalizedEmail) WHERE "TenantId" IS NOT NULL` và `(NormalizedEmail) WHERE "TenantId" IS NULL` (chặn 2 SuperAdmin trùng email). Tenant khi đăng nhập được resolve từ subdomain hoặc `/t/{slug}` / `X-Tenant-Slug` (mặc định `default`); sau khi đăng nhập, `TenantId` chỉ lấy từ signed JWT claim `tenant_id`.
-- **SuperAdmin & Background Jobs:** `SuperAdmin` nằm ngoài mọi tenant (`TenantId == null`), chỉ bypass filter trong `using (tenantContext.BeginBypassScope("reason"))` tường minh có log. Các `BackgroundService` (`AutoSubmitExpiredAttemptsWorker`, `OverdueInvoiceReminderWorker`, `OutboxEmailWorker`) lặp qua danh sách tenant `Active`, bỏ qua tenant `Suspended`, và tạo DI scope + `SetTenant` riêng cho từng tenant.
+- **SuperAdmin & Background Jobs:** `SuperAdmin` nằm ngoài mọi tenant (`TenantId == null`), chỉ bypass filter trong `using (tenantContext.BeginBypassScope("reason"))` tường minh có log. 5 `BackgroundService` (`AutoSubmitExpiredAttemptsWorker`, `OverdueInvoiceReminderWorker`, `OutboxEmailWorker`, `ExpiredRegistrationCleanupWorker`, `TenantSignupLifecycleWorker`) tách scope rõ ràng cho từng tenant `Active`, bỏ qua tenant `Suspended`, và đều báo heartbeat về `WorkerHeartbeatRegistry`.
 
 **Đánh đổi.**
 - *So với Database-per-Tenant:* Tiết kiệm chi phí hạ tầng, migration 1 lần cho toàn nền tảng, chạy mượt với 1 DB PostgreSQL free-tier và `docker compose up`. Đánh đổi là cô lập ở tầng logic ứng dụng (phải có test cô lập + architecture test bắt buộc làm lưới an toàn thay cho cô lập vật lý; nếu sau này cần mức cô lập cao hơn có thể bật thêm PostgreSQL Row-Level Security trên chính cột `TenantId` đã có).
@@ -229,3 +234,27 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Xác thực email trước khi vào hàng chờ SuperAdmin:** Đơn mới ở trạng thái `PendingEmailVerification` (token 1 lần SHA-256 hạn 24h, resend tối đa 3 lần) và **chưa thông báo cho SuperAdmin**. Chỉ sau khi xác thực email thành công mới chuyển `PendingApproval` (hoặc tự duyệt sang `Approved` nếu `TenantSignup:AutoApprove=true`), giúp lọc toàn bộ bot/email giả ngay từ cổng ngoài. Không thu thập mật khẩu ở bước đăng ký - đại diện tự đặt mật khẩu qua thư mời dùng 1 lần sau khi được duyệt.
 - **Khởi tạo nguyên tử trong 1 Transaction (`ProvisionApprovedTenantAsync`):** Khi SuperAdmin duyệt, trong **duy nhất 1 `SaveChangesAsync()`** hệ thống tạo `Tenant` (kèm gói `Trial`/`Standard`), tạo `TenantInvitation` cho Admin đầu tiên, seed sẵn `Subject`/`Course` mẫu, đẩy email lời mời vào `OutboxMessages`, ghi `TenantSignupStatusHistory` & `AuditLog`, và cập nhật `TenantSignupRequest.Status = Approved` có bảo vệ `xmin` Optimistic Concurrency. Nếu 2 SuperAdmin bấm duyệt đồng thời, yêu cầu thứ 2 nhận `409 Conflict` và tuyệt đối không tạo 2 tenant trùng.
 - **Đánh đổi:** Người đại diện cần thêm 1 bước click xác thực email trước khi đơn vào hàng chờ; đổi lại hàng chờ SuperAdmin sạch rác và dữ liệu khởi tạo tenant luôn nhất quán tuyệt đối (ACID).
+
+## ADR-025: SaaS Plans, Entitlements, Narrow-Zone Locking, Platform Billing & Real AI Wrapper (GĐ 18)
+
+**Bối cảnh.** Để vận hành SaaS thương mại cho các trung tâm thật (Free Trial 7 ngày → Pro → Max), hệ thống cần tách bạch thu tiền nền tảng khỏi học phí từng trung tâm, xử lý trung tâm hết hạn một cách nhân văn (không mất dữ liệu, Admin vẫn nâng cấp và xuất dữ liệu được), và cung cấp trợ lý AI thật không bị khóa vào một nhà cung cấp LLM duy nhất.
+
+**Quyết định.**
+- **Catalog `Plans` + `IEntitlementService`:** Lưu hạn mức (`MaxUsers`, `MaxStorageBytes`, `AiMonthlyRequests`) và cờ tính năng (`FeaturesCsv`) trong DB PostgreSQL (`GET /api/v1/plans` là nguồn sự thật duy nhất cho cả Landing Page lẫn màn hình nâng cấp).
+- **Narrow-Zone `TenantStatus.Locked`:** Khi hết hạn dùng thử/gói cước, `TenantSignupLifecycleWorker` chuyển trạng thái sang `Locked` (không phải `Suspended`), chỉ thu hồi refresh token của non-Admin; `TenantLockEnforcementMiddleware` giữ quyền cho Admin trung tâm truy cập narrow zone (billing, entitlements, settings, auth, và `GET` export `/report/csv`, `/gradebook/csv`, `/ical`) trong suốt 30 ngày lưu giữ trước khi chuyển `Suspended`.
+- **Tách luồng thanh toán Platform (`SUB...`) vs Tenant (`VEX...`):** `PlatformSubscriptionInvoices` dùng mã `SUB...` + webhook `/api/v1/webhooks/sepay/platform` + partial unique `IdempotencyKey` (`PLAT-SEPAY-{id}`), bảo đảm không bao giờ đối soát nhầm với hóa đơn học phí.
+- **Multi-Provider AI Wrapper (`ConfigurableAiProvider`):** Đọc `AiOptions` động qua `IOptionsMonitor<AiOptions>` hỗ trợ cả `OpenAiCompatible` (OpenRouter/Groq/OpenAI/Ollama) và `Gemini` (header `x-goog-api-key`), giới hạn gói Max + 500 lượt/tháng theo `TenantAiUsages` (lỗi upstream không trừ quota).
+
+**Đánh đổi.** Quản lý thêm trạng thái `Locked` song song `Suspended` làm middleware phức tạp hơn một chút; đổi lại trải nghiệm gia hạn mượt và tránh rủi ro pháp lý khi khách muốn xuất dữ liệu CSV/iCal sau khi hết gói.
+
+## ADR-026: 11 Rate-Limit Policies, `UseForwardedHeaders`, Data Protection DB Key Ring & Lightweight Observability (GĐ 19)
+
+**Bối cảnh.** Ở mức vận hành thật sau reverse proxy (Render/Nginx) cho 50–100 người dùng: (1) thiếu `UseForwardedHeaders` khiến mọi request dùng chung 1 IP của proxy; (2) 144/154 endpoint chưa có rate limit và `UseRateLimiter()` chạy trước Auth nên không thể partition theo `userId`/`tenantId`; (3) `AddDataProtection()` mặc định lưu key trên ổ đĩa tạm của container khiến restart làm hỏng giải mã `SePayApiKeyEncrypted`; (4) cần chẩn đoán lỗi/request chậm/worker chết mà không dựng hạ tầng nặng (Prometheus/Grafana/Jaeger).
+
+**Quyết định.**
+- **Trusted-Proxy `UseForwardedHeaders`:** Đặt đầu pipeline, chỉ tin `KnownProxies`/`KnownNetworks` đã validate lúc khởi động (mặc định loopback; cờ opt-in `TrustAllProxies` chỉ dành cho PaaS proxy như Render). Chặn hoàn toàn giả mạo `X-Forwarded-For` từ nguồn không tin cậy.
+- **11 Rate-Limit Policies đặt SAU `UseAuthentication()` & `TenantResolutionMiddleware`:** Dùng đúng thuật toán theo đặc thù nghiệp vụ (Fixed Window cho `auth`/`registration`/`exam-start-submit`/`upload`/`webhook`, Sliding Window cho `public-form`/`ai`, Token Bucket cho `api-default`/`exam-autosave`/`live-monitor`, Concurrency Limiter cho `heavy-export`) + Outbound Token Bucket trong `OutboxEmailWorker` + test kiến trúc `RateLimitingArchitectureTests` fail CI nếu có endpoint nào bị bỏ sót.
+- **PostgreSQL Data Protection Key Ring:** `AddDataProtection().SetApplicationName("VinaExam").PersistKeysToDbContext<AppDbContext>()` (bảng `DataProtectionKeys`, migration additive) đảm bảo bí mật mã hóa sống sót qua container restart và chạy nhiều instance.
+- **Quan sát nhẹ & Nén phản hồi:** `CorrelationIdMiddleware` chuẩn hóa `X-Request-Id` nối thẳng vào Serilog `LogContext` + `ProblemDetails.traceId` + `AuditLogs`; `SlowQueryLoggingInterceptor` cảnh báo SQL chậm không lộ tham số; `WorkerHeartbeatHealthCheck` kiểm tra 5 worker trên `/health/ready` (ẩn chi tiết nếu thiếu `X-Diagnostics-Key`); `System.Diagnostics.Metrics` + `GET /api/v1/system/metrics`; Response Compression Brotli/Gzip (`EnableForHttps = false` mặc định chống BREACH); bảng mã lỗi ổn định `ErrorCodes` (`docs/ERROR-CODES.md`).
+
+**Đánh đổi.** Rate limiter in-memory (`System.Threading.RateLimiting`) hoạt động tối ưu cho mô hình 1 instance API (50–100 người dùng); khi scale lên nhiều instance sau này có thể đổi store sang Redis/distributed limiter mà giữ nguyên hoàn toàn 11 policy và attribute trên controller. Tương tự, `System.Diagnostics.Metrics` dễ gắn OpenTelemetry exporter sau này mà không sửa code nghiệp vụ.

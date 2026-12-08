@@ -22,7 +22,7 @@ public sealed class SmokeTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task HealthReady_WithRealSqlServer_ReturnsHealthy()
+    public async Task HealthReady_WithRealPostgreSql_ReturnsHealthy()
     {
         var response = await _client.GetAsync(new Uri("/health/ready", UriKind.Relative));
         var body = await response.Content.ReadAsStringAsync();

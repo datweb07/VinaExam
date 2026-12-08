@@ -66,6 +66,6 @@ Ai__Model=qwen2.5:7b
 
 ## 3. Kiểm soát quyền (Entitlement) & Hạn mức hàng tháng
 
-- **Quyền tính năng**: Toàn bộ endpoint `/api/v1/ai/generate-questions`, `/api/v1/ai/assist-grading`, `/api/v1/ai/study-plan` được kiểm tra ở backend qua `IEntitlementService.EnsureFeatureAsync(...)`. Trung tâm ở gói **Free** hoặc **Pro** sẽ nhận `403 Forbidden`.
+- **Quyền tính năng**: Toàn bộ endpoint sinh nội dung `/api/v1/ai/generate-questions`, `/api/v1/ai/assist-grading`, `/api/v1/ai/study-plan` được kiểm tra ở backend qua `IEntitlementService.EnsureFeatureAsync(...)` và chịu rate limit policy `ai` (`Sliding Window` theo `tenantId`). Trung tâm ở gói **Free** hoặc **Pro** sẽ nhận `403 Forbidden`. Ngoài ra, `GET /api/v1/ai/quota` trả trạng thái hạn mức tháng hiện tại cho mọi người dùng đã đăng nhập.
 - **Hạn mức tháng**: Gói **Max** có sẵn **500 lượt/tháng** (đếm theo bảng `TenantAiUsages` có chỉ mục `(TenantId, YearMonth, Succeeded)`). Các lượt lỗi (như upstream 429/500 hoặc chưa cấu hình `Ai__ApiKey`) vẫn được ghi log chẩn đoán nhưng **không trừ vào hạn mức thành công** của trung tâm.
 - **Bảo mật**: `Ai__ApiKey` không bao giờ được trả ra API response, không được ghi vào `AuditLog` hay exception message.

@@ -1,31 +1,37 @@
 # Kiến trúc hệ thống - VinaExam
 
-> Tài liệu mô tả kiến trúc tổng thể, sơ đồ dữ liệu (ERD) và các luồng kỹ thuật trọng tâm của VinaExam.
+> **English Summary:** High-level system architecture for **VinaExam** (.NET 8 Clean Architecture + PostgreSQL 16 / Npgsql 8 + React 18 / Vite / TypeScript / Tailwind). Covers Clean Architecture dependency rules enforced by NetArchTest, shared-DB multi-tenant isolation (`TenantId` + combined global query filters + interceptors across 48 `DbSet<T>` entities), optimistic concurrency via PostgreSQL `xmin`, append-only tuition & SaaS subscription ledgers with idempotent SePay webhooks, 5 hosted `BackgroundService` workers, SaaS entitlements & narrow-zone locking, real multi-provider AI wrapper, 11 rate-limiting policies across 155 endpoints, and lightweight operational observability.
 
 ---
 
 ## 1. Kiến trúc Clean Architecture & Luật phụ thuộc
 
-Phụ thuộc chỉ đi theo một chiều **từ ngoài vào trong** và được kiểm tra tự động trong CI bởi [`VinaExam.ArchitectureTests`](../tests/VinaExam.ArchitectureTests/LayerDependencyTests.cs).
+Phụ thuộc chỉ đi theo một chiều **từ ngoài vào trong** và được kiểm tra tự động trong CI bởi [`VinaExam.ArchitectureTests`](../tests/VinaExam.ArchitectureTests/LayerDependencyTests.cs) (`NetArchTest` + EF Core model reflection).
 
 ```mermaid
 flowchart LR
-    Web["React SPA + Nginx<br/>(web/)"] -->|"HTTP/JSON + JWT"| Api["VinaExam.Api<br/>Controllers, Auth Policies,<br/>Rate Limiting, Swagger, ProblemDetails"]
-    Api --> App["VinaExam.Application<br/>MediatR CQRS, ValidationBehavior,<br/>Interfaces (IAppDbContext, IVietQrService...)"]
-    Api -.->|"DI Wiring"| Infra["VinaExam.Infrastructure<br/>EF Core 8 + SQL Server,<br/>Interceptors, Background Worker,<br/>Storage / SePay / MailKit"]
+    Web["React 18 SPA + Nginx / Vercel<br/>(web/, CSP + i18n VI/EN)"] -->|"HTTP/JSON + JWT + X-Request-Id"| Api["VinaExam.Api<br/>25 Controllers (155 EP), ForwardedHeaders,<br/>11 Rate-Limit Policies, Compression, ProblemDetails"]
+    Api --> App["VinaExam.Application<br/>MediatR CQRS, FluentValidation,<br/>Manual LINQ Projections, VinaExamMetrics"]
+    Api -.->|"DI Wiring"| Infra["VinaExam.Infrastructure<br/>EF Core 8 + PostgreSQL 16 (Npgsql),<br/>3 Interceptors, 5 Background Workers,<br/>DataProtection Key Ring, Storage/SePay/AI/MailKit"]
     Infra --> App
-    App --> Domain["VinaExam.Domain<br/>Entities, Value Objects,<br/>ExamPaperGenerator, ExamGrader,<br/>ScheduleConflictDetector"]
-    Infra --> Sql[("SQL Server 2022")]
-    Infra --> Ext["External Adapters<br/>(Local/Cloudinary, VietQR/SePay, Mailpit/SMTP)"]
+    App --> Domain["VinaExam.Domain<br/>48 Entities, ErrorCodes,<br/>ExamPaperGenerator, ExamGrader,<br/>ScheduleConflictDetector"]
+    Infra --> Pg[("PostgreSQL 16<br/>(Supabase / Docker)")]
+    Infra --> Ext["External Adapters<br/>(Local/Cloudinary, VietQR/SePay,<br/>Mailpit/SMTP, OpenRouter/Groq/Gemini)"]
 ```
 
 ---
 
-## 2. Sơ đồ thực thể - quan hệ (ERD)
+## 2. Sơ đồ thực thể lõi (Core ERD — 48 `DbSet<T>` trong `AppDbContext`)
+
+Hệ thống hiện gồm **48 bảng**: **37 `ITenantEntity`** (cô lập cứng theo `TenantId`), **5 `IOptionalTenantEntity`** (`Users`, `RefreshTokens`, `PasswordResetTokens`, `AuditLogs`, `OutboxMessages`), và **6 bảng nền tảng toàn cục** (`Tenants`, `Plans`, `PlatformSubscriptionInvoices`, `TenantSignupRequests`, `TenantSignupStatusHistories`, `DataProtectionKeys`).
 
 ```mermaid
 erDiagram
-    Users ||--o{ RefreshTokens : "has sessions"
+    Tenants ||--o{ Users : "contains"
+    Plans ||--o{ Tenants : "governs quotas"
+    Tenants ||--o{ PlatformSubscriptionInvoices : "SaaS SUB..."
+    Tenants ||--o{ TenantAiUsages : "AI quota"
+    Users ||--o{ RefreshTokens : "rotating sessions"
     Users ||--o{ ParentStudentLinks : "parent / student"
     Users ||--o{ ExamAttempts : "takes"
     Users ||--o{ Enrollments : "enrolls"
@@ -38,11 +44,12 @@ erDiagram
     Questions ||--o{ QuestionOptions : "has options"
 
     Exams ||--o{ ExamMatrixRules : "defines"
-    Topics ||--o{ ExamMatrixRules : "targets"
+    Exams ||--o{ ExamAccommodations : "extra time/attempts"
     Exams ||--o{ ExamAttempts : "attempted in"
     ExamAttempts ||--o{ AttemptQuestions : "snapshots"
     ExamAttempts ||--o{ AttemptAnswers : "autosaves"
     ExamAttempts ||--o{ SuspiciousActivityLogs : "logs"
+    ExamAttempts ||--o{ GradeAppeals : "appeals"
 
     Courses ||--o{ ClassGroups : "instantiated as"
     ClassGroups ||--o{ ClassSessions : "scheduled"
@@ -50,47 +57,54 @@ erDiagram
     ClassGroups ||--o{ Enrollments : "has students"
     ClassSessions ||--o{ AttendanceRecords : "tracks"
     ClassGroups ||--o{ ProgressGrades : "grades"
+    ClassGroups ||--o{ Assignments : "assigns"
+    Assignments ||--o{ AssignmentSubmissions : "submitted"
 
     Invoices ||--o{ LedgerEntries : "append-only"
+    Invoices ||--o{ InvoiceInstallments : "installments"
+    Invoices ||--o{ RefundApprovalRequests : "2-step refunds"
 
     ExamAttempts {
         guid Id PK
+        guid TenantId FK
         guid ExamId FK
         guid StudentId FK
         int Seed
-        datetimeoffset StartedAt
-        datetimeoffset ExpiresAt
+        timestamptz StartedAt
+        timestamptz ExpiresAt
         string Status
-        guid ActiveSlot "Unique with (ExamId, StudentId)"
-        decimal Score
-        binary RowVersion "Optimistic Concurrency"
+        guid ActiveSlot "Unique with (TenantId, ExamId, StudentId)"
+        numeric Score
+        xid xmin "PostgreSQL Optimistic Concurrency"
     }
 
     Invoices {
         guid Id PK
-        string InvoiceCode UK
+        guid TenantId FK
+        string InvoiceCode "Unique per TenantId"
         guid StudentId FK
-        decimal OriginalAmount
-        decimal DiscountAmount
-        decimal PaidAmount
-        decimal RefundedAmount
+        numeric OriginalAmount
+        numeric DiscountAmount
+        numeric PaidAmount
+        numeric RefundedAmount
         string Status
-        binary RowVersion
+        xid xmin "PostgreSQL Optimistic Concurrency"
     }
 
     LedgerEntries {
         guid Id PK
+        guid TenantId FK
         guid InvoiceId FK
         string Type "Charge/Discount/Payment/Refund"
-        decimal Amount
-        decimal SignedAmount
-        string IdempotencyKey UK
+        numeric Amount
+        numeric SignedAmount
+        string IdempotencyKey "Unique per TenantId"
     }
 ```
 
 ---
 
-## 3. Luồng Nộp bài đồng thời (Idempotency + `RowVersion` + Auto-submit)
+## 3. Luồng Nộp bài đồng thời (Idempotency + PostgreSQL `xmin` + Auto-submit)
 
 Hàng trăm học sinh nộp bài cùng lúc, hoặc học sinh bấm nộp trùng thời điểm `AutoSubmitExpiredAttemptsWorker` quét hết giờ:
 
@@ -99,23 +113,23 @@ sequenceDiagram
     participant S1 as Student Request #1
     participant S2 as Student Request #2 / Worker
     participant API as SubmitAttemptHandler
-    participant DB as SQL Server (ExamAttempts)
+    participant DB as PostgreSQL 16 (ExamAttempts)
 
     par Concurrent Submit
         S1->>API: POST /api/v1/attempts/{id}/submit
         S2->>API: POST /api/v1/attempts/{id}/submit
     end
 
-    API->>DB: Load ExamAttempt (Status=InProgress, RowVersion=0x01)
-    API->>DB: Load ExamAttempt (Status=InProgress, RowVersion=0x01)
+    API->>DB: Load ExamAttempt (Status=InProgress, xmin=101)
+    API->>DB: Load ExamAttempt (Status=InProgress, xmin=101)
 
-    Note over API: Pure Domain Service ExamGrader<br/>computes score (incl. partial credit)
+    Note over API: Pure Domain Service ExamGrader<br/>computes score across 7 question types
 
-    API->>DB: UPDATE ExamAttempts SET Status=Submitted, ActiveSlot=Id<br/>WHERE Id=@id AND RowVersion=0x01
+    API->>DB: UPDATE ExamAttempts SET Status=Submitted, ActiveSlot=Id<br/>WHERE Id=@id AND xmin=101
     DB-->>API: 1 row affected (Request #1 WINS)
-    API-->>S1: 200 OK (AttemptResultDto)
+    API-->>S1: 200 OK (AttemptResultDto respecting ResultPolicy)
 
-    API->>DB: UPDATE ExamAttempts SET Status=Submitted, ActiveSlot=Id<br/>WHERE Id=@id AND RowVersion=0x01
+    API->>DB: UPDATE ExamAttempts SET Status=Submitted, ActiveSlot=Id<br/>WHERE Id=@id AND xmin=101
     DB-->>API: 0 rows affected -> DbUpdateConcurrencyException
     Note over API: ClearChangeTracker() & reload persisted result
     API->>DB: SELECT graded AttemptResultDto
@@ -125,29 +139,29 @@ sequenceDiagram
 
 ---
 
-## 4. Luồng Thanh toán VietQR & Webhook SePay (Idempotent + Append-only Ledger)
+## 4. Luồng Thanh toán VietQR & Webhook SePay (Tenant Học phí + Platform SaaS)
 
 ```mermaid
 sequenceDiagram
-    participant Student as Học viên / Phụ huynh
+    participant User as Học viên / Admin trung tâm
     participant API as VinaExam API
     participant Bank as Ngân hàng / SePay
-    participant DB as SQL Server (Invoices + LedgerEntries)
-    participant Mail as Email (Mailpit / SMTP)
+    participant DB as PostgreSQL 16
+    participant Outbox as OutboxEmailWorker
 
-    Student->>API: GET /api/v1/invoices/{id}
-    API-->>Student: InvoiceDetail + VietQR (nội dung CK = InvoiceCode)
-    Student->>Bank: Quét QR & chuyển khoản
+    User->>API: GET /api/v1/invoices/{id} (hoặc POST /platform-billing/checkout)
+    API-->>User: Invoice + VietQR (VEX... cho học phí | SUB... cho gói SaaS)
+    User->>Bank: Quét QR & chuyển khoản
 
-    Bank->>API: POST /api/v1/webhooks/sepay<br/>Header: Authorization: Apikey <secret>
-    Note over API: Constant-time API key verification<br/>Extract InvoiceCode via InvoiceCodeParser
-    API->>DB: Check IdempotencyKey = "SEPAY-<RefCode>"
+    Bank->>API: POST /api/v1/webhooks/sepay/{tenantSlug} (hoặc /sepay/platform)<br/>Header: Authorization: Apikey <secret>
+    Note over API: Rate limit (webhook) + Constant-time FixedTimeEquals<br/>Giải mã SePayApiKeyEncrypted qua DataProtection DB key ring
+    API->>DB: Check IdempotencyKey (Tenant: SEPAY-<Ref> | Platform: PLAT-SEPAY-<Ref>)
     alt Lần đầu nhận giao dịch
-        API->>DB: BEGIN TX -> INSERT LedgerEntry (Payment, -Amount)<br/>UPDATE Invoice (PaidAmount, Status) -> COMMIT
+        API->>DB: INSERT LedgerEntry / UPDATE Invoice + Unlock Tenant (nếu SUB)
         DB-->>API: OK
-        API->>Mail: Send receipt email (best-effort)
+        API->>Outbox: Enqueue receipt email (Platform) / send receipt
         API-->>Bank: 200 OK (Processed=true)
-    else Webhook gửi trùng (hoặc đồng thời va UNIQUE INDEX)
+    else Webhook gửi trùng
         DB-->>API: Already exists / Unique violation
         API-->>Bank: 200 OK (AlreadyProcessed=true, Idempotent)
     end
@@ -155,49 +169,51 @@ sequenceDiagram
 
 ---
 
-## 5. Bảo mật cơ bản (OWASP Top 10 Checklist)
+## 5. Bảo mật thực dụng (OWASP Top 10 Checklist)
 
 | Hạng mục | Biện pháp đã triển khai trong VinaExam |
 | --- | --- |
-| **Broken Access Control (A01)** | Role-based policies (`AdminOnly`, `TeacherOrAdmin`, `StudentOnly`, `ParentOnly`) + `ResourceOwnerAuthorizationHandler` kiểm tra quyền sở hữu tài nguyên (GV chỉ sửa câu hỏi/lớp của mình, PH chỉ xem con mình). |
-| **Cryptographic Failures (A02)** | Mật khẩu băm bằng PBKDF2-HMAC-SHA512 (`PasswordHasher<User>`), Refresh token chỉ lưu **SHA-256 hash**, so sánh webhook API key bằng `CryptographicOperations.FixedTimeEquals`. |
-| **Injection (A03)** | Toàn bộ truy vấn dùng EF Core LINQ parameterized queries (không nối chuỗi SQL). |
-| **Auth & Session (A07)** | JWT ngắn hạn + Refresh Token Rotation + **Family Reuse Detection** + Account Lockout (5 lần sai) + Rate Limiting theo IP trên `/auth/login`, `/auth/refresh`. |
-| **Security Misconfiguration (A05)** | Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), `ProblemDetails` không lộ stack trace, Docker chạy non-root user (`UID 1654`) trên ảnh chiseled không shell, Swagger tắt mặc định ở Production. |
-| **Logging & Monitoring (A09)** | Serilog structured logging kèm `traceId`, bảng `AuditLogs` ghi nhận trước/sau thao tác nhạy cảm và tự động che `[AuditMasked]` (không bao giờ lộ `PasswordHash`). |
-
-
----
-
-## 6. Mở rộng Kiến trúc Giai đoạn 9–16
-
-- **Frontend Production Architecture (`web/`):** Design System CSS variables (Light/Dark) + Radix UI primitives + `react-i18next` định tuyến `/:lang/...` (`/vi/...`, `/en/...`) + `React.lazy` route code-splitting + Focus Mode cho màn hình làm bài. Toàn bộ secret được giữ tuyệt đối ở backend (`.env` gốc).
-- **Strategy Grading & Psychometrics:** 7 loại câu hỏi (`IQuestionGradingStrategy`), chấm tay tự luận + phúc khảo có `AuditLog`, chống gian lận có trọng số (`SuspicionScore`), và `ItemAnalysisCalculator` (độ khó $p$, độ phân biệt $D$ theo nhóm 27%).
-- **LMS Learning & Gradebook:** Thông báo lớp, Tài liệu theo chương, Bài tập + nộp bài/chấm điểm, Sổ điểm tổng hợp tính theo trọng số (`GradebookCalculator`), Waitlist và xuất lịch RFC 5545 `.ics`.
-- **Financial & Platform Reliability:** Kế hoạch trả góp exact-sum (`InvoiceInstallment`), `OverdueInvoiceReminderWorker` (nhắc hạn quá hạn idempotent), `OutboxEmailWorker` (Transactional Outbox), quy trình duyệt hoàn tiền hai bước vẫn bảo toàn `LedgerEntries` append-only, và công cụ Admin khôi phục bản ghi soft-delete.
-
+| **Broken Access Control (A01)** | 5 Role policies (`SuperAdminOnly`, `AdminOnly`, `TeacherOrAdmin`, `StudentOnly`, `ParentOnly`) + `ResourceOwnerAuthorizationHandler` + kiểm soát `ResultPolicy`/`ShowCorrectAnswers` trên kết quả thi + cô lập multi-tenant bắt buộc bởi `TenancyArchitectureTests` và `TenantSaveChangesInterceptor`. |
+| **Cryptographic Failures (A02)** | Mật khẩu băm bằng PBKDF2-HMAC-SHA512 (`PasswordHasher<User>`), Refresh/Reset/Verify token chỉ lưu **SHA-256 hash**, so sánh API key & Diagnostics key bằng `CryptographicOperations.FixedTimeEquals`, bí mật SePay từng trung tâm mã hóa bằng ASP.NET Core Data Protection với key ring lưu trên PostgreSQL (`DataProtectionKeys`). |
+| **Injection (A03)** | Toàn bộ truy vấn dùng EF Core LINQ parameterized queries (0 raw SQL nối chuỗi); Correlation ID `X-Request-Id` validate nghiêm ngặt `[A-Za-z0-9._-]` ≤ 64 ký tự chống log/header injection. |
+| **Auth & Abuse Protection (A07)** | JWT ngắn hạn + Refresh Token Rotation + **Family Reuse Detection** + Account Lockout (5 lần sai) + **`UseForwardedHeaders`** (chỉ tin proxy cấu hình) + **11 policy Rate Limiting** bảo vệ 155/155 endpoint (kèm `RateLimitingArchitectureTests` fail CI nếu quên). |
+| **Security Misconfiguration (A05)** | Security headers trên API lẫn SPA (`vercel.json` / `nginx.conf` có CSP, HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`), `ProblemDetails` chuẩn hóa mã lỗi [`docs/ERROR-CODES.md`](ERROR-CODES.md) không lộ stack trace, Docker API chạy non-root (`UID 1654`) trên ảnh chiseled không shell, Swagger tắt ở Production, `/health/ready` ẩn chi tiết nội bộ nếu thiếu `X-Diagnostics-Key`. |
+| **Logging & Monitoring (A09)** | Correlation ID `X-Request-Id` đồng bộ qua Response Header + Serilog `LogContext` + `ProblemDetails.traceId` + `AuditLogs`; cảnh báo request chậm (`>= 500ms`) và SQL chậm (`>= 200ms`, không log tham số); `WorkerHeartbeatHealthCheck` theo dõi 5 background worker; `System.Diagnostics.Metrics` + endpoint bảo vệ `GET /api/v1/system/metrics`; `[AuditMasked]` che trường nhạy cảm. |
 
 ---
 
-## 6. Kiến trúc Multi-Tenant & Luồng Xác định Tenant (GĐ 17a–17d)
+## 6. Mở rộng Nghiệp vụ (GĐ 9–16)
+
+- **Frontend Production (`web/`):** Design System CSS variables (Light/Dark) + Radix UI primitives + `react-i18next` (`/:lang/...` và `/t/:tenantSlug/:lang/...`) + `React.lazy` code-splitting + `ErrorBoundary` + hiển thị `X-Request-Id` và xử lý 429/409/412 thân thiện + Focus Mode cho phòng thi.
+- **Strategy Grading & Psychometrics:** 7 loại câu hỏi (`IQuestionGradingStrategy`), chấm tay tự luận + phúc khảo có `AuditLog`, điểm nghi ngờ có trọng số (`SuspicionScore`), và `ItemAnalysisCalculator` (độ khó $p$, độ phân biệt $D$ theo nhóm 27%).
+- **LMS Learning & Gradebook:** Thông báo lớp, Tài liệu theo chương, Bài tập + nộp/chấm, Sổ điểm tổng hợp theo trọng số (`GradebookCalculator`), Waitlist và xuất lịch RFC 5545 `.ics`.
+- **Financial & Background Workers (5 workers):** `AutoSubmitExpiredAttemptsWorker`, `OutboxEmailWorker` (có token bucket chiều đi bảo vệ quota SMTP), `OverdueInvoiceReminderWorker`, `ExpiredRegistrationCleanupWorker`, `TenantSignupLifecycleWorker`.
+
+---
+
+## 7. Kiến trúc Multi-Tenant & Luồng Xác định Tenant (GĐ 17a–17d)
 
 ```mermaid
 flowchart TD
-    Req["HTTP Request"] --> Auth["JwtBearer Authentication"]
+    Req["HTTP Request"] --> FH["UseForwardedHeaders + CorrelationId"]
+    FH --> Auth["JwtBearer Authentication"]
     Auth --> TRM["TenantResolutionMiddleware"]
-    TRM -->|"Authenticated (Tenant User)"| JWT["Lấy tenant_id từ JWT Claim<br/>Chặn 403 nếu X-Tenant-Slug lệch"]
+    TRM -->|"Authenticated (Tenant User)"| JWT["Lấy tenant_id từ JWT Claim<br/>Chặn 403 TENANT_CONTEXT_MISMATCH nếu X-Tenant-Slug lệch"]
     TRM -->|"Authenticated (SuperAdmin)"| SA["Platform Scope (TenantId = null)<br/>Chỉ bypass qua BeginBypassScope()"]
     TRM -->|"Anonymous (Login/Register/Webhook)"| Anon["Resolve slug: Route -> X-Tenant-Slug -> Subdomain -> default"]
-    JWT --> TC["Scoped ITenantContext"]
-    SA --> TC
-    Anon --> TC
-    TC --> EF["AppDbContext Global Query Filter<br/>!IsDeleted AND (Bypass OR TenantId == CurrentTenantId)"]
-    TC --> Int["TenantSaveChangesInterceptor<br/>Auto-stamp TenantId & Block Cross-Tenant Writes"]
+    JWT --> RL["UseRateLimiter (11 policies: userId/tenantId/IP/slug)"]
+    SA --> RL
+    Anon --> RL
+    RL --> Lock["TenantLockEnforcementMiddleware<br/>(Suspended -> 403; Locked -> Admin Narrow Zone)"]
+    Lock --> EF["AppDbContext Global Query Filter<br/>!IsDeleted AND (Bypass OR TenantId == CurrentTenantId)"]
+    Lock --> Int["TenantSaveChangesInterceptor<br/>Auto-stamp TenantId & Block Cross-Tenant Writes/Reassign"]
     EF --> PG[("PostgreSQL 16<br/>Composite Indexes: (TenantId, ...)")]
     Int --> PG
 ```
 
-## 7. Máy trạng thái Tài khoản & Tự đăng ký (`AccountStatus`)
+---
+
+## 8. Máy trạng thái Tài khoản (`AccountStatus`) & Đăng ký Trung tâm (`TenantSignupRequest`)
 
 ```mermaid
 stateDiagram-v2
@@ -212,21 +228,21 @@ stateDiagram-v2
     Suspended --> Active: Admin mở khóa
 ```
 
-
-## 8. Máy trạng thái Đăng ký Trung tâm (`TenantSignupRequest` - Mục 2b)
-
 ```mermaid
 stateDiagram-v2
     [*] --> PendingEmailVerification: Trung tâm nộp form công khai (/signup)
-    PendingEmailVerification --> Expired: Quá hạn xác thực (24h token / PendingExpiryDays)
+    PendingEmailVerification --> Expired: Quá hạn xác thực (PendingExpiryDays)
     PendingEmailVerification --> PendingApproval: Xác thực email (AutoApprove = false)
     PendingEmailVerification --> Approved: Xác thực email (AutoApprove = true -> gói Trial)
     PendingApproval --> Approved: SuperAdmin duyệt (1 transaction: Tenant + Admin Invite + Seed mẫu)
     PendingApproval --> Rejected: SuperAdmin từ chối (bắt buộc lý do, cho phép đăng ký lại)
 ```
 
+---
 
-## Phase 18: SaaS Commercialization, Platform Billing & Real AI Wrapper
-- **Entitlements & Narrow-Zone Locking**: `IEntitlementService` resolves active plan quotas and feature flags from global `Plans` + `Tenants`. `TenantLockEnforcementMiddleware` blocks `Suspended` tenants (`TENANT_SUSPENDED`) and confines `Locked` tenants to Center Admins inside an explicit narrow zone (`/auth`, `/tenants/entitlements`, `/tenants/settings`, `/plans`, `/platform-billing`, and CSV/iCal exports).
-- **Platform SaaS Billing (`PlatformSubscriptionInvoices`)**: Separate from tenant tuition (`VEX...`), platform subscription invoices use `SUB...` transfer codes, generate VietQR payloads strictly from `PlatformBillingOptions`, reconcile idempotently via `POST /api/v1/webhooks/sepay/platform` (constant-time `Apikey` verification + unique partial index on `IdempotencyKey`), and automatically unlock/extend tenant plans.
-- **Multi-Provider Real AI Wrapper (`ConfigurableAiProvider`)**: Reads `AiOptions` via `IOptionsMonitor<AiOptions>` supporting both `OpenAiCompatible` (`/chat/completions`) and `Gemini` (`:generateContent` with `x-goog-api-key` header). Every AI endpoint enforces Max-plan feature entitlements and monthly quotas tracked in tenant-scoped `TenantAiUsages`.
+## 9. SaaS Thương mại hóa, Platform Billing, AI Wrapper & Nền tảng Vận hành (GĐ 18–19)
+
+- **Entitlements & Narrow-Zone Locking:** `IEntitlementService` giải mã hạn mức và cờ tính năng từ bảng `Plans` + `Tenants`. `TenantLockEnforcementMiddleware` chặn tenant `Suspended` (`TENANT_SUSPENDED`) và giới hạn tenant `Locked` chỉ cho phép Admin trung tâm truy cập narrow zone (`/api/v1/auth/`, `/api/v1/tenants/entitlements`, `/api/v1/tenants/public/`, `/api/v1/tenants/settings`, `/api/v1/plans`, `/api/v1/platform-billing`, cùng `GET` export `/report/csv`, `/gradebook/csv`, `/ical`).
+- **Platform SaaS Billing (`PlatformSubscriptionInvoices`):** Tách biệt khỏi học phí (`VEX...`), dùng mã `SUB...`, sinh VietQR từ `PlatformBillingOptions`, đối soát idempotent tại `POST /api/v1/webhooks/sepay/platform`, tự động mở khóa và gia hạn gói.
+- **Multi-Provider Real AI Wrapper (`ConfigurableAiProvider`):** Đọc `AiOptions` động qua `IOptionsMonitor<AiOptions>`, hỗ trợ `OpenAiCompatible` (`/chat/completions`) và `Gemini` (`:generateContent` với header `x-goog-api-key`), giới hạn gói Max + 500 lượt/tháng theo `TenantAiUsages` + rate limit policy `ai`.
+- **Nền tảng Vận hành GĐ 19:** `UseForwardedHeaders`, 11 rate-limit policies ([`RATE-LIMITING.md`](RATE-LIMITING.md)), Correlation ID `X-Request-Id`, `SlowQueryLoggingInterceptor`, `WorkerHeartbeatHealthCheck`, `VinaExamMetrics` (`GET /api/v1/system/metrics`), Response Compression (Brotli/Gzip), bảng mã lỗi chuẩn ([`ERROR-CODES.md`](ERROR-CODES.md)), và Data Protection key ring lưu trên PostgreSQL.

@@ -1,3 +1,6 @@
+> [!NOTE]
+> **[Archived / Historical Snapshot]** Đây là báo cáo khảo sát tiền triển khai Multi-Tenant trước GĐ 17a. Kiến trúc Multi-Tenant & SaaS đã hoàn tất ở GĐ 17–18; để xem hiện trạng cập nhật nhất, vui lòng đọc [`docs/AUDIT-V2.md`](AUDIT-V2.md).
+
 # Khảo Sát Chuyển Đổi Multi-Tenant & Onboarding (Bước 0)
 
 > **Trạng thái:** Khảo sát tiền triển khai - **chưa chỉnh sửa mã nguồn**.

@@ -1,3 +1,6 @@
+> [!NOTE]
+> **[Archived / Historical Snapshot]** Đây là báo cáo khảo sát sau Giai đoạn 8 (thời điểm hệ thống còn chạy SQL Server, 13 controller, 9 trang). Để xem hiện trạng chính xác sau GĐ 18–19 (PostgreSQL 16, Multi-Tenant, 25 controller, 32 trang), vui lòng đọc [`docs/AUDIT-V2.md`](AUDIT-V2.md).
+
 # Báo cáo Khảo sát Hiện trạng Hệ thống (Audit Report)
 
 > **English Summary:** Full baseline audit of the **VinaExam / EduFlow** codebase (ASP.NET Core 8 Clean Architecture + SQL Server + React/Vite/TS/Tailwind) after Phases 1–8. Covers existing frontend screens, backend API endpoints, domain entities, production-blocking mock UI to remove, i18n (`/vi/...`, `/en/...`) readiness, UI/UX gaps, half-implemented features (backend-only vs UI), and the proposed Phase 9–16 execution order.

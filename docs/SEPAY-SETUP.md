@@ -45,7 +45,7 @@ Nếu bỏ trống bất kỳ trường nào trong `PlatformBilling__*`, hệ th
      ```
    - **Content-Type**: `application/json`.
 3. Với mỗi trung tâm muốn thu học phí trực tiếp:
-   - Quản trị viên trung tâm vào **Thương hiệu & Thanh toán** (`/t/{slug}/vi/admin/settings`), nhập `VietQR Bank Code`, `Số tài khoản`, `Tên chủ TK` và `SePay API Key` riêng của trung tâm (được mã hóa bằng ASP.NET Core DataProtection trong DB).
+   - Quản trị viên trung tâm vào **Thương hiệu & Thanh toán** (`/vi/admin/settings`), nhập `VietQR Bank Code`, `Số tài khoản`, `Tên chủ TK` và `SePay API Key` riêng của trung tâm (được mã hóa bằng ASP.NET Core DataProtection với key ring lưu trên PostgreSQL).
    - Trên SePay của trung tâm, trỏ webhook về `https://<api-domain>/api/v1/webhooks/sepay/{tenantSlug}`.
 
 ---
@@ -67,7 +67,8 @@ Nếu bỏ trống bất kỳ trường nào trong `PlatformBilling__*`, hệ th
 2. Giả lập SePay gọi webhook:
 
 ```bash
-curl -X POST http://localhost:5000/api/v1/webhooks/sepay/platform \
+# Local dotnet run dùng cổng 5080; Docker Compose dùng cổng 8080:
+curl -X POST http://localhost:8080/api/v1/webhooks/sepay/platform \
   -H "Content-Type: application/json" \
   -H "Authorization: Apikey <PlatformBilling__SePayApiKey>" \
   -d '{

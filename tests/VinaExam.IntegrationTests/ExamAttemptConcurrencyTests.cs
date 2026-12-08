@@ -79,7 +79,7 @@ public sealed class ExamAttemptConcurrencyTests(ApiFactory factory)
             flagResp.StatusCode.Should().Be(HttpStatusCode.OK);
         }
 
-        // 5. Fire 10 parallel Submit requests -> RowVersion optimistic concurrency + idempotency:
+        // 5. Fire 10 parallel Submit requests -> PostgreSQL xmin optimistic concurrency + idempotency:
         //    every request succeeds with HTTP 200 and identical score, zero 500s.
         var submitTasks = Enumerable.Range(0, 10)
             .Select(_ => student.PostAsync(new Uri($"/api/v1/attempts/{paper.AttemptId}/submit", UriKind.Relative), null))
