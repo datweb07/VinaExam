@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
 
 namespace VinaExam.IntegrationTests.Infrastructure;
@@ -18,6 +20,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         .Build();
 
     public string ConnectionString { get; private set; } = string.Empty;
+
+    public SqlCommandCounterInterceptor SqlCounter { get; } = new();
+
+    public SqlCaptureScope BeginSqlCapture()
+    {
+        Server.PreserveExecutionContext = true;
+        return SqlCounter.BeginCapture();
+    }
 
     public async Task InitializeAsync()
     {
@@ -49,6 +59,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RateLimiting:LiveMonitorTokenLimit", "1000");
         builder.UseSetting("Billing:SePayApiKey", "Integration-Test-SePay-Key");
         builder.UseSetting("Email:Provider", "Fake");
+
+        builder.ConfigureServices(services =>
+        {
+            services.AddSingleton(SqlCounter);
+            services.AddSingleton<IInterceptor>(SqlCounter);
+        });
     }
 
     async Task IAsyncLifetime.DisposeAsync()

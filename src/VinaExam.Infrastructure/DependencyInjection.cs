@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -121,6 +122,7 @@ public static class DependencyInjection
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddScoped<AuditableEntityInterceptor>();
         services.AddScoped<TenantSaveChangesInterceptor>();
+        services.AddScoped<CacheInvalidationSaveChangesInterceptor>();
         services.AddScoped<SlowQueryLoggingInterceptor>();
         services.AddScoped<DevDataSeeder>();
 
@@ -149,7 +151,9 @@ public static class DependencyInjection
             options.AddInterceptors(
                 serviceProvider.GetRequiredService<AuditableEntityInterceptor>(),
                 serviceProvider.GetRequiredService<TenantSaveChangesInterceptor>(),
+                serviceProvider.GetRequiredService<CacheInvalidationSaveChangesInterceptor>(),
                 serviceProvider.GetRequiredService<SlowQueryLoggingInterceptor>());
+            options.AddInterceptors(serviceProvider.GetServices<IInterceptor>());
             options.EnableSensitiveDataLogging(dbOptions.EnableSensitiveDataLogging);
         });
 
