@@ -1,6 +1,6 @@
 # Chiến Lược Rate Limiting & Reverse Proxy Real IP (`UseForwardedHeaders`)
 
-> **English Summary:** Complete specification of VinaExam's 11 ASP.NET Core rate-limiting policies (Fixed Window, Sliding Window, Token Bucket, and Concurrency Limiter) protecting **155 / 155 API endpoints across all 25 controllers**, backed by trusted-proxy `UseForwardedHeaders` resolution, an RFC 7807 `429 Too Many Requests` + `Retry-After` contract, structured logging + `System.Diagnostics.Metrics` counters, an outbound SMTP token bucket in `OutboxEmailWorker`, and an automated CI reflection guardrail (`RateLimitingArchitectureTests`).
+> **English Summary:** Complete specification of VinaExam's 11 ASP.NET Core rate-limiting policies (Fixed Window, Sliding Window, Token Bucket, and Concurrency Limiter) protecting **156 / 156 API endpoints across all 25 controllers**, backed by trusted-proxy `UseForwardedHeaders` resolution, an RFC 7807 `429 Too Many Requests` + `Retry-After` contract, structured logging + `System.Diagnostics.Metrics` counters, an outbound SMTP token bucket in `OutboxEmailWorker`, and an automated CI reflection guardrail (`RateLimitingArchitectureTests`).
 
 ---
 
@@ -55,7 +55,7 @@ Toàn bộ cấu hình nằm trong section `RateLimiting` ([RateLimitSettings.cs
 
 ---
 
-## 3. Ánh Xạ Đầy Đủ Toàn Bộ 155 Endpoint ↔ Policy (25 Controllers)
+## 3. Ánh Xạ Đầy Đủ Toàn Bộ 156 Endpoint ↔ Policy (25 Controllers)
 
 Mọi endpoint mới thêm trong tương lai **bắt buộc** có `[EnableRateLimiting]` (ở cấp action hoặc controller) hoặc `[DisableRateLimiting]` tường minh — nếu quên, test kiến trúc [`RateLimitingArchitectureTests`](../tests/VinaExam.ArchitectureTests/RateLimitingArchitectureTests.cs) sẽ **làm đỏ CI ngay lập tức**.
 
@@ -70,7 +70,7 @@ Mọi endpoint mới thêm trong tương lai **bắt buộc** có `[EnableRateLi
 | `CoursesController` (`/api/v1`) | 4 | `api-default` | — |
 | `ExamsController` (`/api/v1/exams`) | 12 | `api-default` | `GET {id}/report/csv` → **`heavy-export`** (11 endpoint còn lại giữ `api-default`) |
 | `GradingController` (`/api/v1`) | 7 | `api-default` | — |
-| `InvoicesController` (`/api/v1/invoices`) | 12 | `api-default` | `GET financial-summary` → **`heavy-export`** (11 endpoint còn lại giữ `api-default`) |
+| `InvoicesController` (`/api/v1/invoices`) | 13 | `api-default` | `GET financial-summary` → **`heavy-export`** (12 endpoint còn lại kể cả `GET ledger` giữ `api-default`) |
 | `LmsLearningController` (`/api/v1`) | 14 | `api-default` | `GET classes/{classId}/gradebook/csv`, `GET sessions/ical` → **`heavy-export`** (12 endpoint còn lại giữ `api-default`) |
 | `NotificationsController` (`/api/v1/notifications`) | 5 | `api-default` | — |
 | `OnboardingController` (`/api/v1/onboarding`) | 10 | `api-default` | `POST invitations/accept` → **`registration`** (9 endpoint còn lại giữ `api-default`) |
@@ -86,9 +86,9 @@ Mọi endpoint mới thêm trong tương lai **bắt buộc** có `[EnableRateLi
 | `TenantSignupController` (`/api/v1/signup`) | 3 | *(per-action)* | `POST /` → **`registration`**; `POST verify-email`, `POST resend-verification` → **`public-form`** |
 | `UsersController` (`/api/v1/users`) | 6 | `api-default` | `POST import` → **`heavy-export`** (5 endpoint còn lại giữ `api-default`) |
 | `WebhooksController` (`/api/v1/webhooks`) | 3 | **`webhook`** | `POST sepay`, `POST sepay/platform`, `POST sepay/{tenantSlug}` → **`webhook`** |
-| **Tổng cộng** | **155** | | **155 / 155 endpoint được bảo vệ** *(endpoints hạ tầng `/health/live`, `/health/ready`, `/swagger` không áp rate limit để probe orchestrator không bị chặn)* |
+| **Tổng cộng** | **156** | | **156 / 156 endpoint được bảo vệ** *(endpoints hạ tầng `/health/live`, `/health/ready`, `/swagger` không áp rate limit để probe orchestrator không bị chặn)* |
 
-> **Phân bổ tổng theo policy hiện tại:** `api-default`: **124**, `heavy-export`: **6**, `auth`: **5**, `public-form`: **5**, `registration`: **3**, `ai`: **3**, `webhook`: **3**, `exam-start-submit`: **2**, `exam-autosave`: **2**, `upload`: **2**, `live-monitor`: **đã đăng ký & test, sẵn sàng gắn vào GĐ 22** *(tổng = **155** action trên 25 controllers)*.
+> **Phân bổ tổng theo policy hiện tại:** `api-default`: **125**, `heavy-export`: **6**, `auth`: **5**, `public-form`: **5**, `registration`: **3**, `ai`: **3**, `webhook`: **3**, `exam-start-submit`: **2**, `exam-autosave`: **2**, `upload`: **2**, `live-monitor`: **đã đăng ký & test, sẵn sàng gắn vào GĐ 22** *(tổng = **156** action trên 25 controllers)*.
 
 ---
 

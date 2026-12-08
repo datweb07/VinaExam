@@ -1,0 +1,5 @@
+services:
+  api:
+    environment:
+      RateLimiting__Enabled: "false"
+      Email__Provider: "Fake"

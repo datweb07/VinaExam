@@ -80,7 +80,7 @@ VinaExam chạy hoàn toàn trên **PostgreSQL 16 (Npgsql 8.0.11)**. Khi triển
 
 | Mục đích | Cổng Supabase | Chế độ Supavisor | Lưu ý cấu hình Npgsql |
 | --- | :---: | --- | --- |
-| **Runtime API (`ConnectionStrings__Database`)** | **`6543`** | **Transaction Pooling** | Bắt buộc thêm `No Reset On Close=true;Max Auto Prepare=0;SSL Mode=Require;Maximum Pool Size=20;Connection Idle Lifetime=60` (tránh gửi `DISCARD ALL` & prepared statement lỗi qua transaction pooler; giữ `Maximum Pool Size` ở mức 15–20 cho 1 instance Render để 5 background worker + HTTP request không làm cạn kết nối). |
+| **Runtime API (`ConnectionStrings__Database`)** | **`6543`** | **Transaction Pooling** | Bắt buộc bật `Database__UseTransactionPooler=true` (code tự áp `No Reset On Close=true;Max Auto Prepare=0`) kết hợp `Database__MaxPoolSize=25` và `Database__ConnectionIdleLifetimeSeconds=60` (hoặc ghi trực tiếp trong connection string; giữ pool ở mức 15–25 cho 1 instance Render để 5 background worker + HTTP request không làm cạn kết nối như mặc định 100 của Npgsql). |
 | **Migration (`efbundle` / `dotnet ef`)** | **`5432`** | **Direct hoặc Session Pooling** | EF Core migration sử dụng `pg_advisory_lock` ở mức **session**, sẽ lỗi nếu chạy qua cổng Transaction Pooler `6543`. Luôn dùng cổng `5432` khi chạy `efbundle` hoặc `pg_dump`. |
 
 **Mẫu connection string runtime cho Supabase Transaction Pooler (Render):**
