@@ -6,7 +6,11 @@ on:
     paths-ignore:
       - '**.md'
       - 'docs/**'
-  # pull_request:
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   workflow_dispatch:
 
 permissions:
@@ -47,7 +51,7 @@ jobs:
       - name: Build (warnings as errors)
         run: dotnet build VinaExam.sln --no-restore -c Release
 
-      # Integration tests start SQL Server 2022 via Testcontainers (Docker is preinstalled on ubuntu runners).
+      # Integration tests start PostgreSQL 16 via Testcontainers (Docker is preinstalled on ubuntu runners).
       - name: Test
         run: >
           dotnet test VinaExam.sln --no-build -c Release
@@ -90,8 +94,10 @@ jobs:
 
       - name: Validate compose files (dev + prod)
         env:
-          MSSQL_SA_PASSWORD: Ci@Validate123
-          DB_CONNECTION_STRING: Server=sqlserver;Database=VinaExam;User Id=ci;Password=ci
+          POSTGRES_DB: vinaexam
+          POSTGRES_USER: vinaexam
+          POSTGRES_PASSWORD: Ci@Validate123
+          DB_CONNECTION_STRING: Host=postgres;Port=5432;Database=vinaexam;Username=ci;Password=ci
           JWT_SECRET_KEY: Ci-Validate-Only-Secret-Key-At-Least-32-Chars!
           CORS_ALLOWED_ORIGIN: https://example.com
         run: |

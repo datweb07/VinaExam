@@ -6,15 +6,16 @@
 # Migrations are NOT applied on startup in Production - run the migration bundle first (docs/DEPLOYMENT.md).
 
 services:
-  sqlserver:
+  postgres:
     environment:
-      MSSQL_PID: ${MSSQL_PID:-Express}
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-vinaexam}
+      POSTGRES_USER: ${POSTGRES_USER:-vinaexam}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     # No published port: the database is only reachable on the internal compose network.
     deploy:
       resources:
         limits:
-          memory: 2g
+          memory: 1g
 
   api:
     image: ${API_IMAGE:-vinaexam-api}:${API_IMAGE_TAG:-latest}
@@ -26,6 +27,37 @@ services:
       Jwt__Audience: ${JWT_AUDIENCE:-VinaExam.Client}
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:?CORS_ALLOWED_ORIGIN is required}
       Swagger__Enabled: ${SWAGGER_ENABLED:-false}
+      Storage__Provider: ${Storage__Provider:-Local}
+      Storage__CloudinaryCloudName: ${Storage__CloudinaryCloudName:-}
+      Storage__CloudinaryApiKey: ${Storage__CloudinaryApiKey:-}
+      Storage__CloudinaryApiSecret: ${Storage__CloudinaryApiSecret:-}
+      Email__Provider: ${Email__Provider:-Fake}
+      Email__Host: ${Email__Host:-}
+      Email__Port: ${Email__Port:-587}
+      Email__UseSsl: ${Email__UseSsl:-true}
+      Email__Username: ${Email__Username:-}
+      Email__Password: ${Email__Password:-}
+      Email__FromEmail: ${Email__FromEmail:-no-reply@vinaexam.vn}
+      Email__FromName: ${Email__FromName:-VinaExam}
+      Billing__VietQrProvider: ${Billing__VietQrProvider:-VietQr}
+      Billing__BankCode: ${Billing__BankCode:-MB}
+      Billing__AccountNumber: ${Billing__AccountNumber:-}
+      Billing__AccountName: ${Billing__AccountName:-VINAEXAM EDUCATION}
+      Billing__QrTemplate: ${Billing__QrTemplate:-compact2}
+      Billing__SePayApiKey: ${Billing__SePayApiKey:-}
+      PlatformBilling__BankCode: ${PlatformBilling__BankCode:-}
+      PlatformBilling__AccountNumber: ${PlatformBilling__AccountNumber:-}
+      PlatformBilling__AccountName: ${PlatformBilling__AccountName:-}
+      PlatformBilling__QrTemplate: ${PlatformBilling__QrTemplate:-}
+      PlatformBilling__SePayApiKey: ${PlatformBilling__SePayApiKey:-}
+      TenantSignup__PublicBaseUrl: ${TenantSignup__PublicBaseUrl:-}
+      TenantSignup__TrialDays: ${TenantSignup__TrialDays:-7}
+      TenantSignup__GracePeriodDays: ${TenantSignup__GracePeriodDays:-7}
+      TenantSignup__DataRetentionDays: ${TenantSignup__DataRetentionDays:-30}
+      Ai__Provider: ${Ai__Provider:-OpenAiCompatible}
+      Ai__BaseUrl: ${Ai__BaseUrl:-https://openrouter.ai/api/v1}
+      Ai__ApiKey: ${Ai__ApiKey:-}
+      Ai__Model: ${Ai__Model:-meta-llama/llama-3.3-70b-instruct:free}
     ports:
       - "${API_PORT:-8080}:8080"
     # Hardening: immutable root filesystem, no privilege escalation; only logs/tmp are writable.
@@ -41,6 +73,11 @@ services:
         limits:
           cpus: "1.0"
           memory: 512m
+
+  web:
+    image: ${WEB_IMAGE:-vinaexam-web}:${WEB_IMAGE_TAG:-latest}
+    ports:
+      - "${WEB_PORT:-3000}:80"
 
 volumes:
   api-logs:

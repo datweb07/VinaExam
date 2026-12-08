@@ -6,19 +6,17 @@
 name: vinaexam
 
 services:
-  sqlserver:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    environment:
-      ACCEPT_EULA: "Y"
+  postgres:
+    image: postgres:16-alpine
     volumes:
-      - mssql-data:/var/opt/mssql
+      - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      # MSSQL_SA_PASSWORD is the container's own env var ($$ escapes compose interpolation).
-      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -b -Q 'SELECT 1' -o /dev/null"]
-      interval: 10s
+      # POSTGRES_USER and POSTGRES_DB are the container's own env vars ($$ escapes compose interpolation).
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
       timeout: 5s
       retries: 12
-      start_period: 30s
+      start_period: 10s
     restart: unless-stopped
 
   api:
@@ -27,7 +25,7 @@ services:
       context: .
       dockerfile: src/VinaExam.Api/Dockerfile
     depends_on:
-      sqlserver:
+      postgres:
         condition: service_healthy
     restart: unless-stopped
 
@@ -41,4 +39,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  mssql-data:
+  postgres-data:
