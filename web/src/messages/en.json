@@ -729,5 +729,18 @@
     "addContactBook": "Add entry",
     "acknowledge": "Acknowledge",
     "acknowledged": "Acknowledged"
+  },
+  "phase24": {
+    "securityTitle": "Two-Factor Auth (TOTP) & Active Sessions",
+    "setup2fa": "Setup 2FA",
+    "enable2fa": "Enable 2FA",
+    "totpCode": "6-digit Authenticator code",
+    "recoveryCodesTitle": "Save your 8 recovery codes (shown once)",
+    "activeSessions": "Active login sessions",
+    "revokeSession": "Revoke",
+    "revokeAllSessions": "Revoke all devices",
+    "coupons": "Coupons",
+    "payroll": "Teacher payroll",
+    "agingReport": "Aging report"
   }
 }

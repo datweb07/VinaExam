@@ -35,6 +35,48 @@ export function ProfilePage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
+  // Phase 24: 2FA TOTP & Active Sessions
+  const [setupSecret, setSetupSecret] = useState<{ secretBase32: string; otpAuthUri: string } | null>(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+
+  const sessionsQuery = useQuery({
+    queryKey: ['active-sessions'],
+    queryFn: async () =>
+      (await api.get<Array<{ familyId: string; createdAt: string; expiresAt: string; createdByIp?: string | null }>>('/auth/sessions')).data,
+  });
+
+  const setup2faMutation = useMutation({
+    mutationFn: async () => (await api.post<{ secretBase32: string; otpAuthUri: string }>('/auth/2fa/setup')).data,
+    onSuccess: (data) => setSetupSecret(data),
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const enable2faMutation = useMutation({
+    mutationFn: async () => (await api.post<{ recoveryCodes: string[] }>('/auth/2fa/enable', { code: totpCode.trim() })).data,
+    onSuccess: (data) => {
+      setRecoveryCodes(data.recoveryCodes);
+      setSetupSecret(null);
+      setTotpCode('');
+      toast({ tone: 'success', title: t('phase24.enable2fa') });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const revokeSessionMutation = useMutation({
+    mutationFn: async (familyId: string) => {
+      await api.delete(`/auth/sessions/${familyId}`);
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['active-sessions'] }),
+  });
+
+  const revokeAllSessionsMutation = useMutation({
+    mutationFn: async () => {
+      await api.post('/auth/sessions/revoke-all');
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['active-sessions'] }),
+  });
+
   const isDirty = Boolean(currentPassword || newPassword || confirmPassword);
 
   useEffect(() => {
@@ -344,6 +386,93 @@ export function ProfilePage() {
             {changePasswordMutation.isPending ? t('common.saving') : t('profile.updatePassword')}
           </Button>
         </form>
+      </Card>
+
+      {/* 2FA TOTP & Active Sessions */}
+      <Card>
+        <CardHeader title={t('phase24.securityTitle')} />
+        <div className="mt-4 space-y-5">
+          <div className="space-y-3">
+            {!setupSecret ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={setup2faMutation.isPending}
+                onClick={() => setup2faMutation.mutate()}
+              >
+                {t('phase24.setup2fa')}
+              </Button>
+            ) : (
+              <div className="rounded-control border border-border p-3.5 space-y-3 max-w-md">
+                <div className="text-ds-xs text-fg-secondary break-all">
+                  Secret: <code className="font-mono font-semibold text-fg">{setupSecret.secretBase32}</code>
+                </div>
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <Input
+                      label={t('phase24.totpCode')}
+                      value={totpCode}
+                      onChange={(e) => setTotpCode(e.target.value)}
+                      placeholder="123456"
+                    />
+                  </div>
+                  <Button
+                    size="md"
+                    loading={enable2faMutation.isPending}
+                    onClick={() => enable2faMutation.mutate()}
+                  >
+                    {t('phase24.enable2fa')}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {recoveryCodes.length > 0 && (
+              <div className="rounded-control border border-warning/40 bg-warning-bg/30 p-3.5 space-y-2 max-w-md">
+                <div className="text-ds-xs font-semibold text-fg">{t('phase24.recoveryCodesTitle')}</div>
+                <div className="grid grid-cols-2 gap-1.5 font-mono text-ds-xs text-fg">
+                  {recoveryCodes.map((c) => (
+                    <span key={c}>{c}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="border-t border-border-subtle pt-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-ds-sm font-semibold text-fg">{t('phase24.activeSessions')}</h3>
+              <Button
+                variant="text"
+                size="sm"
+                loading={revokeAllSessionsMutation.isPending}
+                onClick={() => revokeAllSessionsMutation.mutate()}
+              >
+                {t('phase24.revokeAllSessions')}
+              </Button>
+            </div>
+            <div className="space-y-2">
+              {(sessionsQuery.data ?? []).map((s) => (
+                <div
+                  key={s.familyId}
+                  className="rounded-control border border-border p-2.5 flex items-center justify-between gap-2 text-ds-xs"
+                >
+                  <div>
+                    <span className="font-mono text-fg">{s.createdByIp || 'local'}</span> ·{' '}
+                    <span className="text-fg-secondary">{new Date(s.createdAt).toLocaleString()}</span>
+                  </div>
+                  <Button
+                    variant="text"
+                    size="sm"
+                    onClick={() => revokeSessionMutation.mutate(s.familyId)}
+                  >
+                    {t('phase24.revokeSession')}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       </Card>
     </div>
   );

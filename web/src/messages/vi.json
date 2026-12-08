@@ -729,5 +729,18 @@
     "addContactBook": "Ghi sổ liên lạc",
     "acknowledge": "Xác nhận đã đọc",
     "acknowledged": "Đã xác nhận"
+  },
+  "phase24": {
+    "securityTitle": "Bảo mật 2FA (TOTP) & Phiên đăng nhập",
+    "setup2fa": "Thiết lập 2FA",
+    "enable2fa": "Bật 2FA",
+    "totpCode": "Mã 6 chữ số từ Authenticator",
+    "recoveryCodesTitle": "Lưu 8 mã dự phòng (chỉ hiển thị 1 lần)",
+    "activeSessions": "Phiên đăng nhập đang hoạt động",
+    "revokeSession": "Đăng xuất phiên này",
+    "revokeAllSessions": "Đăng xuất tất cả thiết bị",
+    "coupons": "Mã giảm giá",
+    "payroll": "Bảng lương GV",
+    "agingReport": "Tuổi nợ"
   }
 }
