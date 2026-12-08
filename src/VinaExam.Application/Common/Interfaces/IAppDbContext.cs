@@ -99,6 +99,10 @@ public interface IAppDbContext
 
     DbSet<ParentStudentLink> ParentStudentLinks { get; }
 
+    DbSet<TenantHoliday> TenantHolidays { get; }
+
+    DbSet<ContactBookEntry> ContactBookEntries { get; }
+
     DbSet<ClassAnnouncement> ClassAnnouncements { get; }
 
     DbSet<LearningMaterial> LearningMaterials { get; }

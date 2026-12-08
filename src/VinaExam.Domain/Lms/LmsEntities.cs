@@ -139,6 +139,12 @@ public sealed class ClassGroup : Entity, ITenantEntity, IAuditableEntity, ISoftD
 
     public bool IsActive { get; private set; } = true;
 
+    public ClassGroupStatus Status { get; private set; } = ClassGroupStatus.Active;
+
+    public string? CancellationReason { get; private set; }
+
+    public DateTimeOffset? CancelledAt { get; private set; }
+
     public IReadOnlyCollection<ClassSession> Sessions => _sessions.AsReadOnly();
 
     public IReadOnlyCollection<Enrollment> Enrollments => _enrollments.AsReadOnly();
@@ -186,7 +192,45 @@ public sealed class ClassGroup : Entity, ITenantEntity, IAuditableEntity, ISoftD
             StartDate = startDate,
             EndDate = endDate,
             IsActive = true,
+            Status = ClassGroupStatus.Active,
         };
+    }
+
+    public void Update(
+        string name,
+        Guid teacherId,
+        int maxStudents,
+        DateOnly startDate,
+        DateOnly? endDate,
+        ClassGroupStatus status)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (maxStudents <= 0)
+        {
+            throw new DomainException("Max students must be greater than zero.");
+        }
+
+        if (endDate.HasValue && endDate.Value < startDate)
+        {
+            throw new DomainException("Class end date cannot be before start date.");
+        }
+
+        Name = name.Trim();
+        TeacherId = teacherId;
+        MaxStudents = maxStudents;
+        StartDate = startDate;
+        EndDate = endDate;
+        Status = status;
+        IsActive = status is ClassGroupStatus.Active or ClassGroupStatus.Planned;
+    }
+
+    public void Cancel(string reason, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        Status = ClassGroupStatus.Cancelled;
+        IsActive = false;
+        CancellationReason = reason.Trim();
+        CancelledAt = now;
     }
 }
 
@@ -215,6 +259,16 @@ public sealed class ClassSession : Entity, ITenantEntity, IAuditableEntity, ISof
     public string? TopicTitle { get; private set; }
 
     public string? Notes { get; private set; }
+
+    public ClassSessionStatus Status { get; private set; } = ClassSessionStatus.Scheduled;
+
+    public bool IsMakeup { get; private set; }
+
+    public Guid? OriginalSessionId { get; private set; }
+
+    public Guid? SubstituteTeacherId { get; private set; }
+
+    public string? CancelReason { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -250,8 +304,78 @@ public sealed class ClassSession : Entity, ITenantEntity, IAuditableEntity, ISof
             EndsAt = endsAt.ToUniversalTime(),
             TopicTitle = string.IsNullOrWhiteSpace(topicTitle) ? null : topicTitle.Trim(),
             Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+            Status = ClassSessionStatus.Scheduled,
+            IsMakeup = false,
         };
     }
+
+    public static ClassSession CreateMakeup(
+        Guid classGroupId,
+        Guid classroomId,
+        Guid teacherId,
+        DateTimeOffset startsAt,
+        DateTimeOffset endsAt,
+        Guid? originalSessionId = null,
+        string? topicTitle = null,
+        string? notes = null)
+    {
+        _ = new TimeInterval(startsAt, endsAt);
+        return new ClassSession
+        {
+            ClassGroupId = classGroupId,
+            ClassroomId = classroomId,
+            TeacherId = teacherId,
+            StartsAt = startsAt.ToUniversalTime(),
+            EndsAt = endsAt.ToUniversalTime(),
+            TopicTitle = string.IsNullOrWhiteSpace(topicTitle) ? "Makeup Session" : topicTitle.Trim(),
+            Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+            Status = ClassSessionStatus.Scheduled,
+            IsMakeup = true,
+            OriginalSessionId = originalSessionId,
+        };
+    }
+
+    public void Reschedule(Guid classroomId, DateTimeOffset startsAt, DateTimeOffset endsAt, string? notes = null)
+    {
+        if (Status == ClassSessionStatus.Cancelled)
+        {
+            throw new DomainException("Cannot reschedule a cancelled session.");
+        }
+
+        _ = new TimeInterval(startsAt, endsAt);
+        ClassroomId = classroomId;
+        StartsAt = startsAt.ToUniversalTime();
+        EndsAt = endsAt.ToUniversalTime();
+        Status = ClassSessionStatus.Rescheduled;
+        if (!string.IsNullOrWhiteSpace(notes))
+        {
+            Notes = notes.Trim();
+        }
+    }
+
+    public void Cancel(string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        Status = ClassSessionStatus.Cancelled;
+        CancelReason = reason.Trim();
+    }
+
+    public void AssignSubstitute(Guid substituteTeacherId, string? notes = null)
+    {
+        if (Status == ClassSessionStatus.Cancelled)
+        {
+            throw new DomainException("Cannot assign a substitute teacher to a cancelled session.");
+        }
+
+        SubstituteTeacherId = substituteTeacherId;
+        TeacherId = substituteTeacherId;
+        if (!string.IsNullOrWhiteSpace(notes))
+        {
+            Notes = notes.Trim();
+        }
+    }
+
+    public void MarkCompleted() => Status = ClassSessionStatus.Completed;
 }
 
 public sealed class Enrollment : Entity, ITenantEntity, IAuditableEntity, IAuditLogged
@@ -271,6 +395,12 @@ public sealed class Enrollment : Entity, ITenantEntity, IAuditableEntity, IAudit
     public DateTimeOffset EnrolledAt { get; private set; }
 
     public EnrollmentStatus Status { get; private set; } = EnrollmentStatus.Active;
+
+    public DateOnly? HoldUntil { get; private set; }
+
+    public string? StatusReason { get; private set; }
+
+    public Guid? TransferredFromClassId { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -308,9 +438,51 @@ public sealed class Enrollment : Entity, ITenantEntity, IAuditableEntity, IAudit
         Status = EnrollmentStatus.Active;
     }
 
-    public void PutOnHold() => Status = EnrollmentStatus.OnHold;
+    public static Enrollment CreateTransferred(
+        Guid targetClassGroupId,
+        Guid studentId,
+        Guid fromClassGroupId,
+        DateTimeOffset enrolledAt,
+        string? reason = null) =>
+        new()
+        {
+            ClassGroupId = targetClassGroupId,
+            StudentId = studentId,
+            EnrolledAt = enrolledAt,
+            Status = EnrollmentStatus.Active,
+            TransferredFromClassId = fromClassGroupId,
+            StatusReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
+        };
 
-    public void Drop() => Status = EnrollmentStatus.Dropped;
+    public void PutOnHold(DateOnly? holdUntil = null, string? reason = null)
+    {
+        if (Status != EnrollmentStatus.Active)
+        {
+            throw new DomainException("Only active enrollments can be put on hold.");
+        }
+
+        Status = EnrollmentStatus.OnHold;
+        HoldUntil = holdUntil;
+        StatusReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+    }
+
+    public void Resume()
+    {
+        if (Status != EnrollmentStatus.OnHold)
+        {
+            throw new DomainException("Only on-hold enrollments can be resumed.");
+        }
+
+        Status = EnrollmentStatus.Active;
+        HoldUntil = null;
+        StatusReason = null;
+    }
+
+    public void Drop(string? reason = null)
+    {
+        Status = EnrollmentStatus.Dropped;
+        StatusReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+    }
 
     public void Complete() => Status = EnrollmentStatus.Completed;
 }

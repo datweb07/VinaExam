@@ -48,6 +48,9 @@ internal sealed class ClassGroupConfiguration : IEntityTypeConfiguration<ClassGr
 
         builder.Property(c => c.Code).HasMaxLength(32).IsRequired();
         builder.Property(c => c.Name).HasMaxLength(200).IsRequired();
+        builder.Property(c => c.Status).HasConversion<string>().HasMaxLength(32).IsRequired()
+            .HasDefaultValue(ClassGroupStatus.Active).ValueGeneratedNever();
+        builder.Property(c => c.CancellationReason).HasMaxLength(500);
 
         builder.HasIndex(c => new { c.TenantId, c.Code }).IsUnique();
         builder.HasIndex(c => new { c.TenantId, c.TeacherId });
@@ -88,6 +91,10 @@ internal sealed class ClassSessionConfiguration : IEntityTypeConfiguration<Class
 
         builder.Property(s => s.TopicTitle).HasMaxLength(200);
         builder.Property(s => s.Notes).HasMaxLength(1000);
+        builder.Property(s => s.Status).HasConversion<string>().HasMaxLength(32).IsRequired()
+            .HasDefaultValue(ClassSessionStatus.Scheduled).ValueGeneratedNever();
+        builder.Property(s => s.IsMakeup).HasDefaultValue(false);
+        builder.Property(s => s.CancelReason).HasMaxLength(500);
 
         // Hot indexes for ScheduleConflictDetector range queries & tenant-wide schedule views.
         builder.HasIndex(s => new { s.TenantId, s.ClassroomId, s.StartsAt, s.EndsAt });
@@ -113,6 +120,7 @@ internal sealed class EnrollmentConfiguration : IEntityTypeConfiguration<Enrollm
             .HasConversion<string>()
             .HasMaxLength(32)
             .IsRequired();
+        builder.Property(e => e.StatusReason).HasMaxLength(500);
 
         builder.HasIndex(e => new { e.TenantId, e.ClassGroupId, e.StudentId }).IsUnique();
         builder.HasIndex(e => new { e.TenantId, e.StudentId, e.Status });
@@ -178,5 +186,34 @@ internal sealed class ParentStudentLinkConfiguration : IEntityTypeConfiguration<
         builder.Property(l => l.Relationship).HasMaxLength(64).IsRequired();
         builder.HasIndex(l => new { l.TenantId, l.ParentId, l.StudentId }).IsUnique();
         builder.HasIndex(l => new { l.TenantId, l.StudentId });
+    }
+}
+
+internal sealed class TenantHolidayConfiguration : IEntityTypeConfiguration<TenantHoliday>
+{
+    public void Configure(EntityTypeBuilder<TenantHoliday> builder)
+    {
+        builder.ToTable("TenantHolidays");
+        builder.HasKey(h => h.Id);
+
+        builder.Property(h => h.Name).HasMaxLength(200).IsRequired();
+        builder.HasIndex(h => new { h.TenantId, h.Date }).IsUnique();
+    }
+}
+
+internal sealed class ContactBookEntryConfiguration : IEntityTypeConfiguration<ContactBookEntry>
+{
+    public void Configure(EntityTypeBuilder<ContactBookEntry> builder)
+    {
+        builder.ToTable("ContactBookEntries");
+        builder.HasKey(c => c.Id);
+
+        builder.Property(c => c.Category).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(c => c.Content).HasMaxLength(2000).IsRequired();
+
+        builder.HasIndex(c => new { c.TenantId, c.ClassGroupId, c.StudentId, c.CreatedAt })
+            .IsDescending(false, false, false, true);
+        builder.HasIndex(c => new { c.TenantId, c.StudentId, c.CreatedAt })
+            .IsDescending(false, false, true);
     }
 }

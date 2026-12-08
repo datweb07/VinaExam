@@ -38,3 +38,28 @@ public enum AssignmentSubmissionStatus
     Late = 2,
     Graded = 3,
 }
+
+public enum ClassGroupStatus
+{
+    Planned = 0,
+    Active = 1,
+    Completed = 2,
+    Cancelled = 3,
+}
+
+public enum ClassSessionStatus
+{
+    Scheduled = 1,
+    Completed = 2,
+    Cancelled = 3,
+    Rescheduled = 4,
+}
+
+public enum ContactBookCategory
+{
+    General = 0,
+    Academic = 1,
+    Behavior = 2,
+    Attendance = 3,
+    Praise = 4,
+}

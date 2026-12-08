@@ -116,6 +116,10 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<ParentStudentLink> ParentStudentLinks => Set<ParentStudentLink>();
 
+    public DbSet<TenantHoliday> TenantHolidays => Set<TenantHoliday>();
+
+    public DbSet<ContactBookEntry> ContactBookEntries => Set<ContactBookEntry>();
+
     public DbSet<ClassAnnouncement> ClassAnnouncements => Set<ClassAnnouncement>();
 
     public DbSet<LearningMaterial> LearningMaterials => Set<LearningMaterial>();
