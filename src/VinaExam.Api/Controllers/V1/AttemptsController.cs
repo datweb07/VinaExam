@@ -28,6 +28,18 @@ public sealed class AttemptsController(ISender sender) : ControllerBase
 
     public sealed record ReportQuestionIssueRequest(string Reason);
 
+    public sealed record HeartbeatRequest(string? SessionToken = null);
+
+    public sealed record ForceSubmitRequest(string Reason, string? IdempotencyKey = null);
+
+    public sealed record ReopenAttemptRequest(int ExtraMinutes, string Reason, string? IdempotencyKey = null);
+
+    public sealed record RecordIncidentRequest(string Note, string? IdempotencyKey = null);
+
+    public sealed record AdjustScoreRequest(decimal ScoreDelta, string Reason, string? IdempotencyKey = null);
+
+    public sealed record ReviewFlagRequest(string? Notes = null);
+
     /// <summary>
     /// Starts a new exam attempt (server calculates StartedAt and ExpiresAt) or resumes the student's
     /// active InProgress attempt. Safe against concurrent double-click starts.
@@ -116,5 +128,101 @@ public sealed class AttemptsController(ISender sender) : ControllerBase
     {
         var created = await sender.Send(new ReportQuestionIssueCommand(attemptId, questionId, request.Reason), cancellationToken);
         return StatusCode(StatusCodes.Status201Created, created);
+    }
+
+    /// <summary>Records student heartbeat, syncs server remainingSeconds, and detects concurrent sessions or IP/UA changes.</summary>
+    [HttpPost("attempts/{attemptId:guid}/heartbeat")]
+    [Authorize(Policy = Policies.StudentOnly)]
+    [EnableRateLimiting(RateLimitSettings.ExamAutosavePolicyName)]
+    [ProducesResponseType<HeartbeatAttemptResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<HeartbeatAttemptResponse>> Heartbeat(
+        Guid attemptId,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] HeartbeatRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var ua = Request.Headers.UserAgent.ToString();
+        return Ok(await sender.Send(new HeartbeatAttemptCommand(attemptId, request?.SessionToken, ip, ua), cancellationToken));
+    }
+
+    /// <summary>Proctor force-submits an active attempt immediately (audited + idempotent).</summary>
+    [HttpPost("attempts/{attemptId:guid}/interventions/force-submit")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<AttemptInterventionDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AttemptInterventionDto>> ForceSubmit(
+        Guid attemptId,
+        [FromBody] ForceSubmitRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new ForceSubmitAttemptCommand(attemptId, request.Reason, request.IdempotencyKey), cancellationToken));
+
+    /// <summary>Reopens a submitted attempt with extra minutes (audited + idempotent).</summary>
+    [HttpPost("attempts/{attemptId:guid}/interventions/reopen")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<AttemptInterventionDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AttemptInterventionDto>> Reopen(
+        Guid attemptId,
+        [FromBody] ReopenAttemptRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new ReopenAttemptCommand(attemptId, request.ExtraMinutes, request.Reason, request.IdempotencyKey),
+            cancellationToken));
+
+    /// <summary>Appends a proctor incident note (e.g. power/network outage) to an attempt.</summary>
+    [HttpPost("attempts/{attemptId:guid}/interventions/incident")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<AttemptInterventionDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AttemptInterventionDto>> RecordIncident(
+        Guid attemptId,
+        [FromBody] RecordIncidentRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new RecordAttemptIncidentCommand(attemptId, request.Note, request.IdempotencyKey), cancellationToken));
+
+    /// <summary>Adjusts an attempt's graded score by a positive/negative delta with reason and audit log.</summary>
+    [HttpPost("attempts/{attemptId:guid}/interventions/adjust-score")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<AttemptInterventionDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AttemptInterventionDto>> AdjustScore(
+        Guid attemptId,
+        [FromBody] AdjustScoreRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new AdjustAttemptScoreCommand(attemptId, request.ScoreDelta, request.Reason, request.IdempotencyKey),
+            cancellationToken));
+
+    /// <summary>Returns the anti-cheat evidence timeline (suspicious events, interventions, IP/UA, review notes).</summary>
+    [HttpGet("attempts/{attemptId:guid}/evidence")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<AttemptEvidenceTimelineDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AttemptEvidenceTimelineDto>> GetEvidence(
+        Guid attemptId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetAttemptEvidenceTimelineQuery(attemptId), cancellationToken));
+
+    /// <summary>Records an instructor's review conclusion for a flagged attempt.</summary>
+    [HttpPost("attempts/{attemptId:guid}/review-flag")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ReviewFlag(
+        Guid attemptId,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] ReviewFlagRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        await sender.Send(new ReviewAttemptFlagCommand(attemptId, request?.Notes), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Downloads a tenant-branded PDF score certificate with a public verification code.</summary>
+    [HttpGet("attempts/{attemptId:guid}/certificate.pdf")]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
+    [Produces("application/pdf")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> DownloadCertificatePdf(
+        Guid attemptId,
+        CancellationToken cancellationToken)
+    {
+        var baseUrl = $"{Request.Scheme}://{Request.Host}";
+        var (fileName, content) = await sender.Send(new GenerateAttemptCertificatePdfQuery(attemptId, baseUrl), cancellationToken);
+        return File(content, "application/pdf", fileName);
     }
 }

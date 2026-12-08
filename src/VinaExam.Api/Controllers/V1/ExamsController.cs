@@ -7,6 +7,7 @@ using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Analytics;
+using VinaExam.Application.Features.Attempts;
 using VinaExam.Application.Features.Exams;
 using VinaExam.Domain.Exams;
 
@@ -364,4 +365,46 @@ public sealed class ExamsController(ISender sender) : ControllerBase
         Guid id,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetExamRegradeRunsQuery(id), cancellationToken));
+
+    public sealed record ExtendTimeRequest(
+        Guid? AttemptId,
+        int ExtraMinutes,
+        string Reason,
+        string? IdempotencyKey = null);
+
+    /// <summary>
+    /// Live exam monitoring dashboard (polling 5-10s with weak ETag, no SignalR).
+    /// Returns per-student status, answered progress, remaining seconds, suspicion flags, and heartbeat timestamps.
+    /// </summary>
+    [HttpGet("{id:guid}/live-monitor")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [EnableRateLimiting(RateLimitSettings.LiveMonitorPolicyName)]
+    [ConditionalETag]
+    [ProducesResponseType<ExamLiveMonitorDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
+    public async Task<ActionResult<ExamLiveMonitorDto>> GetLiveMonitor(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetExamLiveMonitorQuery(id), cancellationToken));
+
+    /// <summary>Extends exam time for a single InProgress attempt or all active attempts in the exam (audited + idempotent).</summary>
+    [HttpPost("{id:guid}/interventions/extend-time")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<AttemptInterventionDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AttemptInterventionDto>> ExtendTime(
+        Guid id,
+        [FromBody] ExtendTimeRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new ExtendTimeInterventionCommand(id, request.AttemptId, request.ExtraMinutes, request.Reason, request.IdempotencyKey),
+            cancellationToken));
+
+    /// <summary>Publishes graded results for all students and linked parents (idempotent).</summary>
+    [HttpPost("{id:guid}/publish-results")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<PublishExamResultsResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PublishExamResultsResponse>> PublishResults(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new PublishExamResultsCommand(id), cancellationToken));
 }

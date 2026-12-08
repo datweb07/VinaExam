@@ -15,6 +15,7 @@ using VinaExam.Infrastructure.Caching;
 using VinaExam.Infrastructure.Email;
 using VinaExam.Infrastructure.Health;
 using VinaExam.Infrastructure.Import;
+using VinaExam.Infrastructure.Pdf;
 using VinaExam.Infrastructure.Persistence;
 using VinaExam.Infrastructure.Persistence.Interceptors;
 using VinaExam.Infrastructure.Persistence.Seeding;
@@ -117,6 +118,7 @@ public static class DependencyInjection
                 : new LocalFileStorageService(storageOptions, tenantContext);
         });
         services.AddSingleton<IQuestionImportParser, QuestionImportParser>();
+        services.AddSingleton<IPdfDocumentGenerator, QuestPdfDocumentGenerator>();
 
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddSingleton<IPasswordHasher, AspNetPasswordHasher>();
