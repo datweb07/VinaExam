@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -80,7 +81,11 @@ public static class DependencyInjection
         services.AddHostedService<TenantSignupLifecycleWorker>();
         services.AddSingleton<ICaptchaVerifier, FakeCaptchaVerifier>();
 
-        services.AddDataProtection();
+        // Persist ASP.NET Core Data Protection keys in PostgreSQL so encrypted tenant secrets
+        // (e.g. SePay API keys) survive ephemeral container restarts and scale across instances.
+        services.AddDataProtection()
+            .SetApplicationName("VinaExam")
+            .PersistKeysToDbContext<AppDbContext>();
         services.AddScoped<ITenantContext, TenantContext>();
         services.AddScoped<IEntitlementService, EntitlementService>();
         services.AddSingleton<ITenantSecretProtector, TenantSecretProtector>();

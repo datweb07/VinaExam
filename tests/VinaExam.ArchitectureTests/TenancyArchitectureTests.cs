@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Tenancy;
@@ -19,6 +20,7 @@ public sealed class TenancyArchitectureTests
         typeof(PlatformSubscriptionInvoice),
         typeof(TenantSignupRequest),
         typeof(TenantSignupStatusHistory),
+        typeof(DataProtectionKey), // Platform-wide ASP.NET Core Data Protection key ring persisted across restarts
     ];
 
     [Fact]

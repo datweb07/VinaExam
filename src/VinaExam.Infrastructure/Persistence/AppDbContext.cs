@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using VinaExam.Application.Common.Interfaces;
@@ -21,7 +22,7 @@ namespace VinaExam.Infrastructure.Persistence;
 /// The single EF Core unit of work for the application. Entity mappings live in
 /// <c>Persistence/Configurations</c> as <see cref="IEntityTypeConfiguration{TEntity}"/> classes (Fluent API).
 /// </summary>
-public sealed class AppDbContext : DbContext, IAppDbContext
+public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyContext
 {
     private readonly ITenantContext _tenantContext;
 
@@ -128,6 +129,8 @@ public sealed class AppDbContext : DbContext, IAppDbContext
     public DbSet<AccountStatusHistory> AccountStatusHistories => Set<AccountStatusHistory>();
 
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
+
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public void ClearChangeTracker() => ChangeTracker.Clear();
 

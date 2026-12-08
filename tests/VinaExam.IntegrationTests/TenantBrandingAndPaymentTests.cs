@@ -3,10 +3,15 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Auth;
 using VinaExam.Application.Features.Billing;
 using VinaExam.Application.Features.Tenancy;
+using VinaExam.Infrastructure.Persistence;
 using VinaExam.IntegrationTests.Infrastructure;
 
 namespace VinaExam.IntegrationTests;
@@ -105,6 +110,43 @@ public sealed class TenantBrandingAndPaymentTests(ApiFactory factory)
         var webhookResult = (await validRes.Content.ReadFromJsonAsync<SePayWebhookResult>(JsonOptions))!;
         webhookResult.Processed.Should().BeTrue();
         webhookResult.InvoiceCode.Should().Be("VEXSUN202601");
+    }
+
+    [Fact]
+    public async Task DataProtectionKeys_PersistedToPostgreSql_DecryptSecretsAcrossSimulatedRestart()
+    {
+        const string secret = "SePay-Key-Survives-Container-Restart-2026";
+
+        // 1. Encrypt secret using the running host's ITenantSecretProtector.
+        var protector = factory.Services.GetRequiredService<ITenantSecretProtector>();
+        var protectedValue = protector.Protect(secret);
+        protectedValue.Should().NotBeNullOrWhiteSpace();
+        protectedValue.Should().NotContain(secret);
+
+        // 2. Verify the Data Protection key ring is persisted in PostgreSQL DataProtectionKeys table.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var keys = await db.DataProtectionKeys.AsNoTracking().ToListAsync();
+            keys.Should().NotBeEmpty("Data Protection keys must be stored in PostgreSQL rather than ephemeral disk");
+            keys.Should().OnlyContain(k => !string.IsNullOrWhiteSpace(k.Xml));
+        }
+
+        // 3. Simulate a fresh container restart with an independent ServiceProvider pointing to the same DB.
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(factory.ConnectionString));
+        services.AddDataProtection()
+            .SetApplicationName("VinaExam")
+            .PersistKeysToDbContext<AppDbContext>();
+
+        await using var restartedProvider = services.BuildServiceProvider();
+        var restartedProtector = restartedProvider
+            .GetRequiredService<IDataProtectionProvider>()
+            .CreateProtector("VinaExam.Tenancy.PaymentSecrets.v1");
+
+        var decrypted = restartedProtector.Unprotect(protectedValue);
+        decrypted.Should().Be(secret);
     }
 
     private static async Task<AuthResponse> LoginAsync(
