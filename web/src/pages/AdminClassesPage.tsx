@@ -80,6 +80,40 @@ export function AdminClassesPage() {
   const [courseDialogOpen, setCourseDialogOpen] = useState(false);
   const [roomDialogOpen, setRoomDialogOpen] = useState(false);
   const [enrollDialogOpen, setEnrollDialogOpen] = useState(false);
+  const [holidayDialogOpen, setHolidayDialogOpen] = useState(false);
+  const [holidayDate, setHolidayDate] = useState(todayIsoDate);
+  const [holidayName, setHolidayName] = useState('');
+  const [holidayRecurring, setHolidayRecurring] = useState(false);
+
+  const holidaysQuery = useQuery({
+    queryKey: ['tenant-holidays'],
+    queryFn: async () =>
+      (await api.get<Array<{ id: string; date: string; name: string; isRecurringAnnual: boolean }>>('/holidays')).data,
+    enabled: holidayDialogOpen,
+  });
+
+  const addHolidayMutation = useMutation({
+    mutationFn: async () => {
+      await api.post('/holidays', {
+        date: holidayDate,
+        name: holidayName.trim(),
+        isRecurringAnnual: holidayRecurring,
+      });
+    },
+    onSuccess: () => {
+      setHolidayName('');
+      void queryClient.invalidateQueries({ queryKey: ['tenant-holidays'] });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const deleteHolidayMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await api.delete(`/holidays/${id}`);
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['tenant-holidays'] }),
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
 
   // Schedule single session state
   const [sClassId, setSClassId] = useState('');
@@ -444,6 +478,14 @@ export function AdminClassesPage() {
               content: (
                 <div className="space-y-4">
                   <div className="flex flex-wrap justify-end gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<CalendarDays className="h-4 w-4" />}
+                      onClick={() => setHolidayDialogOpen(true)}
+                    >
+                      {t('phase23.holidays')}
+                    </Button>
                     <Button
                       variant="secondary"
                       size="sm"
@@ -1042,6 +1084,72 @@ export function AdminClassesPage() {
             </Button>
           </div>
         </form>
+      </Dialog>
+      {/* Tenant Holidays Dialog */}
+      <Dialog
+        open={holidayDialogOpen}
+        onOpenChange={setHolidayDialogOpen}
+        title={t('phase23.holidaysTitle')}
+        size="md"
+      >
+        <div className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (holidayName.trim()) addHolidayMutation.mutate();
+            }}
+            className="space-y-3 border-b border-border-subtle pb-4"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label={t('phase23.holidayDate')}
+                type="date"
+                required
+                value={holidayDate}
+                onChange={(e) => setHolidayDate(e.target.value)}
+              />
+              <Input
+                label={t('phase23.holidayName')}
+                required
+                value={holidayName}
+                onChange={(e) => setHolidayName(e.target.value)}
+              />
+            </div>
+            <label className="inline-flex items-center gap-2 text-ds-xs text-fg">
+              <input
+                type="checkbox"
+                checked={holidayRecurring}
+                onChange={(e) => setHolidayRecurring(e.target.checked)}
+              />
+              {t('phase23.recurringAnnual')}
+            </label>
+            <div className="flex justify-end">
+              <Button type="submit" size="sm" loading={addHolidayMutation.isPending}>
+                {t('phase23.addHoliday')}
+              </Button>
+            </div>
+          </form>
+
+          {holidaysQuery.isLoading ? (
+            <CardSkeleton rows={2} />
+          ) : (holidaysQuery.data?.length ?? 0) === 0 ? (
+            <p className="text-ds-sm text-fg-secondary">{t('phase23.noHolidays')}</p>
+          ) : (
+            <div className="space-y-2 max-h-60 overflow-y-auto">
+              {holidaysQuery.data?.map((h) => (
+                <div key={h.id} className="rounded-control border border-border p-2.5 flex items-center justify-between text-ds-xs">
+                  <div>
+                    <span className="font-mono font-medium text-fg">{h.date}</span> · {h.name}
+                    {h.isRecurringAnnual && <Badge tone="info" className="ml-2">{t('phase23.recurringAnnual')}</Badge>}
+                  </div>
+                  <Button size="sm" variant="text" onClick={() => deleteHolidayMutation.mutate(h.id)}>
+                    {t('common.delete')}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </Dialog>
     </div>
   );

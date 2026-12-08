@@ -713,5 +713,21 @@
     "verifyExam": "Examination",
     "verifyScore": "Score",
     "verifyDate": "Submitted At"
+  },
+  "phase23": {
+    "holidays": "Holidays",
+    "holidaysTitle": "Tenant Holidays (auto-skipped by recurring schedules)",
+    "holidayDate": "Date",
+    "holidayName": "Holiday name",
+    "recurringAnnual": "Repeats annually",
+    "addHoliday": "Add holiday",
+    "noHolidays": "No holidays configured yet.",
+    "cancelClass": "Cancel class",
+    "cancelReason": "Cancellation reason",
+    "sessionProgress": "Session progress",
+    "contactBook": "Contact book",
+    "addContactBook": "Add entry",
+    "acknowledge": "Acknowledge",
+    "acknowledged": "Acknowledged"
   }
 }

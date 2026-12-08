@@ -713,5 +713,21 @@
     "verifyExam": "Kỳ thi",
     "verifyScore": "Điểm số",
     "verifyDate": "Ngày nộp"
+  },
+  "phase23": {
+    "holidays": "Ngày nghỉ lễ",
+    "holidaysTitle": "Quản lý ngày nghỉ lễ (tự động bỏ qua khi tạo lịch lặp)",
+    "holidayDate": "Ngày nghỉ",
+    "holidayName": "Tên dịp lễ",
+    "recurringAnnual": "Lặp lại hàng năm",
+    "addHoliday": "Thêm ngày lễ",
+    "noHolidays": "Chưa có ngày nghỉ lễ nào.",
+    "cancelClass": "Hủy lớp",
+    "cancelReason": "Lý do hủy lớp",
+    "sessionProgress": "Tiến độ buổi học",
+    "contactBook": "Sổ liên lạc",
+    "addContactBook": "Ghi sổ liên lạc",
+    "acknowledge": "Xác nhận đã đọc",
+    "acknowledged": "Đã xác nhận"
   }
 }
