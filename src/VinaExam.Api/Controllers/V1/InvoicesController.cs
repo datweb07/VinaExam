@@ -175,4 +175,86 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
         await sender.Send(new ResolveRefundApprovalRequestCommand(requestId, request.Approve, request.ReviewNote), cancellationToken);
         return NoContent();
     }
+
+    // --- Phase 24 (A5): Coupons, Class Batch Invoicing, Counter Cash Payments & Aging Receivables ---
+
+    public sealed record ApplyCouponRequest(string CouponCode);
+
+    public sealed record CashPaymentRequest(
+        decimal Amount,
+        Domain.Billing.CashPaymentMethod PaymentMethod,
+        string? Note = null,
+        string? IdempotencyKey = null);
+
+    /// <summary>Lists all discount coupons and scholarship codes (Admin only).</summary>
+    [HttpGet("coupons")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<IReadOnlyList<DiscountCouponDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<DiscountCouponDto>>> GetCoupons(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetDiscountCouponsQuery(), cancellationToken));
+
+    /// <summary>Creates a new discount coupon or scholarship code (Admin only).</summary>
+    [HttpPost("coupons")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<DiscountCouponDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<DiscountCouponDto>> CreateCoupon(
+        [FromBody] CreateDiscountCouponCommand command,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(command, cancellationToken);
+        return Created($"/api/v1/invoices/coupons/{created.Id}", created);
+    }
+
+    /// <summary>Deactivates a discount coupon (Admin only).</summary>
+    [HttpDelete("coupons/{couponId:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteCoupon(Guid couponId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteDiscountCouponCommand(couponId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Applies a discount coupon to an invoice, posting an immutable Discount ledger entry (Admin only).</summary>
+    [HttpPost("{id:guid}/apply-coupon")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<object>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ApplyCoupon(
+        Guid id,
+        [FromBody] ApplyCouponRequest request,
+        CancellationToken cancellationToken)
+    {
+        var discount = await sender.Send(new ApplyCouponToInvoiceCommand(id, request.CouponCode), cancellationToken);
+        return Ok(new { invoiceId = id, discountAmount = discount });
+    }
+
+    /// <summary>Batch-generates tuition invoices for all active students in a class (idempotent, Admin only).</summary>
+    [HttpPost("generate-for-class")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<GenerateClassInvoicesResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<GenerateClassInvoicesResultDto>> GenerateForClass(
+        [FromBody] GenerateClassInvoicesCommand command,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(command, cancellationToken));
+
+    /// <summary>Records a counter cash/bank/card payment with an auto-generated receipt number (idempotent, Admin only).</summary>
+    [HttpPost("{id:guid}/cash-payment")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<CashPaymentReceiptDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<CashPaymentReceiptDto>> RecordCashPayment(
+        Guid id,
+        [FromBody] CashPaymentRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new RecordCashPaymentCommand(id, request.Amount, request.PaymentMethod, request.Note, request.IdempotencyKey),
+            cancellationToken));
+
+    /// <summary>Returns receivable aging report grouped into 4 overdue buckets (Admin only).</summary>
+    [HttpGet("aging-report")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ConditionalETag]
+    [ProducesResponseType<AgingReceivablesReportDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
+    public async Task<ActionResult<AgingReceivablesReportDto>> GetAgingReport(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetAgingReceivablesReportQuery(), cancellationToken));
 }

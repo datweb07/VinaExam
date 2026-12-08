@@ -93,7 +93,9 @@ public static class TotpAuthenticator
         }
 
         Span<byte> hmac = stackalloc byte[20];
+#pragma warning disable CA5350 // RFC 6238 TOTP default algorithm required by Google/Microsoft Authenticator.
         HMACSHA1.HashData(key, counterBytes, hmac);
+#pragma warning restore CA5350
 
         var offset = hmac[^1] & 0x0F;
         var binary =

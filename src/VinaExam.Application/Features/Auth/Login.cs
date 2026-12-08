@@ -9,7 +9,11 @@ using VinaExam.Domain.Users;
 
 namespace VinaExam.Application.Features.Auth;
 
-public sealed record LoginCommand(string Email, string Password, string? TenantSlug = null) : IRequest<AuthResponse>;
+public sealed record LoginCommand(
+    string Email,
+    string Password,
+    string? TenantSlug = null,
+    string? TwoFactorCode = null) : IRequest<AuthResponse>;
 
 internal sealed class LoginCommandValidator : AbstractValidator<LoginCommand>
 {
@@ -26,6 +30,7 @@ internal sealed class LoginCommandHandler(
     ITokenService tokenService,
     ICurrentUser currentUser,
     ITenantContext tenantContext,
+    ITenantSecretProtector secretProtector,
     TimeProvider timeProvider) : IRequestHandler<LoginCommand, AuthResponse>
 {
     public async Task<AuthResponse> Handle(LoginCommand request, CancellationToken cancellationToken)
@@ -150,6 +155,24 @@ internal sealed class LoginCommandHandler(
         if (tenantIsLocked && user.Role != UserRole.Admin)
         {
             throw new UnauthorizedException("Your organization workspace is temporarily locked. Please contact your center administrator.");
+        }
+
+        // Enforce 2FA TOTP (or single-use recovery code) when enabled on the user account.
+        if (user.TwoFactorEnabled)
+        {
+            if (string.IsNullOrWhiteSpace(request.TwoFactorCode))
+            {
+                throw new UnauthorizedException(
+                    "Two-factor authentication code is required.",
+                    ErrorCodes.TwoFactorRequired);
+            }
+
+            if (!TwoFactorVerifier.VerifyAndConsume(user, request.TwoFactorCode, secretProtector, now))
+            {
+                user.RecordFailedLogin(now);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                throw new UnauthorizedException("Invalid two-factor authentication code.");
+            }
         }
 
         user.RecordSuccessfulLogin(now);

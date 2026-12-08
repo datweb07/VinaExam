@@ -147,4 +147,61 @@ public sealed class AuthController(ISender sender) : ControllerBase
         await sender.Send(command, cancellationToken);
         return NoContent();
     }
+
+    // --- Phase 24 (B5): 2FA TOTP & Active Session Management ---
+
+    /// <summary>Generates a new TOTP secret and otpauth URI for Google/Microsoft Authenticator setup.</summary>
+    [HttpPost("2fa/setup")]
+    [Authorize]
+    [ProducesResponseType<SetupTwoFactorResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<SetupTwoFactorResponse>> SetupTwoFactor(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new SetupTwoFactorCommand(), cancellationToken));
+
+    /// <summary>Verifies a 6-digit TOTP code to enable 2FA and returns 8 one-time recovery codes.</summary>
+    [HttpPost("2fa/enable")]
+    [Authorize]
+    [ProducesResponseType<EnableTwoFactorResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<EnableTwoFactorResponse>> EnableTwoFactor(
+        [FromBody] EnableTwoFactorCommand command,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(command, cancellationToken));
+
+    /// <summary>Disables 2FA after confirming the user's password and a valid TOTP or recovery code.</summary>
+    [HttpPost("2fa/disable")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DisableTwoFactor(
+        [FromBody] DisableTwoFactorCommand command,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(command, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Lists all currently active refresh-token login sessions for the authenticated user.</summary>
+    [HttpGet("sessions")]
+    [Authorize]
+    [ProducesResponseType<IReadOnlyList<ActiveSessionDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ActiveSessionDto>>> GetActiveSessions(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetActiveSessionsQuery(), cancellationToken));
+
+    /// <summary>Remotely revokes a specific login session family.</summary>
+    [HttpDelete("sessions/{familyId:guid}")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RevokeSession(Guid familyId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new RevokeSessionCommand(familyId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Remotely revokes all active login sessions across all devices.</summary>
+    [HttpPost("sessions/revoke-all")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RevokeAllSessions(CancellationToken cancellationToken)
+    {
+        await sender.Send(new RevokeAllSessionsCommand(), cancellationToken);
+        return NoContent();
+    }
 }
