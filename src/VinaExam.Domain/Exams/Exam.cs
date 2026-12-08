@@ -75,6 +75,11 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
     /// <summary>How a student's official exam score is computed across multiple attempts.</summary>
     public AttemptScoringMethod ScoringMethod { get; private set; } = AttemptScoringMethod.Highest;
 
+    /// <summary>When the instructor explicitly published results for this exam (overrides Hidden policy).</summary>
+    public DateTimeOffset? ResultsPublishedAt { get; private set; }
+
+    public Guid? ResultsPublishedByUserId { get; private set; }
+
     public Guid CreatedByTeacherId { get; private set; }
 
     public IReadOnlyCollection<ExamMatrixRule> MatrixRules => _matrixRules.AsReadOnly();
@@ -383,17 +388,32 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
         (!StartsAt.HasValue || now >= StartsAt.Value)
         && (!EndsAt.HasValue || now <= EndsAt.Value);
 
+    public bool PublishResults(Guid actorUserId, DateTimeOffset now)
+    {
+        if (ResultsPublishedAt.HasValue)
+        {
+            return false;
+        }
+
+        ResultsPublishedAt = now;
+        ResultsPublishedByUserId = actorUserId;
+        return true;
+    }
+
     /// <summary>
     /// Determines whether a student may view graded results at <paramref name="now"/> under
-    /// <see cref="ResultPolicy"/> and <see cref="EndsAt"/>. Instructors and Admins always bypass this restriction.
+    /// <see cref="ResultPolicy"/>, <see cref="EndsAt"/>, and explicit <see cref="ResultsPublishedAt"/>.
+    /// Instructors and Admins always bypass this restriction.
     /// </summary>
-    public bool AreResultsVisibleToStudent(DateTimeOffset now) => ResultPolicy switch
-    {
-        ResultVisibilityPolicy.Immediate => true,
-        ResultVisibilityPolicy.AfterExamCloses => !EndsAt.HasValue || now >= EndsAt.Value,
-        ResultVisibilityPolicy.Hidden => false,
-        _ => false,
-    };
+    public bool AreResultsVisibleToStudent(DateTimeOffset now) =>
+        ResultsPublishedAt.HasValue
+        || ResultPolicy switch
+        {
+            ResultVisibilityPolicy.Immediate => true,
+            ResultVisibilityPolicy.AfterExamCloses => !EndsAt.HasValue || now >= EndsAt.Value,
+            ResultVisibilityPolicy.Hidden => false,
+            _ => false,
+        };
 }
 
 /// <summary>

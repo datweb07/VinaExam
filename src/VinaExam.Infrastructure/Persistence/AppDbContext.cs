@@ -96,6 +96,8 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<SuspiciousActivityLog> SuspiciousActivityLogs => Set<SuspiciousActivityLog>();
 
+    public DbSet<AttemptIntervention> AttemptInterventions => Set<AttemptIntervention>();
+
     public DbSet<GradeAppeal> GradeAppeals => Set<GradeAppeal>();
 
     public DbSet<Course> Courses => Set<Course>();

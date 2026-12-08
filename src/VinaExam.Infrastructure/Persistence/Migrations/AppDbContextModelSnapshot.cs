@@ -102,6 +102,66 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.ToTable("AttemptAnswers", (string)null);
                 });
 
+            modelBuilder.Entity("VinaExam.Domain.Attempts.AttemptIntervention", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid?>("AttemptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("DeltaMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset>("PerformedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PerformedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<decimal?>("ScoreDelta")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<Guid?>("TargetStudentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_AttemptInterventions_TenantId_IdempotencyKey_Unique")
+                        .HasFilter("\"IdempotencyKey\" IS NOT NULL");
+
+                    b.HasIndex("TenantId", "AttemptId", "PerformedAt");
+
+                    b.HasIndex("TenantId", "ExamId", "PerformedAt")
+                        .IsDescending(false, false, true);
+
+                    b.ToTable("AttemptInterventions", (string)null);
+                });
+
             modelBuilder.Entity("VinaExam.Domain.Attempts.AttemptQuestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -152,6 +212,10 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ActiveSessionToken")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<Guid>("ActiveSlot")
                         .HasColumnType("uuid");
 
@@ -173,11 +237,26 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<bool>("FlaggedForReview")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("IncidentNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<bool>("IsLateSubmission")
                         .HasColumnType("boolean");
 
                     b.Property<bool?>("IsPassed")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("LastClientIp")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("LastHeartbeatAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastUserAgent")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.Property<decimal>("MaxScore")
                         .HasPrecision(10, 2)
@@ -196,6 +275,16 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("Score")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal>("ScoreAdjustmentDelta")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("ScoreAdjustmentReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<int>("Seed")
                         .HasColumnType("integer");
@@ -229,6 +318,10 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("UpdatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("VerificationCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -238,6 +331,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ExamId");
+
+                    b.HasIndex("VerificationCode")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ExamAttempts_VerificationCode_Unique")
+                        .HasFilter("\"VerificationCode\" IS NOT NULL");
 
                     b.HasIndex("Status", "ExpiresAt", "Id")
                         .HasDatabaseName("IX_ExamAttempts_InProgress_ExpiresAt_Partial")
@@ -766,6 +864,12 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("ResultsPublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ResultsPublishedByUserId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("ScoringMethod")
                         .IsRequired()
@@ -2134,7 +2238,6 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("ApprovalStatus")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasDefaultValue("Approved");

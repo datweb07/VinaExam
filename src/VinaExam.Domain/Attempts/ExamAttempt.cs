@@ -70,6 +70,23 @@ public sealed class ExamAttempt : Entity, ITenantEntity, IAuditableEntity
 
     public DateTimeOffset? ReviewedAt { get; private set; }
 
+    public DateTimeOffset? LastHeartbeatAt { get; private set; }
+
+    public string? ActiveSessionToken { get; private set; }
+
+    public string? LastClientIp { get; private set; }
+
+    public string? LastUserAgent { get; private set; }
+
+    public string? IncidentNotes { get; private set; }
+
+    public decimal ScoreAdjustmentDelta { get; private set; }
+
+    public string? ScoreAdjustmentReason { get; private set; }
+
+    /// <summary>Public verification code printed on score certificates (<c>/verify/{code}</c>).</summary>
+    public string? VerificationCode { get; private set; }
+
     /// <summary>Optimistic concurrency token mapped to PostgreSQL system column <c>xmin</c>.</summary>
     public uint Version { get; private set; }
 
@@ -184,6 +201,128 @@ public sealed class ExamAttempt : Entity, ITenantEntity, IAuditableEntity
         ReviewedByTeacherId = teacherId;
         ReviewNotes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         ReviewedAt = now;
+    }
+
+    public void RecordHeartbeat(
+        DateTimeOffset now,
+        string? sessionToken,
+        string? clientIp,
+        string? userAgent,
+        int flagThreshold)
+    {
+        LastHeartbeatAt = now;
+
+        var trimmedToken = string.IsNullOrWhiteSpace(sessionToken) ? null : sessionToken.Trim();
+        if (trimmedToken is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(ActiveSessionToken)
+                && !string.Equals(ActiveSessionToken, trimmedToken, StringComparison.Ordinal))
+            {
+                RecordSuspiciousActivity(
+                    SuspiciousEventType.ConcurrentSession,
+                    "Detected a second active exam session token on another tab or device.",
+                    now,
+                    flagThreshold);
+            }
+
+            ActiveSessionToken = trimmedToken.Length <= 64 ? trimmedToken : trimmedToken[..64];
+        }
+
+        var trimmedIp = string.IsNullOrWhiteSpace(clientIp) ? null : clientIp.Trim();
+        if (trimmedIp is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(LastClientIp)
+                && !string.Equals(LastClientIp, trimmedIp, StringComparison.Ordinal))
+            {
+                RecordSuspiciousActivity(
+                    SuspiciousEventType.DeviceOrIpChanged,
+                    $"Client IP changed during exam ({LastClientIp} -> {trimmedIp}).",
+                    now,
+                    flagThreshold);
+            }
+
+            LastClientIp = trimmedIp.Length <= 64 ? trimmedIp : trimmedIp[..64];
+        }
+
+        if (!string.IsNullOrWhiteSpace(userAgent))
+        {
+            var trimmedUa = userAgent.Trim();
+            LastUserAgent = trimmedUa.Length <= 300 ? trimmedUa : trimmedUa[..300];
+        }
+    }
+
+    public void ExtendTime(int deltaMinutes)
+    {
+        if (deltaMinutes <= 0)
+        {
+            throw new DomainException("Extra minutes must be greater than zero.");
+        }
+
+        if (IsFinished)
+        {
+            throw new DomainException("Cannot extend time on a finished attempt.");
+        }
+
+        ExpiresAt = ExpiresAt.AddMinutes(deltaMinutes);
+    }
+
+    public void Reopen(DateTimeOffset newExpiresAt)
+    {
+        if (!IsFinished)
+        {
+            throw new DomainException("Attempt is already in progress.");
+        }
+
+        Status = AttemptStatus.InProgress;
+        ActiveSlot = Guid.Empty;
+        SubmittedAt = null;
+        AutoSubmitted = false;
+        IsLateSubmission = false;
+        if (newExpiresAt > ExpiresAt)
+        {
+            ExpiresAt = newExpiresAt;
+        }
+    }
+
+    public void AppendIncidentNote(string note, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(note);
+        var entry = $"[{now:yyyy-MM-dd HH:mm} UTC] {note.Trim()}";
+        IncidentNotes = string.IsNullOrWhiteSpace(IncidentNotes)
+            ? entry
+            : $"{IncidentNotes}\n{entry}";
+        if (IncidentNotes.Length > 2000)
+        {
+            IncidentNotes = IncidentNotes[^2000..];
+        }
+    }
+
+    public void ApplyScoreAdjustment(decimal scoreDelta, string reason, decimal passScore)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        if (!IsFinished)
+        {
+            throw new DomainException("Cannot adjust score on an in-progress attempt.");
+        }
+
+        var current = Score ?? 0m;
+        var adjusted = Math.Max(0m, current + scoreDelta);
+        Score = adjusted;
+        IsPassed = adjusted >= passScore;
+        ScoreAdjustmentDelta += scoreDelta;
+        ScoreAdjustmentReason = reason.Trim();
+    }
+
+    public string EnsureVerificationCode()
+    {
+        if (!string.IsNullOrWhiteSpace(VerificationCode))
+        {
+            return VerificationCode;
+        }
+
+        var raw = Guid.NewGuid().ToString("N").ToUpperInvariant()[..10];
+        VerificationCode = $"VE-{raw[..5]}-{raw[5..]}";
+        return VerificationCode;
     }
 
     public static int GetEventWeight(SuspiciousEventType eventType) =>

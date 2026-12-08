@@ -293,3 +293,19 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Idempotent `ExamReminderWorker`:** Bảng `ExamReminderDispatches` đặt unique index `(TenantId, ExamId, StudentId, ReminderKind)` giúp worker an toàn khi chạy lặp và cả khi chạy 2 instance song song.
 
 **Đánh đổi.** Lưu thêm bảng `QuestionVersions` tăng nhẹ dung lượng JSON theo số lần sửa câu hỏi, nhưng mỗi snapshot rất nhỏ (~0.5–1 KB) và tách biệt hoàn toàn lịch sử bài thi khỏi ngân hàng câu hỏi đang biên tập — đơn giản hơn nhiều so với Event Sourcing mà vẫn đảm bảo tính kiểm toán tuyệt đối.
+
+## ADR-030: Sinh Phiếu điểm / Chứng chỉ PDF bằng QuestPDF sau Interface `IPdfDocumentGenerator` (GĐ 22 — A3)
+
+**Bối cảnh.** Giai đoạn 22 cần xuất phiếu điểm / chứng chỉ PDF mang thương hiệu từng trung tâm (tên trung tâm, thông tin thí sinh, điểm số, thang quy đổi, mã xác minh công khai `/verify/{code}`) chạy mượt trên Linux container (Render) không cần cài trình duyệt Chromium nặng RAM (512 MB).
+
+**Kiểm tra điều khoản giấy phép hiện hành (đã xác minh trực tiếp từ `questpdf.com`):**
+- **QuestPDF Community License** cho phép sử dụng **miễn phí** cho cá nhân và doanh nghiệp có **doanh thu gộp hàng năm dưới USD \$1,000,000** (tính hợp nhất các pháp nhân cùng quyền kiểm soát), tổ chức từ thiện, cơ sở giáo dục công lập/phi lợi nhuận và dự án mã nguồn mở OSI-approved.
+- Không áp dụng cho công ty niêm yết đại chúng hoặc cơ quan nhà nước (trừ cơ sở giáo dục công lập đủ điều kiện). Nếu doanh thu vượt USD \$1,000,000, có **90 ngày chuyển đổi** (tính từ cuối năm tài chính vượt ngưỡng) để mua giấy phép trả phí hoặc ngừng sử dụng mà không bị phạt hồi tố.
+
+**Quyết định.**
+- Đặt toàn bộ logic tạo PDF sau abstraction [`IPdfDocumentGenerator`](../src/VinaExam.Application/Common/Interfaces/IPdfDocumentGenerator.cs) ở tầng `Application`; tầng `Infrastructure` cung cấp [`QuestPdfDocumentGenerator`](../src/VinaExam.Infrastructure/Pdf/QuestPdfDocumentGenerator.cs) cấu hình `QuestPDF.Settings.License = LicenseType.Community`.
+- Thiết kế layout thuần vector + font mặc định sạch sẽ, không phụ thuộc headless browser hay binary ngoài container.
+
+**Phương án dự phòng (Fallback).** Nếu tổ chức thương mại hóa vượt ngưỡng doanh thu Community License hoặc triển khai cho đơn vị công không đủ điều kiện và không muốn mua giấy phép trả phí, chỉ cần thay duy nhất 1 class implement `IPdfDocumentGenerator` sang **MigraDoc/PDFsharp (MIT)** hoặc dịch vụ HTML-to-PDF ngoài mà không sửa bất kỳ handler hay endpoint nào.
+
+**Đánh đổi.** QuestPDF mang theo native SkiaSharp library làm kích thước image tăng nhẹ (~25–35 MB), nhưng đổi lại tốc độ sinh PDF dưới 30 ms trong tiến trình, tiêu tốn rất ít RAM (phù hợp Render 512 MB) và bố cục đẹp, nhất quán trên cả Windows lẫn Linux.

@@ -19,7 +19,19 @@ internal sealed class ExamAttemptConfiguration : IEntityTypeConfiguration<ExamAt
         builder.Property(a => a.Score).HasPrecision(10, 2);
         builder.Property(a => a.MaxScore).HasPrecision(10, 2);
         builder.Property(a => a.ReviewNotes).HasMaxLength(1000);
+        builder.Property(a => a.ActiveSessionToken).HasMaxLength(64);
+        builder.Property(a => a.LastClientIp).HasMaxLength(64);
+        builder.Property(a => a.LastUserAgent).HasMaxLength(300);
+        builder.Property(a => a.IncidentNotes).HasMaxLength(2000);
+        builder.Property(a => a.ScoreAdjustmentDelta).HasPrecision(10, 2).HasDefaultValue(0m);
+        builder.Property(a => a.ScoreAdjustmentReason).HasMaxLength(1000);
+        builder.Property(a => a.VerificationCode).HasMaxLength(32);
         builder.Property(a => a.Version).IsRowVersion();
+
+        builder.HasIndex(a => a.VerificationCode)
+            .IsUnique()
+            .HasFilter("\"VerificationCode\" IS NOT NULL")
+            .HasDatabaseName("IX_ExamAttempts_VerificationCode_Unique");
 
         // Provider-independent single-active-attempt guarantee:
         // ActiveSlot == Guid.Empty while InProgress; set to Id once finalized.
@@ -142,5 +154,27 @@ internal sealed class GradeAppealConfiguration : IEntityTypeConfiguration<GradeA
         builder.HasIndex(a => new { a.TenantId, a.AttemptId });
         builder.HasIndex(a => new { a.TenantId, a.StudentId, a.CreatedAt })
             .IsDescending(false, false, true);
+    }
+}
+
+internal sealed class AttemptInterventionConfiguration : IEntityTypeConfiguration<AttemptIntervention>
+{
+    public void Configure(EntityTypeBuilder<AttemptIntervention> builder)
+    {
+        builder.ToTable("AttemptInterventions");
+        builder.HasKey(i => i.Id);
+
+        builder.Property(i => i.Action).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(i => i.ScoreDelta).HasPrecision(10, 2);
+        builder.Property(i => i.Reason).HasMaxLength(1000).IsRequired();
+        builder.Property(i => i.IdempotencyKey).HasMaxLength(128);
+
+        builder.HasIndex(i => new { i.TenantId, i.ExamId, i.PerformedAt })
+            .IsDescending(false, false, true);
+        builder.HasIndex(i => new { i.TenantId, i.AttemptId, i.PerformedAt });
+        builder.HasIndex(i => new { i.TenantId, i.IdempotencyKey })
+            .IsUnique()
+            .HasFilter("\"IdempotencyKey\" IS NOT NULL")
+            .HasDatabaseName("IX_AttemptInterventions_TenantId_IdempotencyKey_Unique");
     }
 }

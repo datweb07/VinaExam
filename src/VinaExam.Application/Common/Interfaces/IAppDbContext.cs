@@ -79,6 +79,8 @@ public interface IAppDbContext
 
     DbSet<SuspiciousActivityLog> SuspiciousActivityLogs { get; }
 
+    DbSet<AttemptIntervention> AttemptInterventions { get; }
+
     DbSet<GradeAppeal> GradeAppeals { get; }
 
     DbSet<Course> Courses { get; }
