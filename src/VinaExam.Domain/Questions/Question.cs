@@ -40,6 +40,20 @@ public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDel
 
     public int UsageCount { get; private set; }
 
+    public int CurrentVersion { get; private set; } = 1;
+
+    public QuestionApprovalStatus ApprovalStatus { get; private set; } = QuestionApprovalStatus.Approved;
+
+    public Guid? ReviewedByUserId { get; private set; }
+
+    public DateTimeOffset? ReviewedAt { get; private set; }
+
+    public string? ReviewNotes { get; private set; }
+
+    public Guid? PassageId { get; private set; }
+
+    public QuestionPassage? Passage { get; private set; }
+
     public Guid CreatedByTeacherId { get; private set; }
 
     public IReadOnlyCollection<QuestionOption> Options => _options.AsReadOnly();
@@ -90,7 +104,9 @@ public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDel
         string? imageUrl = null,
         string? explanation = null,
         IEnumerable<string>? tags = null,
-        string? metadataJson = null)
+        string? metadataJson = null,
+        QuestionApprovalStatus approvalStatus = QuestionApprovalStatus.Approved,
+        Guid? passageId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentNullException.ThrowIfNull(options);
@@ -107,6 +123,9 @@ public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDel
             TagsCsv = NormalizeTags(tags),
             MetadataJson = string.IsNullOrWhiteSpace(metadataJson) ? null : metadataJson.Trim(),
             CreatedByTeacherId = createdByTeacherId,
+            CurrentVersion = 1,
+            ApprovalStatus = approvalStatus,
+            PassageId = passageId,
         };
 
         question.ReplaceOptions(type, options);
@@ -122,7 +141,8 @@ public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDel
         string? imageUrl,
         string? explanation,
         IEnumerable<string>? tags = null,
-        string? metadataJson = null)
+        string? metadataJson = null,
+        Guid? passageId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentNullException.ThrowIfNull(options);
@@ -135,7 +155,56 @@ public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDel
         Explanation = string.IsNullOrWhiteSpace(explanation) ? null : explanation.Trim();
         TagsCsv = NormalizeTags(tags);
         MetadataJson = string.IsNullOrWhiteSpace(metadataJson) ? null : metadataJson.Trim();
+        PassageId = passageId;
         ReplaceOptions(type, options);
+    }
+
+    public void IncrementVersion() => CurrentVersion++;
+
+    public void Approve(Guid reviewerUserId, DateTimeOffset reviewedAt, string? notes = null)
+    {
+        ApprovalStatus = QuestionApprovalStatus.Approved;
+        ReviewedByUserId = reviewerUserId;
+        ReviewedAt = reviewedAt;
+        ReviewNotes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+    }
+
+    public void Reject(Guid reviewerUserId, DateTimeOffset reviewedAt, string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        ApprovalStatus = QuestionApprovalStatus.Rejected;
+        ReviewedByUserId = reviewerUserId;
+        ReviewedAt = reviewedAt;
+        ReviewNotes = reason.Trim();
+    }
+
+    public void SetDraft()
+    {
+        ApprovalStatus = QuestionApprovalStatus.Draft;
+        ReviewedByUserId = null;
+        ReviewedAt = null;
+        ReviewNotes = null;
+    }
+
+    public void SetPassage(Guid? passageId) => PassageId = passageId;
+
+    public void ApplyRegradeCorrectOptions(IReadOnlySet<Guid> correctOptionIds)
+    {
+        ArgumentNullException.ThrowIfNull(correctOptionIds);
+        if (correctOptionIds.Count == 0)
+        {
+            throw new DomainException("At least one correct option must be specified.");
+        }
+
+        if (!_options.Any(o => correctOptionIds.Contains(o.Id)))
+        {
+            throw new DomainException("Specified option IDs do not match any option on this question.");
+        }
+
+        foreach (var opt in _options)
+        {
+            opt.Update(opt.Content, correctOptionIds.Contains(opt.Id), opt.DisplayOrder);
+        }
     }
 
     public void SetImageUrl(string? imageUrl) =>

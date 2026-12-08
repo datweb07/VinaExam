@@ -94,7 +94,9 @@ public sealed class ExamAttempt : Entity, ITenantEntity, IAuditableEntity
         Guid studentId,
         GeneratedExamPaper paper,
         DateTimeOffset startedAt,
-        int durationMinutes)
+        int durationMinutes,
+        DateTimeOffset? effectiveExpiresAt = null,
+        IReadOnlyDictionary<Guid, Guid>? questionVersionIds = null)
     {
         ArgumentNullException.ThrowIfNull(paper);
         if (durationMinutes <= 0)
@@ -102,13 +104,14 @@ public sealed class ExamAttempt : Entity, ITenantEntity, IAuditableEntity
             throw new DomainException("Duration must be greater than zero.");
         }
 
+        var expiresAt = effectiveExpiresAt ?? startedAt.AddMinutes(durationMinutes);
         var attempt = new ExamAttempt
         {
             ExamId = examId,
             StudentId = studentId,
             Seed = paper.Seed,
             StartedAt = startedAt,
-            ExpiresAt = startedAt.AddMinutes(durationMinutes),
+            ExpiresAt = expiresAt,
             Status = AttemptStatus.InProgress,
             ActiveSlot = Guid.Empty,
             MaxScore = paper.TotalPoints,
@@ -116,12 +119,16 @@ public sealed class ExamAttempt : Entity, ITenantEntity, IAuditableEntity
 
         foreach (var q in paper.Questions)
         {
+            Guid? versionId = questionVersionIds is not null && questionVersionIds.TryGetValue(q.QuestionId, out var vid)
+                ? vid
+                : null;
             attempt._questions.Add(AttemptQuestion.Create(
                 attempt.Id,
                 q.QuestionId,
                 q.Order,
                 q.Points,
-                q.Options.Select(o => o.OptionId).ToList()));
+                q.Options.Select(o => o.OptionId).ToList(),
+                versionId));
         }
 
         return attempt;

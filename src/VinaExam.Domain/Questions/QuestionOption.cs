@@ -30,4 +30,12 @@ public sealed class QuestionOption : Entity, ITenantEntity
             DisplayOrder = displayOrder,
         };
     }
+
+    public void Update(string content, bool isCorrect, int displayOrder)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(content);
+        Content = content.Trim();
+        IsCorrect = isCorrect;
+        DisplayOrder = displayOrder;
+    }
 }

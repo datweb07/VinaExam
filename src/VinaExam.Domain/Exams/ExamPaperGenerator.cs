@@ -18,7 +18,8 @@ public sealed record GeneratedExamQuestion(
     string? ImageUrl,
     decimal Points,
     int Order,
-    IReadOnlyList<GeneratedExamOption> Options);
+    IReadOnlyList<GeneratedExamOption> Options,
+    Guid? PassageId = null);
 
 public sealed record GeneratedExamPaper(
     int Seed,
@@ -105,7 +106,31 @@ public static class ExamPaperGenerator
 
         if (shuffleQuestions)
         {
-            ShuffleInPlace(selected, rng);
+            // Keep questions belonging to the same reading/audio passage contiguous as a single shuffle block.
+            var blocks = new List<List<(Question Question, decimal Points)>>();
+            var passageBlocks = new Dictionary<Guid, List<(Question Question, decimal Points)>>();
+
+            foreach (var item in selected)
+            {
+                if (item.Question.PassageId.HasValue)
+                {
+                    if (!passageBlocks.TryGetValue(item.Question.PassageId.Value, out var block))
+                    {
+                        block = [];
+                        passageBlocks[item.Question.PassageId.Value] = block;
+                        blocks.Add(block);
+                    }
+
+                    block.Add(item);
+                }
+                else
+                {
+                    blocks.Add([item]);
+                }
+            }
+
+            ShuffleInPlace(blocks, rng);
+            selected = blocks.SelectMany(b => b).ToList();
         }
 
         var generatedQuestions = new List<GeneratedExamQuestion>(selected.Count);
@@ -135,7 +160,8 @@ public static class ExamPaperGenerator
                 question.ImageUrl,
                 points,
                 i + 1,
-                generatedOptions));
+                generatedOptions,
+                question.PassageId));
         }
 
         var totalPoints = generatedQuestions.Sum(q => q.Points);

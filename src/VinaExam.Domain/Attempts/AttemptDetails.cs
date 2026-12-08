@@ -27,12 +27,16 @@ public sealed class AttemptQuestion : Entity, ITenantEntity
     /// <summary>Comma-separated ordered option GUIDs representing the shuffled order shown to the student.</summary>
     public string OptionOrderCsv { get; private set; } = string.Empty;
 
+    /// <summary>Optional immutable <see cref="QuestionVersion"/> snapshot pinned when the attempt started.</summary>
+    public Guid? QuestionVersionId { get; private set; }
+
     public static AttemptQuestion Create(
         Guid attemptId,
         Guid questionId,
         int displayOrder,
         decimal points,
-        IReadOnlyList<Guid> orderedOptionIds)
+        IReadOnlyList<Guid> orderedOptionIds,
+        Guid? questionVersionId = null)
     {
         ArgumentNullException.ThrowIfNull(orderedOptionIds);
 
@@ -43,6 +47,7 @@ public sealed class AttemptQuestion : Entity, ITenantEntity
             DisplayOrder = displayOrder,
             Points = points,
             OptionOrderCsv = string.Join(',', orderedOptionIds),
+            QuestionVersionId = questionVersionId,
         };
     }
 

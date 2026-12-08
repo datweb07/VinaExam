@@ -62,6 +62,19 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
 
     public bool IsPublished { get; private set; }
 
+    public bool IsArchived { get; private set; }
+
+    public bool IsTemplate { get; private set; }
+
+    /// <summary>Optional maximum minutes after <see cref="StartsAt"/> during which a student may begin the exam.</summary>
+    public int? LateEntryMinutes { get; private set; }
+
+    /// <summary>Optional cooldown minutes required between consecutive completed attempts.</summary>
+    public int CooldownMinutes { get; private set; }
+
+    /// <summary>How a student's official exam score is computed across multiple attempts.</summary>
+    public AttemptScoringMethod ScoringMethod { get; private set; } = AttemptScoringMethod.Highest;
+
     public Guid CreatedByTeacherId { get; private set; }
 
     public IReadOnlyCollection<ExamMatrixRule> MatrixRules => _matrixRules.AsReadOnly();
@@ -99,11 +112,57 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
         ResultVisibilityPolicy resultPolicy = ResultVisibilityPolicy.Immediate,
         bool showCorrectAnswers = true,
         string? accessCode = null,
-        Guid? assignedClassGroupId = null)
+        Guid? assignedClassGroupId = null,
+        int? lateEntryMinutes = null,
+        int cooldownMinutes = 0,
+        AttemptScoringMethod scoringMethod = AttemptScoringMethod.Highest,
+        bool isTemplate = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(matrixRules);
 
+        ValidateScheduleAndPolicies(durationMinutes, passScore, startsAt, endsAt, maxAttempts, wrongAnswerPenaltyRatio, lateEntryMinutes, cooldownMinutes);
+
+        var exam = new Exam
+        {
+            SubjectId = subjectId,
+            Title = title.Trim(),
+            Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
+            DurationMinutes = durationMinutes,
+            StartsAt = startsAt,
+            EndsAt = endsAt,
+            PassScore = passScore,
+            ShuffleQuestions = shuffleQuestions,
+            ShuffleOptions = shuffleOptions,
+            MaxAttempts = maxAttempts,
+            WrongAnswerPenaltyRatio = wrongAnswerPenaltyRatio,
+            ResultPolicy = resultPolicy,
+            ShowCorrectAnswers = showCorrectAnswers,
+            AccessCode = string.IsNullOrWhiteSpace(accessCode) ? null : accessCode.Trim(),
+            AssignedClassGroupId = assignedClassGroupId,
+            LateEntryMinutes = lateEntryMinutes,
+            CooldownMinutes = cooldownMinutes,
+            ScoringMethod = scoringMethod,
+            IsTemplate = isTemplate,
+            CreatedByTeacherId = createdByTeacherId,
+            IsPublished = false,
+            IsArchived = false,
+        };
+
+        exam.ReplaceMatrixRules(matrixRules);
+        return exam;
+    }
+
+    private static void ValidateScheduleAndPolicies(
+        int durationMinutes,
+        decimal passScore,
+        DateTimeOffset? startsAt,
+        DateTimeOffset? endsAt,
+        int maxAttempts,
+        decimal wrongAnswerPenaltyRatio,
+        int? lateEntryMinutes,
+        int cooldownMinutes)
+    {
         if (durationMinutes <= 0)
         {
             throw new DomainException("Exam duration must be greater than zero.");
@@ -129,29 +188,151 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
             throw new DomainException("Wrong answer penalty ratio must be between 0 and 1.");
         }
 
-        var exam = new Exam
+        if (lateEntryMinutes.HasValue && lateEntryMinutes.Value <= 0)
         {
-            SubjectId = subjectId,
-            Title = title.Trim(),
-            Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
-            DurationMinutes = durationMinutes,
-            StartsAt = startsAt,
-            EndsAt = endsAt,
-            PassScore = passScore,
-            ShuffleQuestions = shuffleQuestions,
-            ShuffleOptions = shuffleOptions,
-            MaxAttempts = maxAttempts,
-            WrongAnswerPenaltyRatio = wrongAnswerPenaltyRatio,
-            ResultPolicy = resultPolicy,
-            ShowCorrectAnswers = showCorrectAnswers,
-            AccessCode = string.IsNullOrWhiteSpace(accessCode) ? null : accessCode.Trim(),
-            AssignedClassGroupId = assignedClassGroupId,
-            CreatedByTeacherId = createdByTeacherId,
-            IsPublished = false,
-        };
+            throw new DomainException("Late entry minutes must be greater than zero when specified.");
+        }
 
-        exam.ReplaceMatrixRules(matrixRules);
-        return exam;
+        if (cooldownMinutes < 0)
+        {
+            throw new DomainException("Retake cooldown minutes cannot be negative.");
+        }
+    }
+
+    /// <summary>Full update allowed only when the exam has zero attempts.</summary>
+    public void UpdateFull(
+        string title,
+        string? description,
+        int durationMinutes,
+        DateTimeOffset? startsAt,
+        DateTimeOffset? endsAt,
+        decimal passScore,
+        bool shuffleQuestions,
+        bool shuffleOptions,
+        IEnumerable<ExamMatrixRuleInput> matrixRules,
+        int maxAttempts,
+        decimal wrongAnswerPenaltyRatio,
+        ResultVisibilityPolicy resultPolicy,
+        bool showCorrectAnswers,
+        string? accessCode,
+        Guid? assignedClassGroupId,
+        int? lateEntryMinutes,
+        int cooldownMinutes,
+        AttemptScoringMethod scoringMethod,
+        bool isTemplate)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ValidateScheduleAndPolicies(durationMinutes, passScore, startsAt, endsAt, maxAttempts, wrongAnswerPenaltyRatio, lateEntryMinutes, cooldownMinutes);
+
+        Title = title.Trim();
+        Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+        DurationMinutes = durationMinutes;
+        StartsAt = startsAt;
+        EndsAt = endsAt;
+        PassScore = passScore;
+        ShuffleQuestions = shuffleQuestions;
+        ShuffleOptions = shuffleOptions;
+        MaxAttempts = maxAttempts;
+        WrongAnswerPenaltyRatio = wrongAnswerPenaltyRatio;
+        ResultPolicy = resultPolicy;
+        ShowCorrectAnswers = showCorrectAnswers;
+        AccessCode = string.IsNullOrWhiteSpace(accessCode) ? null : accessCode.Trim();
+        AssignedClassGroupId = assignedClassGroupId;
+        LateEntryMinutes = lateEntryMinutes;
+        CooldownMinutes = cooldownMinutes;
+        ScoringMethod = scoringMethod;
+        IsTemplate = isTemplate;
+
+        ReplaceMatrixRules(matrixRules);
+    }
+
+    /// <summary>Safe update allowed after attempts exist — never alters matrix, duration, or pass score.</summary>
+    public void UpdateSafeFields(
+        string title,
+        string? description,
+        DateTimeOffset? endsAt,
+        int maxAttempts,
+        ResultVisibilityPolicy resultPolicy,
+        bool showCorrectAnswers,
+        string? accessCode,
+        int? lateEntryMinutes,
+        int cooldownMinutes,
+        AttemptScoringMethod scoringMethod,
+        bool isTemplate)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ValidateScheduleAndPolicies(DurationMinutes, PassScore, StartsAt, endsAt, maxAttempts, WrongAnswerPenaltyRatio, lateEntryMinutes, cooldownMinutes);
+
+        Title = title.Trim();
+        Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+        EndsAt = endsAt;
+        MaxAttempts = maxAttempts;
+        ResultPolicy = resultPolicy;
+        ShowCorrectAnswers = showCorrectAnswers;
+        AccessCode = string.IsNullOrWhiteSpace(accessCode) ? null : accessCode.Trim();
+        LateEntryMinutes = lateEntryMinutes;
+        CooldownMinutes = cooldownMinutes;
+        ScoringMethod = scoringMethod;
+        IsTemplate = isTemplate;
+    }
+
+    public void Archive() => IsArchived = true;
+
+    public void Unarchive() => IsArchived = false;
+
+    public Exam Duplicate(Guid newOwnerTeacherId, string? newTitle = null, bool asTemplate = false)
+    {
+        var copyTitle = string.IsNullOrWhiteSpace(newTitle) ? $"{Title} (Copy)" : newTitle.Trim();
+        var copiedRules = _matrixRules
+            .Select(r => new ExamMatrixRuleInput(r.TopicId, r.Difficulty, r.QuestionCount, r.PointsPerQuestion))
+            .ToList();
+
+        return Create(
+            SubjectId,
+            copyTitle,
+            DurationMinutes,
+            PassScore,
+            newOwnerTeacherId,
+            copiedRules,
+            Description,
+            StartsAt,
+            EndsAt,
+            ShuffleQuestions,
+            ShuffleOptions,
+            MaxAttempts,
+            WrongAnswerPenaltyRatio,
+            ResultPolicy,
+            ShowCorrectAnswers,
+            AccessCode,
+            AssignedClassGroupId,
+            LateEntryMinutes,
+            CooldownMinutes,
+            ScoringMethod,
+            asTemplate);
+    }
+
+    public bool IsLateEntryClosed(DateTimeOffset now) =>
+        StartsAt.HasValue
+        && LateEntryMinutes.HasValue
+        && now > StartsAt.Value.AddMinutes(LateEntryMinutes.Value);
+
+    /// <summary>
+    /// Computes the server-enforced expiration timestamp: <c>min(startedAt + durationMinutes, EndsAt)</c>.
+    /// </summary>
+    public DateTimeOffset CalculateEffectiveExpiresAt(DateTimeOffset startedAt, int durationMinutes)
+    {
+        if (durationMinutes <= 0)
+        {
+            throw new DomainException("Duration must be greater than zero.");
+        }
+
+        var nominalExpiresAt = startedAt.AddMinutes(durationMinutes);
+        if (!EndsAt.HasValue)
+        {
+            return nominalExpiresAt;
+        }
+
+        return EndsAt.Value < nominalExpiresAt ? EndsAt.Value : nominalExpiresAt;
     }
 
     public void ReplaceMatrixRules(IEnumerable<ExamMatrixRuleInput> matrixRules)

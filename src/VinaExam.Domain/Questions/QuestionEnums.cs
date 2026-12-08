@@ -17,3 +17,18 @@ public enum QuestionType
     Matching = 6,
     Ordering = 7,
 }
+
+public enum QuestionApprovalStatus
+{
+    Draft = 0,
+    Approved = 1,
+    Rejected = 2,
+}
+
+public enum QuestionIssueStatus
+{
+    Open = 0,
+    Reviewed = 1,
+    Resolved = 2,
+    Dismissed = 3,
+}
