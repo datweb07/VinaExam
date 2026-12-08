@@ -443,10 +443,24 @@ internal sealed class GetClassGradebookQueryHandler(
             select new { sub.StudentId, Ratio = asg.MaxScore > 0 ? (sub.Score!.Value / asg.MaxScore) * 10m : 0m })
             .ToListAsync(cancellationToken);
 
-        var examScores = await dbContext.ExamAttempts.AsNoTracking()
-            .Where(a => studentIds.Contains(a.StudentId) && a.Status != AttemptStatus.InProgress && a.MaxScore > 0)
-            .Select(a => new { a.StudentId, Ratio = ((a.Score ?? 0m) / a.MaxScore) * 10m })
+        // Fix AUDIT-V2 gradebook bug: only include exam attempts for exams assigned to THIS class
+        // (via either legacy Exam.AssignedClassGroupId or Phase 21 ExamAssignments).
+        var classExamIds = await dbContext.Exams
+            .AsNoTracking()
+            .Where(e => e.AssignedClassGroupId == request.ClassGroupId
+                || dbContext.ExamAssignments.Any(a => a.ExamId == e.Id && a.ClassGroupId == request.ClassGroupId))
+            .Select(e => e.Id)
             .ToListAsync(cancellationToken);
+
+        var examScores = classExamIds.Count == 0
+            ? []
+            : await dbContext.ExamAttempts.AsNoTracking()
+                .Where(a => studentIds.Contains(a.StudentId)
+                    && classExamIds.Contains(a.ExamId)
+                    && a.Status != AttemptStatus.InProgress
+                    && a.MaxScore > 0)
+                .Select(a => new { a.StudentId, Ratio = ((a.Score ?? 0m) / a.MaxScore) * 10m })
+                .ToListAsync(cancellationToken);
 
         var progressGrades = await dbContext.ProgressGrades.AsNoTracking()
             .Where(g => g.ClassGroupId == request.ClassGroupId && studentIds.Contains(g.StudentId) && g.MaxScore > 0)

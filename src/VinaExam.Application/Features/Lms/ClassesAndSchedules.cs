@@ -205,13 +205,34 @@ internal sealed class ScheduleRecurringSessionsCommandHandler(IAppDbContext dbCo
         ScheduleRecurringSessionsCommand request,
         CancellationToken cancellationToken)
     {
-        var intervals = ScheduleConflictDetector.GenerateRecurringSessions(
-            request.FirstDate,
-            request.StartTime,
-            TimeSpan.FromMinutes(request.DurationMinutes),
-            TimeSpan.FromMinutes(request.UtcOffsetMinutes),
-            request.DaysOfWeek,
-            request.TotalSessions);
+        var holidays = await dbContext.TenantHolidays
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        var offset = TimeSpan.FromMinutes(request.UtcOffsetMinutes);
+        var duration = TimeSpan.FromMinutes(request.DurationMinutes);
+        var allowedDays = request.DaysOfWeek.ToHashSet();
+
+        // Generate recurring sessions while automatically skipping tenant holidays.
+        var intervals = new List<TimeInterval>(request.TotalSessions);
+        var cursor = request.FirstDate;
+        var guardDays = 0;
+        while (intervals.Count < request.TotalSessions && guardDays < 366 * 3)
+        {
+            if (allowedDays.Contains(cursor.DayOfWeek) && !holidays.Any(h => h.Matches(cursor)))
+            {
+                var localStart = new DateTimeOffset(cursor.ToDateTime(request.StartTime), offset);
+                intervals.Add(new TimeInterval(localStart.ToUniversalTime(), localStart.Add(duration).ToUniversalTime()));
+            }
+
+            cursor = cursor.AddDays(1);
+            guardDays++;
+        }
+
+        if (intervals.Count < request.TotalSessions)
+        {
+            throw new DomainException("Unable to generate the requested number of non-holiday recurring sessions.");
+        }
 
         return await SessionSchedulingHelper.ScheduleIntervalsAsync(
             dbContext,
@@ -304,10 +325,11 @@ internal static class SessionSchedulingHelper
         var minStart = intervals.Min(i => i.StartsAt);
         var maxEnd = intervals.Max(i => i.EndsAt);
 
-        // 1. Load existing sessions in the bounding window for the same room OR teacher.
+        // 1. Load existing non-cancelled sessions in the bounding window for the same room OR teacher.
         var existingRoomOrTeacher = await dbContext.ClassSessions
             .AsNoTracking()
-            .Where(s => (s.ClassroomId == classroomId || s.TeacherId == teacherId)
+            .Where(s => s.Status != ClassSessionStatus.Cancelled
+                && (s.ClassroomId == classroomId || s.TeacherId == teacherId)
                 && s.StartsAt < maxEnd
                 && s.EndsAt > minStart)
             .Select(s => new

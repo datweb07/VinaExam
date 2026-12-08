@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
 using VinaExam.Application.Features.Lms;
+using VinaExam.Domain.Lms;
 
 namespace VinaExam.Api.Controllers.V1;
 
@@ -174,4 +175,259 @@ public sealed class ClassesController(ISender sender) : ControllerBase
             cancellationToken);
         return Created($"/api/v1/classes/{classId}/grades/{created.Id}", created);
     }
+
+    // --- Phase 23 (A4): Class Operations, Session Ops, Holidays, Enrollment Lifecycle, Contact Book & Student 360° ---
+
+    public sealed record UpdateClassRequest(
+        string Name,
+        Guid TeacherId,
+        int MaxStudents,
+        DateOnly StartDate,
+        DateOnly? EndDate,
+        ClassGroupStatus Status);
+
+    public sealed record CancelReasonRequest(string Reason);
+
+    public sealed record RescheduleSessionRequest(
+        Guid ClassroomId,
+        DateTimeOffset StartsAt,
+        DateTimeOffset EndsAt,
+        string? Notes = null);
+
+    public sealed record AssignSubstituteRequest(Guid SubstituteTeacherId, string? Notes = null);
+
+    public sealed record CreateMakeupSessionRequest(
+        Guid ClassroomId,
+        DateTimeOffset StartsAt,
+        DateTimeOffset EndsAt,
+        Guid? SubstituteTeacherId = null,
+        Guid? OriginalSessionId = null,
+        string? TopicTitle = null,
+        string? Notes = null);
+
+    public sealed record HoldEnrollmentRequest(DateOnly? HoldUntil = null, string? Reason = null);
+
+    public sealed record DropEnrollmentRequest(string? Reason = null);
+
+    public sealed record TransferEnrollmentRequest(Guid TargetClassGroupId, string? Reason = null);
+
+    public sealed record CreateContactBookRequest(
+        Guid StudentId,
+        ContactBookCategory Category,
+        string Content,
+        bool VisibleToParent = true);
+
+    /// <summary>Updates a class group's name, assigned teacher, capacity, dates, or status.</summary>
+    [HttpPut("classes/{classId:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<ClassGroupDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ClassGroupDto>> UpdateClass(
+        Guid classId,
+        [FromBody] UpdateClassRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new UpdateClassGroupCommand(classId, request.Name, request.TeacherId, request.MaxStudents, request.StartDate, request.EndDate, request.Status),
+            cancellationToken));
+
+    /// <summary>Cancels a class, cancels its future sessions, and notifies enrolled students &amp; teacher.</summary>
+    [HttpPost("classes/{classId:guid}/cancel")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> CancelClass(
+        Guid classId,
+        [FromBody] CancelReasonRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new CancelClassGroupCommand(classId, request.Reason), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Returns session progress counts (planned, scheduled, completed, cancelled, makeup, remaining).</summary>
+    [HttpGet("classes/{classId:guid}/session-progress")]
+    [ProducesResponseType<ClassSessionProgressDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ClassSessionProgressDto>> GetSessionProgress(
+        Guid classId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetClassSessionProgressQuery(classId), cancellationToken));
+
+    /// <summary>Reschedules an existing session after checking classroom &amp; teacher conflicts.</summary>
+    [HttpPut("sessions/{sessionId:guid}/reschedule")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<ClassSessionDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ClassSessionDto>> RescheduleSession(
+        Guid sessionId,
+        [FromBody] RescheduleSessionRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new RescheduleSessionCommand(sessionId, request.ClassroomId, request.StartsAt, request.EndsAt, request.Notes),
+            cancellationToken));
+
+    /// <summary>Cancels a single class session with reason and notifies students &amp; teacher.</summary>
+    [HttpPost("sessions/{sessionId:guid}/cancel")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> CancelSession(
+        Guid sessionId,
+        [FromBody] CancelReasonRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new CancelSessionCommand(sessionId, request.Reason), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Assigns a substitute teacher to a session after verifying schedule availability.</summary>
+    [HttpPost("sessions/{sessionId:guid}/substitute")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> AssignSubstitute(
+        Guid sessionId,
+        [FromBody] AssignSubstituteRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new AssignSubstituteTeacherCommand(sessionId, request.SubstituteTeacherId, request.Notes), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Schedules a makeup session for a class after checking conflicts.</summary>
+    [HttpPost("classes/{classId:guid}/sessions/makeup")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<ClassSessionDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ClassSessionDto>> CreateMakeupSession(
+        Guid classId,
+        [FromBody] CreateMakeupSessionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new CreateMakeupSessionCommand(
+                classId,
+                request.ClassroomId,
+                request.StartsAt,
+                request.EndsAt,
+                request.SubstituteTeacherId,
+                request.OriginalSessionId,
+                request.TopicTitle,
+                request.Notes),
+            cancellationToken);
+        return Created($"/api/v1/sessions/{created.Id}", created);
+    }
+
+    /// <summary>Lists tenant holiday dates skipped by recurring schedule generation.</summary>
+    [HttpGet("holidays")]
+    [ConditionalETag]
+    [ProducesResponseType<IReadOnlyList<TenantHolidayDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
+    public async Task<ActionResult<IReadOnlyList<TenantHolidayDto>>> GetHolidays(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetTenantHolidaysQuery(), cancellationToken));
+
+    /// <summary>Adds a tenant holiday date (Admin only).</summary>
+    [HttpPost("holidays")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<TenantHolidayDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<TenantHolidayDto>> CreateHoliday(
+        [FromBody] CreateTenantHolidayCommand command,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(command, cancellationToken);
+        return Created($"/api/v1/holidays/{created.Id}", created);
+    }
+
+    /// <summary>Removes a tenant holiday date (Admin only).</summary>
+    [HttpDelete("holidays/{holidayId:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteHoliday(Guid holidayId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteTenantHolidayCommand(holidayId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Puts an active student enrollment on hold (bảo lưu).</summary>
+    [HttpPost("enrollments/{enrollmentId:guid}/hold")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> HoldEnrollment(
+        Guid enrollmentId,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] HoldEnrollmentRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        await sender.Send(new HoldEnrollmentCommand(enrollmentId, request?.HoldUntil, request?.Reason), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Resumes an on-hold enrollment back to Active after verifying class capacity.</summary>
+    [HttpPost("enrollments/{enrollmentId:guid}/resume")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ResumeEnrollment(Guid enrollmentId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new ResumeEnrollmentCommand(enrollmentId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Drops a student enrollment with optional reason.</summary>
+    [HttpPost("enrollments/{enrollmentId:guid}/drop")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DropEnrollment(
+        Guid enrollmentId,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] DropEnrollmentRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        await sender.Send(new DropEnrollmentCommand(enrollmentId, request?.Reason), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Transfers a student from their current class to another class (checks capacity &amp; notifies student/parents).</summary>
+    [HttpPost("enrollments/{enrollmentId:guid}/transfer")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<EnrollmentDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<EnrollmentDto>> TransferEnrollment(
+        Guid enrollmentId,
+        [FromBody] TransferEnrollmentRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new TransferEnrollmentCommand(enrollmentId, request.TargetClassGroupId, request.Reason), cancellationToken));
+
+    /// <summary>Lists contact book entries (sổ liên lạc) for a class.</summary>
+    [HttpGet("classes/{classId:guid}/contact-book")]
+    [ProducesResponseType<IReadOnlyList<ContactBookEntryDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ContactBookEntryDto>>> GetContactBook(
+        Guid classId,
+        [FromQuery] Guid? studentId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetContactBookEntriesQuery(classId, studentId), cancellationToken));
+
+    /// <summary>Creates a contact book entry and notifies the student &amp; linked parents.</summary>
+    [HttpPost("classes/{classId:guid}/contact-book")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<ContactBookEntryDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<ContactBookEntryDto>> CreateContactBookEntry(
+        Guid classId,
+        [FromBody] CreateContactBookRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new CreateContactBookEntryCommand(classId, request.StudentId, request.Category, request.Content, request.VisibleToParent),
+            cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, created);
+    }
+
+    /// <summary>Acknowledges a contact book entry (Parent or Student).</summary>
+    [HttpPost("contact-book/{entryId:guid}/acknowledge")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> AcknowledgeContactBook(Guid entryId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new AcknowledgeContactBookEntryCommand(entryId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Returns a 360-degree student profile summary (enrollments, attendance rate, exam history, contact book).</summary>
+    [HttpGet("students/{studentId:guid}/profile")]
+    [ProducesResponseType<StudentProfileSummaryDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentProfileSummaryDto>> GetStudentProfile(
+        Guid studentId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentProfileSummaryQuery(studentId), cancellationToken));
 }
