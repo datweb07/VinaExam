@@ -18,15 +18,23 @@ public static partial class DatabaseInitializer
 
         await using var scope = services.CreateAsyncScope();
         var options = scope.ServiceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value;
+        var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>()
+            .CreateLogger(typeof(DatabaseInitializer).FullName!);
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
         if (options.ApplyMigrationsOnStartup)
         {
-            var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>()
-                .CreateLogger(typeof(DatabaseInitializer).FullName!);
-            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
             LogApplyingMigrations(logger);
             await dbContext.Database.MigrateAsync(cancellationToken);
             LogMigrationsApplied(logger);
+        }
+        else
+        {
+            var pending = (await dbContext.Database.GetPendingMigrationsAsync(cancellationToken)).ToList();
+            if (pending.Count > 0)
+            {
+                LogPendingMigrationsWarning(logger, pending.Count, string.Join(", ", pending));
+            }
         }
 
         if (options.SeedDevData)
@@ -41,4 +49,9 @@ public static partial class DatabaseInitializer
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Database migrations applied")]
     private static partial void LogMigrationsApplied(ILogger logger);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Database has {Count} pending EF Core migration(s) ({Migrations}) and Database:ApplyMigrationsOnStartup is false. Run `dotnet ef database update` or enable ApplyMigrationsOnStartup before serving traffic.")]
+    private static partial void LogPendingMigrationsWarning(ILogger logger, int count, string migrations);
 }
