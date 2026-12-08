@@ -4,6 +4,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Email;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Features.Auth;
@@ -542,7 +543,8 @@ public sealed record UpdateRegistrationSettingsCommand(
 
 internal sealed class UpdateRegistrationSettingsCommandHandler(
     IAppDbContext dbContext,
-    ITenantContext tenantContext) : IRequestHandler<UpdateRegistrationSettingsCommand, RegistrationSettingsDto>
+    ITenantContext tenantContext,
+    ICacheService cache) : IRequestHandler<UpdateRegistrationSettingsCommand, RegistrationSettingsDto>
 {
     public async Task<RegistrationSettingsDto> Handle(
         UpdateRegistrationSettingsCommand request,
@@ -573,6 +575,7 @@ internal sealed class UpdateRegistrationSettingsCommandHandler(
             request.AllowedEmailDomains);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
         return new RegistrationSettingsDto(
             tenant.AllowSelfRegistration,
             tenant.RequireApproval,

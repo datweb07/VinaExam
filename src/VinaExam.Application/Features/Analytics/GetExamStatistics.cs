@@ -1,6 +1,9 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Options;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
@@ -41,23 +44,54 @@ public sealed record GetExamStatisticsQuery(Guid ExamId, int TopLeaderboard = 20
 
 internal sealed class GetExamStatisticsQueryHandler(
     IAppDbContext dbContext,
-    ITenantContext tenantContext)
+    ITenantContext tenantContext,
+    ICacheService cache,
+    IOptions<CacheOptions> cacheOptions,
+    TimeProvider timeProvider)
     : IRequestHandler<GetExamStatisticsQuery, ExamStatisticsDto>
 {
     public async Task<ExamStatisticsDto> Handle(GetExamStatisticsQuery request, CancellationToken cancellationToken)
     {
-        var examTitle = await dbContext.Exams
+        var tenantId = tenantContext.GetRequiredTenantId();
+        var topLimit = Math.Clamp(request.TopLeaderboard, 1, 100);
+        var cacheKey = CacheKeys.ClosedExamStatistics(tenantId, request.ExamId, topLimit);
+
+        if (cache.TryGetValue<ExamStatisticsDto>(cacheKey, out var cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var exam = await dbContext.Exams
             .AsNoTracking()
             .Where(e => e.Id == request.ExamId)
-            .Select(e => e.Title)
+            .Select(e => new { e.Title, e.EndsAt })
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw NotFoundException.For<Exam>(request.ExamId);
 
+        var isClosed = exam.EndsAt.HasValue && exam.EndsAt.Value <= timeProvider.GetUtcNow();
+        if (isClosed)
+        {
+            return await cache.GetOrCreateAsync(
+                cacheKey,
+                ct => ComputeStatisticsAsync(request.ExamId, exam.Title, topLimit, ct),
+                TimeSpan.FromSeconds(cacheOptions.Value.ClosedExamStatsTtlSeconds),
+                cancellationToken);
+        }
+
+        return await ComputeStatisticsAsync(request.ExamId, exam.Title, topLimit, cancellationToken);
+    }
+
+    private async Task<ExamStatisticsDto> ComputeStatisticsAsync(
+        Guid examId,
+        string examTitle,
+        int topLimit,
+        CancellationToken cancellationToken)
+    {
         // Single flat SQL JOIN projection (no entity tracking, no N+1).
         var rows = await (
             from a in dbContext.ExamAttempts.AsNoTracking()
             join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on a.StudentId equals u.Id
-            where a.ExamId == request.ExamId && a.Status != AttemptStatus.InProgress
+            where a.ExamId == examId && a.Status != AttemptStatus.InProgress
             select new
             {
                 a.Id,
@@ -77,7 +111,7 @@ internal sealed class GetExamStatisticsQueryHandler(
         if (total == 0)
         {
             return new ExamStatisticsDto(
-                request.ExamId,
+                examId,
                 examTitle,
                 TotalSubmittedAttempts: 0,
                 PassedCount: 0,
@@ -111,7 +145,6 @@ internal sealed class GetExamStatisticsQueryHandler(
         var histogram = ExamStatisticsCalculator.BuildHistogram(
             rows.Select(r => (r.Score, r.MaxScore)).ToList());
 
-        var topLimit = Math.Clamp(request.TopLeaderboard, 1, 100);
         var leaderboard = rows
             .Select((r, idx) => new { Row = r, DurationSeconds = durations[idx] })
             .OrderByDescending(x => x.Row.Score)
@@ -133,7 +166,7 @@ internal sealed class GetExamStatisticsQueryHandler(
             .ToList();
 
         return new ExamStatisticsDto(
-            request.ExamId,
+            examId,
             examTitle,
             total,
             passedCount,

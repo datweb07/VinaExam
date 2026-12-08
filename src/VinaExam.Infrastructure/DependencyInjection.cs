@@ -9,6 +9,7 @@ using VinaExam.Infrastructure.Ai;
 using VinaExam.Infrastructure.Auth;
 using VinaExam.Infrastructure.BackgroundServices;
 using VinaExam.Infrastructure.Billing;
+using VinaExam.Infrastructure.Caching;
 using VinaExam.Infrastructure.Email;
 using VinaExam.Infrastructure.Health;
 using VinaExam.Infrastructure.Import;
@@ -76,6 +77,12 @@ public static class DependencyInjection
             .BindConfiguration(ObservabilityOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
+
+        services.AddOptions<CacheOptions>()
+            .BindConfiguration(CacheOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<ICacheService, MemoryCacheService>();
 
         services.AddOptions<AiOptions>()
             .BindConfiguration(AiOptions.SectionName);

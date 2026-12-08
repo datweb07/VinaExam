@@ -2,6 +2,7 @@ using System.Text.Json;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Email;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Features.Auth;
@@ -214,6 +215,7 @@ internal sealed class GetSubscriptionReceiptQueryHandler(
 
 internal sealed class ProcessPlatformSePayWebhookCommandHandler(
     IAppDbContext dbContext,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<ProcessPlatformSePayWebhookCommand, PlatformSePayWebhookResult>
 {
     public async Task<PlatformSePayWebhookResult> Handle(
@@ -254,9 +256,10 @@ internal sealed class ProcessPlatformSePayWebhookCommandHandler(
             now,
             note: $"SePay webhook ({request.Gateway ?? "Bank"}): {request.Content}");
 
+        string? activatedTenantSlug = null;
         if (becamePaid)
         {
-            await PlatformBillingActivationHelper.ActivateSubscriptionAsync(
+            activatedTenantSlug = await PlatformBillingActivationHelper.ActivateSubscriptionAsync(
                 dbContext,
                 invoice,
                 actorUserId: null,
@@ -268,6 +271,10 @@ internal sealed class ProcessPlatformSePayWebhookCommandHandler(
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+            if (becamePaid)
+            {
+                cache.InvalidateTenantMetadata(invoice.TenantId, activatedTenantSlug);
+            }
         }
         catch (DbUpdateException)
         {
@@ -329,6 +336,7 @@ internal sealed class GetPlatformSubscriptionInvoicesQueryHandler(IAppDbContext 
 internal sealed class ManualConfirmPlatformInvoiceCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<ManualConfirmPlatformInvoiceCommand, PlatformSubscriptionInvoiceDto>
 {
     public async Task<PlatformSubscriptionInvoiceDto> Handle(
@@ -359,13 +367,18 @@ internal sealed class ManualConfirmPlatformInvoiceCommandHandler(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (becamePaid)
+        {
+            cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
+        }
+
         return PlatformBillingMapping.ToDto(invoice, tenant.Name, tenant.Slug);
     }
 }
 
 internal static class PlatformBillingActivationHelper
 {
-    public static async Task ActivateSubscriptionAsync(
+    public static async Task<string?> ActivateSubscriptionAsync(
         IAppDbContext dbContext,
         PlatformSubscriptionInvoice invoice,
         Guid? actorUserId,
@@ -381,7 +394,7 @@ internal static class PlatformBillingActivationHelper
 
         if (tenant is null || plan is null)
         {
-            return;
+            return null;
         }
 
         var oldStatus = tenant.Status.ToString();
@@ -426,6 +439,8 @@ internal static class PlatformBillingActivationHelper
             userAgent: null,
             traceId: null,
             now));
+
+        return tenant.Slug;
     }
 }
 

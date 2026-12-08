@@ -22,7 +22,9 @@ public sealed class SubjectsController(ISender sender) : ControllerBase
 
     /// <summary>Lists all subjects along with their topics.</summary>
     [HttpGet]
+    [ConditionalETag]
     [ProducesResponseType<IReadOnlyList<SubjectDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     public async Task<ActionResult<IReadOnlyList<SubjectDto>>> GetSubjects(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetSubjectsQuery(), cancellationToken));
 

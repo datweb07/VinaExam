@@ -1,7 +1,10 @@
 using System.Text.Json;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Options;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Tenancy;
@@ -26,35 +29,43 @@ public sealed record PublicPlanDto(
 
 public sealed record GetPublicPlansQuery : IRequest<IReadOnlyList<PublicPlanDto>>;
 
-internal sealed class GetPublicPlansQueryHandler(IAppDbContext dbContext)
+internal sealed class GetPublicPlansQueryHandler(
+    IAppDbContext dbContext,
+    ICacheService cache,
+    IOptions<CacheOptions> cacheOptions)
     : IRequestHandler<GetPublicPlansQuery, IReadOnlyList<PublicPlanDto>>
 {
-    public async Task<IReadOnlyList<PublicPlanDto>> Handle(
+    public Task<IReadOnlyList<PublicPlanDto>> Handle(
         GetPublicPlansQuery request,
-        CancellationToken cancellationToken)
-    {
-        var plans = await dbContext.Plans
-            .AsNoTracking()
-            .Where(p => p.IsActive)
-            .OrderBy(p => p.DisplayOrder)
-            .ToListAsync(cancellationToken);
+        CancellationToken cancellationToken) =>
+        cache.GetOrCreateAsync<IReadOnlyList<PublicPlanDto>>(
+            CacheKeys.PublicPlans,
+            async ct =>
+            {
+                var plans = await dbContext.Plans
+                    .AsNoTracking()
+                    .Where(p => p.IsActive)
+                    .OrderBy(p => p.DisplayOrder)
+                    .ToListAsync(ct);
 
-        return plans.Select(p => new PublicPlanDto(
-            p.Id,
-            p.Code,
-            p.Name,
-            p.PlanType,
-            p.MonthlyPriceVnd,
-            p.YearlyPriceVnd,
-            p.MonthlyPriceUsd,
-            p.YearlyPriceUsd,
-            p.TrialDays,
-            p.MaxUsers,
-            p.MaxStorageBytes,
-            p.AiMonthlyRequests,
-            p.GetFeatureSet().ToList(),
-            p.IsPopular)).ToList();
-    }
+                return plans.Select(p => new PublicPlanDto(
+                    p.Id,
+                    p.Code,
+                    p.Name,
+                    p.PlanType,
+                    p.MonthlyPriceVnd,
+                    p.YearlyPriceVnd,
+                    p.MonthlyPriceUsd,
+                    p.YearlyPriceUsd,
+                    p.TrialDays,
+                    p.MaxUsers,
+                    p.MaxStorageBytes,
+                    p.AiMonthlyRequests,
+                    p.GetFeatureSet().ToList(),
+                    p.IsPopular)).ToList();
+            },
+            TimeSpan.FromSeconds(cacheOptions.Value.PublicPlansTtlSeconds),
+            cancellationToken);
 }
 
 public sealed record GetCurrentEntitlementsQuery : IRequest<TenantEntitlementSnapshot>;
@@ -73,6 +84,7 @@ public sealed record ExtendTenantTrialCommand(Guid TenantId, int AdditionalDays)
 internal sealed class ExtendTenantTrialCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<ExtendTenantTrialCommand>
 {
     public async Task Handle(ExtendTenantTrialCommand request, CancellationToken cancellationToken)
@@ -99,6 +111,7 @@ internal sealed class ExtendTenantTrialCommandHandler(
             now));
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
     }
 }
 
@@ -107,6 +120,7 @@ public sealed record UnlockTenantCommand(Guid TenantId, string? Reason = null) :
 internal sealed class UnlockTenantCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<UnlockTenantCommand>
 {
     public async Task Handle(UnlockTenantCommand request, CancellationToken cancellationToken)
@@ -132,6 +146,7 @@ internal sealed class UnlockTenantCommandHandler(
             now));
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
     }
 }
 
@@ -189,6 +204,7 @@ internal sealed class SwitchTenantPlanCommandHandler(
     IAppDbContext dbContext,
     ITenantContext tenantContext,
     ICurrentUser currentUser,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<SwitchTenantPlanCommand, SwitchTenantPlanResultDto>
 {
     public async Task<SwitchTenantPlanResultDto> Handle(
@@ -299,6 +315,7 @@ internal sealed class SwitchTenantPlanCommandHandler(
             now));
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
 
         return new SwitchTenantPlanResultDto(
             tenant.Id,

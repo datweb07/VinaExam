@@ -2,6 +2,7 @@ using System.Globalization;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Billing;
@@ -26,6 +27,7 @@ internal sealed partial class SePayWebhookCommandHandler(
     IAppDbContext dbContext,
     IEmailSender emailSender,
     ITenantContext tenantContext,
+    ICacheService cache,
     TimeProvider timeProvider,
     ILogger<SePayWebhookCommandHandler> logger) : IRequestHandler<SePayWebhookCommand, SePayWebhookResult>
 {
@@ -73,6 +75,10 @@ internal sealed partial class SePayWebhookCommandHandler(
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+            if (tenantContext.CurrentTenantId.HasValue)
+            {
+                cache.InvalidateTenantFinancialSummary(tenantContext.CurrentTenantId.Value);
+            }
         }
         catch (DbUpdateException)
         {

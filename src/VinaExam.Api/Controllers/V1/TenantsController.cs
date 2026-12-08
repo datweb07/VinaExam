@@ -21,16 +21,23 @@ public sealed class TenantsController(ISender sender) : ControllerBase
     [HttpGet("public/{slug}")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitSettings.PublicFormPolicyName)]
+    [ConditionalETag]
     [ProducesResponseType<PublicTenantInfoDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PublicTenantInfoDto>> GetPublicBySlug(
         string slug,
-        CancellationToken cancellationToken) =>
-        Ok(await sender.Send(new GetPublicTenantBySlugQuery(slug), cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "public, max-age=60";
+        return Ok(await sender.Send(new GetPublicTenantBySlugQuery(slug), cancellationToken));
+    }
 
     [HttpGet("entitlements")]
     [Authorize]
+    [ConditionalETag]
     [ProducesResponseType<TenantEntitlementSnapshot>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     public async Task<ActionResult<TenantEntitlementSnapshot>> GetEntitlements(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetCurrentEntitlementsQuery(), cancellationToken));
 

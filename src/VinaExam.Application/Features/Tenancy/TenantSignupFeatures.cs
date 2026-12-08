@@ -4,6 +4,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Email;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Options;
@@ -285,6 +286,7 @@ internal sealed class VerifyTenantSignupEmailCommandHandler(
     IAppDbContext dbContext,
     ITenantContext tenantContext,
     ICurrentUser currentUser,
+    ICacheService cache,
     IOptions<TenantSignupOptions> options,
     TimeProvider timeProvider) : IRequestHandler<VerifyTenantSignupEmailCommand, VerifyTenantSignupResultDto>
 {
@@ -339,6 +341,7 @@ internal sealed class VerifyTenantSignupEmailCommandHandler(
                 dbContext,
                 tenantContext,
                 currentUser,
+                cache,
                 signup,
                 TenantPlanType.Trial,
                 settings.TrialDays,
@@ -513,6 +516,7 @@ internal sealed class ApproveTenantSignupCommandHandler(
     IAppDbContext dbContext,
     ITenantContext tenantContext,
     ICurrentUser currentUser,
+    ICacheService cache,
     IOptions<TenantSignupOptions> options,
     TimeProvider timeProvider) : IRequestHandler<ApproveTenantSignupCommand, ApproveTenantSignupResultDto>
 {
@@ -547,6 +551,7 @@ internal sealed class ApproveTenantSignupCommandHandler(
             dbContext,
             tenantContext,
             currentUser,
+            cache,
             signup,
             request.PlanType,
             request.TrialDays ?? settings.TrialDays,
@@ -561,6 +566,7 @@ internal sealed class ApproveTenantSignupCommandHandler(
         IAppDbContext dbContext,
         ITenantContext tenantContext,
         ICurrentUser currentUser,
+        ICacheService cache,
         TenantSignupRequest signup,
         TenantPlanType planType,
         int trialDays,
@@ -646,6 +652,7 @@ internal sealed class ApproveTenantSignupCommandHandler(
             try
             {
                 await dbContext.SaveChangesAsync(cancellationToken);
+                cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
             }
             catch (DbUpdateConcurrencyException)
             {

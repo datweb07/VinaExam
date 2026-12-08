@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Tenancy;
@@ -91,7 +92,8 @@ internal sealed partial class UpdateTenantBrandingCommandValidator : AbstractVal
 
 internal sealed class UpdateTenantBrandingCommandHandler(
     IAppDbContext dbContext,
-    ITenantContext tenantContext) : IRequestHandler<UpdateTenantBrandingCommand, TenantSettingsDto>
+    ITenantContext tenantContext,
+    ICacheService cache) : IRequestHandler<UpdateTenantBrandingCommand, TenantSettingsDto>
 {
     public async Task<TenantSettingsDto> Handle(UpdateTenantBrandingCommand request, CancellationToken cancellationToken)
     {
@@ -111,6 +113,7 @@ internal sealed class UpdateTenantBrandingCommandHandler(
             request.FromName);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
         return GetTenantSettingsQueryHandler.MapSettings(tenant);
     }
 }
@@ -138,7 +141,8 @@ internal sealed class UpdateTenantPaymentConfigCommandValidator : AbstractValida
 internal sealed class UpdateTenantPaymentConfigCommandHandler(
     IAppDbContext dbContext,
     ITenantContext tenantContext,
-    ITenantSecretProtector secretProtector) : IRequestHandler<UpdateTenantPaymentConfigCommand, TenantSettingsDto>
+    ITenantSecretProtector secretProtector,
+    ICacheService cache) : IRequestHandler<UpdateTenantPaymentConfigCommand, TenantSettingsDto>
 {
     public async Task<TenantSettingsDto> Handle(
         UpdateTenantPaymentConfigCommand request,
@@ -167,6 +171,7 @@ internal sealed class UpdateTenantPaymentConfigCommandHandler(
             encryptedSecret);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
         return GetTenantSettingsQueryHandler.MapSettings(tenant);
     }
 }

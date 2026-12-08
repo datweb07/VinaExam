@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Options;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
@@ -32,11 +35,15 @@ internal sealed class TenantLockEnforcementMiddleware(RequestDelegate next)
         "/ical",
     ];
 
+    private sealed record TenantLockSnapshot(TenantStatus Status, string? LockReason);
+
     public async Task InvokeAsync(
         HttpContext context,
         ICurrentUser currentUser,
         ITenantContext tenantContext,
-        IAppDbContext dbContext)
+        IAppDbContext dbContext,
+        ICacheService cache,
+        IOptions<CacheOptions> cacheOptions)
     {
         if (!currentUser.IsAuthenticated
             || currentUser.Role == UserRole.SuperAdmin
@@ -47,11 +54,15 @@ internal sealed class TenantLockEnforcementMiddleware(RequestDelegate next)
         }
 
         var tenantId = tenantContext.CurrentTenantId.Value;
-        var tenant = await dbContext.Tenants
-            .AsNoTracking()
-            .Where(t => t.Id == tenantId)
-            .Select(t => new { t.Status, t.LockReason })
-            .SingleOrDefaultAsync(context.RequestAborted);
+        var tenant = await cache.GetOrCreateAsync(
+            CacheKeys.TenantLockStatus(tenantId),
+            ct => dbContext.Tenants
+                .AsNoTracking()
+                .Where(t => t.Id == tenantId)
+                .Select(t => new TenantLockSnapshot(t.Status, t.LockReason))
+                .SingleOrDefaultAsync(ct),
+            TimeSpan.FromSeconds(cacheOptions.Value.TenantLockStatusTtlSeconds),
+            context.RequestAborted);
 
         if (tenant is null || tenant.Status == TenantStatus.Active)
         {

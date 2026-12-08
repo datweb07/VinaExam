@@ -21,7 +21,9 @@ public sealed class NotificationsController(ISender sender) : ControllerBase
 
     /// <summary>Returns the current user's notification feed and unread count.</summary>
     [HttpGet]
+    [ConditionalETag]
     [ProducesResponseType<NotificationFeedResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     public async Task<ActionResult<NotificationFeedResponse>> GetMine(
         [FromQuery] GetMyNotificationsQuery query,
         CancellationToken cancellationToken) =>

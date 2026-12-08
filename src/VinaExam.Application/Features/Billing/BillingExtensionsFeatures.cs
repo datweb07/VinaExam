@@ -2,7 +2,10 @@ using System.Globalization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Options;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Billing;
 using VinaExam.Domain.Common;
@@ -121,10 +124,22 @@ public sealed record GetFinancialSummaryQuery : IRequest<FinancialSummaryDto>;
 
 internal sealed class GetFinancialSummaryQueryHandler(
     IAppDbContext dbContext,
-    ITenantContext tenantContext)
+    ITenantContext tenantContext,
+    ICacheService cache,
+    IOptions<CacheOptions> cacheOptions)
     : IRequestHandler<GetFinancialSummaryQuery, FinancialSummaryDto>
 {
-    public async Task<FinancialSummaryDto> Handle(GetFinancialSummaryQuery request, CancellationToken cancellationToken)
+    public Task<FinancialSummaryDto> Handle(GetFinancialSummaryQuery request, CancellationToken cancellationToken)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        return cache.GetOrCreateAsync(
+            CacheKeys.TenantFinancialSummary(tenantId),
+            ComputeSummaryAsync,
+            TimeSpan.FromSeconds(cacheOptions.Value.FinancialSummaryTtlSeconds),
+            cancellationToken);
+    }
+
+    private async Task<FinancialSummaryDto> ComputeSummaryAsync(CancellationToken cancellationToken)
     {
         var invoices = await dbContext.Invoices
             .AsNoTracking()
@@ -299,6 +314,8 @@ public sealed record ResolveRefundApprovalRequestCommand(Guid RequestId, bool Ap
 internal sealed class ResolveRefundApprovalRequestCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<ResolveRefundApprovalRequestCommand>
 {
     public async Task Handle(ResolveRefundApprovalRequestCommand request, CancellationToken cancellationToken)
@@ -330,5 +347,9 @@ internal sealed class ResolveRefundApprovalRequestCommandHandler(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (request.Approve && tenantContext.CurrentTenantId.HasValue)
+        {
+            cache.InvalidateTenantFinancialSummary(tenantContext.CurrentTenantId.Value);
+        }
     }
 }

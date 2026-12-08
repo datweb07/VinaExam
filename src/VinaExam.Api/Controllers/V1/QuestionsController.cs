@@ -34,7 +34,9 @@ public sealed class QuestionsController(ISender sender) : ControllerBase
 
     /// <summary>Lists questions with pagination and filtering by subject, topic, difficulty, type, and search.</summary>
     [HttpGet]
+    [ConditionalETag]
     [ProducesResponseType<PagedResult<QuestionDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     public async Task<ActionResult<PagedResult<QuestionDto>>> GetQuestions(
         [FromQuery] GetQuestionsQuery query,
         CancellationToken cancellationToken) =>

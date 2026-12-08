@@ -2,6 +2,7 @@ using System.Diagnostics;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Diagnostics;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Options;
@@ -21,6 +22,8 @@ public sealed record AutoSubmitAttemptCommand(Guid AttemptId) : IRequest<bool>;
 internal sealed class SubmitAttemptCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
+    ICacheService cache,
     TimeProvider timeProvider,
     IOptions<ExamAttemptOptions> options,
     VinaExamMetrics metrics) : IRequestHandler<SubmitAttemptCommand, AttemptResultDto>
@@ -30,6 +33,8 @@ internal sealed class SubmitAttemptCommandHandler(
         var studentId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
         return await AttemptSubmissionProcessor.SubmitAsync(
             dbContext,
+            tenantContext,
+            cache,
             request.AttemptId,
             studentId,
             isSystemAutoSubmit: false,
@@ -42,6 +47,8 @@ internal sealed class SubmitAttemptCommandHandler(
 
 internal sealed class AutoSubmitAttemptCommandHandler(
     IAppDbContext dbContext,
+    ITenantContext tenantContext,
+    ICacheService cache,
     TimeProvider timeProvider,
     IOptions<ExamAttemptOptions> options,
     VinaExamMetrics metrics) : IRequestHandler<AutoSubmitAttemptCommand, bool>
@@ -50,6 +57,8 @@ internal sealed class AutoSubmitAttemptCommandHandler(
     {
         await AttemptSubmissionProcessor.SubmitAsync(
             dbContext,
+            tenantContext,
+            cache,
             request.AttemptId,
             expectedStudentId: null,
             isSystemAutoSubmit: true,
@@ -65,6 +74,8 @@ internal static class AttemptSubmissionProcessor
 {
     public static async Task<AttemptResultDto> SubmitAsync(
         IAppDbContext dbContext,
+        ITenantContext tenantContext,
+        ICacheService cache,
         Guid attemptId,
         Guid? expectedStudentId,
         bool isSystemAutoSubmit,
@@ -143,6 +154,11 @@ internal static class AttemptSubmissionProcessor
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+            if (tenantContext.CurrentTenantId.HasValue)
+            {
+                cache.InvalidateClosedExamStats(tenantContext.CurrentTenantId.Value, attempt.ExamId);
+            }
+
             metrics.RecordExamSubmission(
                 autoSubmitted,
                 isLate,

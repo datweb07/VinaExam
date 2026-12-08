@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Options;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Tenancy;
 
@@ -8,11 +11,22 @@ namespace VinaExam.Infrastructure.Tenancy;
 internal sealed class EntitlementService(
     IAppDbContext dbContext,
     ITenantContext tenantContext,
+    ICacheService cache,
+    IOptions<CacheOptions> cacheOptions,
     TimeProvider timeProvider) : IEntitlementService
 {
     public async Task<TenantEntitlementSnapshot> GetCurrentEntitlementsAsync(CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
+        return await cache.GetOrCreateAsync(
+            CacheKeys.TenantEntitlements(tenantId),
+            ct => LoadEntitlementsAsync(tenantId, ct),
+            TimeSpan.FromSeconds(cacheOptions.Value.EntitlementsTtlSeconds),
+            cancellationToken);
+    }
+
+    private async Task<TenantEntitlementSnapshot> LoadEntitlementsAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
         var tenant = await dbContext.Tenants
             .AsNoTracking()
             .SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken)

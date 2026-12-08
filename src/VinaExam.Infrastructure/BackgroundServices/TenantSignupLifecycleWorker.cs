@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Diagnostics;
 using VinaExam.Application.Common.Email;
 using VinaExam.Application.Common.Interfaces;
@@ -26,6 +27,7 @@ namespace VinaExam.Infrastructure.BackgroundServices;
 internal sealed partial class TenantSignupLifecycleWorker(
     IServiceScopeFactory scopeFactory,
     IOptions<TenantSignupOptions> options,
+    ICacheService cache,
     TimeProvider timeProvider,
     WorkerHeartbeatRegistry heartbeats,
     ILogger<TenantSignupLifecycleWorker> logger) : BackgroundService
@@ -86,12 +88,18 @@ internal sealed partial class TenantSignupLifecycleWorker(
         var settings = options.Value;
         var now = timeProvider.GetUtcNow();
 
+        var invalidatedTenants = new List<(Guid Id, string Slug)>();
         await ExpireStaleSignupsAsync(dbContext, settings, now, cancellationToken);
-        await ProcessTrialTenantsAsync(dbContext, tenantContext, settings, now, cancellationToken);
-        await ProcessPaidPlanRenewalsAsync(dbContext, tenantContext, settings, now, cancellationToken);
-        await ProcessLockedTenantRetentionAsync(dbContext, tenantContext, settings, now, cancellationToken);
+        await ProcessTrialTenantsAsync(dbContext, tenantContext, settings, now, invalidatedTenants, cancellationToken);
+        await ProcessPaidPlanRenewalsAsync(dbContext, tenantContext, settings, now, invalidatedTenants, cancellationToken);
+        await ProcessLockedTenantRetentionAsync(dbContext, tenantContext, settings, now, invalidatedTenants, cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        foreach (var (tenantId, slug) in invalidatedTenants)
+        {
+            cache.InvalidateTenantMetadata(tenantId, slug);
+        }
     }
 
     private static async Task ExpireStaleSignupsAsync(
@@ -124,6 +132,7 @@ internal sealed partial class TenantSignupLifecycleWorker(
         ITenantContext tenantContext,
         TenantSignupOptions settings,
         DateTimeOffset now,
+        List<(Guid Id, string Slug)> invalidatedTenants,
         CancellationToken cancellationToken)
     {
         var trialTenants = await dbContext.Tenants
@@ -143,6 +152,7 @@ internal sealed partial class TenantSignupLifecycleWorker(
                 {
                     tenant.Lock("TrialExpired", now);
                     tenant.MarkReminderBit(BitTrialExpired, now);
+                    invalidatedTenants.Add((tenant.Id, tenant.Slug));
                     await RevokeNonAdminRefreshTokensAsync(dbContext, tenantContext, tenant.Id, now, "Trial period expired", cancellationToken);
 
                     EnqueueTenantEmail(dbContext, tenant, TenantEmailTemplates.TenantLockedNotification(tenant, settings.DataRetentionDays), now);
@@ -183,6 +193,7 @@ internal sealed partial class TenantSignupLifecycleWorker(
         ITenantContext tenantContext,
         TenantSignupOptions settings,
         DateTimeOffset now,
+        List<(Guid Id, string Slug)> invalidatedTenants,
         CancellationToken cancellationToken)
     {
         var paidTenants = await dbContext.Tenants
@@ -201,6 +212,7 @@ internal sealed partial class TenantSignupLifecycleWorker(
             if (remaining <= -graceSpan)
             {
                 tenant.Lock("SubscriptionExpired", now);
+                invalidatedTenants.Add((tenant.Id, tenant.Slug));
                 await RevokeNonAdminRefreshTokensAsync(dbContext, tenantContext, tenant.Id, now, "Subscription expired past grace period", cancellationToken);
                 EnqueueTenantEmail(dbContext, tenant, TenantEmailTemplates.TenantLockedNotification(tenant, settings.DataRetentionDays), now);
 
@@ -242,6 +254,7 @@ internal sealed partial class TenantSignupLifecycleWorker(
         ITenantContext tenantContext,
         TenantSignupOptions settings,
         DateTimeOffset now,
+        List<(Guid Id, string Slug)> invalidatedTenants,
         CancellationToken cancellationToken)
     {
         var retentionDays = Math.Max(7, settings.DataRetentionDays);
@@ -278,6 +291,7 @@ internal sealed partial class TenantSignupLifecycleWorker(
                 }
 
                 tenant.Suspend();
+                invalidatedTenants.Add((tenant.Id, tenant.Slug));
 
                 dbContext.AuditLogs.Add(AuditLog.Create(
                     userId: null,

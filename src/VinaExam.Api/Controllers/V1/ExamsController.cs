@@ -23,7 +23,9 @@ public sealed class ExamsController(ISender sender) : ControllerBase
 {
     /// <summary>Lists exams (Students/Parents only see published exams).</summary>
     [HttpGet]
+    [ConditionalETag]
     [ProducesResponseType<PagedResult<ExamSummaryDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     public async Task<ActionResult<PagedResult<ExamSummaryDto>>> GetExams(
         [FromQuery] GetExamsQuery query,
         CancellationToken cancellationToken) =>
@@ -82,7 +84,9 @@ public sealed class ExamsController(ISender sender) : ControllerBase
     /// </summary>
     [HttpGet("{id:guid}/statistics")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ConditionalETag]
     [ProducesResponseType<ExamStatisticsDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ExamStatisticsDto>> GetStatistics(
         Guid id,
@@ -101,7 +105,9 @@ public sealed class ExamsController(ISender sender) : ControllerBase
     /// </summary>
     [HttpGet("{id:guid}/question-analytics")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ConditionalETag]
     [ProducesResponseType<ExamQuestionAnalyticsDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ExamQuestionAnalyticsDto>> GetQuestionAnalytics(
         Guid id,
@@ -113,7 +119,9 @@ public sealed class ExamsController(ISender sender) : ControllerBase
     /// </summary>
     [HttpGet("{id:guid}/item-analysis")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ConditionalETag]
     [ProducesResponseType<ExamItemAnalysisDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     public async Task<ActionResult<ExamItemAnalysisDto>> GetItemAnalysis(
         Guid id,
         CancellationToken cancellationToken) =>

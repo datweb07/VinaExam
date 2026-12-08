@@ -1,6 +1,7 @@
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Attempts;
@@ -122,6 +123,8 @@ internal sealed class GradeManualAnswerCommandValidator : AbstractValidator<Grad
 internal sealed class GradeManualAnswerCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<GradeManualAnswerCommand>
 {
     public async Task Handle(GradeManualAnswerCommand request, CancellationToken cancellationToken)
@@ -170,6 +173,10 @@ internal sealed class GradeManualAnswerCommandHandler(
             $"/vi/student/attempts/{attempt.Id}/result"));
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (tenantContext.CurrentTenantId.HasValue)
+        {
+            cache.InvalidateClosedExamStats(tenantContext.CurrentTenantId.Value, attempt.ExamId);
+        }
     }
 }
 
@@ -315,6 +322,8 @@ public sealed record ResolveGradeAppealCommand(
 internal sealed class ResolveGradeAppealCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<ResolveGradeAppealCommand>
 {
     public async Task Handle(ResolveGradeAppealCommand request, CancellationToken cancellationToken)
@@ -347,6 +356,10 @@ internal sealed class ResolveGradeAppealCommandHandler(
             $"/vi/student/attempts/{attempt.Id}/result"));
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (request.Approve && request.AdjustedScore.HasValue && tenantContext.CurrentTenantId.HasValue)
+        {
+            cache.InvalidateClosedExamStats(tenantContext.CurrentTenantId.Value, attempt.ExamId);
+        }
     }
 }
 

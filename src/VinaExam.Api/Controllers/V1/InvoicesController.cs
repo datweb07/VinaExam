@@ -27,7 +27,9 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Lists invoices (Admin sees all; Students see own; Parents see linked children).</summary>
     [HttpGet]
+    [ConditionalETag]
     [ProducesResponseType<PagedResult<InvoiceSummaryDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     public async Task<ActionResult<PagedResult<InvoiceSummaryDto>>> GetInvoices(
         [FromQuery] GetInvoicesQuery query,
         CancellationToken cancellationToken) =>
@@ -98,7 +100,9 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
     [HttpGet("financial-summary")]
     [Authorize(Policy = Policies.AdminOnly)]
     [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
+    [ConditionalETag]
     [ProducesResponseType<FinancialSummaryDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     public async Task<ActionResult<FinancialSummaryDto>> GetFinancialSummary(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetFinancialSummaryQuery(), cancellationToken));
 

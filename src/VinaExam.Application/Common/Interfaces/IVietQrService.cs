@@ -13,6 +13,12 @@ public interface IVietQrService
 {
     VietQrPayload GenerateQr(string invoiceCode, decimal amount, string? description = null);
 
+    Task<VietQrPayload> GenerateQrAsync(
+        string invoiceCode,
+        decimal amount,
+        string? description = null,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Generates a VietQR payload strictly targeting the Platform's own bank account (never a tenant's account).</summary>
     VietQrPayload GeneratePlatformQr(string referenceCode, decimal amount, string? description = null);
 }

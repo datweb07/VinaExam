@@ -1,6 +1,9 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Options;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
@@ -33,28 +36,57 @@ public sealed record GetExamQuestionAnalyticsQuery(Guid ExamId) : IRequest<ExamQ
 
 internal sealed class GetExamQuestionAnalyticsQueryHandler(
     IAppDbContext dbContext,
-    ITenantContext tenantContext)
+    ITenantContext tenantContext,
+    ICacheService cache,
+    IOptions<CacheOptions> cacheOptions,
+    TimeProvider timeProvider)
     : IRequestHandler<GetExamQuestionAnalyticsQuery, ExamQuestionAnalyticsDto>
 {
     public async Task<ExamQuestionAnalyticsDto> Handle(
         GetExamQuestionAnalyticsQuery request,
         CancellationToken cancellationToken)
     {
-        var examTitle = await dbContext.Exams
+        var tenantId = tenantContext.GetRequiredTenantId();
+        var cacheKey = CacheKeys.ClosedExamQuestionAnalytics(tenantId, request.ExamId);
+
+        if (cache.TryGetValue<ExamQuestionAnalyticsDto>(cacheKey, out var cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var exam = await dbContext.Exams
             .AsNoTracking()
             .Where(e => e.Id == request.ExamId)
-            .Select(e => e.Title)
+            .Select(e => new { e.Title, e.EndsAt })
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw NotFoundException.For<Exam>(request.ExamId);
 
+        var isClosed = exam.EndsAt.HasValue && exam.EndsAt.Value <= timeProvider.GetUtcNow();
+        if (isClosed)
+        {
+            return await cache.GetOrCreateAsync(
+                cacheKey,
+                ct => ComputeAnalyticsAsync(request.ExamId, exam.Title, ct),
+                TimeSpan.FromSeconds(cacheOptions.Value.ClosedExamStatsTtlSeconds),
+                cancellationToken);
+        }
+
+        return await ComputeAnalyticsAsync(request.ExamId, exam.Title, cancellationToken);
+    }
+
+    private async Task<ExamQuestionAnalyticsDto> ComputeAnalyticsAsync(
+        Guid examId,
+        string examTitle,
+        CancellationToken cancellationToken)
+    {
         var finishedAttempts = dbContext.ExamAttempts
             .AsNoTracking()
-            .Where(a => a.ExamId == request.ExamId && a.Status != AttemptStatus.InProgress);
+            .Where(a => a.ExamId == examId && a.Status != AttemptStatus.InProgress);
 
         var totalSubmitted = await finishedAttempts.CountAsync(cancellationToken);
         if (totalSubmitted == 0)
         {
-            return new ExamQuestionAnalyticsDto(request.ExamId, examTitle, 0, []);
+            return new ExamQuestionAnalyticsDto(examId, examTitle, 0, []);
         }
 
         // SQL GroupBy #1: how many finished attempts included each question.
@@ -140,6 +172,6 @@ internal sealed class GetExamQuestionAnalyticsQueryHandler(
             .ThenBy(i => i.TopicName, StringComparer.Ordinal)
             .ToList();
 
-        return new ExamQuestionAnalyticsDto(request.ExamId, examTitle, totalSubmitted, items);
+        return new ExamQuestionAnalyticsDto(examId, examTitle, totalSubmitted, items);
     }
 }

@@ -3,6 +3,7 @@ using System.Text.Json;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.AuditLogs;
@@ -151,6 +152,7 @@ internal sealed class CreateTenantCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
     ITenantContext tenantContext,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<CreateTenantCommand, CreateTenantResultDto>
 {
     public async Task<CreateTenantResultDto> Handle(CreateTenantCommand request, CancellationToken cancellationToken)
@@ -193,6 +195,7 @@ internal sealed class CreateTenantCommandHandler(
             now));
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
 
         string? inviteLink = null;
         if (!string.IsNullOrWhiteSpace(request.InitialAdminEmail))
@@ -265,6 +268,7 @@ internal sealed class SuspendTenantCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
     ITenantContext tenantContext,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<SuspendTenantCommand>
 {
     public async Task Handle(SuspendTenantCommand request, CancellationToken cancellationToken)
@@ -308,6 +312,7 @@ internal sealed class SuspendTenantCommandHandler(
             now));
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
     }
 }
 
@@ -316,6 +321,7 @@ public sealed record ActivateTenantCommand(Guid TenantId) : IRequest;
 internal sealed class ActivateTenantCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<ActivateTenantCommand>
 {
     public async Task Handle(ActivateTenantCommand request, CancellationToken cancellationToken)
@@ -346,6 +352,7 @@ internal sealed class ActivateTenantCommandHandler(
             now));
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
     }
 }
 
@@ -364,6 +371,7 @@ internal sealed class UpdateTenantLimitsCommandValidator : AbstractValidator<Upd
 internal sealed class UpdateTenantLimitsCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<UpdateTenantLimitsCommand>
 {
     public async Task Handle(UpdateTenantLimitsCommand request, CancellationToken cancellationToken)
@@ -389,6 +397,7 @@ internal sealed class UpdateTenantLimitsCommandHandler(
             timeProvider.GetUtcNow()));
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
     }
 }
 

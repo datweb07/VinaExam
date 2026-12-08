@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Options;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
@@ -20,11 +23,15 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next)
 {
     public const string TenantSlugHeader = "X-Tenant-Slug";
 
+    private sealed record TenantSlugLookup(Guid Id, string Slug, TenantStatus Status);
+
     public async Task InvokeAsync(
         HttpContext context,
         ICurrentUser currentUser,
         ITenantContext tenantContext,
-        IAppDbContext dbContext)
+        IAppDbContext dbContext,
+        ICacheService cache,
+        IOptions<CacheOptions> cacheOptions)
     {
         if (currentUser.IsAuthenticated)
         {
@@ -71,11 +78,15 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next)
         if (!string.IsNullOrWhiteSpace(slug)
             && !string.Equals(slug, "platform", StringComparison.OrdinalIgnoreCase))
         {
-            var tenant = await dbContext.Tenants
-                .AsNoTracking()
-                .Where(t => t.Slug == slug)
-                .Select(t => new { t.Id, t.Slug, t.Status })
-                .SingleOrDefaultAsync(context.RequestAborted);
+            var tenant = await cache.GetOrCreateAsync(
+                CacheKeys.TenantSlugResolution(slug),
+                ct => dbContext.Tenants
+                    .AsNoTracking()
+                    .Where(t => t.Slug == slug)
+                    .Select(t => new TenantSlugLookup(t.Id, t.Slug, t.Status))
+                    .SingleOrDefaultAsync(ct),
+                TimeSpan.FromSeconds(cacheOptions.Value.TenantResolutionTtlSeconds),
+                context.RequestAborted);
 
             if (tenant is not null && tenant.Status == TenantStatus.Active)
             {

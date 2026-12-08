@@ -21,7 +21,9 @@ public sealed class AuditLogsController(ISender sender) : ControllerBase
 {
     /// <summary>Queries audit logs with pagination and optional filters.</summary>
     [HttpGet]
+    [ConditionalETag]
     [ProducesResponseType<PagedResult<AuditLogDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<PagedResult<AuditLogDto>>> GetAuditLogs(
         [FromQuery] GetAuditLogsQuery query,

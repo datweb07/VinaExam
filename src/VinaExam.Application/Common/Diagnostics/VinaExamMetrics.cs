@@ -14,7 +14,9 @@ public sealed record MetricsSnapshotDto(
     long EmailsSent,
     long EmailsFailed,
     long OutboundEmailsRateLimited,
-    IReadOnlyList<WorkerHeartbeatSnapshot> Workers);
+    IReadOnlyList<WorkerHeartbeatSnapshot> Workers,
+    long CacheHits = 0,
+    long CacheMisses = 0);
 
 /// <summary>
 /// Application-level operational and business metrics built on <see cref="System.Diagnostics.Metrics"/>
@@ -34,6 +36,8 @@ public sealed class VinaExamMetrics : IDisposable
     private readonly Counter<long> _emailsSent;
     private readonly Counter<long> _emailsFailed;
     private readonly Counter<long> _outboundEmailsRateLimited;
+    private readonly Counter<long> _cacheHits;
+    private readonly Counter<long> _cacheMisses;
     private readonly ConcurrentDictionary<string, long> _rateLimitRejectedByPolicy = new(StringComparer.Ordinal);
 
     private long _totalExamSubmissions;
@@ -44,6 +48,8 @@ public sealed class VinaExamMetrics : IDisposable
     private long _totalEmailsSent;
     private long _totalEmailsFailed;
     private long _totalOutboundEmailsRateLimited;
+    private long _totalCacheHits;
+    private long _totalCacheMisses;
 
     public VinaExamMetrics()
     {
@@ -80,6 +86,14 @@ public sealed class VinaExamMetrics : IDisposable
             name: "vinaexam.email.outbound_rate_limited",
             unit: "{batch}",
             description: "Total outbound email dispatch cycles paused by the SMTP token bucket.");
+        _cacheHits = _meter.CreateCounter<long>(
+            name: "vinaexam.cache.hits",
+            unit: "{lookup}",
+            description: "Total in-memory cache hits.");
+        _cacheMisses = _meter.CreateCounter<long>(
+            name: "vinaexam.cache.misses",
+            unit: "{lookup}",
+            description: "Total in-memory cache misses requiring a backend load.");
     }
 
     public long TotalExamSubmissions => Interlocked.Read(ref _totalExamSubmissions);
@@ -95,6 +109,10 @@ public sealed class VinaExamMetrics : IDisposable
     public long TotalEmailsFailed => Interlocked.Read(ref _totalEmailsFailed);
 
     public long TotalOutboundEmailsRateLimited => Interlocked.Read(ref _totalOutboundEmailsRateLimited);
+
+    public long TotalCacheHits => Interlocked.Read(ref _totalCacheHits);
+
+    public long TotalCacheMisses => Interlocked.Read(ref _totalCacheMisses);
 
     public IReadOnlyDictionary<string, long> RateLimitRejectedByPolicy => _rateLimitRejectedByPolicy;
 
@@ -159,6 +177,18 @@ public sealed class VinaExamMetrics : IDisposable
             new KeyValuePair<string, object?>("deferred_count", deferredCount));
     }
 
+    public void RecordCacheHit(string keyPrefix)
+    {
+        Interlocked.Increment(ref _totalCacheHits);
+        _cacheHits.Add(1, new KeyValuePair<string, object?>("prefix", keyPrefix));
+    }
+
+    public void RecordCacheMiss(string keyPrefix)
+    {
+        Interlocked.Increment(ref _totalCacheMisses);
+        _cacheMisses.Add(1, new KeyValuePair<string, object?>("prefix", keyPrefix));
+    }
+
     public MetricsSnapshotDto GetSnapshot(DateTimeOffset now, IReadOnlyList<WorkerHeartbeatSnapshot> workers) => new(
         now,
         Interlocked.Read(ref _totalExamSubmissions),
@@ -170,7 +200,9 @@ public sealed class VinaExamMetrics : IDisposable
         Interlocked.Read(ref _totalEmailsSent),
         Interlocked.Read(ref _totalEmailsFailed),
         Interlocked.Read(ref _totalOutboundEmailsRateLimited),
-        workers);
+        workers,
+        Interlocked.Read(ref _totalCacheHits),
+        Interlocked.Read(ref _totalCacheMisses));
 
     public void Dispose() => _meter.Dispose();
 }

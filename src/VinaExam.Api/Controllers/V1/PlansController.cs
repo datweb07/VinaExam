@@ -18,7 +18,9 @@ public sealed class PlansController(ISender sender) : ControllerBase
 {
     [HttpGet]
     [AllowAnonymous]
+    [ConditionalETag]
     [ProducesResponseType<IReadOnlyList<PublicPlanDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     public async Task<ActionResult<IReadOnlyList<PublicPlanDto>>> GetPlans(CancellationToken cancellationToken)
     {
         Response.Headers.CacheControl = "public, max-age=300";

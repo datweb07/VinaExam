@@ -1,6 +1,7 @@
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Common.Pagination;
@@ -120,17 +121,18 @@ internal sealed class GetInvoiceByIdQueryHandler(
             .Select(u => new { u.FullName, u.Email })
             .SingleAsync(cancellationToken);
 
-        return MapDetail(invoice, student.FullName, student.Email, vietQrService);
+        return await MapDetailAsync(invoice, student.FullName, student.Email, vietQrService, cancellationToken);
     }
 
-    internal static InvoiceDetailDto MapDetail(
+    internal static async Task<InvoiceDetailDto> MapDetailAsync(
         Invoice invoice,
         string studentName,
         string studentEmail,
-        IVietQrService vietQrService)
+        IVietQrService vietQrService,
+        CancellationToken cancellationToken)
     {
         var qr = invoice.BalanceDue > 0m && invoice.Status is InvoiceStatus.Issued or InvoiceStatus.PartiallyPaid
-            ? vietQrService.GenerateQr(invoice.InvoiceCode, invoice.BalanceDue, invoice.Description)
+            ? await vietQrService.GenerateQrAsync(invoice.InvoiceCode, invoice.BalanceDue, invoice.Description, cancellationToken)
             : null;
 
         return new InvoiceDetailDto(
@@ -188,6 +190,8 @@ internal sealed class CreateInvoiceCommandValidator : AbstractValidator<CreateIn
 internal sealed class CreateInvoiceCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
+    ICacheService cache,
     IVietQrService vietQrService,
     TimeProvider timeProvider) : IRequestHandler<CreateInvoiceCommand, InvoiceDetailDto>
 {
@@ -212,8 +216,12 @@ internal sealed class CreateInvoiceCommandHandler(
 
         dbContext.Invoices.Add(invoice);
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (tenantContext.CurrentTenantId.HasValue)
+        {
+            cache.InvalidateTenantFinancialSummary(tenantContext.CurrentTenantId.Value);
+        }
 
-        return GetInvoiceByIdQueryHandler.MapDetail(invoice, student.FullName, student.Email, vietQrService);
+        return await GetInvoiceByIdQueryHandler.MapDetailAsync(invoice, student.FullName, student.Email, vietQrService, cancellationToken);
     }
 }
 
@@ -223,6 +231,7 @@ internal sealed class ApplyInvoiceDiscountCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
     ITenantContext tenantContext,
+    ICacheService cache,
     IVietQrService vietQrService,
     TimeProvider timeProvider) : IRequestHandler<ApplyInvoiceDiscountCommand, InvoiceDetailDto>
 {
@@ -235,13 +244,17 @@ internal sealed class ApplyInvoiceDiscountCommandHandler(
 
         invoice.ApplyDiscount(request.Amount, request.Reason, currentUser.UserId, timeProvider.GetUtcNow());
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (tenantContext.CurrentTenantId.HasValue)
+        {
+            cache.InvalidateTenantFinancialSummary(tenantContext.CurrentTenantId.Value);
+        }
 
         var student = await dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext)
             .Where(u => u.Id == invoice.StudentId)
             .Select(u => new { u.FullName, u.Email })
             .SingleAsync(cancellationToken);
 
-        return GetInvoiceByIdQueryHandler.MapDetail(invoice, student.FullName, student.Email, vietQrService);
+        return await GetInvoiceByIdQueryHandler.MapDetailAsync(invoice, student.FullName, student.Email, vietQrService, cancellationToken);
     }
 }
 
@@ -255,6 +268,7 @@ internal sealed class RecordManualPaymentCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
     ITenantContext tenantContext,
+    ICacheService cache,
     IVietQrService vietQrService,
     TimeProvider timeProvider) : IRequestHandler<RecordManualPaymentCommand, InvoiceDetailDto>
 {
@@ -284,13 +298,17 @@ internal sealed class RecordManualPaymentCommandHandler(
             idempotencyKey);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (tenantContext.CurrentTenantId.HasValue)
+        {
+            cache.InvalidateTenantFinancialSummary(tenantContext.CurrentTenantId.Value);
+        }
 
         var student = await dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext)
             .Where(u => u.Id == invoice.StudentId)
             .Select(u => new { u.FullName, u.Email })
             .SingleAsync(cancellationToken);
 
-        return GetInvoiceByIdQueryHandler.MapDetail(invoice, student.FullName, student.Email, vietQrService);
+        return await GetInvoiceByIdQueryHandler.MapDetailAsync(invoice, student.FullName, student.Email, vietQrService, cancellationToken);
     }
 }
 
@@ -304,6 +322,7 @@ internal sealed class RecordRefundCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
     ITenantContext tenantContext,
+    ICacheService cache,
     IVietQrService vietQrService,
     TimeProvider timeProvider) : IRequestHandler<RecordRefundCommand, InvoiceDetailDto>
 {
@@ -316,12 +335,16 @@ internal sealed class RecordRefundCommandHandler(
 
         invoice.RecordRefund(request.Amount, request.ReferenceCode, request.Reason, currentUser.UserId, timeProvider.GetUtcNow());
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (tenantContext.CurrentTenantId.HasValue)
+        {
+            cache.InvalidateTenantFinancialSummary(tenantContext.CurrentTenantId.Value);
+        }
 
         var student = await dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext)
             .Where(u => u.Id == invoice.StudentId)
             .Select(u => new { u.FullName, u.Email })
             .SingleAsync(cancellationToken);
 
-        return GetInvoiceByIdQueryHandler.MapDetail(invoice, student.FullName, student.Email, vietQrService);
+        return await GetInvoiceByIdQueryHandler.MapDetailAsync(invoice, student.FullName, student.Email, vietQrService, cancellationToken);
     }
 }

@@ -1,7 +1,10 @@
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Common.Options;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Questions;
@@ -19,23 +22,34 @@ public sealed record SubjectDto(
 
 public sealed record GetSubjectsQuery : IRequest<IReadOnlyList<SubjectDto>>;
 
-internal sealed class GetSubjectsQueryHandler(IAppDbContext dbContext)
+internal sealed class GetSubjectsQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext,
+    ICacheService cache,
+    IOptions<CacheOptions> cacheOptions)
     : IRequestHandler<GetSubjectsQuery, IReadOnlyList<SubjectDto>>
 {
-    public async Task<IReadOnlyList<SubjectDto>> Handle(GetSubjectsQuery request, CancellationToken cancellationToken) =>
-        await dbContext.Subjects
-            .AsNoTracking()
-            .OrderBy(s => s.Name)
-            .Select(s => new SubjectDto(
-                s.Id,
-                s.Code,
-                s.Name,
-                s.Description,
-                s.Topics
-                    .OrderBy(t => t.Name)
-                    .Select(t => new TopicDto(t.Id, t.SubjectId, t.Name, t.Description))
-                    .ToList()))
-            .ToListAsync(cancellationToken);
+    public Task<IReadOnlyList<SubjectDto>> Handle(GetSubjectsQuery request, CancellationToken cancellationToken)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        return cache.GetOrCreateAsync<IReadOnlyList<SubjectDto>>(
+            CacheKeys.TenantSubjects(tenantId),
+            async ct => await dbContext.Subjects
+                .AsNoTracking()
+                .OrderBy(s => s.Name)
+                .Select(s => new SubjectDto(
+                    s.Id,
+                    s.Code,
+                    s.Name,
+                    s.Description,
+                    s.Topics
+                        .OrderBy(t => t.Name)
+                        .Select(t => new TopicDto(t.Id, t.SubjectId, t.Name, t.Description))
+                        .ToList()))
+                .ToListAsync(ct),
+            TimeSpan.FromSeconds(cacheOptions.Value.SubjectsTtlSeconds),
+            cancellationToken);
+    }
 }
 
 public sealed record CreateSubjectCommand(string Code, string Name, string? Description) : IRequest<SubjectDto>;
@@ -52,7 +66,8 @@ internal sealed class CreateSubjectCommandValidator : AbstractValidator<CreateSu
 
 internal sealed class CreateSubjectCommandHandler(
     IAppDbContext dbContext,
-    ITenantContext tenantContext)
+    ITenantContext tenantContext,
+    ICacheService cache)
     : IRequestHandler<CreateSubjectCommand, SubjectDto>
 {
     public async Task<SubjectDto> Handle(CreateSubjectCommand request, CancellationToken cancellationToken)
@@ -70,6 +85,7 @@ internal sealed class CreateSubjectCommandHandler(
         var subject = Subject.Create(request.Code, request.Name, request.Description);
         dbContext.Subjects.Add(subject);
         await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantSubjects(tenantContext.GetRequiredTenantId());
 
         return new SubjectDto(subject.Id, subject.Code, subject.Name, subject.Description, []);
     }
@@ -87,7 +103,10 @@ internal sealed class CreateTopicCommandValidator : AbstractValidator<CreateTopi
     }
 }
 
-internal sealed class CreateTopicCommandHandler(IAppDbContext dbContext)
+internal sealed class CreateTopicCommandHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext,
+    ICacheService cache)
     : IRequestHandler<CreateTopicCommand, TopicDto>
 {
     public async Task<TopicDto> Handle(CreateTopicCommand request, CancellationToken cancellationToken)
@@ -110,6 +129,7 @@ internal sealed class CreateTopicCommandHandler(IAppDbContext dbContext)
         var topic = Topic.Create(request.SubjectId, trimmedName, request.Description);
         dbContext.Topics.Add(topic);
         await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantSubjects(tenantContext.GetRequiredTenantId());
 
         return new TopicDto(topic.Id, topic.SubjectId, topic.Name, topic.Description);
     }
