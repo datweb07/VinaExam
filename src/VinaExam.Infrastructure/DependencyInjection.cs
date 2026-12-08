@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Options;
 using VinaExam.Infrastructure.Ai;
@@ -129,9 +130,11 @@ public static class DependencyInjection
         {
             var configuration = serviceProvider.GetRequiredService<IConfiguration>();
             var dbOptions = serviceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value;
-            var connectionString = configuration.GetConnectionString("Database")
+            var rawConnectionString = configuration.GetConnectionString("Database")
                 ?? throw new InvalidOperationException(
                     "Connection string 'Database' is not configured (env var ConnectionStrings__Database).");
+
+            var connectionString = NormalizeNpgsqlConnectionString(rawConnectionString, dbOptions);
 
             // PostgreSQL via Npgsql 8 (Neon.tech / Supabase / local Postgres compatible).
             options.UseNpgsql(connectionString, npgsql =>
@@ -157,5 +160,30 @@ public static class DependencyInjection
             .AddCheck<WorkerHeartbeatHealthCheck>("workers", tags: [ReadyHealthCheckTag]);
 
         return services;
+    }
+
+    internal static string NormalizeNpgsqlConnectionString(string rawConnectionString, DatabaseOptions dbOptions)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(rawConnectionString);
+
+        if (!rawConnectionString.Contains("Maximum Pool Size", StringComparison.OrdinalIgnoreCase)
+            && !rawConnectionString.Contains("MaxPoolSize", StringComparison.OrdinalIgnoreCase))
+        {
+            builder.MaxPoolSize = dbOptions.MaxPoolSize;
+        }
+
+        if (!rawConnectionString.Contains("Connection Idle Lifetime", StringComparison.OrdinalIgnoreCase)
+            && !rawConnectionString.Contains("ConnectionIdleLifetime", StringComparison.OrdinalIgnoreCase))
+        {
+            builder.ConnectionIdleLifetime = dbOptions.ConnectionIdleLifetimeSeconds;
+        }
+
+        if (dbOptions.UseTransactionPooler)
+        {
+            builder.NoResetOnClose = true;
+            builder.MaxAutoPrepare = 0;
+        }
+
+        return builder.ConnectionString;
     }
 }

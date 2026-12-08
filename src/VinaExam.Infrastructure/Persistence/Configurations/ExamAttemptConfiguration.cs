@@ -25,9 +25,18 @@ internal sealed class ExamAttemptConfiguration : IEntityTypeConfiguration<ExamAt
         // ActiveSlot == Guid.Empty while InProgress; set to Id once finalized.
         builder.HasIndex(a => new { a.TenantId, a.ExamId, a.StudentId, a.ActiveSlot }).IsUnique();
 
-        // Hot index for AutoSubmitExpiredAttemptsWorker.
+        // Hot index for AutoSubmitExpiredAttemptsWorker & analytics.
         builder.HasIndex(a => new { a.TenantId, a.Status, a.ExpiresAt });
         builder.HasIndex(a => new { a.TenantId, a.ExamId, a.Status });
+        builder.HasIndex(a => new { a.TenantId, a.StudentId, a.Status, a.SubmittedAt, a.Id })
+            .IsDescending(false, false, false, true, true);
+        builder.HasIndex(a => new { a.TenantId, a.SuspicionScore, a.ExamId })
+            .IsDescending(false, true, false)
+            .HasFilter("\"FlaggedForReview\" = true OR \"SuspiciousEventCount\" > 0")
+            .HasDatabaseName("IX_ExamAttempts_TenantId_Flagged_Partial");
+        builder.HasIndex(a => new { a.Status, a.ExpiresAt, a.Id })
+            .HasFilter("\"Status\" = 'InProgress'")
+            .HasDatabaseName("IX_ExamAttempts_InProgress_ExpiresAt_Partial");
 
         builder.HasOne(a => a.Exam)
             .WithMany()
@@ -87,6 +96,9 @@ internal sealed class AttemptAnswerConfiguration : IEntityTypeConfiguration<Atte
         builder.Property(a => a.EarnedPoints).HasPrecision(10, 2);
 
         builder.HasIndex(a => new { a.TenantId, a.AttemptId, a.QuestionId }).IsUnique();
+        builder.HasIndex(a => new { a.TenantId, a.RequiresManualGrading })
+            .HasFilter("\"RequiresManualGrading\" = true OR \"ManuallyGradedAt\" IS NOT NULL")
+            .HasDatabaseName("IX_AttemptAnswers_TenantId_ManualGrading_Partial");
     }
 }
 
@@ -127,5 +139,7 @@ internal sealed class GradeAppealConfiguration : IEntityTypeConfiguration<GradeA
 
         builder.HasIndex(a => new { a.TenantId, a.Status, a.CreatedAt });
         builder.HasIndex(a => new { a.TenantId, a.AttemptId });
+        builder.HasIndex(a => new { a.TenantId, a.StudentId, a.CreatedAt })
+            .IsDescending(false, false, true);
     }
 }

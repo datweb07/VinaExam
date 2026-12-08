@@ -31,6 +31,10 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
             .IsUnique();
 
         builder.HasIndex(rt => new { rt.TenantId, rt.UserId, rt.FamilyId });
+        builder.HasIndex(rt => new { rt.FamilyId, rt.RevokedAt });
+        builder.HasIndex(rt => rt.TenantId)
+            .HasFilter("\"RevokedAt\" IS NULL")
+            .HasDatabaseName("IX_RefreshTokens_TenantId_Active_Partial");
 
         builder.HasOne(rt => rt.User)
             .WithMany()

@@ -29,4 +29,22 @@ public sealed class DatabaseOptions
 
     [Range(5, 600)]
     public int CommandTimeoutSeconds { get; init; } = 30;
+
+    /// <summary>
+    /// Maximum Npgsql pooled connections per API instance (default 25 instead of Npgsql's 100
+    /// so a single instance + 5 background workers never exhaust PostgreSQL/Supabase max_connections).
+    /// Ignored when <c>Maximum Pool Size</c> is already set explicitly in the connection string.
+    /// </summary>
+    [Range(5, 100)]
+    public int MaxPoolSize { get; init; } = 25;
+
+    /// <summary>Seconds before idle pooled connections are returned to PostgreSQL/Supabase.</summary>
+    [Range(10, 600)]
+    public int ConnectionIdleLifetimeSeconds { get; init; } = 60;
+
+    /// <summary>
+    /// Enable when connecting through Supabase Supavisor Transaction Pooler (port 6543):
+    /// forces <c>No Reset On Close=true</c> and <c>Max Auto Prepare=0</c>.
+    /// </summary>
+    public bool UseTransactionPooler { get; init; }
 }

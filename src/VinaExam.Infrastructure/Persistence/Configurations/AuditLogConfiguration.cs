@@ -38,5 +38,11 @@ internal sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.HasIndex(a => new { a.TenantId, a.OccurredAt });
         builder.HasIndex(a => new { a.TenantId, a.EntityName, a.EntityId });
         builder.HasIndex(a => new { a.TenantId, a.UserId });
+        builder.HasIndex(a => new { a.TenantId, a.Action, a.OccurredAt, a.Id })
+            .IsDescending(false, false, true, true);
+        builder.HasIndex(a => new { a.TenantId, a.UserId, a.OccurredAt, a.Id })
+            .IsDescending(false, false, true, true);
+        builder.HasIndex(a => new { a.OccurredAt, a.Id })
+            .IsDescending(true, true);
     }
 }

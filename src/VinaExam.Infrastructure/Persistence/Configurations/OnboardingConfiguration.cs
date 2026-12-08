@@ -20,6 +20,8 @@ internal sealed class TenantInvitationConfiguration : IEntityTypeConfiguration<T
         builder.HasIndex(i => i.TokenHash).IsUnique();
         builder.HasIndex(i => new { i.TenantId, i.NormalizedEmail });
         builder.HasIndex(i => new { i.TenantId, i.ExpiresAt });
+        builder.HasIndex(i => new { i.TenantId, i.CreatedAt })
+            .IsDescending(false, true);
     }
 }
 
@@ -34,6 +36,8 @@ internal sealed class ClassJoinCodeConfiguration : IEntityTypeConfiguration<Clas
 
         builder.HasIndex(c => new { c.TenantId, c.Code }).IsUnique();
         builder.HasIndex(c => new { c.TenantId, c.ClassGroupId });
+        builder.HasIndex(c => new { c.TenantId, c.ClassGroupId, c.CreatedAt })
+            .IsDescending(false, false, true);
     }
 }
 

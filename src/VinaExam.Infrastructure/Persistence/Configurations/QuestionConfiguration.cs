@@ -30,6 +30,15 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
         // Hot index for exam matrix generation: filter by (SubjectId, TopicId, Difficulty).
         builder.HasIndex(q => new { q.TenantId, q.SubjectId, q.TopicId, q.Difficulty });
         builder.HasIndex(q => new { q.TenantId, q.CreatedByTeacherId });
+        builder.HasIndex(q => new { q.TenantId, q.SubjectId, q.TopicId, q.Type });
+        builder.HasIndex(q => new { q.TenantId, q.CreatedAt, q.Id })
+            .IsDescending(false, true, true)
+            .HasFilter("\"IsDeleted\" = false")
+            .HasDatabaseName("IX_Questions_TenantId_CreatedAt_Active_Partial");
+        builder.HasIndex(q => new { q.TenantId, q.DeletedAt })
+            .IsDescending(false, true)
+            .HasFilter("\"IsDeleted\" = true")
+            .HasDatabaseName("IX_Questions_TenantId_DeletedAt_Trash_Partial");
 
         builder.HasOne(q => q.Subject)
             .WithMany()

@@ -23,6 +23,9 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.HasIndex(i => new { i.TenantId, i.InvoiceCode }).IsUnique();
         builder.HasIndex(i => new { i.TenantId, i.StudentId, i.Status });
         builder.HasIndex(i => new { i.TenantId, i.Status, i.DueDate });
+        builder.HasIndex(i => new { i.TenantId, i.CreatedAt, i.Id })
+            .IsDescending(false, true, true);
+        builder.HasIndex(i => new { i.TenantId, i.ClassGroupId });
 
         builder.HasMany(i => i.LedgerEntries)
             .WithOne()
@@ -50,6 +53,9 @@ internal sealed class LedgerEntryConfiguration : IEntityTypeConfiguration<Ledger
         // Provider-independent uniqueness preventing duplicate webhook/manual payment entries.
         builder.HasIndex(l => new { l.TenantId, l.IdempotencyKey }).IsUnique();
         builder.HasIndex(l => new { l.TenantId, l.InvoiceId, l.OccurredAt });
+        builder.HasIndex(l => new { l.TenantId, l.Type, l.OccurredAt });
+        builder.HasIndex(l => new { l.TenantId, l.OccurredAt, l.Id })
+            .IsDescending(false, true, true);
     }
 }
 

@@ -92,6 +92,10 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AttemptId");
 
+                    b.HasIndex("TenantId", "RequiresManualGrading")
+                        .HasDatabaseName("IX_AttemptAnswers_TenantId_ManualGrading_Partial")
+                        .HasFilter("\"RequiresManualGrading\" = true OR \"ManuallyGradedAt\" IS NOT NULL");
+
                     b.HasIndex("TenantId", "AttemptId", "QuestionId")
                         .IsUnique();
 
@@ -230,12 +234,24 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ExamId");
 
+                    b.HasIndex("Status", "ExpiresAt", "Id")
+                        .HasDatabaseName("IX_ExamAttempts_InProgress_ExpiresAt_Partial")
+                        .HasFilter("\"Status\" = 'InProgress'");
+
                     b.HasIndex("TenantId", "ExamId", "Status");
 
                     b.HasIndex("TenantId", "Status", "ExpiresAt");
 
+                    b.HasIndex("TenantId", "SuspicionScore", "ExamId")
+                        .IsDescending(false, true, false)
+                        .HasDatabaseName("IX_ExamAttempts_TenantId_Flagged_Partial")
+                        .HasFilter("\"FlaggedForReview\" = true OR \"SuspiciousEventCount\" > 0");
+
                     b.HasIndex("TenantId", "ExamId", "StudentId", "ActiveSlot")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "StudentId", "Status", "SubmittedAt", "Id")
+                        .IsDescending(false, false, false, true, true);
 
                     b.ToTable("ExamAttempts", (string)null);
                 });
@@ -303,6 +319,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "AttemptId");
 
                     b.HasIndex("TenantId", "Status", "CreatedAt");
+
+                    b.HasIndex("TenantId", "StudentId", "CreatedAt")
+                        .IsDescending(false, false, true);
 
                     b.ToTable("GradeAppeals", (string)null);
                 });
@@ -394,11 +413,20 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OccurredAt", "Id")
+                        .IsDescending();
+
                     b.HasIndex("TenantId", "OccurredAt");
 
                     b.HasIndex("TenantId", "UserId");
 
                     b.HasIndex("TenantId", "EntityName", "EntityId");
+
+                    b.HasIndex("TenantId", "Action", "OccurredAt", "Id")
+                        .IsDescending(false, false, true, true);
+
+                    b.HasIndex("TenantId", "UserId", "OccurredAt", "Id")
+                        .IsDescending(false, false, true, true);
 
                     b.ToTable("AuditLogs", (string)null);
                 });
@@ -472,8 +500,13 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TenantId", "ClassGroupId");
+
                     b.HasIndex("TenantId", "InvoiceCode")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true);
 
                     b.HasIndex("TenantId", "Status", "DueDate");
 
@@ -589,6 +622,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("TenantId", "InvoiceId", "OccurredAt");
+
+                    b.HasIndex("TenantId", "OccurredAt", "Id")
+                        .IsDescending(false, true, true);
+
+                    b.HasIndex("TenantId", "Type", "OccurredAt");
 
                     b.ToTable("LedgerEntries", (string)null);
                 });
@@ -743,9 +781,22 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SubjectId");
 
+                    b.HasIndex("TenantId", "AssignedClassGroupId");
+
                     b.HasIndex("TenantId", "CreatedByTeacherId");
 
+                    b.HasIndex("TenantId", "DeletedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("IX_Exams_TenantId_DeletedAt_Trash_Partial")
+                        .HasFilter("\"IsDeleted\" = true");
+
+                    b.HasIndex("TenantId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true);
+
                     b.HasIndex("TenantId", "SubjectId", "IsPublished");
+
+                    b.HasIndex("TenantId", "IsPublished", "CreatedAt", "Id")
+                        .IsDescending(false, false, true, true);
 
                     b.ToTable("Exams", (string)null);
                 });
@@ -1121,6 +1172,16 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "Code")
                         .IsUnique();
 
+                    b.HasIndex("TenantId", "CourseId");
+
+                    b.HasIndex("TenantId", "DeletedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("IX_ClassGroups_TenantId_DeletedAt_Trash_Partial")
+                        .HasFilter("\"IsDeleted\" = true");
+
+                    b.HasIndex("TenantId", "StartDate")
+                        .IsDescending(false, true);
+
                     b.HasIndex("TenantId", "TeacherId");
 
                     b.ToTable("ClassGroups", (string)null);
@@ -1183,6 +1244,8 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasIndex("ClassroomId");
 
                     b.HasIndex("TenantId", "ClassGroupId", "StartsAt");
+
+                    b.HasIndex("TenantId", "StartsAt", "EndsAt");
 
                     b.HasIndex("TenantId", "ClassroomId", "StartsAt", "EndsAt");
 
@@ -1296,6 +1359,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "Code")
                         .IsUnique();
 
+                    b.HasIndex("TenantId", "DeletedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("IX_Courses_TenantId_DeletedAt_Trash_Partial")
+                        .HasFilter("\"IsDeleted\" = true");
+
                     b.ToTable("Courses", (string)null);
                 });
 
@@ -1337,6 +1405,8 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ClassGroupId");
+
+                    b.HasIndex("TenantId", "ClassGroupId", "Status");
 
                     b.HasIndex("TenantId", "ClassGroupId", "StudentId")
                         .IsUnique();
@@ -1562,6 +1632,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "ClassGroupId", "StudentId");
 
+                    b.HasIndex("TenantId", "StudentId", "GradedAt", "Id")
+                        .IsDescending(false, false, true, true);
+
                     b.ToTable("ProgressGrades", (string)null);
                 });
 
@@ -1684,6 +1757,10 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "ProcessedAt", "OccurredAt");
 
+                    b.HasIndex("Type", "OccurredAt", "Id")
+                        .HasDatabaseName("IX_OutboxMessages_Pending_Type_OccurredAt_Partial")
+                        .HasFilter("\"ProcessedAt\" IS NULL");
+
                     b.ToTable("OutboxMessages", (string)null);
                 });
 
@@ -1734,6 +1811,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "Code")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "ClassGroupId", "CreatedAt")
+                        .IsDescending(false, false, true);
 
                     b.ToTable("ClassJoinCodes", (string)null);
                 });
@@ -1851,6 +1931,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasIndex("TokenHash")
                         .IsUnique();
 
+                    b.HasIndex("TenantId", "CreatedAt")
+                        .IsDescending(false, true);
+
                     b.HasIndex("TenantId", "ExpiresAt");
 
                     b.HasIndex("TenantId", "NormalizedEmail");
@@ -1936,7 +2019,19 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "CreatedByTeacherId");
 
+                    b.HasIndex("TenantId", "DeletedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("IX_Questions_TenantId_DeletedAt_Trash_Partial")
+                        .HasFilter("\"IsDeleted\" = true");
+
+                    b.HasIndex("TenantId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("IX_Questions_TenantId_CreatedAt_Active_Partial")
+                        .HasFilter("\"IsDeleted\" = false");
+
                     b.HasIndex("TenantId", "SubjectId", "TopicId", "Difficulty");
+
+                    b.HasIndex("TenantId", "SubjectId", "TopicId", "Type");
 
                     b.ToTable("Questions", (string)null);
                 });
@@ -2268,6 +2363,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Status");
 
+                    b.HasIndex("Status", "CreatedAt")
+                        .IsDescending(false, true);
+
                     b.HasIndex("TenantId", "CreatedAt");
 
                     b.ToTable("PlatformSubscriptionInvoices", (string)null);
@@ -2430,6 +2528,12 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("Status");
+
+                    b.HasIndex("Status", "LockedAt");
+
+                    b.HasIndex("Status", "PlanExpiresAt");
+
+                    b.HasIndex("Status", "PlanType", "TrialEndsAt");
 
                     b.ToTable("Tenants", (string)null);
                 });
@@ -2843,10 +2947,16 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("IX_RefreshTokens_TenantId_Active_Partial")
+                        .HasFilter("\"RevokedAt\" IS NULL");
+
                     b.HasIndex("TokenHash")
                         .IsUnique();
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("FamilyId", "RevokedAt");
 
                     b.HasIndex("TenantId", "UserId", "FamilyId");
 
@@ -2944,6 +3054,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"TenantId\" IS NULL");
 
+                    b.HasIndex("TenantId", "DeletedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("IX_Users_TenantId_DeletedAt_Trash_Partial")
+                        .HasFilter("\"IsDeleted\" = true");
+
                     b.HasIndex("TenantId", "NormalizedEmail")
                         .IsUnique()
                         .HasFilter("\"TenantId\" IS NOT NULL");
@@ -2951,6 +3066,13 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "Role");
 
                     b.HasIndex("TenantId", "Status");
+
+                    b.HasIndex("TenantId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true);
+
+                    b.HasIndex("TenantId", "Status", "CreatedAt");
+
+                    b.HasIndex("TenantId", "Role", "Status", "IsActive");
 
                     b.ToTable("Users", (string)null);
                 });

@@ -53,6 +53,9 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
         builder.Property(m => m.LastError).HasMaxLength(1000);
 
         builder.HasIndex(m => new { m.TenantId, m.ProcessedAt, m.OccurredAt });
+        builder.HasIndex(m => new { m.Type, m.OccurredAt, m.Id })
+            .HasFilter("\"ProcessedAt\" IS NULL")
+            .HasDatabaseName("IX_OutboxMessages_Pending_Type_OccurredAt_Partial");
     }
 }
 

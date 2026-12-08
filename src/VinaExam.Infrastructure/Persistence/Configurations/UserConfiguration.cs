@@ -58,6 +58,14 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .HasFilter("\"TenantId\" IS NULL");
 
         builder.HasIndex(u => new { u.TenantId, u.Role });
+        builder.HasIndex(u => new { u.TenantId, u.Status, u.CreatedAt });
+        builder.HasIndex(u => new { u.TenantId, u.Role, u.Status, u.IsActive });
+        builder.HasIndex(u => new { u.TenantId, u.CreatedAt, u.Id })
+            .IsDescending(false, true, true);
+        builder.HasIndex(u => new { u.TenantId, u.DeletedAt })
+            .IsDescending(false, true)
+            .HasFilter("\"IsDeleted\" = true")
+            .HasDatabaseName("IX_Users_TenantId_DeletedAt_Trash_Partial");
     }
 }
 

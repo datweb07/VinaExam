@@ -20,6 +20,15 @@ internal sealed class ExamConfiguration : IEntityTypeConfiguration<Exam>
 
         builder.HasIndex(e => new { e.TenantId, e.SubjectId, e.IsPublished });
         builder.HasIndex(e => new { e.TenantId, e.CreatedByTeacherId });
+        builder.HasIndex(e => new { e.TenantId, e.IsPublished, e.CreatedAt, e.Id })
+            .IsDescending(false, false, true, true);
+        builder.HasIndex(e => new { e.TenantId, e.CreatedAt, e.Id })
+            .IsDescending(false, true, true);
+        builder.HasIndex(e => new { e.TenantId, e.AssignedClassGroupId });
+        builder.HasIndex(e => new { e.TenantId, e.DeletedAt })
+            .IsDescending(false, true)
+            .HasFilter("\"IsDeleted\" = true")
+            .HasDatabaseName("IX_Exams_TenantId_DeletedAt_Trash_Partial");
 
         builder.HasOne(e => e.Subject)
             .WithMany()

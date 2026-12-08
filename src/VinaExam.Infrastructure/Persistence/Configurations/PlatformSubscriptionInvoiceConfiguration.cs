@@ -31,6 +31,8 @@ internal sealed class PlatformSubscriptionInvoiceConfiguration : IEntityTypeConf
         builder.HasIndex(x => x.InvoiceCode).IsUnique();
         builder.HasIndex(x => new { x.TenantId, x.CreatedAt });
         builder.HasIndex(x => x.Status);
+        builder.HasIndex(x => new { x.Status, x.CreatedAt })
+            .IsDescending(false, true);
         builder.HasIndex(x => x.IdempotencyKey)
             .IsUnique()
             .HasFilter("\"IdempotencyKey\" IS NOT NULL");

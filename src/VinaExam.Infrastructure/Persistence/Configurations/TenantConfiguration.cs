@@ -36,5 +36,8 @@ internal sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
 
         builder.HasIndex(t => t.Slug).IsUnique();
         builder.HasIndex(t => t.Status);
+        builder.HasIndex(t => new { t.Status, t.PlanType, t.TrialEndsAt });
+        builder.HasIndex(t => new { t.Status, t.PlanExpiresAt });
+        builder.HasIndex(t => new { t.Status, t.LockedAt });
     }
 }

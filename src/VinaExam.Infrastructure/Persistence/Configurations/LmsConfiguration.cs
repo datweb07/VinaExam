@@ -17,6 +17,10 @@ internal sealed class CourseConfiguration : IEntityTypeConfiguration<Course>
         builder.Property(c => c.TuitionFee).HasPrecision(18, 2);
 
         builder.HasIndex(c => new { c.TenantId, c.Code }).IsUnique();
+        builder.HasIndex(c => new { c.TenantId, c.DeletedAt })
+            .IsDescending(false, true)
+            .HasFilter("\"IsDeleted\" = true")
+            .HasDatabaseName("IX_Courses_TenantId_DeletedAt_Trash_Partial");
     }
 }
 
@@ -47,6 +51,13 @@ internal sealed class ClassGroupConfiguration : IEntityTypeConfiguration<ClassGr
 
         builder.HasIndex(c => new { c.TenantId, c.Code }).IsUnique();
         builder.HasIndex(c => new { c.TenantId, c.TeacherId });
+        builder.HasIndex(c => new { c.TenantId, c.CourseId });
+        builder.HasIndex(c => new { c.TenantId, c.StartDate })
+            .IsDescending(false, true);
+        builder.HasIndex(c => new { c.TenantId, c.DeletedAt })
+            .IsDescending(false, true)
+            .HasFilter("\"IsDeleted\" = true")
+            .HasDatabaseName("IX_ClassGroups_TenantId_DeletedAt_Trash_Partial");
 
         builder.HasOne(c => c.Course)
             .WithMany()
@@ -78,10 +89,11 @@ internal sealed class ClassSessionConfiguration : IEntityTypeConfiguration<Class
         builder.Property(s => s.TopicTitle).HasMaxLength(200);
         builder.Property(s => s.Notes).HasMaxLength(1000);
 
-        // Hot indexes for ScheduleConflictDetector range queries.
+        // Hot indexes for ScheduleConflictDetector range queries & tenant-wide schedule views.
         builder.HasIndex(s => new { s.TenantId, s.ClassroomId, s.StartsAt, s.EndsAt });
         builder.HasIndex(s => new { s.TenantId, s.TeacherId, s.StartsAt, s.EndsAt });
         builder.HasIndex(s => new { s.TenantId, s.ClassGroupId, s.StartsAt });
+        builder.HasIndex(s => new { s.TenantId, s.StartsAt, s.EndsAt });
 
         builder.HasOne(s => s.Classroom)
             .WithMany()
@@ -104,6 +116,7 @@ internal sealed class EnrollmentConfiguration : IEntityTypeConfiguration<Enrollm
 
         builder.HasIndex(e => new { e.TenantId, e.ClassGroupId, e.StudentId }).IsUnique();
         builder.HasIndex(e => new { e.TenantId, e.StudentId, e.Status });
+        builder.HasIndex(e => new { e.TenantId, e.ClassGroupId, e.Status });
     }
 }
 
@@ -145,6 +158,8 @@ internal sealed class ProgressGradeConfiguration : IEntityTypeConfiguration<Prog
 
         builder.HasIndex(g => new { g.TenantId, g.ClassGroupId, g.StudentId });
         builder.HasIndex(g => new { g.TenantId, g.StudentId });
+        builder.HasIndex(g => new { g.TenantId, g.StudentId, g.GradedAt, g.Id })
+            .IsDescending(false, false, true, true);
 
         builder.HasOne(g => g.ClassGroup)
             .WithMany()
