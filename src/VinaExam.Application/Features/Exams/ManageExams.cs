@@ -6,6 +6,7 @@ using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Questions;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
+using VinaExam.Domain.Lms;
 using VinaExam.Domain.Questions;
 using VinaExam.Domain.Users;
 
@@ -16,6 +17,10 @@ public sealed record GetExamsQuery : PagedRequest, IRequest<PagedResult<ExamSumm
     public Guid? SubjectId { get; init; }
 
     public bool? IsPublished { get; init; }
+
+    public bool IncludeArchived { get; init; }
+
+    public bool? IsTemplate { get; init; }
 }
 
 internal sealed class GetExamsQueryHandler(
@@ -26,14 +31,45 @@ internal sealed class GetExamsQueryHandler(
     {
         var query = dbContext.Exams.AsNoTracking();
 
-        // Students and parents only see published exams.
-        if (currentUser.Role is UserRole.Student or UserRole.Parent)
+        // Students and parents only see published, non-archived exams assigned to them (or unassigned/public).
+        if (currentUser.Role == UserRole.Student)
         {
-            query = query.Where(e => e.IsPublished);
+            var studentId = currentUser.UserId ?? Guid.Empty;
+            var enrolledClassIds = await dbContext.Enrollments
+                .AsNoTracking()
+                .Where(en => en.StudentId == studentId && en.Status == EnrollmentStatus.Active)
+                .Select(en => en.ClassGroupId)
+                .ToListAsync(cancellationToken);
+
+            query = query.Where(e => e.IsPublished && !e.IsArchived && !e.IsTemplate);
+            query = query.Where(e =>
+                (e.AssignedClassGroupId == null && !dbContext.ExamAssignments.Any(a => a.ExamId == e.Id))
+                || (e.AssignedClassGroupId != null && enrolledClassIds.Contains(e.AssignedClassGroupId.Value))
+                || dbContext.ExamAssignments.Any(a =>
+                    a.ExamId == e.Id
+                    && (a.StudentId == studentId
+                        || (a.ClassGroupId != null && enrolledClassIds.Contains(a.ClassGroupId.Value)))));
         }
-        else if (request.IsPublished.HasValue)
+        else if (currentUser.Role == UserRole.Parent)
         {
-            query = query.Where(e => e.IsPublished == request.IsPublished.Value);
+            query = query.Where(e => e.IsPublished && !e.IsArchived && !e.IsTemplate);
+        }
+        else
+        {
+            if (request.IsPublished.HasValue)
+            {
+                query = query.Where(e => e.IsPublished == request.IsPublished.Value);
+            }
+
+            if (!request.IncludeArchived)
+            {
+                query = query.Where(e => !e.IsArchived);
+            }
+
+            if (request.IsTemplate.HasValue)
+            {
+                query = query.Where(e => e.IsTemplate == request.IsTemplate.Value);
+            }
         }
 
         if (request.SubjectId.HasValue)
@@ -81,7 +117,13 @@ internal sealed class GetExamsQueryHandler(
                 e.ResultPolicy,
                 e.ShowCorrectAnswers,
                 e.AccessCode != null,
-                e.AssignedClassGroupId))
+                e.AssignedClassGroupId,
+                e.IsArchived,
+                e.IsTemplate,
+                e.LateEntryMinutes,
+                e.CooldownMinutes,
+                e.ScoringMethod,
+                dbContext.ExamAttempts.Count(a => a.ExamId == e.Id)))
             .ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
     }
 }
@@ -126,7 +168,21 @@ internal sealed class GetExamByIdQueryHandler(IAppDbContext dbContext)
                 e.ResultPolicy,
                 e.ShowCorrectAnswers,
                 e.AccessCode != null,
-                e.AssignedClassGroupId))
+                e.AssignedClassGroupId,
+                e.IsArchived,
+                e.IsTemplate,
+                e.LateEntryMinutes,
+                e.CooldownMinutes,
+                e.ScoringMethod,
+                dbContext.ExamAttempts.Count(a => a.ExamId == e.Id),
+                dbContext.ExamAssignments
+                    .Where(a => a.ExamId == e.Id && a.ClassGroupId != null)
+                    .Select(a => a.ClassGroupId!.Value)
+                    .ToList(),
+                dbContext.ExamAssignments
+                    .Where(a => a.ExamId == e.Id && a.StudentId != null)
+                    .Select(a => a.StudentId!.Value)
+                    .ToList()))
             .SingleOrDefaultAsync(cancellationToken)
         ?? throw NotFoundException.For<Exam>(request.Id);
 }
@@ -147,7 +203,13 @@ public sealed record CreateExamCommand(
     ResultVisibilityPolicy ResultPolicy = ResultVisibilityPolicy.Immediate,
     bool ShowCorrectAnswers = true,
     string? AccessCode = null,
-    Guid? AssignedClassGroupId = null) : IRequest<ExamDetailDto>;
+    Guid? AssignedClassGroupId = null,
+    int? LateEntryMinutes = null,
+    int CooldownMinutes = 0,
+    AttemptScoringMethod ScoringMethod = AttemptScoringMethod.Highest,
+    bool IsTemplate = false,
+    IReadOnlyList<Guid>? AssignedClassGroupIds = null,
+    IReadOnlyList<Guid>? AssignedStudentIds = null) : IRequest<ExamDetailDto>;
 
 internal sealed class CreateExamCommandValidator : AbstractValidator<CreateExamCommand>
 {
@@ -171,7 +233,8 @@ internal sealed class CreateExamCommandValidator : AbstractValidator<CreateExamC
 
 internal sealed class CreateExamCommandHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<CreateExamCommand, ExamDetailDto>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<CreateExamCommand, ExamDetailDto>
 {
     public async Task<ExamDetailDto> Handle(CreateExamCommand request, CancellationToken cancellationToken)
     {
@@ -194,6 +257,16 @@ internal sealed class CreateExamCommandHandler(
             throw new NotFoundException($"Topic '{missingTopic}' does not belong to subject '{subject.Name}'.");
         }
 
+        var classIds = (request.AssignedClassGroupIds ?? [])
+            .Concat(request.AssignedClassGroupId.HasValue ? [request.AssignedClassGroupId.Value] : [])
+            .Distinct()
+            .ToList();
+        var studentIds = (request.AssignedStudentIds ?? []).Distinct().ToList();
+
+        var legacyClassId = classIds.Count == 1 && studentIds.Count == 0
+            ? classIds[0]
+            : request.AssignedClassGroupId;
+
         var exam = Exam.Create(
             request.SubjectId,
             request.Title,
@@ -211,9 +284,25 @@ internal sealed class CreateExamCommandHandler(
             request.ResultPolicy,
             request.ShowCorrectAnswers,
             request.AccessCode,
-            request.AssignedClassGroupId);
+            legacyClassId,
+            request.LateEntryMinutes,
+            request.CooldownMinutes,
+            request.ScoringMethod,
+            request.IsTemplate);
 
         dbContext.Exams.Add(exam);
+
+        var now = timeProvider.GetUtcNow();
+        foreach (var cid in classIds)
+        {
+            dbContext.ExamAssignments.Add(ExamAssignment.ForClass(exam.Id, cid, teacherId, now));
+        }
+
+        foreach (var sid in studentIds)
+        {
+            dbContext.ExamAssignments.Add(ExamAssignment.ForStudent(exam.Id, sid, teacherId, now));
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return new ExamDetailDto(
@@ -245,7 +334,15 @@ internal sealed class CreateExamCommandHandler(
             exam.ResultPolicy,
             exam.ShowCorrectAnswers,
             exam.AccessCode is not null,
-            exam.AssignedClassGroupId);
+            exam.AssignedClassGroupId,
+            exam.IsArchived,
+            exam.IsTemplate,
+            exam.LateEntryMinutes,
+            exam.CooldownMinutes,
+            exam.ScoringMethod,
+            AttemptCount: 0,
+            classIds,
+            studentIds);
     }
 }
 
@@ -264,11 +361,13 @@ internal sealed class PublishExamCommandHandler(
 
         UpdateQuestionCommandHandler.EnsureOwnerOrAdmin(exam.CreatedByTeacherId, currentUser);
 
-        // Verify the question bank has enough questions to satisfy every matrix rule before publishing.
+        // Verify the question bank has enough APPROVED questions to satisfy every matrix rule before publishing.
         var topicIds = exam.MatrixRules.Select(r => r.TopicId).Distinct().ToList();
         var availableCounts = await dbContext.Questions
             .AsNoTracking()
-            .Where(q => q.SubjectId == exam.SubjectId && topicIds.Contains(q.TopicId))
+            .Where(q => q.SubjectId == exam.SubjectId
+                && topicIds.Contains(q.TopicId)
+                && q.ApprovalStatus == QuestionApprovalStatus.Approved)
             .GroupBy(q => new { q.TopicId, q.Difficulty })
             .Select(g => new { g.Key.TopicId, g.Key.Difficulty, Count = g.Count() })
             .ToListAsync(cancellationToken);

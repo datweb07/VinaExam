@@ -38,6 +38,11 @@ internal sealed class StartExamAttemptCommandHandler(
             throw new DomainException("This exam is not published yet.");
         }
 
+        if (exam.IsArchived)
+        {
+            throw new DomainException("This exam has been archived and is no longer accepting new attempts.");
+        }
+
         if (exam.StartsAt.HasValue && now < exam.StartsAt.Value)
         {
             throw new DomainException("This exam has not opened yet.");
@@ -48,7 +53,7 @@ internal sealed class StartExamAttemptCommandHandler(
             throw new DomainException("This exam window has closed.");
         }
 
-        // Fast path: resume existing active attempt.
+        // Fast path: resume existing active attempt (resuming is always allowed before EndsAt even after late-entry cutoff).
         var existingId = await dbContext.ExamAttempts
             .AsNoTracking()
             .Where(a => a.ExamId == exam.Id && a.StudentId == studentId && a.Status == AttemptStatus.InProgress)
@@ -60,6 +65,14 @@ internal sealed class StartExamAttemptCommandHandler(
             return await AttemptPaperLoader.LoadPaperAsync(dbContext, tenantContext, existingId.Value, studentId, now, cancellationToken);
         }
 
+        // Enforce late-entry cutoff for NEW attempts.
+        if (exam.IsLateEntryClosed(now))
+        {
+            throw new DomainException(
+                $"Late entry window closed ({exam.LateEntryMinutes} minutes after exam start).",
+                ErrorCodes.ExamLateEntryClosed);
+        }
+
         // Enforce optional access code.
         if (!string.IsNullOrWhiteSpace(exam.AccessCode)
             && !string.Equals(exam.AccessCode, request.AccessCode?.Trim(), StringComparison.Ordinal))
@@ -67,17 +80,35 @@ internal sealed class StartExamAttemptCommandHandler(
             throw new DomainException("Invalid or missing exam access code.");
         }
 
-        // Enforce optional class assignment.
-        if (exam.AssignedClassGroupId.HasValue)
+        // Enforce multi-class / per-student assignments (backward compatible with legacy AssignedClassGroupId).
+        var examAssignments = await dbContext.ExamAssignments
+            .AsNoTracking()
+            .Where(a => a.ExamId == exam.Id)
+            .Select(a => new { a.ClassGroupId, a.StudentId })
+            .ToListAsync(cancellationToken);
+
+        if (exam.AssignedClassGroupId.HasValue || examAssignments.Count > 0)
         {
-            var enrolled = await dbContext.Enrollments.AnyAsync(
-                e => e.ClassGroupId == exam.AssignedClassGroupId.Value
-                    && e.StudentId == studentId
-                    && e.Status == Domain.Lms.EnrollmentStatus.Active,
-                cancellationToken);
-            if (!enrolled)
+            var directlyAssigned = examAssignments.Any(a => a.StudentId == studentId);
+            if (!directlyAssigned)
             {
-                throw new ForbiddenException("This exam is restricted to students enrolled in the assigned class.");
+                var allowedClassIds = examAssignments
+                    .Where(a => a.ClassGroupId.HasValue)
+                    .Select(a => a.ClassGroupId!.Value)
+                    .Concat(exam.AssignedClassGroupId.HasValue ? [exam.AssignedClassGroupId.Value] : [])
+                    .Distinct()
+                    .ToList();
+
+                var enrolled = allowedClassIds.Count > 0 && await dbContext.Enrollments.AnyAsync(
+                    e => allowedClassIds.Contains(e.ClassGroupId)
+                        && e.StudentId == studentId
+                        && e.Status == Domain.Lms.EnrollmentStatus.Active,
+                    cancellationToken);
+
+                if (!enrolled)
+                {
+                    throw new ForbiddenException("This exam is restricted to assigned classes or students.");
+                }
             }
         }
 
@@ -86,26 +117,47 @@ internal sealed class StartExamAttemptCommandHandler(
             .AsNoTracking()
             .SingleOrDefaultAsync(a => a.ExamId == exam.Id && a.StudentId == studentId, cancellationToken);
 
-        // Enforce max attempts (0 = unlimited).
+        // Enforce max attempts (0 = unlimited) and retake cooldown.
+        var finishedAttempts = await dbContext.ExamAttempts
+            .AsNoTracking()
+            .Where(a => a.ExamId == exam.Id && a.StudentId == studentId && a.Status != AttemptStatus.InProgress)
+            .Select(a => a.SubmittedAt)
+            .ToListAsync(cancellationToken);
+
         if (exam.MaxAttempts > 0)
         {
             var allowedAttempts = exam.MaxAttempts + (accommodation?.ExtraAttempts ?? 0);
-            var completedCount = await dbContext.ExamAttempts.CountAsync(
-                a => a.ExamId == exam.Id && a.StudentId == studentId && a.Status != AttemptStatus.InProgress,
-                cancellationToken);
-            if (completedCount >= allowedAttempts)
+            if (finishedAttempts.Count >= allowedAttempts)
             {
                 throw new DomainException($"You have reached the maximum number of attempts ({allowedAttempts}) for this exam.");
             }
         }
 
-        // Generate a fresh seeded paper from the question bank using split query to avoid option duplication.
+        if (exam.CooldownMinutes > 0 && finishedAttempts.Count > 0)
+        {
+            var lastSubmittedAt = finishedAttempts.Where(t => t.HasValue).Select(t => t!.Value).DefaultIfEmpty().Max();
+            if (lastSubmittedAt != default)
+            {
+                var nextAllowedAt = lastSubmittedAt.AddMinutes(exam.CooldownMinutes);
+                if (now < nextAllowedAt)
+                {
+                    var waitMinutes = (int)Math.Ceiling((nextAllowedAt - now).TotalMinutes);
+                    throw new DomainException(
+                        $"Retake cooldown active. Please wait {waitMinutes} more minute(s) before starting a new attempt.",
+                        ErrorCodes.ExamRetakeCooldown);
+                }
+            }
+        }
+
+        // Generate a fresh seeded paper from APPROVED questions using split query to avoid option duplication.
         var topicIds = exam.MatrixRules.Select(r => r.TopicId).Distinct().ToList();
         var pool = await dbContext.Questions
             .AsNoTracking()
             .Include(q => q.Options)
             .AsSplitQuery()
-            .Where(q => q.SubjectId == exam.SubjectId && topicIds.Contains(q.TopicId))
+            .Where(q => q.SubjectId == exam.SubjectId
+                && topicIds.Contains(q.TopicId)
+                && q.ApprovalStatus == QuestionApprovalStatus.Approved)
             .ToListAsync(cancellationToken);
 
         var seed = RandomNumberGenerator.GetInt32(1, int.MaxValue);
@@ -116,8 +168,58 @@ internal sealed class StartExamAttemptCommandHandler(
             exam.ShuffleQuestions,
             exam.ShuffleOptions);
 
+        // Pin immutable QuestionVersion snapshots for every selected question (lazy-create v1 for legacy questions).
+        var selectedQuestionIds = paper.Questions.Select(q => q.QuestionId).Distinct().ToList();
+        var existingVersions = await dbContext.QuestionVersions
+            .AsNoTracking()
+            .Where(v => selectedQuestionIds.Contains(v.QuestionId))
+            .Select(v => new { v.Id, v.QuestionId, v.VersionNumber })
+            .ToListAsync(cancellationToken);
+
+        var versionIdByKey = existingVersions.ToDictionary(v => (v.QuestionId, v.VersionNumber), v => v.Id);
+        var poolById = pool.ToDictionary(q => q.Id);
+        var pinnedVersionIds = new Dictionary<Guid, Guid>(selectedQuestionIds.Count);
+        var createdLegacySnapshots = false;
+
+        foreach (var qid in selectedQuestionIds)
+        {
+            var q = poolById[qid];
+            if (versionIdByKey.TryGetValue((qid, q.CurrentVersion), out var vid))
+            {
+                pinnedVersionIds[qid] = vid;
+            }
+            else
+            {
+                var snap = QuestionVersion.CreateFromQuestion(q, q.CurrentVersion, q.CreatedByTeacherId, q.CreatedAt == default ? now : q.CreatedAt);
+                dbContext.QuestionVersions.Add(snap);
+                createdLegacySnapshots = true;
+                pinnedVersionIds[qid] = snap.Id;
+            }
+        }
+
+        if (createdLegacySnapshots)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            // Re-read generated IDs for newly inserted snapshots.
+            var refreshed = await dbContext.QuestionVersions
+                .AsNoTracking()
+                .Where(v => selectedQuestionIds.Contains(v.QuestionId))
+                .Select(v => new { v.Id, v.QuestionId, v.VersionNumber })
+                .ToListAsync(cancellationToken);
+            foreach (var qid in selectedQuestionIds)
+            {
+                var q = poolById[qid];
+                var match = refreshed.FirstOrDefault(v => v.QuestionId == qid && v.VersionNumber == q.CurrentVersion);
+                if (match is not null)
+                {
+                    pinnedVersionIds[qid] = match.Id;
+                }
+            }
+        }
+
         var effectiveDuration = exam.DurationMinutes + (accommodation?.ExtraMinutes ?? 0);
-        var attempt = ExamAttempt.Start(exam.Id, studentId, paper, now, effectiveDuration);
+        var effectiveExpiresAt = exam.CalculateEffectiveExpiresAt(now, effectiveDuration);
+        var attempt = ExamAttempt.Start(exam.Id, studentId, paper, now, effectiveDuration, effectiveExpiresAt, pinnedVersionIds);
         dbContext.ExamAttempts.Add(attempt);
 
         try
@@ -256,15 +358,33 @@ internal static class AttemptPaperLoader
             .OrderBy(aq => aq.DisplayOrder)
             .ToListAsync(cancellationToken);
 
-        var questionIds = attemptQuestions.Select(aq => aq.QuestionId).Distinct().ToList();
-        var questionsById = questionIds.Count == 0
+        var versionIds = attemptQuestions
+            .Where(aq => aq.QuestionVersionId.HasValue)
+            .Select(aq => aq.QuestionVersionId!.Value)
+            .Distinct()
+            .ToList();
+
+        var versionsById = versionIds.Count == 0
+            ? new Dictionary<Guid, QuestionVersion>()
+            : await dbContext.QuestionVersions
+                .AsNoTracking()
+                .Where(v => versionIds.Contains(v.Id))
+                .ToDictionaryAsync(v => v.Id, cancellationToken);
+
+        var unversionedQuestionIds = attemptQuestions
+            .Where(aq => !aq.QuestionVersionId.HasValue || !versionsById.ContainsKey(aq.QuestionVersionId.Value))
+            .Select(aq => aq.QuestionId)
+            .Distinct()
+            .ToList();
+
+        var questionsById = unversionedQuestionIds.Count == 0
             ? new Dictionary<Guid, Question>()
             : await dbContext.Questions
                 .AsNoTracking()
                 .IncludeSoftDeletedForTenant(tenantContext)
                 .Include(q => q.Options)
                 .AsSplitQuery()
-                .Where(q => questionIds.Contains(q.Id))
+                .Where(q => unversionedQuestionIds.Contains(q.Id))
                 .ToDictionaryAsync(q => q.Id, cancellationToken);
 
         var answersByQuestion = await dbContext.AttemptAnswers
@@ -275,16 +395,36 @@ internal static class AttemptPaperLoader
         var questionViews = attemptQuestions
             .Select(aq =>
             {
+                answersByQuestion.TryGetValue(aq.QuestionId, out var existingAns);
+                var selected = existingAns?.GetSelectedOptionIds() ?? [];
+                var orderedIds = aq.GetOrderedOptionIds();
+
+                if (aq.QuestionVersionId.HasValue && versionsById.TryGetValue(aq.QuestionVersionId.Value, out var version))
+                {
+                    var optById = version.GetOptions().ToDictionary(o => o.OptionId);
+                    var options = orderedIds
+                        .Where(optById.ContainsKey)
+                        .Select((optId, idx) => new AttemptOptionViewDto(optId, optById[optId].Content, idx + 1))
+                        .ToList();
+
+                    return new AttemptQuestionViewDto(
+                        aq.QuestionId,
+                        aq.DisplayOrder,
+                        aq.Points,
+                        version.Type,
+                        version.Content,
+                        version.ImageUrl,
+                        options,
+                        selected,
+                        existingAns?.TextAnswer);
+                }
+
                 questionsById.TryGetValue(aq.QuestionId, out var question);
                 var optionsById = question?.Options.ToDictionary(o => o.Id) ?? new Dictionary<Guid, QuestionOption>();
-                var orderedIds = aq.GetOrderedOptionIds();
-                var options = orderedIds
+                var fallbackOptions = orderedIds
                     .Where(optionsById.ContainsKey)
                     .Select((optId, idx) => new AttemptOptionViewDto(optId, optionsById[optId].Content, idx + 1))
                     .ToList();
-
-                answersByQuestion.TryGetValue(aq.QuestionId, out var existingAns);
-                var selected = existingAns?.GetSelectedOptionIds() ?? [];
 
                 return new AttemptQuestionViewDto(
                     aq.QuestionId,
@@ -293,7 +433,7 @@ internal static class AttemptPaperLoader
                     question?.Type ?? QuestionType.SingleChoice,
                     question?.Content ?? string.Empty,
                     question?.ImageUrl,
-                    options,
+                    fallbackOptions,
                     selected,
                     existingAns?.TextAnswer);
             })

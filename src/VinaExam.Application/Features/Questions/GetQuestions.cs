@@ -18,6 +18,10 @@ public sealed record GetQuestionsQuery : PagedRequest, IRequest<PagedResult<Ques
     public QuestionType? Type { get; init; }
 
     public string? Tag { get; init; }
+
+    public QuestionApprovalStatus? ApprovalStatus { get; init; }
+
+    public Guid? PassageId { get; init; }
 }
 
 internal sealed class GetQuestionsQueryHandler(IAppDbContext dbContext)
@@ -45,6 +49,16 @@ internal sealed class GetQuestionsQueryHandler(IAppDbContext dbContext)
         if (request.Type.HasValue)
         {
             query = query.Where(q => q.Type == request.Type.Value);
+        }
+
+        if (request.ApprovalStatus.HasValue)
+        {
+            query = query.Where(q => q.ApprovalStatus == request.ApprovalStatus.Value);
+        }
+
+        if (request.PassageId.HasValue)
+        {
+            query = query.Where(q => q.PassageId == request.PassageId.Value);
         }
 
         if (!string.IsNullOrWhiteSpace(request.Search))
@@ -92,7 +106,12 @@ internal sealed class GetQuestionsQueryHandler(IAppDbContext dbContext)
                     .ToList(),
                 q.TagsCsv == null ? new List<string>() : q.TagsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList(),
                 q.UsageCount,
-                q.MetadataJson))
+                q.MetadataJson,
+                q.CurrentVersion,
+                q.ApprovalStatus,
+                q.ReviewNotes,
+                q.PassageId,
+                q.Passage != null ? q.Passage.Title : null))
             .ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
     }
 }
@@ -124,7 +143,12 @@ internal sealed class GetQuestionByIdQueryHandler(IAppDbContext dbContext)
                     .ToList(),
                 q.TagsCsv == null ? new List<string>() : q.TagsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList(),
                 q.UsageCount,
-                q.MetadataJson))
+                q.MetadataJson,
+                q.CurrentVersion,
+                q.ApprovalStatus,
+                q.ReviewNotes,
+                q.PassageId,
+                q.Passage != null ? q.Passage.Title : null))
             .SingleOrDefaultAsync(cancellationToken)
         ?? throw NotFoundException.For<Question>(request.Id);
 }

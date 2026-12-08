@@ -121,39 +121,70 @@ internal static class AttemptSubmissionProcessor
             .AsNoTracking()
             .Where(aq => aq.AttemptId == attemptId)
             .OrderBy(aq => aq.DisplayOrder)
-            .Select(aq => new { aq.QuestionId, aq.DisplayOrder, aq.Points })
+            .Select(aq => new { aq.QuestionId, aq.DisplayOrder, aq.Points, aq.QuestionVersionId })
             .ToListAsync(cancellationToken);
 
-        var questionIds = attemptQuestions.Select(aq => aq.QuestionId).Distinct().ToList();
-        var questionsById = questionIds.Count == 0
+        var versionIds = attemptQuestions
+            .Where(aq => aq.QuestionVersionId.HasValue)
+            .Select(aq => aq.QuestionVersionId!.Value)
+            .Distinct()
+            .ToList();
+        var versionsById = versionIds.Count == 0
+            ? new Dictionary<Guid, QuestionVersion>()
+            : await dbContext.QuestionVersions
+                .AsNoTracking()
+                .Where(v => versionIds.Contains(v.Id))
+                .ToDictionaryAsync(v => v.Id, cancellationToken);
+
+        var unversionedQuestionIds = attemptQuestions
+            .Where(aq => !aq.QuestionVersionId.HasValue || !versionsById.ContainsKey(aq.QuestionVersionId.Value))
+            .Select(aq => aq.QuestionId)
+            .Distinct()
+            .ToList();
+        var questionsById = unversionedQuestionIds.Count == 0
             ? new Dictionary<Guid, Question>()
             : await dbContext.Questions
                 .AsNoTracking()
                 .IncludeSoftDeletedForTenant(tenantContext)
                 .Include(q => q.Options)
                 .AsSplitQuery()
-                .Where(q => questionIds.Contains(q.Id))
+                .Where(q => unversionedQuestionIds.Contains(q.Id))
                 .ToDictionaryAsync(q => q.Id, cancellationToken);
 
-        var gradableQuestions = attemptQuestions
-            .Where(aq => questionsById.ContainsKey(aq.QuestionId))
-            .Select(aq =>
+        var gradableQuestions = new List<GradableQuestion>(attemptQuestions.Count);
+        var questionSnapshots = new Dictionary<Guid, AttemptResultLoader.QuestionDetailSnapshot>(attemptQuestions.Count);
+
+        foreach (var aq in attemptQuestions)
+        {
+            if (aq.QuestionVersionId.HasValue && versionsById.TryGetValue(aq.QuestionVersionId.Value, out var v))
             {
-                var q = questionsById[aq.QuestionId];
+                var orderedOpts = v.GetOptions().OrderBy(o => o.DisplayOrder).ToList();
+                var correctIds = orderedOpts.Where(o => o.IsCorrect).Select(o => o.OptionId).ToList();
+                gradableQuestions.Add(new GradableQuestion(
+                    aq.QuestionId,
+                    v.Type,
+                    aq.Points,
+                    correctIds.ToHashSet(),
+                    AcceptedAnswers: v.Type == QuestionType.FillInTheBlank ? orderedOpts.Select(o => o.Content).ToList() : null,
+                    ExpectedSequence: v.Type is QuestionType.Matching or QuestionType.Ordering ? orderedOpts.Select(o => o.Content).ToList() : null));
+                questionSnapshots[aq.QuestionId] = new AttemptResultLoader.QuestionDetailSnapshot(
+                    aq.QuestionId, v.Content, v.Type, v.Explanation, correctIds);
+            }
+            else if (questionsById.TryGetValue(aq.QuestionId, out var q))
+            {
                 var orderedOptions = q.Options.OrderBy(o => o.DisplayOrder).ToList();
-                return new GradableQuestion(
+                var correctIds = orderedOptions.Where(o => o.IsCorrect).Select(o => o.Id).ToList();
+                gradableQuestions.Add(new GradableQuestion(
                     aq.QuestionId,
                     q.Type,
                     aq.Points,
-                    orderedOptions.Where(o => o.IsCorrect).Select(o => o.Id).ToHashSet(),
-                    AcceptedAnswers: q.Type == QuestionType.FillInTheBlank
-                        ? orderedOptions.Select(o => o.Content).ToList()
-                        : null,
-                    ExpectedSequence: q.Type is QuestionType.Matching or QuestionType.Ordering
-                        ? orderedOptions.Select(o => o.Content).ToList()
-                        : null);
-            })
-            .ToList();
+                    correctIds.ToHashSet(),
+                    AcceptedAnswers: q.Type == QuestionType.FillInTheBlank ? orderedOptions.Select(o => o.Content).ToList() : null,
+                    ExpectedSequence: q.Type is QuestionType.Matching or QuestionType.Ordering ? orderedOptions.Select(o => o.Content).ToList() : null));
+                questionSnapshots[aq.QuestionId] = new AttemptResultLoader.QuestionDetailSnapshot(
+                    q.Id, q.Content, q.Type, q.Explanation, correctIds);
+            }
+        }
 
         var submittedByQuestion = attempt.Answers.ToDictionary(
             a => a.QuestionId,
@@ -217,14 +248,6 @@ internal static class AttemptSubmissionProcessor
         }
 
         var includeCorrectAnswers = isSystemAutoSubmit || exam.ShowCorrectAnswers;
-        var questionSnapshots = questionsById.ToDictionary(
-            kvp => kvp.Key,
-            kvp => new AttemptResultLoader.QuestionDetailSnapshot(
-                kvp.Value.Id,
-                kvp.Value.Content,
-                kvp.Value.Type,
-                kvp.Value.Explanation,
-                kvp.Value.Options.Where(o => o.IsCorrect).Select(o => o.Id).ToList()));
 
         IReadOnlyList<SuspiciousActivityDto> activities = attempt.SuspiciousEventCount > 0
             ? await dbContext.SuspiciousActivityLogs

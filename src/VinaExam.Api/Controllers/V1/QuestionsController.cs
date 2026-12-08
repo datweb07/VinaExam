@@ -30,7 +30,14 @@ public sealed class QuestionsController(ISender sender) : ControllerBase
         string? Explanation,
         IReadOnlyList<QuestionOptionInput> Options,
         IReadOnlyList<string>? Tags = null,
-        string? MetadataJson = null);
+        string? MetadataJson = null,
+        Guid? PassageId = null);
+
+    public sealed record ApproveQuestionRequest(string? Notes = null);
+
+    public sealed record RejectQuestionRequest(string Reason);
+
+    public sealed record UpdateIssueReportRequest(QuestionIssueStatus Status, string? ResolutionNotes = null);
 
     /// <summary>Lists questions with pagination and filtering by subject, topic, difficulty, type, and search.</summary>
     [HttpGet]
@@ -83,7 +90,8 @@ public sealed class QuestionsController(ISender sender) : ControllerBase
                 request.Explanation,
                 request.Options,
                 request.Tags,
-                request.MetadataJson),
+                request.MetadataJson,
+                request.PassageId),
             cancellationToken);
         return Ok(updated);
     }
@@ -145,5 +153,73 @@ public sealed class QuestionsController(ISender sender) : ControllerBase
         await using var stream = file.OpenReadStream();
         var result = await sender.Send(new ImportQuestionsCommand(subjectId, stream, file.FileName), cancellationToken);
         return Ok(result);
+    }
+
+    /// <summary>Returns the immutable version history of a question.</summary>
+    [HttpGet("{id:guid}/versions")]
+    [ProducesResponseType<IReadOnlyList<QuestionVersionDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<QuestionVersionDto>>> GetVersions(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetQuestionVersionsQuery(id), cancellationToken));
+
+    /// <summary>Approves a Draft/Rejected question so it can be drawn into published exams (Admin only).</summary>
+    [HttpPost("{id:guid}/approve")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Approve(
+        Guid id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] ApproveQuestionRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        await sender.Send(new ApproveQuestionCommand(id, request?.Notes), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Rejects a question with feedback notes for the author (Admin only).</summary>
+    [HttpPost("{id:guid}/reject")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Reject(
+        Guid id,
+        [FromBody] RejectQuestionRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new RejectQuestionCommand(id, request.Reason), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Bulk updates topic, difficulty, tags, approval status, or soft-archives up to 200 questions.</summary>
+    [HttpPost("bulk-action")]
+    [ProducesResponseType<object>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> BulkAction(
+        [FromBody] BulkQuestionActionCommand command,
+        CancellationToken cancellationToken)
+    {
+        var affected = await sender.Send(command, cancellationToken);
+        return Ok(new { affectedCount = affected });
+    }
+
+    /// <summary>Lists student-submitted question issue reports.</summary>
+    [HttpGet("issue-reports")]
+    [ProducesResponseType<IReadOnlyList<QuestionIssueReportDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<QuestionIssueReportDto>>> GetIssueReports(
+        [FromQuery] QuestionIssueStatus? status,
+        [FromQuery] Guid? examId,
+        [FromQuery] Guid? questionId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetQuestionIssueReportsQuery(status, examId, questionId), cancellationToken));
+
+    /// <summary>Updates the status and resolution notes of a question issue report.</summary>
+    [HttpPatch("issue-reports/{reportId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdateIssueReport(
+        Guid reportId,
+        [FromBody] UpdateIssueReportRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new UpdateQuestionIssueReportCommand(reportId, request.Status, request.ResolutionNotes), cancellationToken);
+        return NoContent();
     }
 }

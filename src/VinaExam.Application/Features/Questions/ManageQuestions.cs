@@ -18,7 +18,9 @@ public sealed record CreateQuestionCommand(
     string? Explanation,
     IReadOnlyList<QuestionOptionInput> Options,
     IReadOnlyList<string>? Tags = null,
-    string? MetadataJson = null) : IRequest<QuestionDto>;
+    string? MetadataJson = null,
+    bool SubmitAsDraft = false,
+    Guid? PassageId = null) : IRequest<QuestionDto>;
 
 internal sealed class CreateQuestionCommandValidator : AbstractValidator<CreateQuestionCommand>
 {
@@ -39,7 +41,8 @@ internal sealed class CreateQuestionCommandValidator : AbstractValidator<CreateQ
 
 internal sealed class CreateQuestionCommandHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<CreateQuestionCommand, QuestionDto>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<CreateQuestionCommand, QuestionDto>
 {
     public async Task<QuestionDto> Handle(CreateQuestionCommand request, CancellationToken cancellationToken)
     {
@@ -49,6 +52,20 @@ internal sealed class CreateQuestionCommandHandler(
             .AsNoTracking()
             .SingleOrDefaultAsync(t => t.Id == request.TopicId && t.SubjectId == request.SubjectId, cancellationToken)
             ?? throw new NotFoundException($"Topic '{request.TopicId}' was not found in subject '{request.SubjectId}'.");
+
+        string? passageTitle = null;
+        if (request.PassageId.HasValue)
+        {
+            var passage = await dbContext.QuestionPassages
+                .AsNoTracking()
+                .SingleOrDefaultAsync(p => p.Id == request.PassageId.Value && p.SubjectId == request.SubjectId, cancellationToken)
+                ?? throw NotFoundException.For<QuestionPassage>(request.PassageId.Value);
+            passageTitle = passage.Title;
+        }
+
+        var approvalStatus = request.SubmitAsDraft
+            ? QuestionApprovalStatus.Draft
+            : QuestionApprovalStatus.Approved;
 
         var question = Question.Create(
             request.SubjectId,
@@ -61,15 +78,21 @@ internal sealed class CreateQuestionCommandHandler(
             request.ImageUrl,
             request.Explanation,
             request.Tags,
-            request.MetadataJson);
+            request.MetadataJson,
+            approvalStatus,
+            request.PassageId);
 
         dbContext.Questions.Add(question);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return MapToDto(question, topic.Name);
+        // Persist immutable v1 snapshot immediately so all future edits preserve history.
+        dbContext.QuestionVersions.Add(QuestionVersion.CreateFromQuestion(question, 1, teacherId, timeProvider.GetUtcNow()));
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return MapToDto(question, topic.Name, passageTitle);
     }
 
-    internal static QuestionDto MapToDto(Question q, string topicName) =>
+    internal static QuestionDto MapToDto(Question q, string topicName, string? passageTitle = null) =>
         new(
             q.Id,
             q.SubjectId,
@@ -88,7 +111,12 @@ internal sealed class CreateQuestionCommandHandler(
                 .ToList(),
             q.GetTags(),
             q.UsageCount,
-            q.MetadataJson);
+            q.MetadataJson,
+            q.CurrentVersion,
+            q.ApprovalStatus,
+            q.ReviewNotes,
+            q.PassageId,
+            passageTitle);
 }
 
 public sealed record UpdateQuestionCommand(
@@ -101,7 +129,8 @@ public sealed record UpdateQuestionCommand(
     string? Explanation,
     IReadOnlyList<QuestionOptionInput> Options,
     IReadOnlyList<string>? Tags = null,
-    string? MetadataJson = null) : IRequest<QuestionDto>;
+    string? MetadataJson = null,
+    Guid? PassageId = null) : IRequest<QuestionDto>;
 
 internal sealed class UpdateQuestionCommandValidator : AbstractValidator<UpdateQuestionCommand>
 {
@@ -120,7 +149,8 @@ internal sealed class UpdateQuestionCommandValidator : AbstractValidator<UpdateQ
 
 internal sealed class UpdateQuestionCommandHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<UpdateQuestionCommand, QuestionDto>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<UpdateQuestionCommand, QuestionDto>
 {
     public async Task<QuestionDto> Handle(UpdateQuestionCommand request, CancellationToken cancellationToken)
     {
@@ -136,7 +166,37 @@ internal sealed class UpdateQuestionCommandHandler(
             .SingleOrDefaultAsync(t => t.Id == request.TopicId && t.SubjectId == question.SubjectId, cancellationToken)
             ?? throw new NotFoundException($"Topic '{request.TopicId}' was not found in subject '{question.SubjectId}'.");
 
-        // Remove old option rows explicitly so EF Core replaces them cleanly.
+        string? passageTitle = null;
+        if (request.PassageId.HasValue)
+        {
+            var passage = await dbContext.QuestionPassages
+                .AsNoTracking()
+                .SingleOrDefaultAsync(p => p.Id == request.PassageId.Value && p.SubjectId == question.SubjectId, cancellationToken)
+                ?? throw NotFoundException.For<QuestionPassage>(request.PassageId.Value);
+            passageTitle = passage.Title;
+        }
+
+        var now = timeProvider.GetUtcNow();
+
+        // 1. Guarantee an immutable snapshot of the current version exists before mutating options,
+        //    and pin any legacy AttemptQuestions (created before Phase 21) to that snapshot so historical
+        //    attempts NEVER lose their original wording or option IDs (fixes AUDIT-V2 hard-delete options bug).
+        var priorVersion = await dbContext.QuestionVersions
+            .SingleOrDefaultAsync(v => v.QuestionId == question.Id && v.VersionNumber == question.CurrentVersion, cancellationToken);
+        if (priorVersion is null)
+        {
+            priorVersion = QuestionVersion.CreateFromQuestion(question, question.CurrentVersion, question.CreatedByTeacherId, question.CreatedAt == default ? now : question.CreatedAt);
+            dbContext.QuestionVersions.Add(priorVersion);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        await dbContext.AttemptQuestions
+            .Where(aq => aq.QuestionId == question.Id && aq.QuestionVersionId == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(aq => aq.QuestionVersionId, priorVersion.Id),
+                cancellationToken);
+
+        // 2. Now safely replace options and bump version, saving the new immutable QuestionVersion snapshot.
         dbContext.QuestionOptions.RemoveRange(question.Options);
 
         question.Update(
@@ -148,11 +208,16 @@ internal sealed class UpdateQuestionCommandHandler(
             request.ImageUrl,
             request.Explanation,
             request.Tags,
-            request.MetadataJson);
+            request.MetadataJson,
+            request.PassageId);
+        question.IncrementVersion();
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return CreateQuestionCommandHandler.MapToDto(question, topic.Name);
+        dbContext.QuestionVersions.Add(QuestionVersion.CreateFromQuestion(question, question.CurrentVersion, currentUser.UserId, now));
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return CreateQuestionCommandHandler.MapToDto(question, topic.Name, passageTitle);
     }
 
     internal static void EnsureOwnerOrAdmin(Guid ownerId, ICurrentUser currentUser)

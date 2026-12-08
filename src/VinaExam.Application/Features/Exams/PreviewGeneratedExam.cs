@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
+using VinaExam.Domain.Questions;
 
 namespace VinaExam.Application.Features.Exams;
 
@@ -29,7 +30,9 @@ internal sealed class PreviewGeneratedExamQueryHandler(IAppDbContext dbContext)
             .AsNoTracking()
             .Include(q => q.Options)
             .AsSplitQuery()
-            .Where(q => q.SubjectId == exam.SubjectId && topicIds.Contains(q.TopicId))
+            .Where(q => q.SubjectId == exam.SubjectId
+                && topicIds.Contains(q.TopicId)
+                && q.ApprovalStatus == QuestionApprovalStatus.Approved)
             .ToListAsync(cancellationToken);
 
         var seed = request.Seed ?? RandomNumberGenerator.GetInt32(1, int.MaxValue);

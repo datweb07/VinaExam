@@ -176,4 +176,192 @@ public sealed class ExamsController(ISender sender) : ControllerBase
         await sender.Send(new DeleteExamAccommodationCommand(id, studentId), cancellationToken);
         return NoContent();
     }
+
+    public sealed record UpdateExamRequest(
+        string Title,
+        string? Description,
+        int DurationMinutes,
+        DateTimeOffset? StartsAt,
+        DateTimeOffset? EndsAt,
+        decimal PassScore,
+        bool ShuffleQuestions,
+        bool ShuffleOptions,
+        IReadOnlyList<ExamMatrixRuleInput>? MatrixRules,
+        int MaxAttempts = 1,
+        decimal WrongAnswerPenaltyRatio = 0m,
+        ResultVisibilityPolicy ResultPolicy = ResultVisibilityPolicy.Immediate,
+        bool ShowCorrectAnswers = true,
+        string? AccessCode = null,
+        Guid? AssignedClassGroupId = null,
+        int? LateEntryMinutes = null,
+        int CooldownMinutes = 0,
+        AttemptScoringMethod ScoringMethod = AttemptScoringMethod.Highest,
+        bool IsTemplate = false);
+
+    public sealed record DuplicateExamRequest(
+        string? NewTitle = null,
+        bool AsTemplate = false,
+        bool CopyAssignments = false);
+
+    public sealed record SetExamAssignmentsRequest(
+        IReadOnlyList<Guid> ClassGroupIds,
+        IReadOnlyList<Guid> StudentIds,
+        bool NotifyNewStudents = true);
+
+    public sealed record RegradeExamRequest(
+        Guid QuestionId,
+        RegradeAction Action,
+        string Reason,
+        IReadOnlyList<Guid>? NewCorrectOptionIds = null,
+        string? IdempotencyKey = null);
+
+    /// <summary>Updates an exam. Full edits are allowed while attemptCount == 0; once attempts exist, only safe fields can change.</summary>
+    [HttpPut("{id:guid}")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<ExamDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<ExamDetailDto>> Update(
+        Guid id,
+        [FromBody] UpdateExamRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new UpdateExamCommand(
+                id,
+                request.Title,
+                request.Description,
+                request.DurationMinutes,
+                request.StartsAt,
+                request.EndsAt,
+                request.PassScore,
+                request.ShuffleQuestions,
+                request.ShuffleOptions,
+                request.MatrixRules,
+                request.MaxAttempts,
+                request.WrongAnswerPenaltyRatio,
+                request.ResultPolicy,
+                request.ShowCorrectAnswers,
+                request.AccessCode,
+                request.AssignedClassGroupId,
+                request.LateEntryMinutes,
+                request.CooldownMinutes,
+                request.ScoringMethod,
+                request.IsTemplate),
+            cancellationToken));
+
+    /// <summary>Unpublishes an exam (only allowed if no attempts exist yet).</summary>
+    [HttpPost("{id:guid}/unpublish")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> Unpublish(Guid id, CancellationToken cancellationToken)
+    {
+        await sender.Send(new UnpublishExamCommand(id), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Archives an exam (hides from students while preserving historical results).</summary>
+    [HttpPost("{id:guid}/archive")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Archive(Guid id, CancellationToken cancellationToken)
+    {
+        await sender.Send(new ArchiveExamCommand(id, Archive: true), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Restores an archived exam back to active listing.</summary>
+    [HttpPost("{id:guid}/unarchive")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Unarchive(Guid id, CancellationToken cancellationToken)
+    {
+        await sender.Send(new ArchiveExamCommand(id, Archive: false), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Soft-deletes an exam (blocked with 422 if attempts already exist — use Archive instead).</summary>
+    [HttpDelete("{id:guid}")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteExamCommand(id), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Duplicates an exam and its matrix rules into a fresh draft (optionally as a template).</summary>
+    [HttpPost("{id:guid}/duplicate")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<ExamDetailDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<ExamDetailDto>> Duplicate(
+        Guid id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] DuplicateExamRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        var copy = await sender.Send(
+            new DuplicateExamCommand(id, request?.NewTitle, request?.AsTemplate ?? false, request?.CopyAssignments ?? false),
+            cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = copy.Id, version = "1" }, copy);
+    }
+
+    /// <summary>Lists all classes and individual students assigned to an exam.</summary>
+    [HttpGet("{id:guid}/assignments")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<IReadOnlyList<ExamAssignmentDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ExamAssignmentDto>>> GetAssignments(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetExamAssignmentsQuery(id), cancellationToken));
+
+    /// <summary>Replaces the classes and individual students assigned to an exam, notifying newly assigned students.</summary>
+    [HttpPut("{id:guid}/assignments")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<IReadOnlyList<ExamAssignmentDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ExamAssignmentDto>>> SetAssignments(
+        Guid id,
+        [FromBody] SetExamAssignmentsRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new SetExamAssignmentsCommand(id, request.ClassGroupIds, request.StudentIds, request.NotifyNewStudents),
+            cancellationToken));
+
+    /// <summary>Returns the authenticated student's official score (Highest/Latest/Average), remaining attempts, and retake cooldown.</summary>
+    [HttpGet("{id:guid}/my-summary")]
+    [ProducesResponseType<StudentExamSummaryDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentExamSummaryDto>> GetMySummary(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetMyExamSummaryQuery(id), cancellationToken));
+
+    /// <summary>
+    /// Safely regrades all submitted attempts for a specific question (change correct options, accept multiple, or void &amp; award all).
+    /// Idempotent via <c>IdempotencyKey</c> and protected by PostgreSQL <c>xmin</c> concurrency.
+    /// </summary>
+    [HttpPost("{id:guid}/regrade")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<RegradeRunDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<RegradeRunDto>> Regrade(
+        Guid id,
+        [FromBody] RegradeExamRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new RegradeExamCommand(
+                id,
+                request.QuestionId,
+                request.Action,
+                request.Reason,
+                request.NewCorrectOptionIds,
+                request.IdempotencyKey),
+            cancellationToken));
+
+    /// <summary>Lists historical regrade audit runs for an exam.</summary>
+    [HttpGet("{id:guid}/regrade-runs")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<IReadOnlyList<RegradeRunDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<RegradeRunDto>>> GetRegradeRuns(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetExamRegradeRunsQuery(id), cancellationToken));
 }

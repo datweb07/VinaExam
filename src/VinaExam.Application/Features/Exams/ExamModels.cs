@@ -30,7 +30,13 @@ public sealed record ExamSummaryDto(
     ResultVisibilityPolicy ResultPolicy = ResultVisibilityPolicy.Immediate,
     bool ShowCorrectAnswers = true,
     bool HasAccessCode = false,
-    Guid? AssignedClassGroupId = null);
+    Guid? AssignedClassGroupId = null,
+    bool IsArchived = false,
+    bool IsTemplate = false,
+    int? LateEntryMinutes = null,
+    int CooldownMinutes = 0,
+    AttemptScoringMethod ScoringMethod = AttemptScoringMethod.Highest,
+    int AttemptCount = 0);
 
 public sealed record ExamDetailDto(
     Guid Id,
@@ -53,7 +59,15 @@ public sealed record ExamDetailDto(
     ResultVisibilityPolicy ResultPolicy = ResultVisibilityPolicy.Immediate,
     bool ShowCorrectAnswers = true,
     bool HasAccessCode = false,
-    Guid? AssignedClassGroupId = null);
+    Guid? AssignedClassGroupId = null,
+    bool IsArchived = false,
+    bool IsTemplate = false,
+    int? LateEntryMinutes = null,
+    int CooldownMinutes = 0,
+    AttemptScoringMethod ScoringMethod = AttemptScoringMethod.Highest,
+    int AttemptCount = 0,
+    IReadOnlyList<Guid>? AssignedClassGroupIds = null,
+    IReadOnlyList<Guid>? AssignedStudentIds = null);
 
 public sealed record ExamAccommodationDto(
     Guid Id,
@@ -64,3 +78,53 @@ public sealed record ExamAccommodationDto(
     int ExtraMinutes,
     int ExtraAttempts,
     string? Reason);
+
+public sealed record ExamAssignmentDto(
+    Guid Id,
+    Guid ExamId,
+    Guid? ClassGroupId,
+    string? ClassGroupName,
+    Guid? StudentId,
+    string? StudentName,
+    string? StudentEmail,
+    DateTimeOffset AssignedAt);
+
+public sealed record StudentExamAttemptBriefDto(
+    Guid AttemptId,
+    decimal Score,
+    decimal MaxScore,
+    bool IsPassed,
+    DateTimeOffset? SubmittedAt);
+
+public sealed record StudentExamSummaryDto(
+    Guid ExamId,
+    AttemptScoringMethod ScoringMethod,
+    decimal? OfficialScore,
+    decimal PassScore,
+    bool IsPassed,
+    int CompletedAttempts,
+    int MaxAttempts,
+    int? RemainingAttempts,
+    DateTimeOffset? NextRetakeAvailableAt,
+    IReadOnlyList<StudentExamAttemptBriefDto> Attempts);
+
+public sealed record RegradeAttemptDeltaDto(
+    Guid AttemptId,
+    Guid StudentId,
+    decimal OldScore,
+    decimal NewScore,
+    bool OldPassed,
+    bool NewPassed);
+
+public sealed record RegradeRunDto(
+    Guid Id,
+    Guid ExamId,
+    Guid QuestionId,
+    RegradeAction Action,
+    string Reason,
+    Guid TriggeredByUserId,
+    DateTimeOffset TriggeredAt,
+    int AffectedAttemptCount,
+    int ScoreChangedCount,
+    string? IdempotencyKey,
+    IReadOnlyList<RegradeAttemptDeltaDto> Deltas);

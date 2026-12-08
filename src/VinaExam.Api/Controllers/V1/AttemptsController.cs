@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
 using VinaExam.Application.Features.Attempts;
+using VinaExam.Application.Features.Questions;
 using VinaExam.Domain.Attempts;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -24,6 +25,8 @@ public sealed class AttemptsController(ISender sender) : ControllerBase
     public sealed record SaveAnswersRequest(IReadOnlyList<AnswerItemInput> Answers);
 
     public sealed record ReportSuspiciousRequest(SuspiciousEventType EventType, string? Details);
+
+    public sealed record ReportQuestionIssueRequest(string Reason);
 
     /// <summary>
     /// Starts a new exam attempt (server calculates StartedAt and ExpiresAt) or resumes the student's
@@ -99,4 +102,19 @@ public sealed class AttemptsController(ISender sender) : ControllerBase
         Guid attemptId,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetAttemptResultQuery(attemptId), cancellationToken));
+
+    /// <summary>Reports an ambiguous or incorrect question from a submitted exam attempt (Student only).</summary>
+    [HttpPost("attempts/{attemptId:guid}/questions/{questionId:guid}/report-issue")]
+    [Authorize(Policy = Policies.StudentOnly)]
+    [ProducesResponseType<QuestionIssueReportDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<QuestionIssueReportDto>> ReportQuestionIssue(
+        Guid attemptId,
+        Guid questionId,
+        [FromBody] ReportQuestionIssueRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(new ReportQuestionIssueCommand(attemptId, questionId, request.Reason), cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, created);
+    }
 }

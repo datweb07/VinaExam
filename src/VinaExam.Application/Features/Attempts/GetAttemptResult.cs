@@ -121,16 +121,32 @@ internal static class AttemptResultLoader
             .AsNoTracking()
             .Where(aq => aq.AttemptId == attempt.Id)
             .OrderBy(aq => aq.DisplayOrder)
-            .Select(aq => new { aq.QuestionId, aq.DisplayOrder, aq.Points })
+            .Select(aq => new { aq.QuestionId, aq.DisplayOrder, aq.Points, aq.QuestionVersionId })
             .ToListAsync(cancellationToken);
 
-        var questionIds = attemptQuestions.Select(aq => aq.QuestionId).Distinct().ToList();
-        var questionsById = questionIds.Count == 0
+        var versionIds = attemptQuestions
+            .Where(aq => aq.QuestionVersionId.HasValue)
+            .Select(aq => aq.QuestionVersionId!.Value)
+            .Distinct()
+            .ToList();
+        var versionsById = versionIds.Count == 0
+            ? new Dictionary<Guid, QuestionVersion>()
+            : await dbContext.QuestionVersions
+                .AsNoTracking()
+                .Where(v => versionIds.Contains(v.Id))
+                .ToDictionaryAsync(v => v.Id, cancellationToken);
+
+        var unversionedQuestionIds = attemptQuestions
+            .Where(aq => !aq.QuestionVersionId.HasValue || !versionsById.ContainsKey(aq.QuestionVersionId.Value))
+            .Select(aq => aq.QuestionId)
+            .Distinct()
+            .ToList();
+        var fallbackById = unversionedQuestionIds.Count == 0
             ? new Dictionary<Guid, QuestionDetailSnapshot>()
             : await dbContext.Questions
                 .AsNoTracking()
                 .IncludeSoftDeletedForTenant(tenantContext)
-                .Where(q => questionIds.Contains(q.Id))
+                .Where(q => unversionedQuestionIds.Contains(q.Id))
                 .Select(q => new QuestionDetailSnapshot(
                     q.Id,
                     q.Content,
@@ -138,6 +154,24 @@ internal static class AttemptResultLoader
                     q.Explanation,
                     q.Options.Where(o => o.IsCorrect).Select(o => o.Id).ToList()))
                 .ToDictionaryAsync(q => q.Id, cancellationToken);
+
+        var questionsById = new Dictionary<Guid, QuestionDetailSnapshot>(attemptQuestions.Count);
+        foreach (var aq in attemptQuestions)
+        {
+            if (aq.QuestionVersionId.HasValue && versionsById.TryGetValue(aq.QuestionVersionId.Value, out var v))
+            {
+                questionsById[aq.QuestionId] = new QuestionDetailSnapshot(
+                    aq.QuestionId,
+                    v.Content,
+                    v.Type,
+                    v.Explanation,
+                    v.GetOptions().Where(o => o.IsCorrect).Select(o => o.OptionId).ToList());
+            }
+            else if (fallbackById.TryGetValue(aq.QuestionId, out var fb))
+            {
+                questionsById[aq.QuestionId] = fb;
+            }
+        }
 
         var answers = await dbContext.AttemptAnswers
             .AsNoTracking()
