@@ -1,11 +1,11 @@
+using System.Net;
 using System.Text;
 using System.Text.Json.Serialization;
-using System.Threading.RateLimiting;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
@@ -54,7 +54,8 @@ internal static class DependencyInjection
         services.AddSwaggerDocumentation();
 
         services.AddAuthServices();
-        services.AddRateLimitingServices(configuration);
+        services.AddForwardedHeadersServices(configuration);
+        services.AddVinaExamRateLimiting(configuration);
 
         services.AddOptions<CorsSettings>()
             .Bind(configuration.GetSection(CorsSettings.SectionName));
@@ -63,6 +64,7 @@ internal static class DependencyInjection
             .WithOrigins(corsSettings.AllowedOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod()
+            .WithExposedHeaders("Retry-After", "X-Request-Id", "ETag")
             .AllowCredentials()));
 
         return services;
@@ -70,6 +72,12 @@ internal static class DependencyInjection
 
     public static WebApplication UsePresentation(this WebApplication app)
     {
+        var forwardedSettings = app.Services.GetRequiredService<IOptions<ForwardedHeadersSettings>>().Value;
+        if (forwardedSettings.Enabled)
+        {
+            app.UseForwardedHeaders();
+        }
+
         app.UseSecurityHeaders();
         app.UseExceptionHandler();
         app.UseStatusCodePages(); // empty 401/403/404/405... responses become ProblemDetails too
@@ -82,9 +90,11 @@ internal static class DependencyInjection
         }
 
         app.UseCors(CorsPolicyName);
-        app.UseRateLimiter();
         app.UseAuthentication();
         app.UseMiddleware<TenantResolutionMiddleware>();
+        // Rate limiting runs AFTER Authentication and TenantResolutionMiddleware so authenticated
+        // endpoints can partition by userId / tenantId while anonymous endpoints partition by IP / slug.
+        app.UseRateLimiter();
         app.UseMiddleware<TenantLockEnforcementMiddleware>();
         app.UseAuthorization();
 
@@ -143,60 +153,44 @@ internal static class DependencyInjection
         return services;
     }
 
-    private static IServiceCollection AddRateLimitingServices(this IServiceCollection services, IConfiguration configuration)
+    private static IServiceCollection AddForwardedHeadersServices(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<RateLimitSettings>()
-            .Bind(configuration.GetSection(RateLimitSettings.SectionName))
+        services.AddOptions<ForwardedHeadersSettings>()
+            .Bind(configuration.GetSection(ForwardedHeadersSettings.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        var settings = configuration.GetSection(RateLimitSettings.SectionName).Get<RateLimitSettings>()
-            ?? new RateLimitSettings();
-
-        services.AddRateLimiter(options =>
-        {
-            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.OnRejected = async (context, cancellationToken) =>
+        services.AddOptions<ForwardedHeadersOptions>()
+            .Configure<IOptions<ForwardedHeadersSettings>>((options, settingsAccessor) =>
             {
-                var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
-                context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-                await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
+                var settings = settingsAccessor.Value;
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+                options.ForwardLimit = settings.ForwardLimit;
+                options.RequireHeaderSymmetry = false;
+
+                if (settings.TrustAllProxies)
                 {
-                    HttpContext = context.HttpContext,
-                    ProblemDetails = new ProblemDetails
+                    options.KnownNetworks.Clear();
+                    options.KnownProxies.Clear();
+                    return;
+                }
+
+                foreach (var proxy in settings.KnownProxies)
+                {
+                    if (IPAddress.TryParse(proxy.Trim(), out var ip))
                     {
-                        Status = StatusCodes.Status429TooManyRequests,
-                        Title = "Too many requests.",
-                        Detail = "Rate limit exceeded. Please wait before trying again.",
-                    },
-                });
-            };
+                        options.KnownProxies.Add(ip);
+                    }
+                }
 
-            options.AddPolicy(RateLimitSettings.AuthPolicyName, httpContext =>
-            {
-                var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-                return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+                foreach (var cidr in settings.KnownNetworks)
                 {
-                    PermitLimit = settings.AuthPermitLimit,
-                    Window = TimeSpan.FromSeconds(settings.AuthWindowSeconds),
-                    QueueLimit = 0,
-                    AutoReplenishment = true,
-                });
+                    if (ForwardedHeadersSettings.TryParseNetwork(cidr, out var address, out var prefixLength))
+                    {
+                        options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(address, prefixLength));
+                    }
+                }
             });
-
-            options.AddPolicy(RateLimitSettings.RegistrationPolicyName, httpContext =>
-            {
-                var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-                var slug = TenantResolutionMiddleware.ResolveSlugFromRequest(httpContext);
-                return RateLimitPartition.GetFixedWindowLimiter($"{slug}:{ip}", _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = Math.Max(5, settings.AuthPermitLimit),
-                    Window = TimeSpan.FromSeconds(settings.AuthWindowSeconds),
-                    QueueLimit = 0,
-                    AutoReplenishment = true,
-                });
-            });
-        });
 
         return services;
     }

@@ -2,7 +2,9 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
+using VinaExam.Api.Common;
 using VinaExam.Application.Features.Grading;
 using VinaExam.Domain.Attempts;
 
@@ -14,6 +16,7 @@ namespace VinaExam.Api.Controllers.V1;
 [Route("api/v{version:apiVersion}")]
 [Produces("application/json")]
 [Authorize]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class GradingController(ISender sender) : ControllerBase
 {
     public sealed record GradeManualRequest(decimal Score, string? Comment);

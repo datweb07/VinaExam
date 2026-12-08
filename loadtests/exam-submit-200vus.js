@@ -3,8 +3,9 @@
 //   docker compose up -d
 //   k6 run -e BASE_URL=http://localhost:8080 loadtests/exam-submit-200vus.js
 //
-// Note: Temporarily raise RateLimiting__AuthPermitLimit in docker-compose.override.yml when running
-// 200 logins from the same localhost IP (e.g. RateLimiting__AuthPermitLimit=1000).
+// Note: Set RateLimiting__Enabled=false on the api service when running load benchmarks
+// (or raise per-policy limits such as RateLimiting__AuthPermitLimit=1000 and
+// RateLimiting__ApiDefaultTokenLimit=2000). See docs/RATE-LIMITING.md for all 11 policies.
 
 import http from 'k6/http';
 import { check, sleep } from 'k6';

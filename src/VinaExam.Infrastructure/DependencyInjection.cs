@@ -50,7 +50,9 @@ public static class DependencyInjection
             .BindConfiguration(PlatformBillingOptions.SectionName);
 
         services.AddOptions<EmailOptions>()
-            .BindConfiguration(EmailOptions.SectionName);
+            .BindConfiguration(EmailOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         services.AddScoped<IVietQrService, VietQrService>();
         services.AddSingleton<IEmailSender>(sp =>

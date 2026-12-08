@@ -2,7 +2,9 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
+using VinaExam.Api.Common;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.AuditLogs;
 
@@ -14,6 +16,7 @@ namespace VinaExam.Api.Controllers.V1;
 [Route("api/v{version:apiVersion}/audit-logs")]
 [Produces("application/json")]
 [Authorize(Policy = Policies.AdminOnly)]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class AuditLogsController(ISender sender) : ControllerBase
 {
     /// <summary>Queries audit logs with pagination and optional filters.</summary>

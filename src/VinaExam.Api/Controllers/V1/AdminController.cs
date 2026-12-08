@@ -2,7 +2,9 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
+using VinaExam.Api.Common;
 using VinaExam.Application.Features.Admin;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -13,6 +15,7 @@ namespace VinaExam.Api.Controllers.V1;
 [Route("api/v{version:apiVersion}/admin")]
 [Produces("application/json")]
 [Authorize(Policy = Policies.AdminOnly)]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class AdminController(ISender sender) : ControllerBase
 {
     /// <summary>Lists soft-deleted records for a given entity type (Users, Questions, Exams, Courses, Classes).</summary>

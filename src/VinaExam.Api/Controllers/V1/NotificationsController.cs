@@ -2,6 +2,8 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using VinaExam.Api.Common;
 using VinaExam.Application.Features.Notifications;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -12,6 +14,7 @@ namespace VinaExam.Api.Controllers.V1;
 [Route("api/v{version:apiVersion}/notifications")]
 [Produces("application/json")]
 [Authorize]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class NotificationsController(ISender sender) : ControllerBase
 {
     public sealed record UpdatePreferencesRequest(IReadOnlyList<NotificationPreferenceDto> Preferences);

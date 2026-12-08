@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="VinaExam.UnitTests" />
+    <InternalsVisibleTo Include="VinaExam.IntegrationTests" />
   </ItemGroup>
 
 </Project>

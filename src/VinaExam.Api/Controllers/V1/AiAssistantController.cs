@@ -2,7 +2,9 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
+using VinaExam.Api.Common;
 using VinaExam.Application.Features.Ai;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -15,6 +17,7 @@ namespace VinaExam.Api.Controllers.V1;
 [ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/ai")]
 [Produces("application/json")]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class AiAssistantController(ISender sender) : ControllerBase
 {
     [HttpGet("quota")]
@@ -25,6 +28,7 @@ public sealed class AiAssistantController(ISender sender) : ControllerBase
 
     [HttpPost("generate-questions")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [EnableRateLimiting(RateLimitSettings.AiPolicyName)]
     [ProducesResponseType<GenerateQuestionsResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<GenerateQuestionsResultDto>> GenerateQuestions(
@@ -34,6 +38,7 @@ public sealed class AiAssistantController(ISender sender) : ControllerBase
 
     [HttpPost("assist-grading")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [EnableRateLimiting(RateLimitSettings.AiPolicyName)]
     [ProducesResponseType<EssayGradingAssistResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<EssayGradingAssistResultDto>> AssistGrading(
@@ -43,6 +48,7 @@ public sealed class AiAssistantController(ISender sender) : ControllerBase
 
     [HttpPost("study-plan")]
     [Authorize]
+    [EnableRateLimiting(RateLimitSettings.AiPolicyName)]
     [ProducesResponseType<StudyPlanResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<StudyPlanResultDto>> GenerateStudyPlan(

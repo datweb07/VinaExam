@@ -27,6 +27,10 @@ services:
       Jwt__Audience: ${JWT_AUDIENCE:-VinaExam.Client}
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:?CORS_ALLOWED_ORIGIN is required}
       Swagger__Enabled: ${SWAGGER_ENABLED:-false}
+      ForwardedHeaders__Enabled: ${ForwardedHeaders__Enabled:-true}
+      ForwardedHeaders__ForwardLimit: ${ForwardedHeaders__ForwardLimit:-1}
+      ForwardedHeaders__TrustAllProxies: ${ForwardedHeaders__TrustAllProxies:-false}
+      RateLimiting__Enabled: ${RateLimiting__Enabled:-true}
       Storage__Provider: ${Storage__Provider:-Local}
       Storage__CloudinaryCloudName: ${Storage__CloudinaryCloudName:-}
       Storage__CloudinaryApiKey: ${Storage__CloudinaryApiKey:-}

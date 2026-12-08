@@ -15,6 +15,7 @@ namespace VinaExam.Api.Controllers.V1;
 [ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/onboarding")]
 [Produces("application/json")]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class OnboardingController(ISender sender) : ControllerBase
 {
     public sealed record CreateJoinCodeBody(int? ExpiresInDays = 14, int? MaxUses = null);
@@ -49,7 +50,7 @@ public sealed class OnboardingController(ISender sender) : ControllerBase
 
     [HttpPost("invitations/accept")]
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimitSettings.AuthPolicyName)]
+    [EnableRateLimiting(RateLimitSettings.RegistrationPolicyName)]
     [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
     public async Task<ActionResult<AuthResponse>> AcceptInvitation(
         [FromBody] AcceptInvitationCommand command,

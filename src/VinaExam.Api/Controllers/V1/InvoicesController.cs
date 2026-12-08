@@ -2,7 +2,9 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
+using VinaExam.Api.Common;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Billing;
 
@@ -14,6 +16,7 @@ namespace VinaExam.Api.Controllers.V1;
 [Route("api/v{version:apiVersion}/invoices")]
 [Produces("application/json")]
 [Authorize]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class InvoicesController(ISender sender) : ControllerBase
 {
     public sealed record DiscountRequest(decimal Amount, string Reason);
@@ -94,6 +97,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
     /// <summary>Gets the financial dashboard summary (billed, collected, net revenue, outstanding, monthly &amp; by-class breakdown).</summary>
     [HttpGet("financial-summary")]
     [Authorize(Policy = Policies.AdminOnly)]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
     [ProducesResponseType<FinancialSummaryDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<FinancialSummaryDto>> GetFinancialSummary(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetFinancialSummaryQuery(), cancellationToken));

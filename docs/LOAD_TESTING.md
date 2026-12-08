@@ -12,8 +12,14 @@ Script: [`loadtests/exam-submit-200vus.js`](../loadtests/exam-submit-200vus.js)
 
 ## Cách chạy trên máy local
 ```powershell
-# 1. Nâng tạm giới hạn rate limit login cho localhost IP khi benchmark
-# (hoặc đặt biến môi trường RateLimiting__AuthPermitLimit=1000 cho service api)
+# 1. Tắt rate limiting khi benchmark hiệu năng thuần (hoặc nới từng policy cụ thể)
+#    Trong docker-compose.override.yml hoặc biến môi trường cho service api:
+#      RateLimiting__Enabled=false
+#    (Nếu muốn test với rate limit bật nhưng không chặn 200 VU từ cùng localhost IP:
+#      RateLimiting__AuthPermitLimit=1000
+#      RateLimiting__ApiDefaultTokenLimit=2000
+#      RateLimiting__ExamStartSubmitPermitLimit=1000)
+#    Xem chi tiết 11 policy tại docs/RATE-LIMITING.md.
 docker compose up -d
 
 # 2. Chạy k6 (cài đặt: winget install k6) - hỗ trợ biến TENANT_SLUG (mặc định: default)

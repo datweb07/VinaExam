@@ -2,7 +2,9 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
+using VinaExam.Api.Common;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Onboarding;
 using VinaExam.Application.Features.Users;
@@ -15,6 +17,7 @@ namespace VinaExam.Api.Controllers.V1;
 [Route("api/v{version:apiVersion}/users")]
 [Produces("application/json")]
 [Authorize]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class UsersController(
     ISender sender,
     IAuthorizationService authorizationService) : ControllerBase
@@ -66,6 +69,7 @@ public sealed class UsersController(
     /// <summary>Bulk imports users from a CSV file (columns: Email,FullName,Password,Role). Respects tenant plan limits and optional bulk email invitations.</summary>
     [HttpPost("import")]
     [Authorize(Policy = Policies.AdminOnly)]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
     [RequestSizeLimit(5 * 1024 * 1024)]
     [ProducesResponseType<ImportUsersResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]

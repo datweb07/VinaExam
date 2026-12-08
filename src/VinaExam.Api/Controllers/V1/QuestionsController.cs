@@ -2,7 +2,9 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
+using VinaExam.Api.Common;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Questions;
@@ -16,6 +18,7 @@ namespace VinaExam.Api.Controllers.V1;
 [Route("api/v{version:apiVersion}/questions")]
 [Produces("application/json")]
 [Authorize(Policy = Policies.TeacherOrAdmin)]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class QuestionsController(ISender sender) : ControllerBase
 {
     public sealed record UpdateQuestionRequest(
@@ -96,6 +99,7 @@ public sealed class QuestionsController(ISender sender) : ControllerBase
 
     /// <summary>Uploads an image attachment for a question (Local Fake or Cloudinary via config).</summary>
     [HttpPost("{id:guid}/image")]
+    [EnableRateLimiting(RateLimitSettings.UploadPolicyName)]
     [RequestSizeLimit(5 * 1024 * 1024)]
     [ProducesResponseType<StoredFileResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -122,6 +126,7 @@ public sealed class QuestionsController(ISender sender) : ControllerBase
     /// Validation is atomic: if any row fails, no rows are inserted and the error list is returned.
     /// </remarks>
     [HttpPost("import")]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
     [RequestSizeLimit(10 * 1024 * 1024)]
     [ProducesResponseType<ImportQuestionsResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]

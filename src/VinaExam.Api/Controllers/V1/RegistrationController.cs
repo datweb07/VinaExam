@@ -14,6 +14,7 @@ namespace VinaExam.Api.Controllers.V1;
 [ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/registration")]
 [Produces("application/json")]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class RegistrationController(ISender sender) : ControllerBase
 {
     public sealed record VerifyEmailBody(string Token, string? PublicBaseUrl = null);
@@ -32,7 +33,7 @@ public sealed class RegistrationController(ISender sender) : ControllerBase
 
     [HttpPost("verify-email")]
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimitSettings.AuthPolicyName)]
+    [EnableRateLimiting(RateLimitSettings.PublicFormPolicyName)]
     [ProducesResponseType<VerifyEmailResultDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<VerifyEmailResultDto>> VerifyEmail(
         [FromBody] VerifyEmailBody body,

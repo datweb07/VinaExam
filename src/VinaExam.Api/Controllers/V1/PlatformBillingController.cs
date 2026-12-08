@@ -2,7 +2,9 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
+using VinaExam.Api.Common;
 using VinaExam.Application.Features.Tenancy;
 using VinaExam.Domain.Tenancy;
 
@@ -16,6 +18,7 @@ namespace VinaExam.Api.Controllers.V1;
 [ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/platform-billing")]
 [Produces("application/json")]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class PlatformBillingController(ISender sender) : ControllerBase
 {
     public sealed record ManualConfirmBody(string? Note);

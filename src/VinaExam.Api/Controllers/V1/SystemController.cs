@@ -1,6 +1,8 @@
 using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using VinaExam.Api.Common;
 using VinaExam.Application.Features.SystemInfo;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -10,6 +12,7 @@ namespace VinaExam.Api.Controllers.V1;
 [ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/system")]
 [Produces("application/json")]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class SystemController(ISender sender) : ControllerBase
 {
     /// <summary>Gets API name, build version and the authoritative server time (UTC).</summary>

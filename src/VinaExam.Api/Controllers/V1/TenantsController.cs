@@ -2,7 +2,9 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
+using VinaExam.Api.Common;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Features.Tenancy;
 
@@ -13,10 +15,12 @@ namespace VinaExam.Api.Controllers.V1;
 [ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/tenants")]
 [Produces("application/json")]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class TenantsController(ISender sender) : ControllerBase
 {
     [HttpGet("public/{slug}")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitSettings.PublicFormPolicyName)]
     [ProducesResponseType<PublicTenantInfoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PublicTenantInfoDto>> GetPublicBySlug(

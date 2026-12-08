@@ -4,8 +4,10 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using VinaExam.Api.Common;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Options;
 using VinaExam.Application.Features.Billing;
@@ -20,6 +22,7 @@ namespace VinaExam.Api.Controllers.V1;
 [ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/webhooks")]
 [Produces("application/json")]
+[EnableRateLimiting(RateLimitSettings.WebhookPolicyName)]
 public sealed class WebhooksController(
     ISender sender,
     IAppDbContext dbContext,

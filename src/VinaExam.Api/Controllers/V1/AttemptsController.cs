@@ -2,7 +2,9 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
+using VinaExam.Api.Common;
 using VinaExam.Application.Features.Attempts;
 using VinaExam.Domain.Attempts;
 
@@ -14,6 +16,7 @@ namespace VinaExam.Api.Controllers.V1;
 [Route("api/v{version:apiVersion}")]
 [Produces("application/json")]
 [Authorize]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class AttemptsController(ISender sender) : ControllerBase
 {
     public sealed record StartAttemptRequest(string? AccessCode = null);
@@ -28,6 +31,7 @@ public sealed class AttemptsController(ISender sender) : ControllerBase
     /// </summary>
     [HttpPost("exams/{examId:guid}/attempts/start")]
     [Authorize(Policy = Policies.StudentOnly)]
+    [EnableRateLimiting(RateLimitSettings.ExamStartSubmitPolicyName)]
     [ProducesResponseType<AttemptPaperDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<AttemptPaperDto>> StartOrResume(
@@ -50,6 +54,7 @@ public sealed class AttemptsController(ISender sender) : ControllerBase
     /// <summary>Autosaves one or more selected answers for an InProgress attempt.</summary>
     [HttpPut("attempts/{attemptId:guid}/answers")]
     [Authorize(Policy = Policies.StudentOnly)]
+    [EnableRateLimiting(RateLimitSettings.ExamAutosavePolicyName)]
     [ProducesResponseType<AutosaveResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<AutosaveResponse>> SaveAnswers(
@@ -64,6 +69,7 @@ public sealed class AttemptsController(ISender sender) : ControllerBase
     /// </summary>
     [HttpPost("attempts/{attemptId:guid}/submit")]
     [Authorize(Policy = Policies.StudentOnly)]
+    [EnableRateLimiting(RateLimitSettings.ExamStartSubmitPolicyName)]
     [ProducesResponseType<AttemptResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<AttemptResultDto>> Submit(
@@ -74,6 +80,7 @@ public sealed class AttemptsController(ISender sender) : ControllerBase
     /// <summary>Records a client-reported suspicious event (tab switch, fullscreen exit) with server timestamp.</summary>
     [HttpPost("attempts/{attemptId:guid}/suspicious-events")]
     [Authorize(Policy = Policies.StudentOnly)]
+    [EnableRateLimiting(RateLimitSettings.ExamAutosavePolicyName)]
     [ProducesResponseType<ReportSuspiciousActivityResponse>(StatusCodes.Status200OK)]
     public async Task<ActionResult<ReportSuspiciousActivityResponse>> ReportSuspiciousEvent(
         Guid attemptId,

@@ -13,6 +13,7 @@ namespace VinaExam.Api.Controllers.V1;
 [ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/auth")]
 [Produces("application/json")]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class AuthController(ISender sender) : ControllerBase
 {
     /// <summary>Authenticates a user with email/password and returns a JWT + refresh token pair.</summary>
@@ -52,6 +53,7 @@ public sealed class AuthController(ISender sender) : ControllerBase
     /// <response code="204">Logged out.</response>
     [HttpPost("logout")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitSettings.AuthPolicyName)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Logout(
         [FromBody] LogoutCommand command,
@@ -100,6 +102,7 @@ public sealed class AuthController(ISender sender) : ControllerBase
     /// <summary>Uploads a profile avatar image for the authenticated user.</summary>
     [HttpPost("me/avatar")]
     [Authorize]
+    [EnableRateLimiting(RateLimitSettings.UploadPolicyName)]
     [RequestSizeLimit(5 * 1024 * 1024)]
     [ProducesResponseType<AuthUserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]

@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace VinaExam.Infrastructure.Email;
 
 public sealed class EmailOptions
@@ -20,4 +22,15 @@ public sealed class EmailOptions
     public string FromEmail { get; init; } = "no-reply@vinaexam.vn";
 
     public string FromName { get; init; } = "VinaExam";
+
+    /// <summary>Enables outbound token-bucket throttling in <c>OutboxEmailWorker</c> to protect SMTP provider quotas.</summary>
+    public bool EnableOutboundRateLimit { get; init; } = true;
+
+    /// <summary>Sustained outbound email budget replenished per minute.</summary>
+    [Range(1, 10000)]
+    public int MaxEmailsPerMinute { get; init; } = 60;
+
+    /// <summary>Maximum burst of emails sent before waiting for token replenishment.</summary>
+    [Range(1, 1000)]
+    public int OutboundBurstLimit { get; init; } = 20;
 }

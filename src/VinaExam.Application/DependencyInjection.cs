@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using VinaExam.Application.Common.Behaviors;
+using VinaExam.Application.Common.Diagnostics;
 
 namespace VinaExam.Application;
 
@@ -19,6 +20,7 @@ public static class DependencyInjection
         });
 
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
+        services.AddSingleton<VinaExamMetrics>();
 
         return services;
     }

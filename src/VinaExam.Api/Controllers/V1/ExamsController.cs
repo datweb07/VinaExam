@@ -2,7 +2,9 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
+using VinaExam.Api.Common;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Analytics;
 using VinaExam.Application.Features.Exams;
@@ -16,6 +18,7 @@ namespace VinaExam.Api.Controllers.V1;
 [Route("api/v{version:apiVersion}/exams")]
 [Produces("application/json")]
 [Authorize]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class ExamsController(ISender sender) : ControllerBase
 {
     /// <summary>Lists exams (Students/Parents only see published exams).</summary>
@@ -119,6 +122,7 @@ public sealed class ExamsController(ISender sender) : ControllerBase
     /// <summary>Exports submitted exam results as a UTF-8 CSV report.</summary>
     [HttpGet("{id:guid}/report/csv")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
     [Produces("text/csv")]
     public async Task<IActionResult> ExportReportCsv(Guid id, CancellationToken cancellationToken)
     {

@@ -34,7 +34,19 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Jwt:Issuer", "VinaExam.IntegrationTests");
         builder.UseSetting("Jwt:Audience", "VinaExam.Client");
         builder.UseSetting("Jwt:SecretKey", "Integration-Test-Signing-Key-At-Least-32-Bytes-2026!");
+        builder.UseSetting("RateLimiting:Enabled", "true");
         builder.UseSetting("RateLimiting:AuthPermitLimit", "1000");
+        builder.UseSetting("RateLimiting:RegistrationPermitLimit", "1000");
+        builder.UseSetting("RateLimiting:PublicFormPermitLimit", "1000");
+        builder.UseSetting("RateLimiting:ApiDefaultTokenLimit", "1000");
+        builder.UseSetting("RateLimiting:ApiDefaultTokensPerPeriod", "1000");
+        builder.UseSetting("RateLimiting:ExamAutosaveTokenLimit", "1000");
+        builder.UseSetting("RateLimiting:ExamStartSubmitPermitLimit", "1000");
+        builder.UseSetting("RateLimiting:HeavyExportConcurrencyLimit", "50");
+        builder.UseSetting("RateLimiting:AiPermitLimit", "1000");
+        builder.UseSetting("RateLimiting:UploadPermitLimit", "1000");
+        builder.UseSetting("RateLimiting:WebhookPermitLimit", "1000");
+        builder.UseSetting("RateLimiting:LiveMonitorTokenLimit", "1000");
         builder.UseSetting("Billing:SePayApiKey", "Integration-Test-SePay-Key");
         builder.UseSetting("Email:Provider", "Fake");
     }

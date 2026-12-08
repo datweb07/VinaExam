@@ -2,7 +2,9 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
+using VinaExam.Api.Common;
 using VinaExam.Application.Features.Lms;
 using VinaExam.Domain.Lms;
 
@@ -14,6 +16,7 @@ namespace VinaExam.Api.Controllers.V1;
 [Route("api/v{version:apiVersion}")]
 [Produces("application/json")]
 [Authorize]
+[EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class LmsLearningController(ISender sender) : ControllerBase
 {
     public sealed record CreateAnnouncementRequest(string Title, string Content, bool IsPinned = false);
@@ -153,6 +156,7 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
 
     [HttpGet("classes/{classId:guid}/gradebook/csv")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
     [Produces("text/csv")]
     public async Task<IActionResult> ExportGradebookCsv(Guid classId, CancellationToken cancellationToken)
     {
@@ -174,6 +178,7 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
 
     /// <summary>Exports class sessions as an RFC 5545 iCalendar (.ics) file.</summary>
     [HttpGet("sessions/ical")]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
     [Produces("text/calendar")]
     public async Task<IActionResult> ExportICal(
         [FromQuery] Guid? classGroupId,

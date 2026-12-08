@@ -25,4 +25,10 @@
     </PackageReference>
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="VinaExam.ArchitectureTests" />
+    <InternalsVisibleTo Include="VinaExam.IntegrationTests" />
+    <InternalsVisibleTo Include="VinaExam.UnitTests" />
+  </ItemGroup>
+
 </Project>

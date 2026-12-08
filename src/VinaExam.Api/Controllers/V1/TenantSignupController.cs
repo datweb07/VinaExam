@@ -30,7 +30,7 @@ public sealed class TenantSignupController(ISender sender) : ControllerBase
 
     [HttpPost("verify-email")]
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimitSettings.AuthPolicyName)]
+    [EnableRateLimiting(RateLimitSettings.PublicFormPolicyName)]
     [ProducesResponseType<VerifyTenantSignupResultDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<VerifyTenantSignupResultDto>> VerifyEmail(
         [FromBody] VerifyTenantSignupEmailCommand command,
@@ -39,7 +39,7 @@ public sealed class TenantSignupController(ISender sender) : ControllerBase
 
     [HttpPost("resend-verification")]
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimitSettings.RegistrationPolicyName)]
+    [EnableRateLimiting(RateLimitSettings.PublicFormPolicyName)]
     [ProducesResponseType<string>(StatusCodes.Status200OK)]
     public async Task<ActionResult<string>> ResendVerification(
         [FromBody] ResendSignupVerificationCommand command,
