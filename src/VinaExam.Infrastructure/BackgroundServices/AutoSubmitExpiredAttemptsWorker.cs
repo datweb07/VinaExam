@@ -20,12 +20,14 @@ namespace VinaExam.Infrastructure.BackgroundServices;
 /// </summary>
 internal sealed partial class AutoSubmitExpiredAttemptsWorker(
     IServiceScopeFactory scopeFactory,
+    IDistributedLockService distributedLock,
     TimeProvider timeProvider,
     IOptions<ExamAttemptOptions> options,
     WorkerHeartbeatRegistry heartbeats,
     ILogger<AutoSubmitExpiredAttemptsWorker> logger) : BackgroundService
 {
     private const int BatchSize = 50;
+    private const string AdvisoryLockName = "worker:auto-submit-expired-attempts";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -63,6 +65,12 @@ internal sealed partial class AutoSubmitExpiredAttemptsWorker(
 
     internal async Task<int> ProcessExpiredBatchAsync(CancellationToken cancellationToken)
     {
+        await using var lockHandle = await distributedLock.TryAcquireAsync(AdvisoryLockName, cancellationToken);
+        if (lockHandle is null)
+        {
+            return 0;
+        }
+
         var cutoff = timeProvider.GetUtcNow().AddSeconds(-options.Value.GracePeriodSeconds);
 
         // Single indexed cross-tenant lookup instead of N empty per-tenant queries on every poll tick.

@@ -20,11 +20,13 @@ namespace VinaExam.Infrastructure.BackgroundServices;
 /// </summary>
 internal sealed partial class ExamReminderWorker(
     IServiceScopeFactory scopeFactory,
+    IDistributedLockService distributedLock,
     TimeProvider timeProvider,
     WorkerHeartbeatRegistry heartbeats,
     ILogger<ExamReminderWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(10);
+    private const string AdvisoryLockName = "worker:exam-reminder-sweep";
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ExamReminderWorker encountered an error.")]
     private static partial void LogWorkerError(ILogger logger, Exception ex);
@@ -66,6 +68,12 @@ internal sealed partial class ExamReminderWorker(
 
     internal async Task<int> SweepUpcomingExamsAsync(CancellationToken cancellationToken)
     {
+        await using var lockHandle = await distributedLock.TryAcquireAsync(AdvisoryLockName, cancellationToken);
+        if (lockHandle is null)
+        {
+            return 0;
+        }
+
         var now = timeProvider.GetUtcNow();
         var horizon24h = now.AddHours(24);
 

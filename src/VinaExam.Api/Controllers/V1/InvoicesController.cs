@@ -246,7 +246,12 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
         [FromBody] CashPaymentRequest request,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(
-            new RecordCashPaymentCommand(id, request.Amount, request.PaymentMethod, request.Note, request.IdempotencyKey),
+            new RecordCashPaymentCommand(
+                id,
+                request.Amount,
+                request.PaymentMethod,
+                request.Note,
+                Request.ResolveIdempotencyKey(request.IdempotencyKey)),
             cancellationToken));
 
     /// <summary>Returns receivable aging report grouped into 4 overdue buckets (Admin only).</summary>

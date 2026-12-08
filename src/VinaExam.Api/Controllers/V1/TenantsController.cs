@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Features.Privacy;
 using VinaExam.Application.Features.Tenancy;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -62,4 +63,19 @@ public sealed class TenantsController(ISender sender) : ControllerBase
         [FromBody] UpdateTenantPaymentConfigCommand command,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(command, cancellationToken));
+
+    /// <summary>
+    /// Exports all core organization records as a ZIP archive of UTF-8 JSON datasets.
+    /// Remains accessible to Center Admins even when the tenant is Locked (anti-vendor lock-in).
+    /// </summary>
+    [HttpGet("export-data")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
+    [Produces("application/zip")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExportTenantData(CancellationToken cancellationToken)
+    {
+        var export = await sender.Send(new ExportTenantDataQuery(), cancellationToken);
+        return File(export.ZipBytes, "application/zip", export.FileName);
+    }
 }

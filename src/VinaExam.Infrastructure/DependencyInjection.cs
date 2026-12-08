@@ -86,6 +86,7 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
         services.AddSingleton<ICacheService, MemoryCacheService>();
+        services.AddSingleton<IDistributedLockService, PostgresAdvisoryLockService>();
 
         services.AddOptions<AiOptions>()
             .BindConfiguration(AiOptions.SectionName);

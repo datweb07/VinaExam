@@ -236,4 +236,23 @@ public sealed class User : Entity, IOptionalTenantEntity, IAuditableEntity, ISof
         TwoFactorSecretEncrypted = null;
         TwoFactorRecoveryCodesHashJson = null;
     }
+
+    /// <summary>
+    /// Irreversibly anonymizes personal identifiable information while preserving referential
+    /// integrity for immutable financial ledger entries and exam attempt analytics.
+    /// </summary>
+    public void AnonymizeForPrivacy(DateTimeOffset now)
+    {
+        var anonymizedEmail = $"deleted-{Id:N}@anonymized.vinaexam.local";
+        Email = anonymizedEmail;
+        NormalizedEmail = NormalizeEmail(anonymizedEmail);
+        FullName = "Deleted User";
+        AvatarUrl = null;
+        IsActive = false;
+        Status = AccountStatus.Suspended;
+        IsDeleted = true;
+        DeletedAt = now;
+        RejectionReason = "Account anonymized at user request.";
+        DisableTwoFactor();
+    }
 }

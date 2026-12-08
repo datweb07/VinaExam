@@ -24,6 +24,7 @@ internal sealed class TenantLockEnforcementMiddleware(RequestDelegate next)
         "/api/v1/tenants/entitlements",
         "/api/v1/tenants/public/",
         "/api/v1/tenants/settings",
+        "/api/v1/tenants/export-data",
         "/api/v1/plans",
         "/api/v1/platform-billing",
     ];
