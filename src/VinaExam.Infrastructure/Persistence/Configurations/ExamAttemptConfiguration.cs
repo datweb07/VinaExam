@@ -75,6 +75,7 @@ internal sealed class AttemptQuestionConfiguration : IEntityTypeConfiguration<At
         builder.Property(q => q.OptionOrderCsv).HasMaxLength(1000).IsRequired();
 
         builder.HasIndex(q => new { q.TenantId, q.AttemptId, q.QuestionId }).IsUnique();
+        builder.HasIndex(q => new { q.TenantId, q.QuestionVersionId });
 
         builder.HasOne(q => q.Question)
             .WithMany()

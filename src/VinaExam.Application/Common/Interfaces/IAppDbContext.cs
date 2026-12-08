@@ -53,11 +53,23 @@ public interface IAppDbContext
 
     DbSet<QuestionOption> QuestionOptions { get; }
 
+    DbSet<QuestionVersion> QuestionVersions { get; }
+
+    DbSet<QuestionPassage> QuestionPassages { get; }
+
+    DbSet<QuestionIssueReport> QuestionIssueReports { get; }
+
     DbSet<Exam> Exams { get; }
 
     DbSet<ExamMatrixRule> ExamMatrixRules { get; }
 
     DbSet<ExamAccommodation> ExamAccommodations { get; }
+
+    DbSet<ExamAssignment> ExamAssignments { get; }
+
+    DbSet<ExamReminderDispatch> ExamReminderDispatches { get; }
+
+    DbSet<RegradeRun> RegradeRuns { get; }
 
     DbSet<ExamAttempt> ExamAttempts { get; }
 

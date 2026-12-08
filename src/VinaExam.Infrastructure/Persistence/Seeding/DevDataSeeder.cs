@@ -323,8 +323,62 @@ internal sealed partial class DevDataSeeder(
         exam.Publish();
 
         dbContext.Exams.Add(exam);
+
+        // Phase 21 demo data: reading passage group + draft question + reusable template exam.
+        var readingTopic = Topic.Create(subject.Id, "Reading Comprehension", "Đọc hiểu theo đoạn văn");
+        dbContext.Topics.Add(readingTopic);
         await dbContext.SaveChangesAsync(cancellationToken);
-        LogSeededQuestionBank(logger, sampleQuestions.Length);
+
+        var passage = QuestionPassage.Create(
+            subject.Id,
+            readingTopic.Id,
+            "IELTS Reading: Urban Green Spaces",
+            "Public parks play a vital role in reducing urban heat islands and improving community mental health. Recent studies in Ho Chi Minh City show that neighborhoods within 500 meters of a park report 18% lower summer afternoon temperatures.",
+            teacher.Id);
+        dbContext.QuestionPassages.Add(passage);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var passageQuestions = new[]
+        {
+            Question.Create(subject.Id, readingTopic.Id, Difficulty.Easy, QuestionType.SingleChoice,
+                "According to the passage, how much lower are summer afternoon temperatures near parks?", teacher.Id,
+                [new("10%", false), new("18%", true), new("25%", false), new("50%", false)],
+                explanation: "The passage states 18% lower summer afternoon temperatures.",
+                passageId: passage.Id),
+            Question.Create(subject.Id, readingTopic.Id, Difficulty.Easy, QuestionType.SingleChoice,
+                "Within what distance of a park were the temperature benefits measured?", teacher.Id,
+                [new("100 meters", false), new("250 meters", false), new("500 meters", true), new("1 kilometer", false)],
+                explanation: "Measured for neighborhoods within 500 meters of a park.",
+                passageId: passage.Id),
+            Question.Create(subject.Id, readingTopic.Id, Difficulty.Medium, QuestionType.SingleChoice,
+                "[Draft] Which benefit of urban parks is NOT mentioned in the passage?", teacher.Id,
+                [new("Reducing heat islands", false), new("Improving mental health", false), new("Increasing property taxes", true), new("Lowering afternoon temperatures", false)],
+                approvalStatus: QuestionApprovalStatus.Draft,
+                passageId: passage.Id),
+        };
+        dbContext.Questions.AddRange(passageQuestions);
+
+        var templateExam = Exam.Create(
+            subject.Id,
+            "IELTS Foundation - Đề mẫu (Template)",
+            durationMinutes: 20,
+            passScore: 5.0m,
+            createdByTeacherId: teacher.Id,
+            matrixRules:
+            [
+                new(grammar.Id, Difficulty.Easy, 2, 1.0m),
+                new(readingTopic.Id, Difficulty.Easy, 2, 2.0m),
+            ],
+            description: "Mẫu đề dùng để nhân bản nhanh cho các lớp mới.",
+            maxAttempts: 2,
+            lateEntryMinutes: 15,
+            cooldownMinutes: 15,
+            scoringMethod: AttemptScoringMethod.Highest,
+            isTemplate: true);
+        dbContext.Exams.Add(templateExam);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        LogSeededQuestionBank(logger, sampleQuestions.Length + passageQuestions.Length);
     }
 
     private async Task SeedMiniLmsAsync(CancellationToken cancellationToken)

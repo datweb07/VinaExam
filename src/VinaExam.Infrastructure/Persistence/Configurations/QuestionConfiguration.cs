@@ -26,9 +26,18 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
         builder.Property(q => q.Explanation).HasMaxLength(4000);
         builder.Property(q => q.TagsCsv).HasMaxLength(500);
         builder.Property(q => q.MetadataJson).HasMaxLength(4000);
+        builder.Property(q => q.CurrentVersion).HasDefaultValue(1);
+        builder.Property(q => q.ApprovalStatus)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired()
+            .HasDefaultValue(QuestionApprovalStatus.Approved);
+        builder.Property(q => q.ReviewNotes).HasMaxLength(1000);
 
-        // Hot index for exam matrix generation: filter by (SubjectId, TopicId, Difficulty).
+        // Hot index for exam matrix generation: filter by (SubjectId, TopicId, Difficulty, ApprovalStatus).
         builder.HasIndex(q => new { q.TenantId, q.SubjectId, q.TopicId, q.Difficulty });
+        builder.HasIndex(q => new { q.TenantId, q.SubjectId, q.TopicId, q.Difficulty, q.ApprovalStatus });
+        builder.HasIndex(q => new { q.TenantId, q.PassageId });
         builder.HasIndex(q => new { q.TenantId, q.CreatedByTeacherId });
         builder.HasIndex(q => new { q.TenantId, q.SubjectId, q.TopicId, q.Type });
         builder.HasIndex(q => new { q.TenantId, q.CreatedAt, q.Id })
@@ -50,6 +59,11 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
             .HasForeignKey(q => q.TopicId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne(q => q.Passage)
+            .WithMany()
+            .HasForeignKey(q => q.PassageId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         builder.HasMany(q => q.Options)
             .WithOne()
             .HasForeignKey(o => o.QuestionId)
@@ -69,5 +83,58 @@ internal sealed class QuestionOptionConfiguration : IEntityTypeConfiguration<Que
         builder.Property(o => o.Content).HasMaxLength(1000).IsRequired();
 
         builder.HasIndex(o => new { o.TenantId, o.QuestionId, o.DisplayOrder });
+    }
+}
+
+internal sealed class QuestionVersionConfiguration : IEntityTypeConfiguration<QuestionVersion>
+{
+    public void Configure(EntityTypeBuilder<QuestionVersion> builder)
+    {
+        builder.ToTable("QuestionVersions");
+        builder.HasKey(v => v.Id);
+
+        builder.Property(v => v.Difficulty).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(v => v.Type).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(v => v.Content).HasMaxLength(4000).IsRequired();
+        builder.Property(v => v.ImageUrl).HasMaxLength(1000);
+        builder.Property(v => v.Explanation).HasMaxLength(4000);
+        builder.Property(v => v.MetadataJson).HasMaxLength(4000);
+        builder.Property(v => v.OptionsSnapshotJson).HasMaxLength(16000).IsRequired();
+
+        builder.HasIndex(v => new { v.TenantId, v.QuestionId, v.VersionNumber }).IsUnique();
+    }
+}
+
+internal sealed class QuestionPassageConfiguration : IEntityTypeConfiguration<QuestionPassage>
+{
+    public void Configure(EntityTypeBuilder<QuestionPassage> builder)
+    {
+        builder.ToTable("QuestionPassages");
+        builder.HasKey(p => p.Id);
+
+        builder.Property(p => p.Title).HasMaxLength(250).IsRequired();
+        builder.Property(p => p.Content).HasMaxLength(16000).IsRequired();
+        builder.Property(p => p.AudioUrl).HasMaxLength(1000);
+        builder.Property(p => p.ImageUrl).HasMaxLength(1000);
+
+        builder.HasIndex(p => new { p.TenantId, p.SubjectId, p.TopicId });
+    }
+}
+
+internal sealed class QuestionIssueReportConfiguration : IEntityTypeConfiguration<QuestionIssueReport>
+{
+    public void Configure(EntityTypeBuilder<QuestionIssueReport> builder)
+    {
+        builder.ToTable("QuestionIssueReports");
+        builder.HasKey(r => r.Id);
+
+        builder.Property(r => r.Reason).HasMaxLength(1000).IsRequired();
+        builder.Property(r => r.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(r => r.ResolutionNotes).HasMaxLength(1000);
+
+        builder.HasIndex(r => new { r.TenantId, r.Status, r.CreatedAt })
+            .IsDescending(false, false, true);
+        builder.HasIndex(r => new { r.TenantId, r.QuestionId });
+        builder.HasIndex(r => new { r.TenantId, r.AttemptId, r.QuestionId });
     }
 }

@@ -70,11 +70,23 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<QuestionOption> QuestionOptions => Set<QuestionOption>();
 
+    public DbSet<QuestionVersion> QuestionVersions => Set<QuestionVersion>();
+
+    public DbSet<QuestionPassage> QuestionPassages => Set<QuestionPassage>();
+
+    public DbSet<QuestionIssueReport> QuestionIssueReports => Set<QuestionIssueReport>();
+
     public DbSet<Exam> Exams => Set<Exam>();
 
     public DbSet<ExamMatrixRule> ExamMatrixRules => Set<ExamMatrixRule>();
 
     public DbSet<ExamAccommodation> ExamAccommodations => Set<ExamAccommodation>();
+
+    public DbSet<ExamAssignment> ExamAssignments => Set<ExamAssignment>();
+
+    public DbSet<ExamReminderDispatch> ExamReminderDispatches => Set<ExamReminderDispatch>();
+
+    public DbSet<RegradeRun> RegradeRuns => Set<RegradeRun>();
 
     public DbSet<ExamAttempt> ExamAttempts => Set<ExamAttempt>();
 

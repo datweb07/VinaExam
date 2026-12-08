@@ -16,9 +16,16 @@ internal sealed class ExamConfiguration : IEntityTypeConfiguration<Exam>
         builder.Property(e => e.PassScore).HasPrecision(10, 2);
         builder.Property(e => e.WrongAnswerPenaltyRatio).HasPrecision(5, 2);
         builder.Property(e => e.ResultPolicy).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(e => e.ScoringMethod).HasConversion<string>().HasMaxLength(32).IsRequired().HasDefaultValue(AttemptScoringMethod.Highest);
         builder.Property(e => e.AccessCode).HasMaxLength(64);
+        builder.Property(e => e.IsArchived).HasDefaultValue(false);
+        builder.Property(e => e.IsTemplate).HasDefaultValue(false);
+        builder.Property(e => e.CooldownMinutes).HasDefaultValue(0);
 
         builder.HasIndex(e => new { e.TenantId, e.SubjectId, e.IsPublished });
+        builder.HasIndex(e => new { e.TenantId, e.IsPublished, e.IsArchived, e.StartsAt })
+            .HasFilter("\"IsPublished\" = true AND \"IsArchived\" = false AND \"StartsAt\" IS NOT NULL")
+            .HasDatabaseName("IX_Exams_TenantId_UpcomingReminder_Partial");
         builder.HasIndex(e => new { e.TenantId, e.CreatedByTeacherId });
         builder.HasIndex(e => new { e.TenantId, e.IsPublished, e.CreatedAt, e.Id })
             .IsDescending(false, false, true, true);
@@ -76,5 +83,70 @@ internal sealed class ExamAccommodationConfiguration : IEntityTypeConfiguration<
 
         builder.Property(a => a.Reason).HasMaxLength(500);
         builder.HasIndex(a => new { a.TenantId, a.ExamId, a.StudentId }).IsUnique();
+    }
+}
+
+internal sealed class ExamAssignmentConfiguration : IEntityTypeConfiguration<ExamAssignment>
+{
+    public void Configure(EntityTypeBuilder<ExamAssignment> builder)
+    {
+        builder.ToTable("ExamAssignments");
+        builder.HasKey(a => a.Id);
+
+        builder.HasIndex(a => new { a.TenantId, a.ExamId, a.ClassGroupId })
+            .IsUnique()
+            .HasFilter("\"ClassGroupId\" IS NOT NULL")
+            .HasDatabaseName("IX_ExamAssignments_TenantId_ExamId_ClassGroupId_Unique");
+
+        builder.HasIndex(a => new { a.TenantId, a.ExamId, a.StudentId })
+            .IsUnique()
+            .HasFilter("\"StudentId\" IS NOT NULL")
+            .HasDatabaseName("IX_ExamAssignments_TenantId_ExamId_StudentId_Unique");
+
+        builder.HasIndex(a => new { a.TenantId, a.ClassGroupId });
+        builder.HasIndex(a => new { a.TenantId, a.StudentId });
+
+        builder.HasOne(a => a.Exam)
+            .WithMany()
+            .HasForeignKey(a => a.ExamId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class ExamReminderDispatchConfiguration : IEntityTypeConfiguration<ExamReminderDispatch>
+{
+    public void Configure(EntityTypeBuilder<ExamReminderDispatch> builder)
+    {
+        builder.ToTable("ExamReminderDispatches");
+        builder.HasKey(d => d.Id);
+
+        builder.Property(d => d.ReminderKind)
+            .HasConversion<string>()
+            .HasMaxLength(16)
+            .IsRequired();
+
+        builder.HasIndex(d => new { d.TenantId, d.ExamId, d.StudentId, d.ReminderKind }).IsUnique();
+    }
+}
+
+internal sealed class RegradeRunConfiguration : IEntityTypeConfiguration<RegradeRun>
+{
+    public void Configure(EntityTypeBuilder<RegradeRun> builder)
+    {
+        builder.ToTable("RegradeRuns");
+        builder.HasKey(r => r.Id);
+
+        builder.Property(r => r.Action).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(r => r.Reason).HasMaxLength(1000).IsRequired();
+        builder.Property(r => r.NewCorrectOptionIdsCsv).HasMaxLength(1000);
+        builder.Property(r => r.SummaryJson).HasMaxLength(16000).IsRequired();
+        builder.Property(r => r.IdempotencyKey).HasMaxLength(128);
+
+        builder.HasIndex(r => new { r.TenantId, r.ExamId, r.TriggeredAt })
+            .IsDescending(false, false, true);
+        builder.HasIndex(r => new { r.TenantId, r.IdempotencyKey })
+            .IsUnique()
+            .HasFilter("\"IdempotencyKey\" IS NOT NULL")
+            .HasDatabaseName("IX_RegradeRuns_TenantId_IdempotencyKey_Unique");
     }
 }
