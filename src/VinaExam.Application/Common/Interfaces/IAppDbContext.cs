@@ -121,6 +121,10 @@ public interface IAppDbContext
 
     DbSet<RefundApprovalRequest> RefundApprovalRequests { get; }
 
+    DbSet<DiscountCoupon> DiscountCoupons { get; }
+
+    DbSet<TeacherPayRate> TeacherPayRates { get; }
+
     DbSet<TenantInvitation> TenantInvitations { get; }
 
     DbSet<ClassJoinCode> ClassJoinCodes { get; }

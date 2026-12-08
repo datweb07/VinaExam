@@ -44,6 +44,14 @@ public sealed class User : Entity, IOptionalTenantEntity, IAuditableEntity, ISof
 
     public DateTimeOffset? LockoutEndAt { get; private set; }
 
+    public bool TwoFactorEnabled { get; private set; }
+
+    [AuditMasked]
+    public string? TwoFactorSecretEncrypted { get; private set; }
+
+    [AuditMasked]
+    public string? TwoFactorRecoveryCodesHashJson { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public Guid? CreatedBy { get; private set; }
@@ -200,5 +208,32 @@ public sealed class User : Entity, IOptionalTenantEntity, IAuditableEntity, ISof
         IsActive = true;
         FailedLoginCount = 0;
         LockoutEndAt = null;
+    }
+
+    public void SetPendingTwoFactorSecret(string encryptedSecret)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(encryptedSecret);
+        TwoFactorSecretEncrypted = encryptedSecret;
+    }
+
+    public void EnableTwoFactor(string recoveryCodesHashJson)
+    {
+        if (string.IsNullOrWhiteSpace(TwoFactorSecretEncrypted))
+        {
+            throw new DomainException("Two-factor secret must be initialized before enabling 2FA.");
+        }
+
+        TwoFactorEnabled = true;
+        TwoFactorRecoveryCodesHashJson = recoveryCodesHashJson;
+    }
+
+    public void UpdateRecoveryCodesHashJson(string recoveryCodesHashJson) =>
+        TwoFactorRecoveryCodesHashJson = recoveryCodesHashJson;
+
+    public void DisableTwoFactor()
+    {
+        TwoFactorEnabled = false;
+        TwoFactorSecretEncrypted = null;
+        TwoFactorRecoveryCodesHashJson = null;
     }
 }

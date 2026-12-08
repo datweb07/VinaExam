@@ -48,6 +48,9 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .IsRowVersion();
 
         builder.HasIndex(u => new { u.TenantId, u.Status });
+        builder.Property(u => u.TwoFactorEnabled).HasDefaultValue(false);
+        builder.Property(u => u.TwoFactorSecretEncrypted).HasMaxLength(512);
+        builder.Property(u => u.TwoFactorRecoveryCodesHashJson).HasMaxLength(2000);
 
         builder.HasIndex(u => new { u.TenantId, u.NormalizedEmail })
             .IsUnique()

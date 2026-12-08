@@ -86,3 +86,35 @@ internal sealed class RefundApprovalRequestConfiguration : IEntityTypeConfigurat
         builder.HasIndex(r => new { r.TenantId, r.InvoiceId });
     }
 }
+
+internal sealed class DiscountCouponConfiguration : IEntityTypeConfiguration<DiscountCoupon>
+{
+    public void Configure(EntityTypeBuilder<DiscountCoupon> builder)
+    {
+        builder.ToTable("DiscountCoupons");
+        builder.HasKey(c => c.Id);
+
+        builder.Property(c => c.Code).HasMaxLength(64).IsRequired();
+        builder.Property(c => c.Name).HasMaxLength(200).IsRequired();
+        builder.Property(c => c.DiscountType).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(c => c.Value).HasPrecision(18, 2);
+        builder.Property(c => c.MaxDiscountAmount).HasPrecision(18, 2);
+        builder.Property(c => c.MinOrderAmount).HasPrecision(18, 2);
+
+        builder.HasIndex(c => new { c.TenantId, c.Code }).IsUnique();
+    }
+}
+
+internal sealed class TeacherPayRateConfiguration : IEntityTypeConfiguration<TeacherPayRate>
+{
+    public void Configure(EntityTypeBuilder<TeacherPayRate> builder)
+    {
+        builder.ToTable("TeacherPayRates");
+        builder.HasKey(r => r.Id);
+
+        builder.Property(r => r.RatePerSession).HasPrecision(18, 2);
+        builder.Property(r => r.MakeupBonusPerSession).HasPrecision(18, 2);
+
+        builder.HasIndex(r => new { r.TenantId, r.TeacherId }).IsUnique();
+    }
+}

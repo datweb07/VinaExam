@@ -138,6 +138,10 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<RefundApprovalRequest> RefundApprovalRequests => Set<RefundApprovalRequest>();
 
+    public DbSet<DiscountCoupon> DiscountCoupons => Set<DiscountCoupon>();
+
+    public DbSet<TeacherPayRate> TeacherPayRates => Set<TeacherPayRate>();
+
     public DbSet<TenantInvitation> TenantInvitations => Set<TenantInvitation>();
 
     public DbSet<ClassJoinCode> ClassJoinCodes => Set<ClassJoinCode>();
