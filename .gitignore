@@ -30,6 +30,7 @@ logs/
 # Secrets & local env (NEVER commit real secrets)
 .env
 .env.*
+.env-*
 !.env.example
 appsettings.*.local.json
 secrets.json
