@@ -182,11 +182,16 @@ internal sealed class UpdateProfileCommandValidator : AbstractValidator<UpdatePr
 
 internal sealed class UpdateProfileCommandHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<UpdateProfileCommand, AuthUserDto>
+    ICurrentUser currentUser,
+    ITenantContext tenantContext) : IRequestHandler<UpdateProfileCommand, AuthUserDto>
 {
     public async Task<AuthUserDto> Handle(UpdateProfileCommand request, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        using var superAdminBypass = currentUser.Role == UserRole.SuperAdmin && !tenantContext.CurrentTenantId.HasValue
+            ? tenantContext.BeginBypassScope("SuperAdmin self profile update")
+            : null;
+
         var user = await dbContext.Users
             .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw NotFoundException.For<User>(userId);
@@ -194,7 +199,7 @@ internal sealed class UpdateProfileCommandHandler(
         user.UpdateProfile(request.FullName);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return new AuthUserDto(user.Id, user.Email, user.FullName, user.Role, user.AvatarUrl);
+        return new AuthUserDto(user.Id, user.Email, user.FullName, user.Role, user.AvatarUrl, user.TenantId, currentUser.TenantSlug);
     }
 }
 
@@ -203,6 +208,7 @@ public sealed record UploadAvatarCommand(Stream Content, string FileName, string
 internal sealed class UploadAvatarCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     IFileStorageService fileStorageService) : IRequestHandler<UploadAvatarCommand, AuthUserDto>
 {
     private static readonly HashSet<string> AllowedTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -221,6 +227,10 @@ internal sealed class UploadAvatarCommandHandler(
             throw new DomainException("Only JPEG, PNG, WebP, or GIF images are allowed for avatars.");
         }
 
+        using var superAdminBypass = currentUser.Role == UserRole.SuperAdmin && !tenantContext.CurrentTenantId.HasValue
+            ? tenantContext.BeginBypassScope("SuperAdmin self avatar upload")
+            : null;
+
         var user = await dbContext.Users
             .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw NotFoundException.For<User>(userId);
@@ -235,6 +245,6 @@ internal sealed class UploadAvatarCommandHandler(
         user.SetAvatarUrl(stored.Url);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return new AuthUserDto(user.Id, user.Email, user.FullName, user.Role, user.AvatarUrl);
+        return new AuthUserDto(user.Id, user.Email, user.FullName, user.Role, user.AvatarUrl, user.TenantId, currentUser.TenantSlug);
     }
 }

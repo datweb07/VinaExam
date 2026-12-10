@@ -85,6 +85,7 @@ public sealed record ExportMyPersonalDataQuery : IRequest<PersonalDataExportDto>
 internal sealed class ExportMyPersonalDataQueryHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     TimeProvider timeProvider) : IRequestHandler<ExportMyPersonalDataQuery, PersonalDataExportDto>
 {
     public async Task<PersonalDataExportDto> Handle(ExportMyPersonalDataQuery request, CancellationToken cancellationToken)
@@ -96,6 +97,9 @@ internal sealed class ExportMyPersonalDataQueryHandler(
 
         var userId = currentUser.UserId.Value;
         var now = timeProvider.GetUtcNow();
+        using var superAdminBypass = currentUser.Role == UserRole.SuperAdmin && !tenantContext.CurrentTenantId.HasValue
+            ? tenantContext.BeginBypassScope("SuperAdmin self personal data export")
+            : null;
 
         var user = await dbContext.Users
             .AsNoTracking()

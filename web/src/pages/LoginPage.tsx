@@ -23,14 +23,22 @@ export function LoginPage() {
   const [tenantSlug, setTenantSlug] = useState(
     () => routeTenantSlug?.toLowerCase() || resolveTenantSlugFromLocation()
   );
+  const [debouncedTenantSlug, setDebouncedTenantSlug] = useState(tenantSlug);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedTenantSlug(tenantSlug.trim().toLowerCase());
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [tenantSlug]);
 
   const brandQuery = useQuery({
-    queryKey: ['public-tenant', tenantSlug || 'default'],
+    queryKey: ['public-tenant', debouncedTenantSlug],
     queryFn: async () =>
       (await api.get<{ name: string; logoUrl?: string | null; accentColor?: string | null; allowSelfRegistration: boolean }>(
-        `/tenants/public/${tenantSlug || 'default'}`
+        `/tenants/public/${debouncedTenantSlug}`
       )).data,
-    enabled: Boolean(tenantSlug && tenantSlug !== 'platform'),
+    enabled: Boolean(debouncedTenantSlug.length >= 2 && debouncedTenantSlug !== 'platform'),
     retry: false,
   });
 

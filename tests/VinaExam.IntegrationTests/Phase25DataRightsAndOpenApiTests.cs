@@ -188,6 +188,27 @@ public sealed class Phase25DataRightsAndOpenApiTests(ApiFactory factory)
         paths.Count.Should().BeGreaterThanOrEqualTo(100, "VinaExam v1 OpenAPI surface should remain comprehensive");
     }
 
+    [Fact]
+    public async Task SuperAdmin_CanUpdateProfile_UploadAvatar_AndListActiveSessions()
+    {
+        using var superAdminClient = await CreateAuthenticatedClientAsync("superadmin@vinaexam.vn", "SuperAdmin@123", "platform");
+
+        var profileResp = await superAdminClient.PutAsJsonAsync("/api/v1/auth/me", new { fullName = "Platform SuperAdmin" });
+        profileResp.StatusCode.Should().Be(HttpStatusCode.OK, await profileResp.Content.ReadAsStringAsync());
+
+        using var form = new MultipartFormDataContent();
+        var pngHeader = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+        using var fileContent = new ByteArrayContent(pngHeader);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(fileContent, "file", "superadmin-avatar.png");
+
+        var avatarResp = await superAdminClient.PostAsync("/api/v1/auth/me/avatar", form);
+        avatarResp.StatusCode.Should().Be(HttpStatusCode.OK, await avatarResp.Content.ReadAsStringAsync());
+
+        var sessionsResp = await superAdminClient.GetAsync("/api/v1/auth/sessions");
+        sessionsResp.StatusCode.Should().Be(HttpStatusCode.OK, await sessionsResp.Content.ReadAsStringAsync());
+    }
+
     private async Task<HttpClient> CreateAuthenticatedClientAsync(string email, string password, string tenantSlug)
     {
         var client = factory.CreateClient();

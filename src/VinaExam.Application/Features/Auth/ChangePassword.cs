@@ -30,11 +30,16 @@ internal sealed class ChangePasswordCommandHandler(
     IAppDbContext dbContext,
     IPasswordHasher passwordHasher,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     TimeProvider timeProvider) : IRequestHandler<ChangePasswordCommand>
 {
     public async Task Handle(ChangePasswordCommand request, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        using var superAdminBypass = currentUser.Role == UserRole.SuperAdmin && !tenantContext.CurrentTenantId.HasValue
+            ? tenantContext.BeginBypassScope("SuperAdmin self password change")
+            : null;
+
         var user = await dbContext.Users.SingleOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw new UnauthorizedException("User not found.");
 

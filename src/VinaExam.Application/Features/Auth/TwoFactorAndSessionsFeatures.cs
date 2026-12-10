@@ -26,11 +26,16 @@ public sealed record SetupTwoFactorCommand : IRequest<SetupTwoFactorResponse>;
 internal sealed class SetupTwoFactorCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     ITenantSecretProtector secretProtector) : IRequestHandler<SetupTwoFactorCommand, SetupTwoFactorResponse>
 {
     public async Task<SetupTwoFactorResponse> Handle(SetupTwoFactorCommand request, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        using var superAdminBypass = currentUser.Role == UserRole.SuperAdmin && !tenantContext.CurrentTenantId.HasValue
+            ? tenantContext.BeginBypassScope("SuperAdmin self 2FA setup")
+            : null;
+
         var user = await dbContext.Users.SingleOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw NotFoundException.For<User>(userId);
 
@@ -48,12 +53,17 @@ public sealed record EnableTwoFactorCommand(string Code) : IRequest<EnableTwoFac
 internal sealed class EnableTwoFactorCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     ITenantSecretProtector secretProtector,
     TimeProvider timeProvider) : IRequestHandler<EnableTwoFactorCommand, EnableTwoFactorResponse>
 {
     public async Task<EnableTwoFactorResponse> Handle(EnableTwoFactorCommand request, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        using var superAdminBypass = currentUser.Role == UserRole.SuperAdmin && !tenantContext.CurrentTenantId.HasValue
+            ? tenantContext.BeginBypassScope("SuperAdmin self 2FA enable")
+            : null;
+
         var user = await dbContext.Users.SingleOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw NotFoundException.For<User>(userId);
 
@@ -82,6 +92,7 @@ public sealed record DisableTwoFactorCommand(string Password, string Code) : IRe
 internal sealed class DisableTwoFactorCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     IPasswordHasher passwordHasher,
     ITenantSecretProtector secretProtector,
     TimeProvider timeProvider) : IRequestHandler<DisableTwoFactorCommand>
@@ -89,6 +100,10 @@ internal sealed class DisableTwoFactorCommandHandler(
     public async Task Handle(DisableTwoFactorCommand request, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        using var superAdminBypass = currentUser.Role == UserRole.SuperAdmin && !tenantContext.CurrentTenantId.HasValue
+            ? tenantContext.BeginBypassScope("SuperAdmin self 2FA disable")
+            : null;
+
         var user = await dbContext.Users.SingleOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw NotFoundException.For<User>(userId);
 
@@ -151,12 +166,16 @@ public sealed record GetActiveSessionsQuery : IRequest<IReadOnlyList<ActiveSessi
 internal sealed class GetActiveSessionsQueryHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     TimeProvider timeProvider) : IRequestHandler<GetActiveSessionsQuery, IReadOnlyList<ActiveSessionDto>>
 {
     public async Task<IReadOnlyList<ActiveSessionDto>> Handle(GetActiveSessionsQuery request, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
         var now = timeProvider.GetUtcNow();
+        using var superAdminBypass = currentUser.Role == UserRole.SuperAdmin && !tenantContext.CurrentTenantId.HasValue
+            ? tenantContext.BeginBypassScope("SuperAdmin self active sessions lookup")
+            : null;
 
         var tokens = await dbContext.RefreshTokens
             .AsNoTracking()
@@ -181,12 +200,16 @@ public sealed record RevokeSessionCommand(Guid FamilyId) : IRequest;
 internal sealed class RevokeSessionCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     TimeProvider timeProvider) : IRequestHandler<RevokeSessionCommand>
 {
     public async Task Handle(RevokeSessionCommand request, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
         var now = timeProvider.GetUtcNow();
+        using var superAdminBypass = currentUser.Role == UserRole.SuperAdmin && !tenantContext.CurrentTenantId.HasValue
+            ? tenantContext.BeginBypassScope("SuperAdmin self session revoke")
+            : null;
 
         await dbContext.RefreshTokens
             .Where(t => t.UserId == userId && t.FamilyId == request.FamilyId && t.RevokedAt == null)
@@ -202,12 +225,16 @@ public sealed record RevokeAllSessionsCommand : IRequest;
 internal sealed class RevokeAllSessionsCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
     TimeProvider timeProvider) : IRequestHandler<RevokeAllSessionsCommand>
 {
     public async Task Handle(RevokeAllSessionsCommand request, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
         var now = timeProvider.GetUtcNow();
+        using var superAdminBypass = currentUser.Role == UserRole.SuperAdmin && !tenantContext.CurrentTenantId.HasValue
+            ? tenantContext.BeginBypassScope("SuperAdmin self revoke all sessions")
+            : null;
 
         await dbContext.RefreshTokens
             .Where(t => t.UserId == userId && t.RevokedAt == null)
