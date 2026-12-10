@@ -29,6 +29,7 @@ internal sealed class ForgotPasswordCommandValidator : AbstractValidator<ForgotP
 
 internal sealed class ForgotPasswordCommandHandler(
     IAppDbContext dbContext,
+    ITenantContext tenantContext,
     TimeProvider timeProvider) : IRequestHandler<ForgotPasswordCommand>
 {
     public const string EmailOutboxType = "SendEmail";
@@ -39,6 +40,20 @@ internal sealed class ForgotPasswordCommandHandler(
         var user = await dbContext.Users
             .SingleOrDefaultAsync(u => u.NormalizedEmail == normalized && u.IsActive, cancellationToken);
 
+        var isSuperAdminFallback = false;
+        if (user is null)
+        {
+            using (tenantContext.BeginBypassScope("Forgot password SuperAdmin lookup"))
+            {
+                user = await dbContext.Users
+                    .SingleOrDefaultAsync(
+                        u => u.NormalizedEmail == normalized && u.IsActive && u.TenantId == null && u.Role == UserRole.SuperAdmin,
+                        cancellationToken);
+            }
+
+            isSuperAdminFallback = user is not null;
+        }
+
         // Always succeed without leaking whether the email exists.
         if (user is null)
         {
@@ -48,6 +63,11 @@ internal sealed class ForgotPasswordCommandHandler(
         var now = timeProvider.GetUtcNow();
         var rawToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         var tokenHash = ComputeSha256(rawToken);
+
+        if (isSuperAdminFallback)
+        {
+            tenantContext.ClearTenant();
+        }
 
         var resetToken = PasswordResetToken.Create(user.Id, tokenHash, now, now.AddMinutes(30));
         dbContext.PasswordResetTokens.Add(resetToken);
@@ -121,6 +141,7 @@ internal sealed class ResetPasswordCommandHandler(
             throw new DomainException("Password reset token is invalid or has expired.");
         }
 
+        IDisposable? superAdminBypass = null;
         if (token.TenantId.HasValue)
         {
             var tenant = await dbContext.Tenants
@@ -134,39 +155,47 @@ internal sealed class ResetPasswordCommandHandler(
 
             tenantContext.SetTenant(tenant.Id, tenant.Slug);
         }
-
-        var user = await dbContext.Users
-            .SingleOrDefaultAsync(u => u.Id == token.UserId && u.IsActive, cancellationToken)
-            ?? throw new DomainException("Account is unavailable.");
-
-        user.SetPasswordHash(passwordHasher.Hash(user, request.NewPassword));
-        user.Activate();
-        token.MarkUsed(now);
-
-        // Revoke all active refresh tokens on password reset.
-        var activeTokens = await dbContext.RefreshTokens
-            .Where(t => t.UserId == user.Id && t.RevokedAt == null)
-            .ToListAsync(cancellationToken);
-
-        foreach (var rt in activeTokens)
+        else
         {
-            rt.Revoke(now, currentUser.IpAddress, "Password reset");
+            tenantContext.ClearTenant();
+            superAdminBypass = tenantContext.BeginBypassScope("SuperAdmin password reset");
         }
 
-        dbContext.AuditLogs.Add(AuditLog.Create(
-            user.Id,
-            user.Email,
-            "PasswordReset",
-            nameof(User),
-            user.Id.ToString(),
-            oldValues: null,
-            newValues: "{\"reason\":\"Reset via email token\"}",
-            currentUser.IpAddress,
-            currentUser.UserAgent,
-            currentUser.TraceId,
-            now));
+        using (superAdminBypass)
+        {
+            var user = await dbContext.Users
+                .SingleOrDefaultAsync(u => u.Id == token.UserId && u.IsActive, cancellationToken)
+                ?? throw new DomainException("Account is unavailable.");
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+            user.SetPasswordHash(passwordHasher.Hash(user, request.NewPassword));
+            user.Activate();
+            token.MarkUsed(now);
+
+            // Revoke all active refresh tokens on password reset.
+            var activeTokens = await dbContext.RefreshTokens
+                .Where(t => t.UserId == user.Id && t.RevokedAt == null)
+                .ToListAsync(cancellationToken);
+
+            foreach (var rt in activeTokens)
+            {
+                rt.Revoke(now, currentUser.IpAddress, "Password reset");
+            }
+
+            dbContext.AuditLogs.Add(AuditLog.Create(
+                user.Id,
+                user.Email,
+                "PasswordReset",
+                nameof(User),
+                user.Id.ToString(),
+                oldValues: null,
+                newValues: "{\"reason\":\"Reset via email token\"}",
+                currentUser.IpAddress,
+                currentUser.UserAgent,
+                currentUser.TraceId,
+                now));
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
     }
 }
 
