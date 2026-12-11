@@ -135,6 +135,7 @@ internal sealed class RefreshTokenCommandHandler(
                 existingToken.User.Role,
                 existingToken.User.AvatarUrl,
                 existingToken.User.TenantId,
-                tenantSlug));
+                tenantSlug,
+                existingToken.User.PasswordHash is not null));
     }
 }

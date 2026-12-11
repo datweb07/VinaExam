@@ -24,7 +24,7 @@ internal sealed class GetCurrentUserQueryHandler(
                 return await dbContext.Users
                     .AsNoTracking()
                     .Where(u => u.Id == userId && u.TenantId == null)
-                    .Select(u => new AuthUserDto(u.Id, u.Email, u.FullName, u.Role, u.AvatarUrl, u.TenantId, null))
+                    .Select(u => new AuthUserDto(u.Id, u.Email, u.FullName, u.Role, u.AvatarUrl, u.TenantId, null, u.PasswordHash != null))
                     .SingleOrDefaultAsync(cancellationToken)
                     ?? throw new UnauthorizedException("User not found.");
             }
@@ -33,7 +33,7 @@ internal sealed class GetCurrentUserQueryHandler(
         return await dbContext.Users
             .AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => new AuthUserDto(u.Id, u.Email, u.FullName, u.Role, u.AvatarUrl, u.TenantId, currentUser.TenantSlug))
+            .Select(u => new AuthUserDto(u.Id, u.Email, u.FullName, u.Role, u.AvatarUrl, u.TenantId, currentUser.TenantSlug, u.PasswordHash != null))
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new UnauthorizedException("User not found.");
     }

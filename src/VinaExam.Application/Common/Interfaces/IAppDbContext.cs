@@ -33,6 +33,10 @@ public interface IAppDbContext
 
     DbSet<User> Users { get; }
 
+    DbSet<UserExternalLogin> UserExternalLogins { get; }
+
+    DbSet<GoogleLoginNonce> GoogleLoginNonces { get; }
+
     DbSet<RefreshToken> RefreshTokens { get; }
 
     DbSet<PasswordResetToken> PasswordResetTokens { get; }

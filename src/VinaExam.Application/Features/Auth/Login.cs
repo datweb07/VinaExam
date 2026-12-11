@@ -27,7 +27,7 @@ internal sealed class LoginCommandValidator : AbstractValidator<LoginCommand>
 internal sealed class LoginCommandHandler(
     IAppDbContext dbContext,
     IPasswordHasher passwordHasher,
-    ITokenService tokenService,
+    ISessionIssuer sessionIssuer,
     ICurrentUser currentUser,
     ITenantContext tenantContext,
     ITenantSecretProtector secretProtector,
@@ -125,7 +125,19 @@ internal sealed class LoginCommandHandler(
             throw new UnauthorizedException("Account is temporarily locked due to too many failed login attempts.");
         }
 
-        var verification = passwordHasher.Verify(user, user.PasswordHash, request.Password);
+        var storedPasswordHash = user.PasswordHash;
+        PasswordVerifyResult verification;
+        if (string.IsNullOrWhiteSpace(storedPasswordHash))
+        {
+            // Constant-time dummy PBKDF2 work so Google-only accounts do not leak password absence via timing,
+            // while unconditionally rejecting password login regardless of the submitted password string.
+            _ = passwordHasher.Verify(user, passwordHasher.Hash(user, Guid.NewGuid().ToString("N")), request.Password);
+            verification = PasswordVerifyResult.Failed;
+        }
+        else
+        {
+            verification = passwordHasher.Verify(user, storedPasswordHash, request.Password);
+        }
         if (verification == PasswordVerifyResult.Failed)
         {
             user.RecordFailedLogin(now);
@@ -175,40 +187,6 @@ internal sealed class LoginCommandHandler(
             }
         }
 
-        user.RecordSuccessfulLogin(now);
-
-        var accessToken = tokenService.GenerateAccessToken(user, resolvedTenantSlug);
-        var refreshToken = tokenService.GenerateRefreshToken();
-        var familyId = Guid.NewGuid();
-
-        dbContext.RefreshTokens.Add(RefreshToken.Create(
-            user.Id,
-            refreshToken.TokenHash,
-            familyId,
-            now,
-            refreshToken.ExpiresAt,
-            currentUser.IpAddress));
-
-        dbContext.AuditLogs.Add(AuditLog.Create(
-            user.Id,
-            user.Email,
-            "Login",
-            nameof(User),
-            user.Id.ToString(),
-            oldValues: null,
-            newValues: null,
-            currentUser.IpAddress,
-            currentUser.UserAgent,
-            currentUser.TraceId,
-            now));
-
-        await dbContext.SaveChangesAsync(cancellationToken);
-
-        return new AuthResponse(
-            accessToken.Token,
-            accessToken.ExpiresAt,
-            refreshToken.RawToken,
-            refreshToken.ExpiresAt,
-            new AuthUserDto(user.Id, user.Email, user.FullName, user.Role, user.AvatarUrl, user.TenantId, resolvedTenantSlug));
+        return await sessionIssuer.IssueAsync(user, resolvedTenantSlug, "Login", cancellationToken);
     }
 }

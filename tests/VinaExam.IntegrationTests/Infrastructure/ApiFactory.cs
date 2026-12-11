@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using VinaExam.Application.Common.Interfaces;
 using Testcontainers.PostgreSql;
 
 namespace VinaExam.IntegrationTests.Infrastructure;
@@ -59,9 +61,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RateLimiting:LiveMonitorTokenLimit", "1000");
         builder.UseSetting("Billing:SePayApiKey", "Integration-Test-SePay-Key");
         builder.UseSetting("Email:Provider", "Fake");
+        builder.UseSetting("Google:Enabled", "true");
+        builder.UseSetting("Google:ClientId", "integration-test-client");
 
         builder.ConfigureServices(services =>
         {
+            services.RemoveAll<IGoogleTokenVerifier>();
+            services.AddSingleton<IGoogleTokenVerifier>(new FakeGoogleTokenVerifier());
             services.AddSingleton(SqlCounter);
             services.AddSingleton<IInterceptor>(SqlCounter);
         });

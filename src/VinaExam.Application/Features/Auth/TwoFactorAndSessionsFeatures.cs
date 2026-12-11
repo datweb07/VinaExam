@@ -107,7 +107,7 @@ internal sealed class DisableTwoFactorCommandHandler(
         var user = await dbContext.Users.SingleOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw NotFoundException.For<User>(userId);
 
-        if (passwordHasher.Verify(user, user.PasswordHash, request.Password) == PasswordVerifyResult.Failed)
+        if (user.PasswordHash is null || passwordHasher.Verify(user, user.PasswordHash, request.Password) == PasswordVerifyResult.Failed)
         {
             throw new DomainException("Password is incorrect.");
         }

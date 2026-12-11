@@ -56,6 +56,13 @@ public sealed class TenantsController(ISender sender) : ControllerBase
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(command, cancellationToken));
 
+    [HttpPut("settings/google-login")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<TenantSettingsDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<TenantSettingsDto>> UpdateGoogleLogin(
+        [FromBody] UpdateTenantGoogleLoginCommand command, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(command, cancellationToken));
+
     [HttpPut("settings/payment")]
     [Authorize(Policy = Policies.AdminOnly)]
     [ProducesResponseType<TenantSettingsDto>(StatusCodes.Status200OK)]

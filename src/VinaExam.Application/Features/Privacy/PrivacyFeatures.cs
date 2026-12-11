@@ -274,7 +274,7 @@ internal sealed class AnonymizeMyAccountCommandHandler(
             throw new DomainException("Confirmation email does not match your account email.");
         }
 
-        if (passwordHasher.Verify(user, user.PasswordHash, request.Password) == PasswordVerifyResult.Failed)
+        if (user.PasswordHash is null || passwordHasher.Verify(user, user.PasswordHash, request.Password) == PasswordVerifyResult.Failed)
         {
             throw new UnauthorizedException("Invalid password confirmation.", ErrorCodes.AuthUnauthorized);
         }

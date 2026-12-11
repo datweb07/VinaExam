@@ -32,6 +32,45 @@ public sealed class AuthController(ISender sender) : ControllerBase
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(command, cancellationToken));
 
+    /// <summary>Issues a short-lived, one-time nonce for Google Identity Services.</summary>
+    [HttpPost("google/nonce")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitSettings.AuthPolicyName)]
+    public async Task<ActionResult<GoogleLoginNonceDto>> GoogleNonce(
+        [FromBody] IssueGoogleLoginNonceCommand command, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(command, cancellationToken));
+
+    /// <summary>Validates a Google ID token and signs in a provisioned tenant user.</summary>
+    [HttpPost("google")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitSettings.AuthPolicyName)]
+    [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<AuthResponse>> GoogleLogin(
+        [FromBody] LoginWithGoogleCommand command, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(command, cancellationToken));
+
+    [HttpGet("google/link")]
+    [Authorize]
+    public async Task<ActionResult<GoogleLinkStatusDto>> GoogleLinkStatus(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetGoogleLinkStatusQuery(), cancellationToken));
+
+    [HttpPost("google/link")]
+    [Authorize]
+    [EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
+    public async Task<ActionResult<GoogleLinkStatusDto>> LinkGoogle(
+        [FromBody] LinkGoogleAccountCommand command, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(command, cancellationToken));
+
+    [HttpDelete("google")]
+    [Authorize]
+    [EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
+    public async Task<IActionResult> UnlinkGoogle(CancellationToken cancellationToken)
+    {
+        await sender.Send(new UnlinkGoogleAccountCommand(), cancellationToken);
+        return NoContent();
+    }
+
     /// <summary>Exchanges a valid refresh token for a new access + refresh token pair (rotation).</summary>
     /// <remarks>
     /// Presenting a previously rotated/revoked refresh token triggers reuse detection and revokes

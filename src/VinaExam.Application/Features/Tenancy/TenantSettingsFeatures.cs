@@ -24,7 +24,8 @@ public sealed record TenantSettingsDto(
     string? VietQrAccountNumber,
     string? VietQrAccountName,
     string? VietQrTemplate,
-    bool HasSePayApiKey);
+    bool HasSePayApiKey,
+    bool AllowGoogleLogin);
 
 public sealed record GetTenantSettingsQuery : IRequest<TenantSettingsDto>;
 
@@ -59,7 +60,26 @@ internal sealed class GetTenantSettingsQueryHandler(
             t.VietQrAccountNumber,
             t.VietQrAccountName,
             t.VietQrTemplate,
-            HasSePayApiKey: !string.IsNullOrWhiteSpace(t.SePayApiKeyEncrypted));
+            HasSePayApiKey: !string.IsNullOrWhiteSpace(t.SePayApiKeyEncrypted),
+            AllowGoogleLogin: t.AllowGoogleLogin);
+}
+
+public sealed record UpdateTenantGoogleLoginCommand(bool Enabled) : IRequest<TenantSettingsDto>;
+
+internal sealed class UpdateTenantGoogleLoginCommandHandler(
+    IAppDbContext dbContext, ITenantContext tenantContext, ICacheService cache)
+    : IRequestHandler<UpdateTenantGoogleLoginCommand, TenantSettingsDto>
+{
+    public async Task<TenantSettingsDto> Handle(UpdateTenantGoogleLoginCommand request, CancellationToken cancellationToken)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        var tenant = await dbContext.Tenants.SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken)
+            ?? throw NotFoundException.For<Tenant>(tenantId);
+        tenant.SetGoogleLoginEnabled(request.Enabled);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
+        return GetTenantSettingsQueryHandler.MapSettings(tenant);
+    }
 }
 
 public sealed record UpdateTenantBrandingCommand(

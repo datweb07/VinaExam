@@ -9,7 +9,8 @@ public sealed record AuthUserDto(
     UserRole Role,
     string? AvatarUrl = null,
     Guid? TenantId = null,
-    string? TenantSlug = null);
+    string? TenantSlug = null,
+    bool HasPassword = true);
 
 public sealed record AuthResponse(
     string AccessToken,

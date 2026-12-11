@@ -18,14 +18,16 @@ public sealed record PublicTenantInfoDto(
     string? AccentColor,
     string Timezone,
     string DefaultLocale,
-    bool AllowSelfRegistration);
+    bool AllowSelfRegistration,
+    bool GoogleLoginEnabled);
 
 public sealed record GetPublicTenantBySlugQuery(string Slug) : IRequest<PublicTenantInfoDto>;
 
 internal sealed class GetPublicTenantBySlugQueryHandler(
     IAppDbContext dbContext,
     ICacheService cache,
-    IOptions<CacheOptions> cacheOptions)
+    IOptions<CacheOptions> cacheOptions,
+    IOptions<GoogleOptions> googleOptions)
     : IRequestHandler<GetPublicTenantBySlugQuery, PublicTenantInfoDto>
 {
     public async Task<PublicTenantInfoDto> Handle(
@@ -50,7 +52,9 @@ internal sealed class GetPublicTenantBySlugQueryHandler(
                     t.AccentColor,
                     t.Timezone,
                     t.DefaultLocale,
-                    t.AllowSelfRegistration))
+                    t.AllowSelfRegistration,
+                    t.AllowGoogleLogin && t.Status == TenantStatus.Active
+                        && t.Slug != "platform" && googleOptions.Value.IsConfigured))
                 .SingleOrDefaultAsync(ct)
                 ?? throw new NotFoundException($"Organization '{normalized}' was not found."),
             TimeSpan.FromSeconds(cacheOptions.Value.PublicTenantTtlSeconds),

@@ -43,6 +43,11 @@ internal sealed class ChangePasswordCommandHandler(
         var user = await dbContext.Users.SingleOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw new UnauthorizedException("User not found.");
 
+        if (user.PasswordHash is null)
+        {
+            throw new DomainException("This account has no password. Use Forgot Password to set one first.", "auth.password_not_set");
+        }
+
         if (passwordHasher.Verify(user, user.PasswordHash, request.CurrentPassword) == PasswordVerifyResult.Failed)
         {
             throw new DomainException("Current password is incorrect.");

@@ -45,6 +45,8 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddOptions<GoogleOptions>().BindConfiguration(GoogleOptions.SectionName);
+
         services.AddOptions<StorageOptions>()
             .BindConfiguration(StorageOptions.SectionName);
 
@@ -124,7 +126,9 @@ public static class DependencyInjection
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddSingleton<IPasswordHasher, AspNetPasswordHasher>();
         services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddScoped<IGoogleTokenVerifier, GoogleTokenVerifier>();
         services.AddScoped<AuditableEntityInterceptor>();
+        services.AddScoped<GoogleRolePromotionInterceptor>();
         services.AddScoped<TenantSaveChangesInterceptor>();
         services.AddScoped<CacheInvalidationSaveChangesInterceptor>();
         services.AddScoped<SlowQueryLoggingInterceptor>();
@@ -154,6 +158,7 @@ public static class DependencyInjection
             // TenantSaveChangesInterceptor runs second so both domain entities and AuditLogs receive TenantId.
             options.AddInterceptors(
                 serviceProvider.GetRequiredService<AuditableEntityInterceptor>(),
+                serviceProvider.GetRequiredService<GoogleRolePromotionInterceptor>(),
                 serviceProvider.GetRequiredService<TenantSaveChangesInterceptor>(),
                 serviceProvider.GetRequiredService<CacheInvalidationSaveChangesInterceptor>(),
                 serviceProvider.GetRequiredService<SlowQueryLoggingInterceptor>());
