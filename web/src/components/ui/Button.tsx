@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'text' | 'danger';
+export type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'text' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -16,6 +16,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
     'bg-primary text-primary-fg hover:bg-primary-hover border border-transparent',
+  accent:
+    'bg-accent-solid text-accent-solid-fg hover:bg-accent-solid-hover border border-transparent',
   secondary:
     'bg-bg text-fg border border-border hover:bg-surface-hover',
   text:

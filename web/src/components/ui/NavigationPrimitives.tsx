@@ -17,7 +17,7 @@ export function Breadcrumb({ items, className }: { items: BreadcrumbItem[]; clas
           <span key={`${item.label}-${idx}`} className="inline-flex items-center gap-1.5">
             {idx > 0 && <ChevronRight className="h-3.5 w-3.5 text-fg-disabled" aria-hidden="true" />}
             {item.to && !isLast ? (
-              <Link to={item.to} className="hover:text-fg hover:underline">
+              <Link to={item.to} className="hover:text-accent hover:underline">
                 {item.label}
               </Link>
             ) : (
@@ -81,23 +81,24 @@ export function Avatar({
 export function Progress({
   value,
   max = 100,
-  tone = 'default',
+  tone = 'accent',
   label,
   className,
 }: {
   value: number;
   max?: number;
-  tone?: 'default' | 'success' | 'warning' | 'danger' | 'info';
+  tone?: 'default' | 'accent' | 'success' | 'warning' | 'danger' | 'info';
   label?: string;
   className?: string;
 }) {
   const pct = max > 0 ? Math.min(100, Math.max(0, Math.round((value / max) * 100))) : 0;
   const barColor = {
     default: 'bg-primary',
+    accent: 'bg-accent-solid',
     success: 'bg-success',
     warning: 'bg-warning',
     danger: 'bg-danger',
-    info: 'bg-info',
+    info: 'bg-accent-solid',
   }[tone];
 
   return (
@@ -145,8 +146,8 @@ export function Stepper({
             <span
               className={cn(
                 'flex h-7 w-7 items-center justify-center rounded-full text-ds-xs font-semibold border transition-colors',
-                completed && 'bg-primary text-primary-fg border-primary',
-                active && 'border-primary text-fg bg-bg ring-2 ring-primary/15',
+                completed && 'bg-accent-solid text-accent-solid-fg border-accent-solid',
+                active && 'border-accent text-accent bg-accent-bg ring-2 ring-accent/20',
                 !completed && !active && 'border-border text-fg-secondary bg-surface'
               )}
             >

@@ -49,9 +49,9 @@ export function Select({
           aria-invalid={Boolean(error) || undefined}
           className={cn(
             'flex h-10 w-full items-center justify-between gap-2 rounded-control border bg-bg px-3 text-ds-sm text-fg transition-colors',
-            'focus:outline-none focus:border-info focus:ring-2 focus:ring-info/20',
+            'focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/25',
             'disabled:bg-surface disabled:text-fg-disabled disabled:cursor-not-allowed',
-            error ? 'border-danger' : 'border-border'
+            error ? 'border-danger' : 'border-border-strong'
           )}
         >
           <RadixSelect.Value placeholder={<span className="text-fg-disabled">{placeholder}</span>} />

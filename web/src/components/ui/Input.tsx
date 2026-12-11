@@ -38,9 +38,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             aria-describedby={errorId ?? hintId}
             className={cn(
               'w-full h-10 rounded-control border bg-bg px-3 text-ds-sm text-fg placeholder:text-fg-disabled transition-colors',
-              'focus:outline-none focus:border-info focus:ring-2 focus:ring-info/20',
+              'focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/25',
               'disabled:bg-surface disabled:text-fg-disabled disabled:cursor-not-allowed',
-              error ? 'border-danger focus:border-danger focus:ring-danger/20' : 'border-border',
+              error ? 'border-danger focus:border-danger focus:ring-danger/20' : 'border-border-strong',
               leftIcon && 'pl-9',
               rightSlot && 'pr-10',
               className
@@ -94,9 +94,9 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           aria-describedby={errorId}
           className={cn(
             'w-full rounded-control border bg-bg px-3 py-2 text-ds-sm text-fg placeholder:text-fg-disabled transition-colors',
-            'focus:outline-none focus:border-info focus:ring-2 focus:ring-info/20',
+            'focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/25',
             'disabled:bg-surface disabled:text-fg-disabled disabled:cursor-not-allowed',
-            error ? 'border-danger focus:border-danger focus:ring-danger/20' : 'border-border',
+            error ? 'border-danger focus:border-danger focus:ring-danger/20' : 'border-border-strong',
             className
           )}
           {...props}

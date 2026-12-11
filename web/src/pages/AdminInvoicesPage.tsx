@@ -573,6 +573,7 @@ export function AdminInvoicesPage() {
                     {t('billing.vietQrTitle')}
                   </div>
                   <div className="flex flex-col sm:flex-row items-center gap-4">
+                    {/* Intentional pure-white quiet zone so banking apps can scan VietQR reliably in dark mode. */}
                     <img
                       src={detail.vietQr.qrImageUrl}
                       alt={`VietQR ${detail.invoiceCode}`}

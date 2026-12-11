@@ -24,7 +24,7 @@ export function Drawer({
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
+        <RadixDialog.Overlay className="fixed inset-0 z-50 bg-[var(--overlay-scrim)]" />
         <RadixDialog.Content
           aria-describedby={undefined}
           className={cn(

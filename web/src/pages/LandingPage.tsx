@@ -329,13 +329,22 @@ export function LandingPage() {
       <section className="mx-auto max-w-6xl px-4 pt-16 pb-16 sm:px-6 sm:pt-20">
         <div className="grid gap-12 lg:grid-cols-2 lg:items-center">
           <div className="space-y-6">
-            {/* <Badge tone="neutral">
-              {isEn ? 'Multi-Tenant B2B SaaS for Centers & Schools' : 'Nền tảng SaaS Đa Trung Tâm cho Trường & Trung Tâm'}
-            </Badge> */}
+            <div className="inline-flex items-center gap-2 rounded-pill bg-accent-bg px-3 py-1 text-ds-xs font-medium text-accent">
+              <span className="h-1.5 w-1.5 rounded-full bg-accent-solid" aria-hidden="true" />
+              {isEn ? 'Multi-Tenant B2B SaaS · Exam + LMS + VietQR' : 'SaaS Đa Trung Tâm · Khảo thí + LMS + VietQR'}
+            </div>
             <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-semibold leading-tight tracking-tight text-fg">
-              {isEn
-                ? 'Online Exams & Center Management in One Isolated Workspace'
-                : 'Thi trực tuyến an toàn & Quản lý trung tâm trong một nền tảng duy nhất'}
+              {isEn ? (
+                <>
+                  Online Exams &amp; Center Management in{' '}
+                  <span className="text-accent">One Isolated Workspace</span>
+                </>
+              ) : (
+                <>
+                  Thi trực tuyến an toàn &amp; Quản lý trung tâm trong{' '}
+                  <span className="text-accent">một nền tảng duy nhất</span>
+                </>
+              )}
             </h1>
             <p className="text-ds-base text-fg-secondary leading-relaxed max-w-xl">
               {isEn
@@ -344,7 +353,7 @@ export function LandingPage() {
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link to={to('/signup')}>
-                <Button size="lg" rightIcon={<ArrowRight className="h-4 w-4" />}>
+                <Button size="lg" variant="accent" rightIcon={<ArrowRight className="h-4 w-4" />}>
                   {isEn ? 'Start 7-Day Free Trial' : 'Dùng thử miễn phí 7 ngày'}
                 </Button>
               </Link>
@@ -397,7 +406,7 @@ export function LandingPage() {
                 <Badge tone="neutral">Focus Mode</Badge>
               </div>
               <div className="h-1.5 w-full rounded-full bg-surface overflow-hidden">
-                <div className="h-full w-4/5 bg-primary" />
+                <div className="h-full w-4/5 bg-accent-solid" />
               </div>
               <div className="flex items-center justify-between text-[11px] text-fg-secondary">
                 <span>Server Timer · Auto-submit Worker</span>
@@ -425,7 +434,7 @@ export function LandingPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <Card padding="lg" className="space-y-4">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface text-fg">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-bg text-accent">
                 <ClipboardCheck className="h-5 w-5" />
               </span>
               <div>
@@ -447,7 +456,7 @@ export function LandingPage() {
 
           <Card padding="lg" className="space-y-4">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface text-fg">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-bg text-accent">
                 <BookOpen className="h-5 w-5" />
               </span>
               <div>
@@ -500,7 +509,7 @@ export function LandingPage() {
               },
             ].map((item) => (
               <Card key={item.step} className="space-y-2">
-                <span className="font-mono text-ds-xs font-semibold text-info">STEP {item.step}</span>
+                <span className="font-mono text-ds-xs font-semibold text-accent">STEP {item.step}</span>
                 <h3 className="text-ds-base font-semibold text-fg">{item.title}</h3>
                 <p className="text-ds-sm text-fg-secondary">{item.desc}</p>
               </Card>
@@ -574,17 +583,17 @@ export function LandingPage() {
                   padding="lg"
                   className={cn(
                     'flex flex-col justify-between space-y-6',
-                    plan.popular && 'border-2 border-primary'
+                    plan.popular && 'border-2 border-accent'
                   )}
                 >
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <h3 className="text-ds-lg font-semibold text-fg flex items-center gap-1.5">
-                        {plan.code === 'max' && <Sparkles className="h-4 w-4 text-info" />}
+                        {plan.code === 'max' && <Sparkles className="h-4 w-4 text-accent" />}
                         {plan.name}
                       </h3>
                       {plan.popular && (
-                        <Badge tone="success">{isEn ? plan.badgeEn : plan.badgeVi}</Badge>
+                        <Badge tone="accent">{isEn ? plan.badgeEn : plan.badgeVi}</Badge>
                       )}
                     </div>
 

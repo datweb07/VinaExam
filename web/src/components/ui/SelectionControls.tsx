@@ -24,8 +24,8 @@ export function Checkbox({ checked, onCheckedChange, label, description, disable
         onCheckedChange={(v) => onCheckedChange(v === true)}
         disabled={disabled}
         className={cn(
-          'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-border bg-bg transition-colors',
-          'data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-fg',
+          'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-border-strong bg-bg transition-colors',
+          'data-[state=checked]:border-accent-solid data-[state=checked]:bg-accent-solid data-[state=checked]:text-accent-solid-fg',
           'disabled:opacity-45 disabled:cursor-not-allowed'
         )}
       >
@@ -88,12 +88,12 @@ export function RadioGroup({
               value={opt.value}
               disabled={opt.disabled}
               className={cn(
-                'mt-0.5 h-4 w-4 shrink-0 rounded-full border border-border bg-bg transition-colors',
-                'data-[state=checked]:border-primary',
+                'mt-0.5 h-4 w-4 shrink-0 rounded-full border border-border-strong bg-bg transition-colors',
+                'data-[state=checked]:border-accent',
                 'disabled:opacity-45 disabled:cursor-not-allowed'
               )}
             >
-              <RadixRadioGroup.Indicator className="flex items-center justify-center w-full h-full after:block after:h-2 after:w-2 after:rounded-full after:bg-primary" />
+              <RadixRadioGroup.Indicator className="flex items-center justify-center w-full h-full after:block after:h-2 after:w-2 after:rounded-full after:bg-accent" />
             </RadixRadioGroup.Item>
             <div className="leading-tight">
               <label htmlFor={itemId} className="text-ds-sm font-medium text-fg cursor-pointer select-none">
@@ -137,15 +137,15 @@ export function Switch({ checked, onCheckedChange, label, description, disabled,
         onCheckedChange={onCheckedChange}
         disabled={disabled}
         className={cn(
-          'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-pill border border-border bg-surface transition-colors',
-          'data-[state=checked]:bg-primary data-[state=checked]:border-primary',
+          'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-pill border border-border-strong bg-surface transition-colors',
+          'data-[state=checked]:bg-accent-solid data-[state=checked]:border-accent-solid',
           'disabled:opacity-45 disabled:cursor-not-allowed'
         )}
       >
         <RadixSwitch.Thumb
           className={cn(
             'block h-4 w-4 rounded-full bg-fg-secondary transition-transform translate-x-1',
-            'data-[state=checked]:translate-x-6 data-[state=checked]:bg-primary-fg'
+            'data-[state=checked]:translate-x-6 data-[state=checked]:bg-accent-solid-fg'
           )}
         />
       </RadixSwitch.Root>

@@ -36,6 +36,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 029 | Bất biến `QuestionVersion`, Chấm lại Theo lô Idempotent (`RegradeRun`) & `ExamReminderDispatch` | 21 |
 | 030 | Sinh Phiếu điểm / Chứng chỉ PDF bằng QuestPDF sau Interface `IPdfDocumentGenerator` | 22 |
 | 031 | Khóa Phân tán PostgreSQL Advisory Locks cho Multi-Instance Workers & Ẩn danh PII Bảo toàn Sổ cái | 25 |
+| 032 | Hệ màu Thương hiệu Royal (`--accent` vs `--accent-solid`), Dark-Mode Royal Sáng hơn & Tenant Dual-Variant WCAG | 26 |
 
 ---
 
@@ -324,3 +325,15 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Ẩn danh PII (`User.AnonymizeForPrivacy`) & Xuất ZIP Tenant không khóa chân (`GET /api/v1/tenants/export-data`):** Yêu cầu xác nhận email + mật khẩu hiện tại, thay email/tên bằng chuỗi ẩn danh bất biến, tắt 2FA và thu hồi toàn bộ `RefreshToken` trong khi giữ nguyên toàn bộ `LedgerEntries` và thống kê `ExamAttempts`. Endpoint xuất ZIP toàn bộ dữ liệu trung tâm được mở sẵn trong vùng hẹp `TenantLockEnforcementMiddleware` ngay cả khi tenant ở trạng thái `Locked`.
 
 **Đánh đổi.** Session advisory lock yêu cầu kết nối giữ mở trong suốt chu kỳ quét ngắn (vài chục đến vài trăm mili-giây) và tương thích tốt nhất với direct connection / session pooler. Đổi lại, kiến trúc giữ nguyên sự tối giản 1 database duy nhất mà vẫn an toàn khi chạy đa phiên bản.
+
+## ADR-032: Tách `--accent` (Chữ/Focus) và `--accent-solid` (Nền đặc), Royal Sáng hơn ở Dark Mode & Tenant Dual-Variant (GĐ 26)
+
+**Bối cảnh.** Bảng màu thương hiệu mới gồm đen than `#0A070A`, trắng ngà `#FDFBFD` và xanh royal `#134BCE`. Nếu dùng chung một biến `#134BCE` cho cả nền nút lẫn chữ/link/focus trên cả hai chế độ sáng và tối, chữ royal `#134BCE` trên nền tối `#0A070A` chỉ đạt **2.79:1** (vi phạm nặng chuẩn WCAG 2.1 AA 4.5:1). Tương tự, tính năng White-Label trước đây gán trực tiếp 1 màu hex vào `--info` bằng inline style, làm vỡ chế độ tối mỗi khi trung tâm chọn màu đậm hoặc màu sáng.
+
+**Quyết định.**
+- **Tách rạch ròi `--accent` (chữ/icon/viền/focus) và `--accent-solid` + `--accent-solid-fg` (nền đặc nút/chip/marker):** ở chế độ tối, `--accent` chuyển sang royal sáng `#6B97F7` (**7.06:1** trên `#0A070A`) giúp mọi link, tab active, focus ring dễ đọc, trong khi nút đặc `--accent-solid` vẫn giữ nguyên `#134BCE` với chữ trắng `#FFFFFF` (**7.18:1**) để bảo toàn nhận diện thương hiệu.
+- **Hợp nhất `--info` thành alias của `--accent`:** loại bỏ hoàn toàn tình trạng tồn tại 2 tông xanh dương song song (`#1a73e8` và `#134BCE`).
+- **Tự sinh 2 biến thể cho màu White-Label của Tenant (`deriveTenantAccentVariants`):** từ 1 mã hex trung tâm nhập, frontend tự tính bản `--tenant-accent-light` (tối hóa nếu < 4.5:1 trên `#FDFBFD`), `--tenant-accent-dark` (sáng hóa nếu < 4.5:1 trên `#0A070A`), và chọn `--tenant-accent-solid-fg` (`#FFFFFF` hoặc `#0A070A`). CSS dùng `var(--tenant-accent-light, ...)` trong `:root` và `var(--tenant-accent-dark, ...)` trong `.dark` nên chuyển theme mượt mà không bị inline style đè.
+- **Cổng kiểm chứng tự động:** thêm `web/src/lib/contrast.test.ts` (chạy trong CI cùng Vitest) đọc trực tiếp `index.css` và fail build nếu bất kỳ cặp màu nào dưới ngưỡng WCAG AA.
+
+**Đánh đổi.** Số lượng CSS custom property tăng thêm 7 token và trang cài đặt thương hiệu hiển thị 2 khung xem trước sáng/tối. Đổi lại, 100% giao diện mặc định lẫn white-label đều đạt WCAG 2.1 AA mà không cần duy trì bộ màu thủ công cho từng trung tâm.

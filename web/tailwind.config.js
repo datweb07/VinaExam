@@ -21,6 +21,7 @@ export default {
         'surface-hover': 'var(--surface-hover)',
         border: 'var(--border)',
         'border-subtle': 'var(--border-subtle)',
+        'border-strong': 'var(--border-strong)',
         fg: 'var(--text)',
         'fg-secondary': 'var(--text-secondary)',
         'fg-disabled': 'var(--text-disabled)',
@@ -28,6 +29,14 @@ export default {
           DEFAULT: 'var(--primary)',
           hover: 'var(--primary-hover)',
           fg: 'var(--primary-fg)',
+        },
+        accent: {
+          DEFAULT: 'var(--accent)',
+          hover: 'var(--accent-hover)',
+          bg: 'var(--accent-bg)',
+          solid: 'var(--accent-solid)',
+          'solid-hover': 'var(--accent-solid-hover)',
+          'solid-fg': 'var(--accent-solid-fg)',
         },
         success: {
           DEFAULT: 'var(--success)',

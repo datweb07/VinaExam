@@ -16,7 +16,7 @@ const LazyInteractiveMap = lazy(() =>
           <mod.MapControls position="bottom-right" showZoom showFullscreen />
           <mod.MapMarker longitude={officeLocation.lng} latitude={officeLocation.lat}>
             <mod.MarkerContent>
-              <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-bg bg-primary text-primary-fg shadow-md">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-bg bg-accent-solid text-accent-solid-fg shadow-md">
                 <MapPin className="h-4 w-4" aria-hidden="true" />
               </span>
               <mod.MarkerLabel position="top">VinaExam</mod.MarkerLabel>
@@ -29,7 +29,7 @@ const LazyInteractiveMap = lazy(() =>
                   href={directionsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-medium text-info hover:underline pt-1"
+                  className="inline-flex items-center gap-1 font-medium text-accent hover:text-accent-hover hover:underline pt-1"
                 >
                   {isEn ? 'Get Directions' : 'Chỉ đường trên Google Maps'}
                   <ExternalLink className="h-3 w-3" />
@@ -89,7 +89,7 @@ export function OfficeMap({ isEn }: { isEn: boolean }) {
             href={directionsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-ds-xs font-medium text-info hover:underline"
+            className="inline-flex items-center gap-1.5 text-ds-xs font-medium text-accent hover:text-accent-hover hover:underline"
           >
             {isEn ? 'Open in Google Maps' : 'Mở chỉ đường trên Google Maps'}
             <ExternalLink className="h-3.5 w-3.5" />

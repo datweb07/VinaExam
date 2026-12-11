@@ -4,7 +4,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#FDFBFD" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0A070A" media="(prefers-color-scheme: dark)" />
   <title>VinaExam - Nền tảng Thi Trực Tuyến &amp; Quản lý Trung tâm Đa Tenant</title>
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('vinaexam_theme');
+        var isDark = pref === 'dark' || (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (isDark) document.documentElement.classList.add('dark');
+      } catch (e) {}
+    })();
+  </script>
   <meta name="description"
     content="VinaExam là nền tảng B2B SaaS đa trung tâm tích hợp Thi trực tuyến chống gian lận, Mini LMS, Sổ điểm Gradebook và Sổ cái học phí VietQR/SePay." />
   <meta property="og:type" content="website" />

@@ -86,7 +86,7 @@ internal sealed partial class UpdateTenantBrandingCommandValidator : AbstractVal
         RuleFor(x => x.FromName).MaximumLength(120);
         When(x => !string.IsNullOrWhiteSpace(x.AccentColor), () =>
             RuleFor(x => x.AccentColor!).Must(c => HexColorRegex().IsMatch(c.Trim()))
-                .WithMessage("AccentColor must be a 6-digit hex color like #1a73e8."));
+                .WithMessage("AccentColor must be a 6-digit hex color like #134BCE."));
     }
 }
 

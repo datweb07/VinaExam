@@ -4,7 +4,12 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, Card, Input, Select, Tabs, useToast } from '../components/ui';
 import { api, extractErrorMessage } from '../lib/api';
-import { applyTenantAccentColor, evaluateAccentContrast } from '../lib/tenantBranding';
+import {
+  DEFAULT_ACCENT_HEX,
+  applyTenantAccentColor,
+  deriveTenantAccentVariants,
+  evaluateAccentContrast,
+} from '../lib/tenantBranding';
 
 interface TenantSettings {
   id: string;
@@ -32,7 +37,7 @@ export function AdminTenantSettingsPage() {
 
   const [name, setName] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
-  const [accentColor, setAccentColor] = useState('#1a73e8');
+  const [accentColor, setAccentColor] = useState(DEFAULT_ACCENT_HEX);
   const [timezone, setTimezone] = useState('Asia/Ho_Chi_Minh');
   const [defaultLocale, setDefaultLocale] = useState('vi');
   const [contactEmail, setContactEmail] = useState('');
@@ -55,7 +60,7 @@ export function AdminTenantSettingsPage() {
     if (!s) return;
     setName(s.name);
     setLogoUrl(s.logoUrl ?? '');
-    setAccentColor(s.accentColor || '#1a73e8');
+    setAccentColor(s.accentColor || DEFAULT_ACCENT_HEX);
     setTimezone(s.timezone);
     setDefaultLocale(s.defaultLocale);
     setContactEmail(s.contactEmail ?? '');
@@ -68,6 +73,7 @@ export function AdminTenantSettingsPage() {
   }, [settingsQuery.data]);
 
   const contrast = evaluateAccentContrast(accentColor);
+  const derivedVariants = deriveTenantAccentVariants(accentColor);
 
   const brandingMutation = useMutation({
     mutationFn: async () =>
@@ -149,29 +155,76 @@ export function AdminTenantSettingsPage() {
           <div className="flex items-center gap-3">
             <input
               type="color"
-              value={contrast.validHex ? accentColor : '#1a73e8'}
+              value={contrast.validHex ? accentColor : DEFAULT_ACCENT_HEX}
               onChange={(e) => setAccentColor(e.target.value)}
-              className="h-10 w-12 cursor-pointer rounded-control border border-border bg-bg p-1"
+              className="h-10 w-12 cursor-pointer rounded-control border border-border-strong bg-bg p-1"
             />
-            <Input value={accentColor} onChange={(e) => setAccentColor(e.target.value)} placeholder="#1a73e8" />
+            <Input value={accentColor} onChange={(e) => setAccentColor(e.target.value)} placeholder={DEFAULT_ACCENT_HEX} />
           </div>
-          {contrast.validHex && (
-            <div className="flex flex-wrap items-center gap-2 text-ds-xs">
-              <Badge tone={contrast.passesLightAA ? 'success' : 'warning'}>
-                {contrast.passesLightAA ? <CheckCircle2 className="h-3 w-3 mr-1 inline" /> : <AlertTriangle className="h-3 w-3 mr-1 inline" />}
-                Light AA: {contrast.onLightBg}:1
-              </Badge>
-              <Badge tone={contrast.passesDarkAA ? 'success' : 'warning'}>
-                {contrast.passesDarkAA ? <CheckCircle2 className="h-3 w-3 mr-1 inline" /> : <AlertTriangle className="h-3 w-3 mr-1 inline" />}
-                Dark AA: {contrast.onDarkBg}:1
-              </Badge>
-              {(!contrast.passesLightAA || !contrast.passesDarkAA) && (
-                <span className="text-warning">
-                  {isEn
-                    ? 'Contrast below WCAG AA (4.5:1) on one of the themes; consider a mid-tone color.'
-                    : 'Độ tương phản thấp hơn chuẩn WCAG AA (4.5:1) ở 1 trong 2 giao diện sáng/tối.'}
-                </span>
-              )}
+          {contrast.validHex && derivedVariants && (
+            <div className="space-y-3 pt-1">
+              <div className="flex flex-wrap items-center gap-2 text-ds-xs">
+                <Badge tone={contrast.passesLightAA ? 'success' : 'warning'}>
+                  {contrast.passesLightAA ? <CheckCircle2 className="h-3 w-3 mr-1 inline" /> : <AlertTriangle className="h-3 w-3 mr-1 inline" />}
+                  {isEn ? 'Raw Light' : 'Gốc (Sáng)'}: {contrast.onLightBg}:1
+                </Badge>
+                <Badge tone={contrast.passesDarkAA ? 'success' : 'warning'}>
+                  {contrast.passesDarkAA ? <CheckCircle2 className="h-3 w-3 mr-1 inline" /> : <AlertTriangle className="h-3 w-3 mr-1 inline" />}
+                  {isEn ? 'Raw Dark' : 'Gốc (Tối)'}: {contrast.onDarkBg}:1
+                </Badge>
+                {(derivedVariants.lightAdjusted || derivedVariants.darkAdjusted) && (
+                  <span className="text-fg-secondary">
+                    {isEn
+                      ? 'Auto-adjusted text variants below to guarantee WCAG AA (≥ 4.5:1) in both modes.'
+                      : 'Hệ thống tự sinh 2 biến thể chữ sáng/tối đạt chuẩn WCAG AA (≥ 4.5:1) ở cả hai chế độ.'}
+                  </span>
+                )}
+              </div>
+
+              {/* Dual-mode live preview (Light #FDFBFD vs Dark #0A070A) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div
+                  className="rounded-control border border-border p-3 space-y-2"
+                  style={{ backgroundColor: '#FDFBFD', color: '#0A070A' }}
+                >
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold">{isEn ? 'Light Mode' : 'Chế độ Sáng'}</span>
+                    <span className="font-mono">{derivedVariants.lightAccent} ({derivedVariants.lightContrast}:1)</span>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      className="inline-flex items-center rounded-pill px-3 py-1 text-ds-xs font-medium"
+                      style={{ backgroundColor: derivedVariants.solidBg, color: derivedVariants.solidFg }}
+                    >
+                      {isEn ? 'Primary CTA' : 'Nút CTA'} ({derivedVariants.solidContrast}:1)
+                    </span>
+                    <span className="text-ds-xs font-medium underline" style={{ color: derivedVariants.lightAccent }}>
+                      {isEn ? 'Sample link' : 'Liên kết mẫu'}
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  className="rounded-control border border-border p-3 space-y-2"
+                  style={{ backgroundColor: '#0A070A', color: '#F2EFF3' }}
+                >
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold">{isEn ? 'Dark Mode' : 'Chế độ Tối'}</span>
+                    <span className="font-mono">{derivedVariants.darkAccent} ({derivedVariants.darkContrast}:1)</span>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      className="inline-flex items-center rounded-pill px-3 py-1 text-ds-xs font-medium"
+                      style={{ backgroundColor: derivedVariants.solidBg, color: derivedVariants.solidFg }}
+                    >
+                      {isEn ? 'Primary CTA' : 'Nút CTA'} ({derivedVariants.solidContrast}:1)
+                    </span>
+                    <span className="text-ds-xs font-medium underline" style={{ color: derivedVariants.darkAccent }}>
+                      {isEn ? 'Sample link' : 'Liên kết mẫu'}
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
         </div>

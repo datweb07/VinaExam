@@ -1,6 +1,7 @@
-import { CheckCircle2, Info, MoreVertical, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Info, MoreVertical, Plus, Sparkles, Trash2, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getContrastRatio } from '../lib/tenantBranding';
 import {
   Avatar,
   Badge,
@@ -85,24 +86,72 @@ export function DesignSystemPage() {
         <p className="mt-1 text-ds-sm text-fg-secondary">{t('designSystem.subtitle')}</p>
       </div>
 
-      {/* Tokens */}
+      {/* Tokens + Dual-Mode Swatches */}
       <Card>
-        <CardHeader title={t('designSystem.tokens')} />
+        <CardHeader title={t('designSystem.tokens')} description="Brand palette: Ink #0A070A · Ivory #FDFBFD · Royal #134BCE (Dark Royal #6B97F7)" />
         <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
           {[
             ['--bg', 'bg-bg'],
             ['--surface', 'bg-surface'],
+            ['--border-strong', 'bg-border-strong'],
             ['--primary', 'bg-primary'],
+            ['--accent', 'bg-accent'],
+            ['--accent-solid', 'bg-accent-solid'],
+            ['--accent-bg', 'bg-accent-bg'],
             ['--success', 'bg-success'],
             ['--warning', 'bg-warning'],
             ['--danger', 'bg-danger'],
-            ['--info', 'bg-info'],
           ].map(([name, bg]) => (
             <div key={name} className="rounded-control border border-border p-2.5 space-y-2">
               <div className={`h-10 rounded ${bg} border border-border-subtle`} />
               <div className="text-ds-xs font-mono text-fg-secondary">{name}</div>
             </div>
           ))}
+        </div>
+
+        {/* Live WCAG Contrast Audit Table */}
+        <div className="mt-6 overflow-x-auto">
+          <table className="w-full text-left text-ds-xs border-collapse">
+            <thead>
+              <tr className="border-b border-border text-fg-secondary">
+                <th className="py-2 pr-3 font-medium">Token Pair</th>
+                <th className="py-2 px-3 font-medium">Threshold</th>
+                <th className="py-2 px-3 font-medium">Light (#FDFBFD)</th>
+                <th className="py-2 pl-3 font-medium">Dark (#0A070A)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border-subtle font-mono">
+              {[
+                ['text / bg', 4.5, '#0A070A', '#FDFBFD', '#F2EFF3', '#0A070A'],
+                ['text-secondary / bg', 4.5, '#5B5560', '#FDFBFD', '#A39DA8', '#0A070A'],
+                ['text-secondary / surface', 4.5, '#5B5560', '#F5F3F6', '#A39DA8', '#141115'],
+                ['accent / bg', 4.5, '#134BCE', '#FDFBFD', '#6B97F7', '#0A070A'],
+                ['accent / surface', 4.5, '#134BCE', '#F5F3F6', '#6B97F7', '#141115'],
+                ['accent-solid-fg / accent-solid', 4.5, '#FFFFFF', '#134BCE', '#FFFFFF', '#134BCE'],
+                ['primary-fg / primary', 4.5, '#FDFBFD', '#0A070A', '#0A070A', '#F2EFF3'],
+                ['success / bg', 4.5, '#137333', '#FDFBFD', '#81C995', '#0A070A'],
+                ['warning / bg', 4.5, '#B45309', '#FDFBFD', '#FDD663', '#0A070A'],
+                ['danger / bg', 4.5, '#C5221F', '#FDFBFD', '#F28B82', '#0A070A'],
+                ['danger-fg / danger', 4.5, '#FFFFFF', '#C5221F', '#0A070A', '#F28B82'],
+                ['border-strong / bg (UI)', 3.0, '#8A8490', '#FDFBFD', '#7A7380', '#0A070A'],
+              ].map(([label, min, lFg, lBg, dFg, dBg]) => {
+                const lRatio = Math.round(getContrastRatio(lFg as string, lBg as string) * 100) / 100;
+                const dRatio = Math.round(getContrastRatio(dFg as string, dBg as string) * 100) / 100;
+                return (
+                  <tr key={label as string}>
+                    <td className="py-2 pr-3 font-sans text-fg">{label as string}</td>
+                    <td className="py-2 px-3 text-fg-secondary">≥ {min as number}:1</td>
+                    <td className="py-2 px-3">
+                      <Badge tone={lRatio >= (min as number) ? 'success' : 'danger'}>{lRatio}:1</Badge>
+                    </td>
+                    <td className="py-2 pl-3">
+                      <Badge tone={dRatio >= (min as number) ? 'success' : 'danger'}>{dRatio}:1</Badge>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </Card>
 
@@ -111,6 +160,7 @@ export function DesignSystemPage() {
         <CardHeader title={t('designSystem.buttons')} />
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button variant="primary" leftIcon={<Plus className="h-4 w-4" />}>Primary</Button>
+          <Button variant="accent" leftIcon={<Sparkles className="h-4 w-4" />}>Accent CTA</Button>
           <Button variant="secondary">Secondary</Button>
           <Button variant="text">Text button</Button>
           <Button variant="danger" leftIcon={<Trash2 className="h-4 w-4" />}>Danger</Button>
@@ -165,6 +215,7 @@ export function DesignSystemPage() {
         <div className="mt-4 space-y-5">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="neutral">Neutral</Badge>
+            <Badge tone="accent" icon={<Sparkles className="h-3 w-3" />}>Accent</Badge>
             <Badge tone="success" icon={<CheckCircle2 className="h-3 w-3" />}>Success</Badge>
             <Badge tone="warning" icon={<TriangleAlert className="h-3 w-3" />}>Warning</Badge>
             <Badge tone="danger">Danger</Badge>

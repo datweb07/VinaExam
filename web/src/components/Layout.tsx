@@ -253,7 +253,7 @@ export function Layout() {
                   'flex items-center gap-3 rounded-pill px-3 py-2 text-ds-sm font-medium transition-colors',
                   compact && 'justify-center px-2',
                   isActive
-                    ? 'bg-primary text-primary-fg'
+                    ? 'bg-accent-bg text-accent font-semibold'
                     : 'text-fg-secondary hover:bg-surface-hover hover:text-fg'
                 )
               }
@@ -321,7 +321,7 @@ export function Layout() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('common.globalSearch')}
                 aria-label={t('common.globalSearch')}
-                className="h-9 w-full rounded-pill border border-border bg-surface pl-9 pr-4 text-ds-sm text-fg placeholder:text-fg-disabled transition-colors focus:border-info focus:bg-bg focus:outline-none"
+                className="h-9 w-full rounded-pill border border-border bg-surface pl-9 pr-4 text-ds-sm text-fg placeholder:text-fg-disabled transition-colors focus:border-accent focus:bg-bg focus:outline-none"
               />
             </div>
           </form>
@@ -386,7 +386,7 @@ export function Layout() {
                     <button
                       type="button"
                       onClick={() => markAllReadMutation.mutate()}
-                      className="inline-flex items-center gap-1 text-ds-xs font-medium text-info hover:underline"
+                      className="inline-flex items-center gap-1 text-ds-xs font-medium text-accent hover:text-accent-hover hover:underline"
                     >
                       <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
                       {t('notifications.markAllRead')}
@@ -534,7 +534,7 @@ export function Layout() {
                   </div>
                   <Link
                     to={to('/admin/billing')}
-                    className="inline-flex shrink-0 items-center rounded-pill bg-primary px-3 py-1 text-ds-xs font-medium text-primary-fg hover:opacity-90 transition-opacity"
+                    className="inline-flex shrink-0 items-center rounded-pill bg-accent-solid px-3 py-1 text-ds-xs font-medium text-accent-solid-fg hover:bg-accent-solid-hover transition-colors"
                   >
                     {locale === 'en' ? 'Upgrade plan' : 'Nâng cấp gói'}
                   </Link>

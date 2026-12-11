@@ -2,10 +2,11 @@ import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 
-export type BadgeTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
+export type BadgeTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'info';
 
 const toneClasses: Record<BadgeTone, string> = {
   neutral: 'bg-surface text-fg-secondary border-border',
+  accent: 'bg-accent-bg text-accent border-transparent',
   success: 'bg-success-bg text-success border-transparent',
   warning: 'bg-warning-bg text-warning border-transparent',
   danger: 'bg-danger-bg text-danger border-transparent',
@@ -55,7 +56,7 @@ export function Chip({
       className={cn(
         'inline-flex items-center gap-1.5 rounded-pill border px-3 py-1 text-ds-xs font-medium transition-colors',
         selected
-          ? 'bg-primary text-primary-fg border-primary'
+          ? 'bg-accent-bg text-accent border-accent'
           : 'bg-bg text-fg border-border hover:bg-surface-hover',
         onClick && 'cursor-pointer',
         className
@@ -83,7 +84,7 @@ export function Chip({
             onRemove();
           }}
           aria-label={`Remove ${label}`}
-          className="rounded-full p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
+          className="rounded-full p-0.5 hover:bg-surface-hover transition-colors"
         >
           <X className="h-3 w-3" aria-hidden="true" />
         </button>

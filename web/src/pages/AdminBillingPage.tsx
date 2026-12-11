@@ -243,6 +243,7 @@ export function AdminBillingPage() {
           </div>
 
           <div className="grid gap-6 md:grid-cols-[220px_1fr] items-start">
+            {/* Intentional pure-white quiet zone so banking apps can scan VietQR reliably in dark mode. */}
             <div className="rounded-card border border-border bg-white p-3 flex items-center justify-center">
               <img
                 src={activeInvoice.qrImageUrl}

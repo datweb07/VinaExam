@@ -259,7 +259,7 @@ public static class TenantEmailTemplates
                 th, td { text-align: left; padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
                 th { color: #6b7280; font-weight: 500; width: 42%; }
                 .actions { margin-top: 24px; text-align: right; }
-                .btn { background: #1a73e8; color: #fff; border: none; border-radius: 999px; padding: 10px 20px; font-size: 14px; cursor: pointer; }
+                .btn { background: #134BCE; color: #FFFFFF; border: none; border-radius: 999px; padding: 10px 20px; font-size: 14px; cursor: pointer; }
                 @media print { body { background: #fff; padding: 0; } .sheet { border: none; padding: 0; } .actions { display: none; } }
               </style>
             </head>
@@ -292,13 +292,13 @@ public static class TenantEmailTemplates
     }
 
     private static string WrapPlatformLayout(string brand, string innerHtml) =>
-        $"<div style=\"font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#202124;\"><h2 style=\"margin:0 0 12px;\">{WebUtility.HtmlEncode(brand)}</h2>{innerHtml}<hr style=\"border:none;border-top:1px solid #e0e0e0;margin:20px 0;\" /><p style=\"font-size:12px;color:#5f6368;\">{WebUtility.HtmlEncode(brand)}</p></div>";
+        $"<div style=\"font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A070A;\"><h2 style=\"margin:0 0 12px;color:#134BCE;\">{WebUtility.HtmlEncode(brand)}</h2>{innerHtml}<hr style=\"border:none;border-top:1px solid #DAD6DC;margin:20px 0;\" /><p style=\"font-size:12px;color:#5B5560;\">{WebUtility.HtmlEncode(brand)}</p></div>";
 
     private static string WrapLayout(Tenant tenant, string innerHtml)
     {
         var logoHtml = string.IsNullOrWhiteSpace(tenant.LogoUrl)
             ? string.Empty
             : $"<img src=\"{WebUtility.HtmlEncode(tenant.LogoUrl)}\" alt=\"{WebUtility.HtmlEncode(tenant.Name)}\" style=\"max-height:40px;margin-bottom:12px;\" />";
-        return $"<div style=\"font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#202124;\">{logoHtml}<h2 style=\"margin:0 0 12px;\">{WebUtility.HtmlEncode(tenant.Name)}</h2>{innerHtml}<hr style=\"border:none;border-top:1px solid #e0e0e0;margin:20px 0;\" /><p style=\"font-size:12px;color:#5f6368;\">{WebUtility.HtmlEncode(tenant.Name)}</p></div>";
+        return $"<div style=\"font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A070A;\">{logoHtml}<h2 style=\"margin:0 0 12px;color:#134BCE;\">{WebUtility.HtmlEncode(tenant.Name)}</h2>{innerHtml}<hr style=\"border:none;border-top:1px solid #DAD6DC;margin:20px 0;\" /><p style=\"font-size:12px;color:#5B5560;\">{WebUtility.HtmlEncode(tenant.Name)}</p></div>";
     }
 }
