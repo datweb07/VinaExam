@@ -3,7 +3,7 @@ using VinaExam.Domain.Common;
 namespace VinaExam.Domain.Users;
 
 /// <summary>
-/// Application user. Passwords are stored as PBKDF2 hashes produced by ASP.NET Core's PasswordHasher;
+/// Application user. Optional passwords are stored as PBKDF2 hashes produced by ASP.NET Core's PasswordHasher;
 /// raw passwords never enter the domain model.
 /// </summary>
 public sealed class User : Entity, IOptionalTenantEntity, IAuditableEntity, ISoftDeletable, IAuditLogged
@@ -26,7 +26,7 @@ public sealed class User : Entity, IOptionalTenantEntity, IAuditableEntity, ISof
     public string? AvatarUrl { get; private set; }
 
     [AuditMasked]
-    public string PasswordHash { get; private set; } = string.Empty;
+    public string? PasswordHash { get; private set; }
 
     public UserRole Role { get; private set; }
 
@@ -169,6 +169,8 @@ public sealed class User : Entity, IOptionalTenantEntity, IAuditableEntity, ISof
         ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
         PasswordHash = passwordHash;
     }
+
+    public void SetRole(UserRole role) => Role = role;
 
     public bool IsLockedOut(DateTimeOffset now) =>
         LockoutEndAt.HasValue && LockoutEndAt.Value > now;

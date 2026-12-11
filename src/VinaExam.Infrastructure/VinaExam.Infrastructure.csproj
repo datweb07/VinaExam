@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Google.Apis.Auth" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 

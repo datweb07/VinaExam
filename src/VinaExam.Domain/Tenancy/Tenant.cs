@@ -81,6 +81,8 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
     // Self-registration settings (configured per tenant, expanded in Phase 17c).
     public bool AllowSelfRegistration { get; private set; }
 
+    public bool AllowGoogleLogin { get; private set; } = true;
+
     public bool RequireApproval { get; private set; } = true;
 
     public string AllowedSelfRegRoles { get; private set; } = "Student";
@@ -220,6 +222,8 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
         AllowedSelfRegRoles = string.IsNullOrWhiteSpace(allowedSelfRegRoles) ? "Student" : allowedSelfRegRoles.Trim();
         AllowedEmailDomains = string.IsNullOrWhiteSpace(allowedEmailDomains) ? null : allowedEmailDomains.Trim();
     }
+
+    public void SetGoogleLoginEnabled(bool enabled) => AllowGoogleLogin = enabled;
 
     public void UpdateLimits(int maxUsers, long maxStorageBytes)
     {

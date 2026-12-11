@@ -28,7 +28,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.Property(u => u.PasswordHash)
             .HasMaxLength(512)
-            .IsRequired();
+            .IsRequired(false);
 
         builder.Property(u => u.Role)
             .HasConversion<string>()

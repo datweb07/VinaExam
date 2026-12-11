@@ -27,6 +27,7 @@ internal sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         builder.Property(t => t.ContactPhone).HasMaxLength(32);
         builder.Property(t => t.FromName).HasMaxLength(120);
         builder.Property(t => t.AllowedSelfRegRoles).HasMaxLength(120).IsRequired();
+        builder.Property(t => t.AllowGoogleLogin).HasDefaultValue(true).IsRequired();
         builder.Property(t => t.AllowedEmailDomains).HasMaxLength(500);
         builder.Property(t => t.VietQrBankCode).HasMaxLength(32);
         builder.Property(t => t.VietQrAccountNumber).HasMaxLength(64);

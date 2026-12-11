@@ -50,6 +50,10 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<User> Users => Set<User>();
 
+    public DbSet<UserExternalLogin> UserExternalLogins => Set<UserExternalLogin>();
+
+    public DbSet<GoogleLoginNonce> GoogleLoginNonces => Set<GoogleLoginNonce>();
+
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();

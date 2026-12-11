@@ -22,5 +22,12 @@ public static class ErrorCodes
     public const string ExamLateEntryClosed = "EXAM_LATE_ENTRY_CLOSED";
     public const string ExamRetakeCooldown = "EXAM_RETAKE_COOLDOWN";
     public const string TwoFactorRequired = "TWO_FACTOR_REQUIRED";
+    public const string GoogleDisabled = "auth.google_disabled";
+    public const string GoogleAdminNotAllowed = "auth.google_admin_not_allowed";
+    public const string GoogleEmailUnverified = "auth.google_email_unverified";
+    public const string GoogleNotProvisioned = "auth.google_not_provisioned";
+    public const string GoogleAlreadyLinked = "auth.google_already_linked";
+    public const string GoogleInvalidToken = "auth.google_invalid_token";
+    public const string PasswordNotSet = "auth.password_not_set";
     public const string InternalServerError = "INTERNAL_SERVER_ERROR";
 }
