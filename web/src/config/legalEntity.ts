@@ -30,9 +30,16 @@ export const legalEntity: LegalEntityConfig = {
   supportHours: import.meta.env.VITE_LEGAL_ENTITY_SUPPORT_HOURS || '08:00 - 18:00 (GMT+7, T2-T7)',
 };
 
+function parseCoord(raw: string | undefined, fallback: number, min: number, max: number): number {
+  if (!raw) return fallback;
+  const cleaned = raw.trim().replace(/,+$/, '');
+  const n = Number(cleaned);
+  return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
+}
+
 export const officeLocation: OfficeLocationConfig = {
-  lat: Number(import.meta.env.VITE_OFFICE_LAT) || 10.776889,
-  lng: Number(import.meta.env.VITE_OFFICE_LNG) || 106.700806,
+  lat: parseCoord(import.meta.env.VITE_OFFICE_LAT, 10.776889, -90, 90),
+  lng: parseCoord(import.meta.env.VITE_OFFICE_LNG, 106.700806, -180, 180),
   address: import.meta.env.VITE_OFFICE_ADDRESS || legalEntity.address,
 };
 

@@ -57,6 +57,7 @@ export function Map({
 }: MapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const isLoadedRef = useRef(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() => theme ?? detectDocumentTheme());
 
@@ -77,11 +78,14 @@ export function Map({
     return styles?.light ?? CARTO_LIGHT_STYLE;
   }, [resolvedTheme, styles]);
 
+  const appliedStyleRef = useRef<string | maplibregl.StyleSpecification | null>(null);
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     try {
+      appliedStyleRef.current = mapStyle;
       const instance = new maplibregl.Map({
         container,
         style: mapStyle,
@@ -91,13 +95,25 @@ export function Map({
         ...options,
       });
       mapRef.current = instance;
-      instance.on('load', () => setIsLoaded(true));
-      instance.on('error', () => onError?.());
+      instance.on('load', () => {
+        isLoadedRef.current = true;
+        setIsLoaded(true);
+      });
+      instance.on('error', (evt) => {
+        const err = evt?.error as { name?: string; status?: number } | undefined;
+        // Ignore aborted requests (e.g. theme switch) and non-fatal single-tile warnings once loaded.
+        if (err?.name === 'AbortError' || isLoadedRef.current) {
+          return;
+        }
+        onError?.();
+      });
 
       return () => {
+        isLoadedRef.current = false;
         setIsLoaded(false);
         instance.remove();
         mapRef.current = null;
+        appliedStyleRef.current = null;
       };
     } catch {
       onError?.();
@@ -108,7 +124,8 @@ export function Map({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || appliedStyleRef.current === mapStyle) return;
+    appliedStyleRef.current = mapStyle;
     map.setStyle(mapStyle);
   }, [mapStyle]);
 
