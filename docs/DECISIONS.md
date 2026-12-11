@@ -37,6 +37,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 030 | Sinh Phiếu điểm / Chứng chỉ PDF bằng QuestPDF sau Interface `IPdfDocumentGenerator` | 22 |
 | 031 | Khóa Phân tán PostgreSQL Advisory Locks cho Multi-Instance Workers & Ẩn danh PII Bảo toàn Sổ cái | 25 |
 | 032 | Hệ màu Thương hiệu Royal (`--accent` vs `--accent-solid`), Dark-Mode Royal Sáng hơn & Tenant Dual-Variant WCAG | 26 |
+| 033 | Google GIS ID Token, tenant-scoped `sub`, nonce một lần & loại trừ tài khoản quản trị | 27 |
 
 ---
 
@@ -337,3 +338,12 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Cổng kiểm chứng tự động:** thêm `web/src/lib/contrast.test.ts` (chạy trong CI cùng Vitest) đọc trực tiếp `index.css` và fail build nếu bất kỳ cặp màu nào dưới ngưỡng WCAG AA.
 
 **Đánh đổi.** Số lượng CSS custom property tăng thêm 7 token và trang cài đặt thương hiệu hiển thị 2 khung xem trước sáng/tối. Đổi lại, 100% giao diện mặc định lẫn white-label đều đạt WCAG 2.1 AA mà không cần duy trì bộ màu thủ công cho từng trung tâm.
+## ADR-033: Đăng nhập Google bằng GIS ID Token, nonce một lần và liên kết tenant-scoped
+
+**Bối cảnh.** VinaExam cần đăng nhập Google cho Student/Teacher/Parent trong hệ thống shared-database đa tenant mà vẫn giữ mật khẩu cho Admin/SuperAdmin.
+
+**Quyết định.** Dùng Google Identity Services để nhận ID token trực tiếp và `Google.Apis.Auth` để kiểm tra chữ ký, issuer, audience, hạn token; chỉ dùng `email_verified=true`. Không dùng OAuth authorization-code flow phía server vì ứng dụng chỉ cần danh tính, không cần Google API access token hay refresh token. Mỗi flow lấy nonce ngẫu nhiên, lưu hash trong bảng tenant-scoped, TTL 5 phút và tiêu thụ bằng cập nhật có điều kiện một lần. Dùng `(TenantId, Google, sub)` làm khóa liên kết vì `sub` ổn định theo ứng dụng Google còn email có thể đổi; mỗi tenant có user/link độc lập.
+
+Liên kết tự động với user cùng email đã xác minh giúp họ dùng tài khoản đã được trung tâm cấp, nhưng có rủi ro account-linking takeover nếu email provider không bảo đảm xác minh hoặc hệ thống dùng email do client gửi. Vì vậy backend chỉ tin claim từ ID token đã xác thực, yêu cầu `email_verified`, chặn user deleted/inactive/admin, và kiểm tra lại role mỗi lần login. Admin/SuperAdmin bị loại trừ để giữ đường quản trị bằng mật khẩu; khi role được nâng lên admin, interceptor gỡ liên kết Google và ghi audit. Không lưu ảnh Google để tránh lưu thêm dữ liệu nhạy cảm/không cần thiết.
+
+**Đánh đổi.** GIS + ID token giảm phạm vi OAuth và secret vận hành, đổi lại cần cấu hình Client ID ở cả frontend/backend và xác minh thật sau khi triển khai. Nonce cần thêm bảng để dùng an toàn khi có nhiều API instances. Nếu cấu hình nonce hoặc Google bị tắt, login fail-closed.

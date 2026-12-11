@@ -30,7 +30,7 @@ Google Identity Services gửi ID token tới backend; backend xác minh chữ k
 ## Quyết định cần chốt trước phần triển khai phụ thuộc
 
 1. **Nonce chống replay:** mặc định đề xuất dùng nonce một lần do server phát hành, TTL ngắn, gắn với tenant và lưu/kiểm tra server-side. Nếu hạ tầng hiện tại không có nơi tiêu thụ nonce an toàn, cần ADR nêu rõ giới hạn và biện pháp thay thế trước khi bỏ.
-2. **Teacher tự đăng ký bằng Google:** mặc định đề xuất chỉ cho phép khi tenant có `Teacher` trong `AllowedSelfRegRoles` (tenant quyết định; mặc định hiện tại chỉ Student), đồng thời vẫn áp dụng approval. Nếu không cho tự tạo, Teacher chỉ đăng nhập qua tài khoản/lời mời do trung tâm cấp.
+2. **Teacher tự đăng ký bằng Google:** đã chốt cho phép khi tenant có `Teacher` trong `AllowedSelfRegRoles` (tenant quyết định; mặc định hiện tại chỉ Student), đồng thời vẫn áp dụng approval.
 
 ## Luồng phiên và bảo mật
 

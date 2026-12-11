@@ -19,6 +19,30 @@ flowchart LR
     Infra --> Ext["External Adapters<br/>(Local/Cloudinary, VietQR/SePay,<br/>Mailpit/SMTP, OpenRouter/Groq/Gemini)"]
 ```
 
+### Google login theo tenant
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Web as React Login/Profile
+    participant API as AuthController
+    participant Google as Google Identity Services
+    participant Verify as Google.Apis.Auth verifier
+    participant DB as PostgreSQL
+    User->>Web: Chọn tenant và bắt đầu Google
+    Web->>API: POST /auth/google/nonce
+    API->>DB: Lưu hash nonce (tenant, hết hạn 5 phút)
+    API-->>Web: nonce
+    Web->>Google: GIS sign-in(client_id, nonce)
+    Google-->>Web: ID token
+    Web->>API: POST /auth/google(ID token, tenantSlug, role/terms)
+    API->>Verify: Verify signature, issuer, audience, expiry
+    Verify-->>API: sub, verified email, name, nonce
+    API->>DB: Consume nonce một lần; lookup user/link trong tenant
+    API->>DB: Check role/status, audit, refresh-token family
+    API-->>Web: AuthResponse
+```
+
 ---
 
 ## 2. Sơ đồ thực thể lõi (Core ERD — 48 `DbSet<T>` trong `AppDbContext`)

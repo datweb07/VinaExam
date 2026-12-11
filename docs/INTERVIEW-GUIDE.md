@@ -6,6 +6,16 @@
 
 ## 1. Multi-Tenancy & Cô lập Dữ liệu
 
+### Đăng nhập Google / OIDC
+
+**OIDC ID token là gì?** ID token là JWT do Google phát hành sau khi xác thực người dùng; nó mang các claim về danh tính. Backend phải kiểm tra chữ ký và hạn; `issuer` cho biết bên phát hành đáng tin cậy; `audience` phải đúng OAuth Client ID của ứng dụng để ngăn token phát hành cho app khác được dùng lại.
+
+**Vì sao liên kết bằng `sub`, không phải email?** Google `sub` là mã định danh ổn định của tài khoản trong ngữ cảnh ứng dụng, còn email có thể đổi. VinaExam giới hạn khóa `(TenantId, provider, sub)` để cùng Google account có hồ sơ độc lập ở từng trung tâm.
+
+**Account-linking attack là gì?** Kẻ tấn công có thể chiếm user hiện hữu nếu hệ thống tự gắn danh tính ngoài chỉ dựa trên email do client gửi hoặc email chưa xác minh. VinaExam chỉ dùng claim sau khi xác minh ID token, yêu cầu `email_verified=true`, dò email trong đúng tenant và từ chối Admin/SuperAdmin; nonce một lần chống phát lại token từ flow cũ.
+
+**Vì sao admin bị loại trừ?** Admin là đường khôi phục tenant, thanh toán và quản trị người dùng. Bắt họ dùng email/mật khẩu giữ nguyên ranh giới xác thực hiện tại; nếu Teacher được nâng lên Admin, interceptor gỡ liên kết Google và audit việc thu hồi.
+
 **Q1: VinaExam cô lập dữ liệu nhiều trung tâm (multi-tenant) như thế nào? Làm sao chắc chắn lập trình viên mới không quên lọc `TenantId`?**
 - **Cách làm:** Shared-database, shared-schema với cột `TenantId` trên mọi entity thuộc tenant (`ITenantEntity`), tự động áp dụng bằng EF Core **Global Query Filter** trong `AppDbContext` và tự động gán `TenantId` trong `TenantSaveChangesInterceptor`.
 - **Lưới an toàn (Guardrail):** `ArchitectureTests` dùng Reflection quét toàn bộ assembly `VinaExam.Domain` — nếu ai thêm entity mới mà không implement `ITenantEntity` (hoặc không nằm trong whitelist global entities như `Plan`, `Tenant`), CI lập tức fail. Ngoài ra còn có bộ `MultiTenantIsolationTests` kiểm tra chéo 2 tenant trên PostgreSQL thật qua Testcontainers.

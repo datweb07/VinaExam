@@ -2,6 +2,12 @@
 
 > **English Summary:** Evidence-backed resume bullets derived strictly from verified metrics, benchmarks, and automated tests in the VinaExam repository. Each bullet links directly to the concrete implementation and test artifacts so every claim can be defended confidently in technical interviews.
 
+## Giai đoạn 27 — Đăng nhập Google đa tenant
+
+- **Thiết kế đăng nhập OIDC ID token tenant-scoped cho 3 nhóm Student/Teacher/Parent** với Google GIS, xác minh audience/issuer/email_verified qua thư viện chính thức, nonce một lần TTL 5 phút, auto-link theo email đã xác minh và unique `(TenantId, provider, sub)`; Admin/SuperAdmin bị loại trừ và Google link tự thu hồi khi role được nâng lên Admin.
+- **Tách phát hành access/refresh session dùng chung giữa login mật khẩu và Google**, giữ refresh-token family, audit và trạng thái hiện hữu; hỗ trợ Google-only user với password nullable và đường đặt mật khẩu qua quên mật khẩu.
+- *Bằng chứng:* [`GoogleLogin.cs`](../src/VinaExam.Application/Features/Auth/GoogleLogin.cs), [`GoogleTokenVerifier.cs`](../src/VinaExam.Infrastructure/Auth/GoogleTokenVerifier.cs), [`UserExternalLogin.cs`](../src/VinaExam.Domain/Users/UserExternalLogin.cs), [`GoogleLoginDecisionTests.cs`](../tests/VinaExam.UnitTests/Application/Auth/GoogleLoginDecisionTests.cs), [`docs/GOOGLE-LOGIN-SETUP.md`](GOOGLE-LOGIN-SETUP.md).
+
 ---
 
 ## Giai đoạn 19 — Nền tảng Vận hành, Bảo mật & Quan sát (Operational Readiness)

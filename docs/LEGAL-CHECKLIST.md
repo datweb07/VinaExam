@@ -24,3 +24,9 @@
 ## 4. Rà soát Luật sư & Phát hành
 - [ ] Mời luật sư tại Việt Nam rà soát toàn bộ 5 văn bản (`/terms`, `/privacy`, `/billing-terms`, `/dpa`, `/cookies`) bản tiếng Việt & tiếng Anh.
 - [ ] Cập nhật `LEGAL_DOC_VERSION` & `LEGAL_EFFECTIVE_DATE` trong `web/src/config/legalEntity.ts` khi ban hành bản chính thức.
+# Google Sign-In consent screen
+
+- [ ] Privacy Policy và Terms công khai bằng vi/en, liên kết từ homepage và cấu hình OAuth consent screen.
+- [ ] Privacy nêu rõ email đã xác minh, tên, Google `sub`, mục đích xác thực/liên kết, không lưu ảnh/token, quyền unlink sau khi đặt mật khẩu và Admin không dùng Google.
+- [ ] Kiểm tra domain/branding, audience (External cho người dùng Google công chúng), trạng thái Testing/Production, test users và yêu cầu brand/app verification hiện hành trong Google Cloud Console.
+

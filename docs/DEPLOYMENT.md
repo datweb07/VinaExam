@@ -98,6 +98,7 @@ Host=aws-0-ap-southeast-1.pooler.supabase.com;Port=6543;Database=postgres;Userna
 | **Database** | **Supabase** hoặc **Neon** (PostgreSQL 16) | Miễn phí (500 MB) | Bật SSL, dùng cổng `6543` cho API và `5432` cho migration/backup. |
 | **Backend (.NET Docker)** | **Render** (Docker từ `src/VinaExam.Api/Dockerfile`) | Free / ~\$7/tháng | Ảnh `aspnet:8.0-jammy-chiseled-extra` non-root (`UID 1654`); đặt `ForwardedHeaders__TrustAllProxies=true`, `ForwardLimit=1`; health check trỏ `/health/live` hoặc `/health/ready`. |
 | **Frontend (React SPA)** | **Vercel** (`web/`) | Miễn phí | Đặt `VITE_API_BASE_URL=https://<api>.onrender.com/api/v1` và các biến `VITE_LEGAL_ENTITY_*`. Security headers + CSP + cache `/assets/*` đã cấu hình sẵn trong `web/vercel.json`. |
+| **Google login** | **Render + Vercel** | | Render: `Google__Enabled=true`, `Google__ClientId=<web client id>`; Vercel: `VITE_GOOGLE_CLIENT_ID=<same client id>`. Bật theo từng tenant trong Cài đặt. Xem [Google Login Setup](GOOGLE-LOGIN-SETUP.md). |
 | **Ảnh & Email** | **Cloudinary** + **Resend / Brevo** | Free tier | Bật qua env `Storage__Provider=Cloudinary`, `Email__Provider=Smtp`. |
 | **All-in-one VPS** | Docker Compose (`docker-compose.prod.yml`) | ~\$4–6/tháng | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env up -d` (đã chạy PostgreSQL 16 + API read-only hardened + Nginx có CSP/gzip). |
 

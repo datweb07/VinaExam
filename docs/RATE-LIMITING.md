@@ -94,6 +94,8 @@ Mọi endpoint mới thêm trong tương lai **bắt buộc** có `[EnableRateLi
 
 ## 4. Hợp Đồng Phản Hồi HTTP `429`, Logging & Metrics
 
+**Google login endpoints:** `POST /api/v1/auth/google/nonce` và `POST /api/v1/auth/google` dùng policy `auth` (cùng giới hạn với login mật khẩu); `GET /api/v1/auth/google/link`, `POST /api/v1/auth/google/link`, `DELETE /api/v1/auth/google` dùng `api-default`. Bộ reflection test tiếp tục yêu cầu policy trên từng action.
+
 Khi vượt giới hạn, API luôn trả về:
 - **HTTP Status:** `429 Too Many Requests`
 - **HTTP Header:** `Retry-After: <số giây nguyên >= 1>` (riêng `ConcurrencyLimiter` không tự sinh `MetadataName.RetryAfter` sẽ trả `HeavyExportRetryAfterSeconds`, mặc định `5` giây).
