@@ -1,6 +1,11 @@
 import * as maplibregl from 'maplibre-gl';
 import type { MapOptions, MarkerOptions, PopupOptions } from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
+
+// MapLibre GL v6 loads its worker as a separate ES module; point it to the Vite-bundled asset URL
+// so SPA rewrites on Vercel/Nginx do not return index.html (text/html) for the worker script.
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { Compass, Locate, Maximize2, Minus, Plus } from 'lucide-react';
 import {
   createContext,
