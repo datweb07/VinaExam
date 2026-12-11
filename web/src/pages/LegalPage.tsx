@@ -70,6 +70,7 @@ function getLegalDoc(docKey: LegalDocKey, isEn: boolean): LegalDocumentContent {
               title: '5. Intellectual Property, SLA & Limitation of Liability',
               paragraphs: [
                 'Organizations retain full ownership of their question banks, student data, and course materials. VinaExam retains all rights to the platform software, design system, and trademarks.',
+                'Students, teachers, and parents may sign in with Google only when their Center enables this option. Center Administrators and SuperAdmins must use email and password. Google provides a verified email address, display name, and stable subject identifier for authentication and tenant account linking. Users can unlink Google from Profile after setting a password.',
                 'Service is provided on a commercially reasonable availability basis without guaranteeing zero downtime. To the fullest extent permitted by Vietnamese law, total aggregate liability shall not exceed the subscription fees actually paid by the Organization in the preceding 3 months.',
               ],
             },
@@ -100,6 +101,7 @@ function getLegalDoc(docKey: LegalDocKey, isEn: boolean): LegalDocumentContent {
               title: '2. Tài khoản Trung tâm & Trách nhiệm',
               paragraphs: [
                 'Mỗi Trung tâm được cấp một không gian dữ liệu cô lập theo mã định danh (Tenant). Quản trị viên Trung tâm chịu trách nhiệm quản lý phân quyền, lời mời, duyệt đăng ký và tính hợp pháp của toàn bộ ngân hàng câu hỏi, tài liệu, danh sách học viên thuộc phạm vi Trung tâm.',
+                'Học sinh, giáo viên và phụ huynh có thể đăng nhập bằng Google nếu Trung tâm bật tính năng này. Quản trị viên Trung tâm và SuperAdmin phải dùng email và mật khẩu. Google cung cấp email đã xác minh, tên hiển thị và mã định danh ổn định để xác thực/liên kết tài khoản theo Trung tâm. Người dùng có thể hủy liên kết trong Hồ sơ sau khi đặt mật khẩu.',
                 'Nghiêm cấm mọi hành vi: cố tình truy cập dữ liệu chéo trung tâm (IDOR), tấn công hệ thống, spam email/webhook, phát tán nội dung vi phạm pháp luật hoặc bản quyền, vượt giới hạn gói trái phép.',
               ],
             },
@@ -155,6 +157,7 @@ function getLegalDoc(docKey: LegalDocKey, isEn: boolean): LegalDocumentContent {
               title: '2. Personal Data Collected & Purposes',
               paragraphs: [
                 'Account & Identity: full name, email address, phone number, role, hashed password (PBKDF2-HMAC-SHA512), avatar image.',
+                'Optional Google sign-in: the verified email address, display name, and stable Google subject identifier (sub). VinaExam uses these claims to authenticate and link one Google identity per user per Center. We do not fetch, store, or hotlink Google profile photos. Google is the identity provider; no Gmail, Drive, Calendar, or other Google API access is requested. ID tokens are validated by the backend and never stored in audit logs. Administrators cannot use or link Google.',
                 'Academic & Proctoring: exam answers, grades, attendance records, assignment submissions, and anti-cheat session telemetry (tab switches, IP/User-Agent logs for exam integrity).',
                 'Billing & Audit: tuition invoices, immutable payment ledger entries, bank transfer reconciliation references, and security audit logs.',
               ],
@@ -209,6 +212,7 @@ function getLegalDoc(docKey: LegalDocKey, isEn: boolean): LegalDocumentContent {
               title: '2. Loại dữ liệu thu thập & Mục đích xử lý',
               paragraphs: [
                 'Dữ liệu định danh & tài khoản: họ tên, email, số điện thoại, vai trò, mật khẩu dạng băm (PBKDF2-HMAC-SHA512), ảnh đại diện.',
+                'Đăng nhập Google (tùy chọn): email đã xác minh, tên hiển thị và mã định danh Google ổn định (sub). VinaExam dùng các claim này để xác thực và liên kết tối đa một danh tính Google cho mỗi người dùng tại mỗi Trung tâm. Chúng tôi không tải, lưu hay hotlink ảnh hồ sơ Google; không xin quyền Gmail, Drive, Calendar hay API Google khác. Backend xác minh ID token và không lưu token trong audit log. Quản trị viên không được đăng nhập/liên kết Google.',
                 'Dữ liệu học tập & khảo thí: bài làm, điểm số, điểm danh, bài tập, sự kiện chống gian lận trong phiên thi (chuyển tab, IP/User-Agent phục vụ đảm bảo công bằng kỳ thi).',
                 'Dữ liệu tài chính & kiểm toán: hóa đơn học phí, sổ cái thanh toán bất biến, mã đối soát ngân hàng và nhật ký kiểm toán bảo mật (AuditLog).',
               ],

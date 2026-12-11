@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, Bell, Camera, CheckCircle2, KeyRound, Mail, Save, Shield } from 'lucide-react';
+import { AlertCircle, Bell, Camera, CheckCircle2, KeyRound, Link2, Mail, Save, Shield, Unlink } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -20,8 +20,12 @@ import { api, extractErrorMessage, extractFieldErrors } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import type { AuthUser, NotificationPreferenceDto } from '../lib/types';
 
+declare global {
+  interface Window { google?: { accounts: { id: { initialize: (options: Record<string, unknown>) => void; renderButton: (element: HTMLElement, options: Record<string, unknown>) => void } } } }
+}
+
 export function ProfilePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { to } = useLocale();
   const { user, updateUser } = useAuth();
   const { toast } = useToast();
@@ -39,6 +43,55 @@ export function ProfilePage() {
   const [setupSecret, setSetupSecret] = useState<{ secretBase32: string; otpAuthUri: string } | null>(null);
   const [totpCode, setTotpCode] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [startGoogleLink, setStartGoogleLink] = useState(false);
+  const isEn = i18n.language === 'en';
+
+  const googleLinkQuery = useQuery({
+    queryKey: ['google-link-status'],
+    queryFn: async () => (await api.get<{ isLinked: boolean; emailAtLink?: string | null }>('/auth/google/link')).data,
+    enabled: user?.role !== 'Admin' && user?.role !== 'SuperAdmin',
+  });
+
+  useEffect(() => {
+    if (!startGoogleLink) return;
+    const target = document.getElementById('google-profile-link-button');
+    if (!target || !import.meta.env.VITE_GOOGLE_CLIENT_ID) return;
+    const initialize = () => {
+      if (!window.google || !target) return;
+      const slug = window.location.pathname.match(/\/t\/([^/]+)/)?.[1] || 'default';
+      void api.post<{ nonce: string }>('/auth/google/nonce', { tenantSlug: slug }).then(({ data }) => {
+        window.google?.accounts.id.initialize({
+          client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID, nonce: data.nonce,
+          callback: async (response: { credential: string }) => {
+            try {
+              await api.post('/auth/google/link', { idToken: response.credential, nonce: data.nonce });
+              setStartGoogleLink(false);
+              void queryClient.invalidateQueries({ queryKey: ['google-link-status'] });
+              toast({ tone: 'success', title: isEn ? 'Google account linked.' : 'Đã liên kết tài khoản Google.' });
+            } catch (err) { toast({ tone: 'danger', title: extractErrorMessage(err) }); }
+          },
+        });
+        window.google?.accounts.id.renderButton(target, { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', width: 300 });
+      }).catch((err) => toast({ tone: 'danger', title: extractErrorMessage(err) }));
+    };
+    const existing = document.getElementById('google-identity-services') as HTMLScriptElement | null;
+    if (window.google) initialize();
+    else if (existing) existing.addEventListener('load', initialize, { once: true });
+    else {
+      const script = document.createElement('script'); script.id = 'google-identity-services';
+      script.src = 'https://accounts.google.com/gsi/client'; script.async = true; script.defer = true;
+      script.addEventListener('load', initialize, { once: true }); document.head.appendChild(script);
+    }
+  }, [startGoogleLink, queryClient, toast, isEn]);
+
+  const unlinkGoogleMutation = useMutation({
+    mutationFn: async () => api.delete('/auth/google'),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['google-link-status'] });
+      toast({ tone: 'success', title: isEn ? 'Google account unlinked.' : 'Đã hủy liên kết Google.' });
+    },
+    onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
+  });
 
   const sessionsQuery = useQuery({
     queryKey: ['active-sessions'],
@@ -320,6 +373,29 @@ export function ProfilePage() {
           </div>
         )}
       </Card>
+
+      {user?.role !== 'Admin' && user?.role !== 'SuperAdmin' && (
+        <Card>
+          <h2 className="text-ds-lg font-semibold text-fg flex items-center gap-2"><Link2 className="h-4 w-4" />{isEn ? 'Google account' : 'Tài khoản Google'}</h2>
+          <p className="mt-2 text-ds-sm text-fg-secondary">
+            {googleLinkQuery.data?.isLinked
+              ? (isEn ? `Linked to ${googleLinkQuery.data.emailAtLink ?? 'Google account'}` : `Đã liên kết Google (${googleLinkQuery.data.emailAtLink ?? 'tài khoản Google'})`)
+              : (isEn ? 'No Google account linked.' : 'Chưa liên kết tài khoản Google.')}
+          </p>
+          {googleLinkQuery.data?.isLinked ? (
+            <div className="mt-4 space-y-2">
+              {!profile?.hasPassword && <p className="text-ds-xs text-warning">{isEn ? 'Set a password with Forgot Password before unlinking Google.' : 'Hãy đặt mật khẩu bằng chức năng Quên mật khẩu trước khi hủy liên kết Google.'}</p>}
+              <Button variant="secondary" disabled={!profile?.hasPassword || unlinkGoogleMutation.isPending} loading={unlinkGoogleMutation.isPending} leftIcon={<Unlink className="h-4 w-4" />} onClick={() => unlinkGoogleMutation.mutate()}>
+                {isEn ? 'Unlink Google' : 'Hủy liên kết Google'}
+              </Button>
+            </div>
+          ) : startGoogleLink ? (
+          <div className="mt-4"><div id="google-profile-link-button" /><Button className="mt-2" variant="secondary" onClick={() => setStartGoogleLink(false)}>{t('common.cancel')}</Button></div>
+          ) : (
+            <Button className="mt-4" variant="secondary" onClick={() => setStartGoogleLink(true)}>{isEn ? 'Link Google account' : 'Liên kết Google'}</Button>
+          )}
+        </Card>
+      )}
 
       {/* Change Password */}
       <Card>

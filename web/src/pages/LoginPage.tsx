@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, Eye, EyeOff, GraduationCap, Moon, Sun } from 'lucide-react';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { defaultRouteForRole } from '../components/RoleGuard';
@@ -9,11 +9,16 @@ import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage, extractFieldErrors, resolveTenantSlugFromLocation } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/cn';
+import { GIS_SCRIPT_ID, GIS_SCRIPT_SRC, mapGoogleAuthError, shouldShowGoogleLogin } from '../lib/googleAuth';
 import { applyTenantAccentColor } from '../lib/tenantBranding';
 import { useTheme } from '../lib/theme';
 
+declare global {
+  interface Window { google?: { accounts: { id: { initialize: (options: Record<string, unknown>) => void; renderButton: (element: HTMLElement, options: Record<string, unknown>) => void } } } }
+}
+
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const { t } = useTranslation();
   const { locale, to, switchLocale } = useLocale();
   const { resolvedTheme, toggleTheme } = useTheme();
@@ -35,7 +40,7 @@ export function LoginPage() {
   const brandQuery = useQuery({
     queryKey: ['public-tenant', debouncedTenantSlug],
     queryFn: async () =>
-      (await api.get<{ name: string; logoUrl?: string | null; accentColor?: string | null; allowSelfRegistration: boolean }>(
+      (await api.get<{ name: string; logoUrl?: string | null; accentColor?: string | null; allowSelfRegistration: boolean; googleLoginEnabled: boolean }>(
         `/tenants/public/${debouncedTenantSlug}`
       )).data,
     enabled: Boolean(debouncedTenantSlug.length >= 2 && debouncedTenantSlug !== 'platform'),
@@ -51,6 +56,66 @@ export function LoginPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
+  const [desiredRole, setDesiredRole] = useState('Student');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [googleNonceRetry, setGoogleNonceRetry] = useState(0);
+  const googleUiRef = useRef({ desiredRole, acceptedTerms, tenantSlug, locale, resolvedTheme, loginWithGoogle, navigate, to });
+  googleUiRef.current = { desiredRole, acceptedTerms, tenantSlug, locale, resolvedTheme, loginWithGoogle, navigate, to };
+  const googleEnabled = shouldShowGoogleLogin({
+    clientId: import.meta.env.VITE_GOOGLE_CLIENT_ID,
+    tenantAllowsGoogle: brandQuery.data?.googleLoginEnabled,
+    debouncedTenantSlug,
+    currentTenantSlug: tenantSlug,
+  });
+
+  useEffect(() => {
+    if (!googleEnabled) return;
+    let cancelled = false;
+    const tenantForGoogle = debouncedTenantSlug;
+    let script = document.getElementById(GIS_SCRIPT_ID) as HTMLScriptElement | null;
+    const initialize = () => {
+      const target = document.getElementById('google-signin-button');
+      if (cancelled || !target || !window.google) return;
+      void api.post<{ nonce: string }>('/auth/google/nonce', { tenantSlug: tenantForGoogle })
+        .then(({ data }) => {
+          if (cancelled) return;
+          window.google?.accounts.id.initialize({
+            client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
+            nonce: data.nonce,
+            ux_mode: 'popup',
+            callback: async (response: { credential: string }) => {
+              setLoading(true); setFormError(null);
+              try {
+                const ui = googleUiRef.current;
+                const user = await ui.loginWithGoogle(response.credential, tenantForGoogle || 'default', ui.desiredRole, ui.acceptedTerms);
+                ui.navigate(ui.to(defaultRouteForRole(user.role)), { replace: true });
+              } catch (err) {
+                const ui = googleUiRef.current;
+                const responseData = (err as { response?: { data?: { errorCode?: string } } }).response?.data;
+                const detail = extractErrorMessage(err);
+                setFormError(mapGoogleAuthError(responseData?.errorCode, detail, ui.locale));
+                // Re-issue a fresh one-time nonce so the user can retry immediately.
+                setGoogleNonceRetry((n) => n + 1);
+              } finally { setLoading(false); }
+            },
+          });
+          target.replaceChildren();
+          const ui = googleUiRef.current;
+          window.google?.accounts.id.renderButton(target, { type: 'standard', theme: ui.resolvedTheme === 'dark' ? 'filled_black' : 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', width: 340, locale: ui.locale });
+        })
+        .catch((err) => {
+          if (!cancelled) setFormError(extractErrorMessage(err));
+        });
+    };
+    if (window.google) initialize();
+    else if (script) script.addEventListener('load', initialize, { once: true });
+    else {
+      script = document.createElement('script'); script.id = GIS_SCRIPT_ID;
+      script.src = GIS_SCRIPT_SRC; script.async = true; script.defer = true;
+      script.addEventListener('load', initialize, { once: true }); document.head.appendChild(script);
+    }
+    return () => { cancelled = true; script?.removeEventListener('load', initialize); };
+  }, [googleEnabled, debouncedTenantSlug, resolvedTheme, locale, googleNonceRetry]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -220,6 +285,18 @@ export function LoginPage() {
               </Link>
             </div>
           </form>
+          {googleEnabled && <div className="mt-4 space-y-3">
+            <div className="flex items-center gap-3 text-ds-xs text-fg-secondary"><span className="h-px flex-1 bg-border" />{locale === 'en' ? 'or' : 'hoặc'}<span className="h-px flex-1 bg-border" /></div>
+            <label className="block text-ds-xs text-fg-secondary">{locale === 'en' ? 'If you are new, choose a requested role' : 'Nếu là người dùng mới, chọn vai trò cần đăng ký'}
+              <select className="mt-1 w-full rounded-control border border-border bg-bg px-3 py-2 text-fg" value={desiredRole} onChange={(e) => setDesiredRole(e.target.value)}>
+                <option value="Student">{locale === 'en' ? 'Student' : 'Học sinh'}</option><option value="Parent">{locale === 'en' ? 'Parent' : 'Phụ huynh'}</option><option value="Teacher">{locale === 'en' ? 'Teacher' : 'Giáo viên'}</option>
+              </select>
+            </label>
+            <label className="flex items-start gap-2 text-ds-xs text-fg-secondary"><input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} />
+              {locale === 'en' ? 'I agree to the Terms and Privacy Policy.' : 'Tôi đồng ý với Điều khoản và Chính sách bảo mật.'}
+            </label>
+            <div id="google-signin-button" className="flex justify-center" aria-label={locale === 'en' ? 'Sign in with Google' : 'Đăng nhập bằng Google'} />
+          </div>}
         </Card>
       </main>
     </div>

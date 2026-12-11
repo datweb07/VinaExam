@@ -8,6 +8,7 @@ export interface AuthUser {
   avatarUrl?: string | null;
   tenantId?: string | null;
   tenantSlug?: string | null;
+  hasPassword?: boolean;
 }
 
 export interface UserDto {

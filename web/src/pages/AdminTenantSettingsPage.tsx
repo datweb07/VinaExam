@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Copy, CreditCard, Palette, Save } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge, Button, Card, Input, Select, Tabs, useToast } from '../components/ui';
+import { Badge, Button, Card, Input, Select, Switch, Tabs, useToast } from '../components/ui';
 import { api, extractErrorMessage } from '../lib/api';
 import {
   DEFAULT_ACCENT_HEX,
@@ -27,6 +27,7 @@ interface TenantSettings {
   vietQrAccountName?: string | null;
   vietQrTemplate?: string | null;
   hasSePayApiKey: boolean;
+  allowGoogleLogin: boolean;
 }
 
 export function AdminTenantSettingsPage() {
@@ -109,6 +110,16 @@ export function AdminTenantSettingsPage() {
       setSePayApiKey('');
       void queryClient.invalidateQueries({ queryKey: ['tenant-settings'] });
       toast({ tone: 'success', title: isEn ? 'Payment settings saved (secret encrypted).' : 'Đã lưu cấu hình thanh toán (khóa đã được mã hóa).' });
+    },
+    onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
+  });
+
+  const googleLoginMutation = useMutation({
+    mutationFn: async (enabled: boolean) => (await api.put<TenantSettings>('/tenants/settings/google-login', { enabled })).data,
+    onSuccess: (updated) => {
+      void queryClient.invalidateQueries({ queryKey: ['tenant-settings'] });
+      void queryClient.invalidateQueries({ queryKey: ['public-tenant', updated.slug] });
+      toast({ tone: 'success', title: isEn ? 'Google sign-in setting saved.' : 'Đã lưu cài đặt đăng nhập Google.' });
     },
     onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
   });
@@ -353,6 +364,18 @@ export function AdminTenantSettingsPage() {
     </Card>
   );
 
+  const accessTab = (
+    <Card className="max-w-2xl">
+      <Switch
+        checked={settingsQuery.data?.allowGoogleLogin ?? true}
+        onCheckedChange={(enabled) => googleLoginMutation.mutate(enabled)}
+        disabled={googleLoginMutation.isPending}
+        label={isEn ? 'Allow Google sign-in' : 'Cho phép đăng nhập bằng Google'}
+        description={isEn ? 'Available to students, teachers and parents. Administrators always use email and password.' : 'Dành cho học sinh, giáo viên và phụ huynh. Quản trị viên luôn dùng email và mật khẩu.'}
+      />
+    </Card>
+  );
+
   return (
     <div className="space-y-6">
       <div>
@@ -372,6 +395,7 @@ export function AdminTenantSettingsPage() {
         items={[
           { value: 'branding', label: isEn ? 'White-Label Branding' : 'Thương hiệu (White-Label)', content: brandingTab },
           { value: 'payment', label: isEn ? 'VietQR & SePay Payment' : 'Thanh toán VietQR & SePay', content: paymentTab },
+          { value: 'access', label: isEn ? 'Sign-in' : 'Đăng nhập', content: accessTab },
         ]}
       />
     </div>
