@@ -329,10 +329,10 @@ export function LandingPage() {
       <section className="mx-auto max-w-6xl px-4 pt-16 pb-16 sm:px-6 sm:pt-20">
         <div className="grid gap-12 lg:grid-cols-2 lg:items-center">
           <div className="space-y-6">
-            <div className="inline-flex items-center gap-2 rounded-pill bg-accent-bg px-3 py-1 text-ds-xs font-medium text-accent">
+            {/* <div className="inline-flex items-center gap-2 rounded-pill bg-accent-bg px-3 py-1 text-ds-xs font-medium text-accent">
               <span className="h-1.5 w-1.5 rounded-full bg-accent-solid" aria-hidden="true" />
               {isEn ? 'Multi-Tenant B2B SaaS · Exam + LMS + VietQR' : 'SaaS Đa Trung Tâm · Khảo thí + LMS + VietQR'}
-            </div>
+            </div> */}
             <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-semibold leading-tight tracking-tight text-fg">
               {isEn ? (
                 <>
