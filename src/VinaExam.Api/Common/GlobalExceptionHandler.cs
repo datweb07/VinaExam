@@ -71,6 +71,14 @@ internal sealed partial class GlobalExceptionHandler(
                     Detail = "The resource was modified by another request. Please refresh and try again.",
                 },
                 ErrorCodes.ConcurrencyConflict),
+            ServiceUnavailableException unavailable => (
+                new ProblemDetails
+                {
+                    Status = StatusCodes.Status503ServiceUnavailable,
+                    Title = "Service unavailable.",
+                    Detail = unavailable.Message,
+                },
+                unavailable.ErrorCode ?? ErrorCodes.PublicChatUnavailable),
             DomainException domain => (
                 new ProblemDetails
                 {

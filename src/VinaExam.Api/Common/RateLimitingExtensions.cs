@@ -296,6 +296,26 @@ internal static partial class RateLimitingExtensions
                     AutoReplenishment = true,
                 });
             });
+
+            // 12. public-chat: Sliding Window partitioned strictly by client IP (anonymous landing chatbot)
+            options.AddPolicy(RateLimitSettings.PublicChatPolicyName, httpContext =>
+            {
+                SetPolicyName(httpContext, RateLimitSettings.PublicChatPolicyName);
+                if (!settings.Enabled)
+                {
+                    return RateLimitPartition.GetNoLimiter("disabled");
+                }
+
+                var ip = ResolveRemoteIp(httpContext);
+                return RateLimitPartition.GetSlidingWindowLimiter($"pubchat:{ip}", _ => new SlidingWindowRateLimiterOptions
+                {
+                    PermitLimit = settings.PublicChatPermitLimit,
+                    Window = TimeSpan.FromSeconds(settings.PublicChatWindowSeconds),
+                    SegmentsPerWindow = settings.PublicChatSegmentsPerWindow,
+                    QueueLimit = 0,
+                    AutoReplenishment = true,
+                });
+            });
         });
 
         return services;

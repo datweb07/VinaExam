@@ -14,7 +14,7 @@ namespace VinaExam.ArchitectureTests;
 public sealed class RateLimitingArchitectureTests
 {
     [Fact]
-    public void RateLimitSettings_ShouldDefineAllElevenPolicies()
+    public void RateLimitSettings_ShouldDefineAllTwelvePolicies()
     {
         RateLimitSettings.AllPolicyNames.Should().BeEquivalentTo(
         [
@@ -29,6 +29,7 @@ public sealed class RateLimitingArchitectureTests
             "upload",
             "webhook",
             "live-monitor",
+            "public-chat",
         ]);
     }
 

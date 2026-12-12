@@ -1,5 +1,6 @@
 import { ArrowLeft, Printer } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { FloatingActions } from '../components/landing/FloatingActions';
 import { Badge, Button, Card } from '../components/ui';
 import {
   LEGAL_DOC_VERSION,
@@ -537,6 +538,7 @@ export function LegalPage({ docKey }: { docKey: LegalDocKey }) {
           </article>
         </div>
       </main>
+      <FloatingActions isEn={isEn} locale={locale} to={to} />
     </div>
   );
 }

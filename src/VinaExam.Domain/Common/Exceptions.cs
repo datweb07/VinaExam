@@ -89,3 +89,26 @@ public sealed class ConflictException : DomainException
     {
     }
 }
+
+/// <summary>Feature or upstream dependency is temporarily unavailable or disabled. Mapped to HTTP 503.</summary>
+public sealed class ServiceUnavailableException : DomainException
+{
+    public ServiceUnavailableException()
+    {
+    }
+
+    public ServiceUnavailableException(string message)
+        : base(message)
+    {
+    }
+
+    public ServiceUnavailableException(string message, string? errorCode)
+        : base(message, errorCode)
+    {
+    }
+
+    public ServiceUnavailableException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}

@@ -27,6 +27,7 @@ internal sealed class TenantLockEnforcementMiddleware(RequestDelegate next)
         "/api/v1/tenants/export-data",
         "/api/v1/plans",
         "/api/v1/platform-billing",
+        "/api/v1/public/assistant",
     ];
 
     private static readonly string[] AdminNarrowZoneSuffixes =

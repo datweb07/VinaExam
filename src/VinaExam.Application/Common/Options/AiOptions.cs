@@ -26,6 +26,9 @@ public sealed class AiOptions
     /// <summary>Target model ID (e.g. <c>llama-3.3-70b-versatile</c>, <c>gemini-2.5-flash</c>, <c>gpt-4o-mini</c>).</summary>
     public string Model { get; init; } = "meta-llama/llama-3.3-70b-instruct:free";
 
+    /// <summary>Optional cheaper/free model ID used exclusively by the public landing chatbot. Falls back to <see cref="Model"/>.</summary>
+    public string PublicModel { get; init; } = string.Empty;
+
     public int TimeoutSeconds { get; init; } = 45;
 
     public int MaxTokens { get; init; } = 2048;

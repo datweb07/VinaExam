@@ -52,6 +52,7 @@ Toàn bộ cấu hình nằm trong section `RateLimiting` ([RateLimitSettings.cs
 | 9 | `upload` | **Fixed Window** | `userId` (fallback `ip`) | 15 req / 60s | 40 req / 60s | Ngăn spam upload ảnh câu hỏi/avatar tiêu tốn băng thông & dung lượng Cloudinary. |
 | 10 | `webhook` | **Fixed Window** (rộng) | `source(slug/platform):ip` | 120 req / 60s | 240 req / 60s | Đủ rộng để đợt đóng học phí cao điểm từ SePay không bao giờ bị từ chối nhầm (2 giao dịch/giây liên tục cho mỗi trung tâm), vẫn chặn được flood. |
 | 11 | `live-monitor` | **Token Bucket** | `userId` (fallback `ip`) | Bucket 20, nạp 12 / 60s | Bucket 60, nạp 30 / 60s | Khớp chu kỳ polling 5–10 giây (6–12 req/phút) + làm mới thủ công cho màn hình Giám sát thi trực tiếp (GĐ 22). |
+| 12 | `public-chat` | **Sliding Window** (4 đoạn) + trần ngày theo IP | `ip` | 8 req / 60s & 60 req / ngày / IP | 8 req / 60s & 60 req / ngày / IP | Bảo vệ endpoint chatbot công khai `POST /api/v1/public/assistant/chat` khỏi spam & lạm dụng khóa AI; kết hợp trần toàn cục `PublicChat__DailyRequestLimit`. |
 
 ---
 
