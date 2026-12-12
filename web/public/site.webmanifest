@@ -1,0 +1,28 @@
+{
+  "name": "VinaExam",
+  "short_name": "VinaExam",
+  "description": "Nền tảng Thi Trực Tuyến & Quản lý Trung tâm",
+  "icons": [
+    {
+      "src": "/puzzle.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon-32x32.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ],
+  "theme_color": "#0A070A",
+  "background_color": "#FDFBFD",
+  "display": "standalone",
+  "start_url": "/",
+  "scope": "/"
+}

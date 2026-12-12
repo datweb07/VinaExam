@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Convert Favicon - VinaExam</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 900px;
+      margin: 2rem auto;
+      padding: 0 2rem;
+      background: #FDFBFD;
+      color: #0A070A;
+    }
+    h1 {
+      color: #134BCE;
+      margin-bottom: 0.5rem;
+    }
+    .subtitle {
+      color: #666;
+      margin-bottom: 2rem;
+    }
+    .preview {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 2rem;
+      margin: 2rem 0;
+    }
+    .preview-item {
+      text-align: center;
+      padding: 1.5rem;
+      background: white;
+      border-radius: 12px;
+      border: 1px solid #e0e0e0;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+    .preview-item h3 {
+      margin: 0 0 0.5rem 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: #0A070A;
+    }
+    .preview-item p {
+      margin: 0 0 1rem 0;
+      font-size: 12px;
+      color: #666;
+    }
+    canvas {
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      margin: 1rem 0;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      background: white;
+    }
+    button {
+      background: #134BCE;
+      color: white;
+      border: none;
+      padding: 0.625rem 1.25rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+    button:hover {
+      background: #0f3aa3;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(19, 75, 206, 0.3);
+    }
+    button:active {
+      transform: translateY(0);
+    }
+    .info {
+      margin: 2rem 0;
+      padding: 1.5rem;
+      background: #E8F0FE;
+      border-left: 4px solid #134BCE;
+      border-radius: 8px;
+    }
+    .info h3 {
+      margin-top: 0;
+      color: #134BCE;
+    }
+    .info ol {
+      margin: 0.5rem 0 0 0;
+      padding-left: 1.5rem;
+    }
+    .info li {
+      margin: 0.5rem 0;
+    }
+    code {
+      background: rgba(0,0,0,0.05);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'Consolas', 'Monaco', monospace;
+      font-size: 12px;
+    }
+    .success {
+      display: none;
+      margin-top: 2rem;
+      padding: 1rem;
+      background: #E6F4EA;
+      border-left: 4px solid #137333;
+      border-radius: 8px;
+      color: #137333;
+    }
+    .canvas-wrapper {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 120px;
+    }
+  </style>
+</head>
+<body>
+  <h1>💡 VinaExam Favicon Converter</h1>
+  <p class="subtitle">Convert puzzle.png (lightbulb puzzle) to favicon sizes</p>
+  
+  <div class="preview">
+    <div class="preview-item">
+      <h3>16×16 pixels</h3>
+      <p>Browser Tab</p>
+      <div class="canvas-wrapper">
+        <canvas id="canvas16" width="16" height="16"></canvas>
+      </div>
+      <button onclick="downloadCanvas('canvas16', 'favicon-16x16.png')">Download PNG</button>
+    </div>
+    
+    <div class="preview-item">
+      <h3>32×32 pixels</h3>
+      <p>Bookmark Bar</p>
+      <div class="canvas-wrapper">
+        <canvas id="canvas32" width="32" height="32"></canvas>
+      </div>
+      <button onclick="downloadCanvas('canvas32', 'favicon-32x32.png')">Download PNG</button>
+    </div>
+    
+    <div class="preview-item">
+      <h3>180×180 pixels</h3>
+      <p>Apple Touch Icon</p>
+      <div class="canvas-wrapper">
+        <canvas id="canvas180" width="180" height="180"></canvas>
+      </div>
+      <button onclick="downloadCanvas('canvas180', 'apple-touch-icon.png')">Download PNG</button>
+    </div>
+  </div>
+
+  <div class="info">
+    <h3>📋 Instructions</h3>
+    <ol>
+      <li>Click each <strong>Download PNG</strong> button above</li>
+      <li>Save all 3 files to <code>web/public/</code> directory</li>
+      <li>Refresh your browser to see the new favicon</li>
+      <li>Delete this file: <code>convert-favicon.html</code></li>
+    </ol>
+  </div>
+
+  <div class="success" id="successMessage">
+    ✅ All files downloaded successfully! Now copy them to <code>web/public/</code>
+  </div>
+
+  <script>
+    let downloadCount = 0;
+    const totalDownloads = 3;
+
+    function resizeImage(canvas, size) {
+      const ctx = canvas.getContext('2d', { alpha: true });
+      const img = new Image();
+      
+      img.onload = function() {
+        // Clear canvas with transparency
+        ctx.clearRect(0, 0, size, size);
+        
+        // Enable high-quality image smoothing
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        
+        // Draw image centered and scaled
+        ctx.drawImage(img, 0, 0, size, size);
+      };
+      
+      img.onerror = function() {
+        console.error('Failed to load puzzle.png');
+        alert('Error: Cannot load puzzle.png. Make sure the file exists in web/public/');
+      };
+      
+      img.src = '/puzzle.png';
+    }
+
+    function downloadCanvas(canvasId, filename) {
+      const canvas = document.getElementById(canvasId);
+      
+      canvas.toBlob(function(blob) {
+        if (!blob) {
+          alert('Error creating image blob');
+          return;
+        }
+        
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        
+        // Track downloads
+        downloadCount++;
+        if (downloadCount === totalDownloads) {
+          document.getElementById('successMessage').style.display = 'block';
+        }
+      }, 'image/png');
+    }
+
+    // Render all sizes on page load
+    window.addEventListener('load', function() {
+      resizeImage(document.getElementById('canvas16'), 16);
+      resizeImage(document.getElementById('canvas32'), 32);
+      resizeImage(document.getElementById('canvas180'), 180);
+    });
+  </script>
+</body>
+</html>
