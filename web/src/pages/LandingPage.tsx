@@ -13,6 +13,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FaqSection } from '../components/landing/FaqSection';
 import { FeatureTabs } from '../components/landing/FeatureTabs';
+import { FloatingActions } from '../components/landing/FloatingActions';
 import { HeroSection } from '../components/landing/HeroSection';
 import { HowItWorks } from '../components/landing/HowItWorks';
 import { PricingSection } from '../components/landing/PricingSection';
@@ -89,7 +90,7 @@ export function LandingPage() {
   return (
     <MotionConfig reducedMotion="user">
       <LazyMotion features={domAnimation}>
-        <div className="min-h-screen bg-bg text-fg scroll-smooth overflow-x-clip">
+        <div id="top-anchor" tabIndex={-1} className="min-h-screen bg-bg text-fg scroll-smooth overflow-x-clip outline-none">
           {/* Floating Pill -> Full-Width Frosted Glass Header */}
           <div className="fixed inset-x-0 top-0 z-40 flex justify-center pointer-events-none">
             <header
@@ -417,6 +418,9 @@ export function LandingPage() {
               </div>
             </div>
           </footer>
+
+          {/* Floating Quick Actions: Back-to-top, Contact Form, Zalo, Public AI Assistant */}
+          <FloatingActions isEn={isEn} locale={locale} to={to} />
         </div>
       </LazyMotion>
     </MotionConfig>

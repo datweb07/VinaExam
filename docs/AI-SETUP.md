@@ -69,3 +69,26 @@ Ai__Model=qwen2.5:7b
 - **Quyền tính năng**: Toàn bộ endpoint sinh nội dung `/api/v1/ai/generate-questions`, `/api/v1/ai/assist-grading`, `/api/v1/ai/study-plan` được kiểm tra ở backend qua `IEntitlementService.EnsureFeatureAsync(...)` và chịu rate limit policy `ai` (`Sliding Window` theo `tenantId`). Trung tâm ở gói **Free** hoặc **Pro** sẽ nhận `403 Forbidden`. Ngoài ra, `GET /api/v1/ai/quota` trả trạng thái hạn mức tháng hiện tại cho mọi người dùng đã đăng nhập.
 - **Hạn mức tháng**: Gói **Max** có sẵn **500 lượt/tháng** (đếm theo bảng `TenantAiUsages` có chỉ mục `(TenantId, YearMonth, Succeeded)`). Các lượt lỗi (như upstream 429/500 hoặc chưa cấu hình `Ai__ApiKey`) vẫn được ghi log chẩn đoán nhưng **không trừ vào hạn mức thành công** của trung tâm.
 - **Bảo mật**: `Ai__ApiKey` không bao giờ được trả ra API response, không được ghi vào `AuditLog` hay exception message.
+
+---
+
+## 4. Chatbot công khai trên Landing Page (`POST /api/v1/public/assistant/chat`)
+
+Endpoint công khai (`[AllowAnonymous]`) dành cho khách vãng lai hỏi về tính năng, bảng giá (đọc động từ `/plans`), dùng thử 7 ngày và thanh toán VietQR — hoàn toàn tách biệt khỏi tenant và không yêu cầu đăng nhập.
+
+### Biến môi trường cấu hình
+
+| Biến môi trường | Giá trị mặc định | Mô tả |
+| --- | --- | --- |
+| `PublicChat__Enabled` | `true` | Công tắc bật/tắt nhanh. Đặt `false` để trả HTTP `503` (`PUBLIC_CHAT_DISABLED`); frontend tự chuyển sang chế độ FAQ tĩnh + nút Zalo/Form. |
+| `PublicChat__DailyRequestLimit` | `500` | Trần tổng số lượt gọi AI toàn hệ thống mỗi ngày UTC để khóa trần chi phí. Vượt trần trả HTTP `503` (`PUBLIC_CHAT_DAILY_LIMIT_REACHED`). |
+| `PublicChat__MaxTokens` | `380` | Giới hạn token đầu ra mỗi lượt (tối đa `400`). |
+| `PublicChat__TimeoutSeconds` | `20` | Thời gian chờ tối đa cho nhà cung cấp AI (tối đa `20` giây). |
+| `Ai__PublicModel` | *(trống — dùng `Ai__Model`)* | Cho phép chỉ định riêng model rẻ hoặc miễn phí (ví dụ `meta-llama/llama-3.3-70b-instruct:free` hoặc `gemini-2.5-flash`) cho chatbot công khai mà không ảnh hưởng model của gói Max. |
+
+### Cách tắt khẩn cấp & Ước tính chi phí
+- **Tắt ngay lập tức:** đặt `PublicChat__Enabled=false` (hoặc xóa `Ai__ApiKey`). Khung chat trên Landing Page không bị lỗi mà vẫn hoạt động với các câu hỏi gợi ý FAQ + nút Zalo và Form liên hệ.
+- **Kiểm soát chi phí:** Với trần mặc định `500 lượt/ngày`, `max_tokens <= 380` và lịch sử tối đa 8 tin nhắn (~1.500 token đầu vào + ~300 token đầu ra mỗi lượt):
+  - Nếu dùng model miễn phí trên OpenRouter (`:free`): **\$0/tháng**.
+  - Nếu dùng `gemini-2.5-flash` hoặc `gpt-4o-mini` (~0,15 USD / 1M input token, ~0,60 USD / 1M output token): ngay cả khi chạm trần 500 lượt/ngày suốt 30 ngày, chi phí tối đa chỉ khoảng **\$5–\$7/tháng**.
+- **Quyền riêng tư:** Backend **không** ghi nội dung hội thoại vào log hay `AuditLog` (chỉ ghi `Status`, `Locale`, `MessageCount`, `TotalChars` và `traceId`).

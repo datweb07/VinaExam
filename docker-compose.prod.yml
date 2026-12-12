@@ -65,6 +65,11 @@ services:
       Ai__BaseUrl: ${Ai__BaseUrl:-https://openrouter.ai/api/v1}
       Ai__ApiKey: ${Ai__ApiKey:-}
       Ai__Model: ${Ai__Model:-meta-llama/llama-3.3-70b-instruct:free}
+      Ai__PublicModel: ${Ai__PublicModel:-}
+      PublicChat__Enabled: ${PublicChat__Enabled:-true}
+      PublicChat__DailyRequestLimit: ${PublicChat__DailyRequestLimit:-500}
+      PublicChat__MaxTokens: ${PublicChat__MaxTokens:-380}
+      PublicChat__TimeoutSeconds: ${PublicChat__TimeoutSeconds:-20}
     ports:
       - "${API_PORT:-8080}:8080"
     # Hardening: immutable root filesystem, no privilege escalation; only logs/tmp are writable.

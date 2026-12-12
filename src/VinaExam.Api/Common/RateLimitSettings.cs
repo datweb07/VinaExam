@@ -21,6 +21,7 @@ internal sealed class RateLimitSettings
     public const string UploadPolicyName = "upload";
     public const string WebhookPolicyName = "webhook";
     public const string LiveMonitorPolicyName = "live-monitor";
+    public const string PublicChatPolicyName = "public-chat";
 
     public static readonly IReadOnlySet<string> AllPolicyNames = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -35,6 +36,7 @@ internal sealed class RateLimitSettings
         UploadPolicyName,
         WebhookPolicyName,
         LiveMonitorPolicyName,
+        PublicChatPolicyName,
     };
 
     /// <summary>Set to <c>false</c> via env var <c>RateLimiting__Enabled=false</c> when running k6 load tests.</summary>
@@ -131,4 +133,17 @@ internal sealed class RateLimitSettings
 
     [Range(1, 3600)]
     public int LiveMonitorReplenishmentSeconds { get; init; } = 60;
+
+    // 12. public-chat: Sliding Window partitioned by IP + per-IP daily budget (protects public landing AI key)
+    [Range(1, 10000)]
+    public int PublicChatPermitLimit { get; init; } = 8;
+
+    [Range(1, 3600)]
+    public int PublicChatWindowSeconds { get; init; } = 60;
+
+    [Range(1, 60)]
+    public int PublicChatSegmentsPerWindow { get; init; } = 4;
+
+    [Range(1, 100000)]
+    public int PublicChatDailyLimitPerIp { get; init; } = 60;
 }

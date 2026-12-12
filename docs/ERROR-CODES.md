@@ -51,6 +51,9 @@ Mọi phản hồi lỗi 4xx/5xx đều tuân theo chuẩn RFC 7807 kèm 2 trư�
 | `EXAM_LATE_ENTRY_CLOSED` | `422` | Đã quá thời gian cho phép vào thi muộn (`LateEntryMinutes`) tính từ giờ mở đề (`StartsAt`). | Late-entry cutoff window has closed for new attempts. | Thông báo học sinh đã quá giờ vào phòng thi; liên hệ giáo viên nếu cần mở ngoại lệ. |
 | `EXAM_RETAKE_COOLDOWN` | `422` | Chưa hết thời gian chờ (`CooldownMinutes`) kể từ lần nộp bài gần nhất. | Retake cooldown period has not elapsed since last submission. | Hiển thị thời điểm được phép thi lại (`nextRetakeAvailableAt`). |
 | `RATE_LIMIT_EXCEEDED` | `429` | Vượt giới hạn tần suất request (kèm header `Retry-After` và trường `policy`, `retryAfterSeconds`). | Rate limit exceeded (includes `Retry-After` header). | Hiện thông báo đợi `retryAfterSeconds` giây rồi thử lại; **không** tự retry ngay. |
+| `PUBLIC_CHAT_DISABLED` | `503` | Chatbot công khai đang tắt (`PublicChat__Enabled=false`) hoặc chưa cấu hình `Ai__ApiKey`. | Public landing chatbot is disabled or unconfigured. | Chuyển khung chat sang chế độ FAQ tĩnh kèm nút Zalo/Form liên hệ. |
+| `PUBLIC_CHAT_DAILY_LIMIT_REACHED` | `503` | Chatbot công khai đã chạm trần lượt gọi AI trong ngày (`PublicChat__DailyRequestLimit`). | Public chatbot reached its global daily request cap. | Hiển thị thông báo lịch sự và gợi ý Zalo/Form liên hệ. |
+| `PUBLIC_CHAT_UNAVAILABLE` | `503` | Nhà cung cấp AI tạm thời không phản hồi hoặc quá thời gian chờ. | Upstream AI provider temporarily failed or timed out. | Giữ khung chat hoạt động với FAQ tĩnh và nút Zalo/Form. |
 | `INTERNAL_SERVER_ERROR` | `500` | Lỗi ngoài dự kiến phía máy chủ (chi tiết ẩn, chỉ ghi Serilog theo `traceId`). | Unexpected server failure (stack trace redacted). | Hiện thông báo lỗi chung kèm mã **`X-Request-Id` / `traceId`** để người dùng gửi hỗ trợ. |
 
 ---

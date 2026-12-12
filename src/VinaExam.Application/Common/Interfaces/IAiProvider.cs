@@ -1,11 +1,16 @@
 namespace VinaExam.Application.Common.Interfaces;
 
+public sealed record AiChatMessage(string Role, string Content);
+
 public sealed record AiChatRequest(
     string SystemPrompt,
     string UserPrompt,
     bool ExpectJson = false,
     int? MaxTokens = null,
-    double? Temperature = null);
+    double? Temperature = null,
+    string? ModelOverride = null,
+    int? TimeoutSecondsOverride = null,
+    IReadOnlyList<AiChatMessage>? Messages = null);
 
 public sealed record AiChatResponse(
     string Content,

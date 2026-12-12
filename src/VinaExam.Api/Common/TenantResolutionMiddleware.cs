@@ -23,6 +23,12 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next)
 {
     public const string TenantSlugHeader = "X-Tenant-Slug";
 
+    // Platform-level anonymous routes that intentionally operate outside any tenant workspace.
+    private static readonly string[] TenantExemptPathPrefixes =
+    [
+        "/api/v1/public/assistant",
+    ];
+
     private sealed record TenantSlugLookup(Guid Id, string Slug, TenantStatus Status);
 
     public async Task InvokeAsync(
@@ -33,6 +39,14 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next)
         ICacheService cache,
         IOptions<CacheOptions> cacheOptions)
     {
+        var requestPath = context.Request.Path.Value ?? string.Empty;
+        if (TenantExemptPathPrefixes.Any(prefix => requestPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+        {
+            tenantContext.ClearTenant();
+            await next(context);
+            return;
+        }
+
         if (currentUser.IsAuthenticated)
         {
             if (currentUser.Role == UserRole.SuperAdmin && !currentUser.TenantId.HasValue)

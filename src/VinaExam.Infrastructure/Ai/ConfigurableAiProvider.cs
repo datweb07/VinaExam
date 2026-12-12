@@ -51,22 +51,28 @@ internal sealed partial class ConfigurableAiProvider(
                 "AI provider is not configured. Please set Ai__ApiKey, Ai__BaseUrl, and Ai__Model environment variables (supports OpenRouter, Groq, Gemini, OpenAI).");
         }
 
-        if (string.IsNullOrWhiteSpace(opts.Model))
+        var effectiveModel = !string.IsNullOrWhiteSpace(request.ModelOverride)
+            ? request.ModelOverride.Trim()
+            : opts.Model.Trim();
+
+        if (string.IsNullOrWhiteSpace(effectiveModel))
         {
             throw new DomainException("AI model name is not configured. Please set the Ai__Model environment variable.");
         }
 
         var client = httpClientFactory.CreateClient(HttpClientName);
-        client.Timeout = TimeSpan.FromSeconds(Math.Clamp(opts.TimeoutSeconds, 5, 180));
+        var timeoutSeconds = request.TimeoutSecondsOverride ?? opts.TimeoutSeconds;
+        client.Timeout = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 5, 180));
 
         return string.Equals(opts.Provider, "Gemini", StringComparison.OrdinalIgnoreCase)
-            ? await CompleteGeminiAsync(client, opts, request, cancellationToken)
-            : await CompleteOpenAiCompatibleAsync(client, opts, request, cancellationToken);
+            ? await CompleteGeminiAsync(client, opts, effectiveModel, request, cancellationToken)
+            : await CompleteOpenAiCompatibleAsync(client, opts, effectiveModel, request, cancellationToken);
     }
 
     private async Task<AiChatResponse> CompleteOpenAiCompatibleAsync(
         HttpClient client,
         AiOptions opts,
+        string effectiveModel,
         AiChatRequest request,
         CancellationToken cancellationToken)
     {
@@ -75,14 +81,27 @@ internal sealed partial class ConfigurableAiProvider(
             ? baseUrl
             : $"{baseUrl}/chat/completions";
 
+        var openAiMessages = new List<object>
+        {
+            new { role = "system", content = request.SystemPrompt },
+        };
+
+        if (request.Messages is { Count: > 0 })
+        {
+            foreach (var msg in request.Messages)
+            {
+                openAiMessages.Add(new { role = msg.Role, content = msg.Content });
+            }
+        }
+        else
+        {
+            openAiMessages.Add(new { role = "user", content = request.UserPrompt });
+        }
+
         var payload = new Dictionary<string, object?>
         {
-            ["model"] = opts.Model.Trim(),
-            ["messages"] = new object[]
-            {
-                new { role = "system", content = request.SystemPrompt },
-                new { role = "user", content = request.UserPrompt },
-            },
+            ["model"] = effectiveModel,
+            ["messages"] = openAiMessages,
             ["temperature"] = request.Temperature ?? opts.Temperature,
             ["max_tokens"] = request.MaxTokens ?? opts.MaxTokens,
         };
@@ -114,7 +133,7 @@ internal sealed partial class ConfigurableAiProvider(
 
         if (!response.IsSuccessStatusCode)
         {
-            LogUpstreamError(logger, ActiveProvider, opts.Model, (int)response.StatusCode);
+            LogUpstreamError(logger, ActiveProvider, effectiveModel, (int)response.StatusCode);
             throw new DomainException(
                 $"Upstream AI provider ({ActiveProvider}) returned HTTP {(int)response.StatusCode}. Please verify Ai__ApiKey, Ai__BaseUrl, and Ai__Model.");
         }
@@ -157,7 +176,7 @@ internal sealed partial class ConfigurableAiProvider(
 
         var resolvedModel = root.TryGetProperty("model", out var modelEl) && !string.IsNullOrWhiteSpace(modelEl.GetString())
             ? modelEl.GetString()!
-            : opts.Model.Trim();
+            : effectiveModel;
 
         return new AiChatResponse(content.Trim(), ActiveProvider, resolvedModel, promptTokens, completionTokens);
     }
@@ -165,13 +184,14 @@ internal sealed partial class ConfigurableAiProvider(
     private async Task<AiChatResponse> CompleteGeminiAsync(
         HttpClient client,
         AiOptions opts,
+        string effectiveModel,
         AiChatRequest request,
         CancellationToken cancellationToken)
     {
         var baseUrl = (string.IsNullOrWhiteSpace(opts.BaseUrl)
             ? "https://generativelanguage.googleapis.com/v1beta"
             : opts.BaseUrl).TrimEnd('/');
-        var model = opts.Model.Trim();
+        var model = effectiveModel;
         var endpoint = $"{baseUrl}/models/{Uri.EscapeDataString(model)}:generateContent";
 
         var generationConfig = new Dictionary<string, object?>
@@ -184,20 +204,28 @@ internal sealed partial class ConfigurableAiProvider(
             generationConfig["responseMimeType"] = "application/json";
         }
 
-        var payload = new
-        {
-            systemInstruction = new
+        var contents = request.Messages is { Count: > 0 }
+            ? request.Messages.Select(msg => new
             {
-                parts = new[] { new { text = request.SystemPrompt } },
-            },
-            contents = new[]
+                role = string.Equals(msg.Role, "assistant", StringComparison.OrdinalIgnoreCase) ? "model" : "user",
+                parts = new[] { new { text = msg.Content } },
+            }).ToArray()
+            : new[]
             {
                 new
                 {
                     role = "user",
                     parts = new[] { new { text = request.UserPrompt } },
                 },
+            };
+
+        var payload = new
+        {
+            systemInstruction = new
+            {
+                parts = new[] { new { text = request.SystemPrompt } },
             },
+            contents,
             generationConfig,
         };
 

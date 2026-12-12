@@ -88,6 +88,12 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
         services.AddSingleton<ICacheService, MemoryCacheService>();
+
+        services.AddOptions<PublicChatOptions>()
+            .BindConfiguration(PublicChatOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<IPublicChatQuotaTracker, InMemoryPublicChatQuotaTracker>();
         services.AddSingleton<IDistributedLockService, PostgresAdvisoryLockService>();
 
         services.AddOptions<AiOptions>()
