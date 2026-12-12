@@ -45,7 +45,7 @@ sequenceDiagram
 
 ---
 
-## 2. Sơ đồ thực thể lõi (Core ERD — 48 `DbSet<T>` trong `AppDbContext`)
+## 2. Sơ đồ thực thể lõi (Core ERD - 48 `DbSet<T>` trong `AppDbContext`)
 
 Hệ thống hiện gồm **48 bảng**: **37 `ITenantEntity`** (cô lập cứng theo `TenantId`), **5 `IOptionalTenantEntity`** (`Users`, `RefreshTokens`, `PasswordResetTokens`, `AuditLogs`, `OutboxMessages`), và **6 bảng nền tảng toàn cục** (`Tenants`, `Plans`, `PlatformSubscriptionInvoices`, `TenantSignupRequests`, `TenantSignupStatusHistories`, `DataProtectionKeys`).
 

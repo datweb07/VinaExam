@@ -28,7 +28,7 @@
 - Khi hệ thống mở rộng từ 1 lên 2+ API instances (ví dụ: 2 container trên Render trong mùa thi cao điểm), các `BackgroundService` như `AutoSubmitExpiredAttemptsWorker` và `ExamReminderWorker` sẽ cùng chạy lịch quét.
 - Thay vì dựng thêm Redis cluster/Redlock, VinaExam dùng **`IDistributedLockService`** cài đặt bằng PostgreSQL **`pg_try_advisory_lock(bigint)` / `pg_advisory_unlock(bigint)`** trên một connection chuyên biệt trong suốt chu kỳ quét:
   - Không tốn thêm hạ tầng hay RAM.
-  - Nếu instance A giữ khóa và bị crash đột ngột, PostgreSQL tự giải phóng session advisory lock ngay khi TCP connection đóng — không có nguy cơ deadlock vĩnh viễn.
+  - Nếu instance A giữ khóa và bị crash đột ngột, PostgreSQL tự giải phóng session advisory lock ngay khi TCP connection đóng - không có nguy cơ deadlock vĩnh viễn.
   - Instance B gọi `TryAcquireAsync` nhận `null` và bỏ qua chu kỳ hiện tại một cách êm ái.
 
 ### 3.2. HTTP `Idempotency-Key` Header

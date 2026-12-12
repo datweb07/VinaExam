@@ -13,11 +13,11 @@
 
 | Hành động | SuperAdmin | Admin | Teacher (chủ sở hữu) | Teacher (khác) | Student | Parent |
 | --- | --- | --- | --- | --- | --- | --- |
-| Xem danh sách kỳ thi | — (platform) | Tất cả | Tất cả trong tenant | Tất cả trong tenant | Chỉ đề đã xuất bản, chưa lưu trữ, được gán | Đề của con |
-| Sửa / Hủy xuất bản / Xóa / Lưu trữ | — | Có | Có | Không (403) | Không (403) | Không (403) |
-| Nhân bản kỳ thi | — | Có | Có | Có (tạo bản nháp thuộc mình) | Không (403) | Không (403) |
-| Gán lớp / học sinh (`ExamAssignment`) | — | Có | Có | Không (403) | Không (403) | Không (403) |
-| Xem tổng kết điểm cá nhân (`my-summary`) | — | Có | Có | Có | Có (bài của mình) | Có (bài của con) |
+| Xem danh sách kỳ thi | - (platform) | Tất cả | Tất cả trong tenant | Tất cả trong tenant | Chỉ đề đã xuất bản, chưa lưu trữ, được gán | Đề của con |
+| Sửa / Hủy xuất bản / Xóa / Lưu trữ | - | Có | Có | Không (403) | Không (403) | Không (403) |
+| Nhân bản kỳ thi | - | Có | Có | Có (tạo bản nháp thuộc mình) | Không (403) | Không (403) |
+| Gán lớp / học sinh (`ExamAssignment`) | - | Có | Có | Không (403) | Không (403) | Không (403) |
+| Xem tổng kết điểm cá nhân (`my-summary`) | - | Có | Có | Có | Có (bài của mình) | Có (bài của con) |
 
 ## 3. Tiêu chí chấp nhận (Given / When / Then) & Quy tắc biên
 

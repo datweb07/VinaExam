@@ -1,6 +1,6 @@
-# Báo Cáo Khảo Sát Hệ Thống V2 — Tiền Triển Khai Giai Đoạn 19–26 (`AUDIT-V2`)
+# Báo Cáo Khảo Sát Hệ Thống V2 - Tiền Triển Khai Giai Đoạn 19–26 (`AUDIT-V2`)
 
-> **Trạng thái:** Khảo sát chỉ đọc (Bước 0) — **chưa chỉnh sửa mã nguồn**.  
+> **Trạng thái:** Khảo sát chỉ đọc (Bước 0) - **chưa chỉnh sửa mã nguồn**.  
 > **Phạm vi:** Toàn bộ solution `.NET 8` (`Domain`, `Application`, `Infrastructure`, `Api`, 3 project test), frontend `web/` (32 trang React/TS), Docker Compose, GitHub Actions CI, k6 load tests và toàn bộ thư mục `docs/`.
 >
 > **English Summary:** Comprehensive read-only baseline audit of **VinaExam** prior to Phases 19–26 (operational readiness for 50–100 real users). Verifies or corrects every baseline claim against source code, inventories all **154 API endpoints across 25 controllers** (144 currently unprotected by rate limiting), exposes critical database/query bottlenecks (**5 Cartesian-explosion `.Include()` queries**, N+1 loops, **18 missing composite index groups**, unbounded lists, and Supabase pooler gaps), audits all **32 frontend pages** against the 4 UI states (Loading/Empty/Error/Success) + exam-room timer/autosave bugs + i18n gaps, documents all **docs/config drifts** (including broken SQL Server `docker-compose*.yml` and `appsettings.Development.json`), lists **high-severity pre-existing bugs** discovered in code, and proposes a refined Phase 19–26 execution sequence awaiting user confirmation.
@@ -12,7 +12,7 @@
 | Thành phần | Số lượng thực tế | Bằng chứng trong mã nguồn |
 | --- | --- | --- |
 | **Backend Controllers / Action Endpoints** | **25 controllers / 154 endpoints** (+ `/health/live`, `/health/ready`, `/swagger`) | `src/VinaExam.Api/Controllers/V1/*.cs`, `src/VinaExam.Api/DependencyInjection.cs:78-105` |
-| **Endpoint có Rate Limiting** | **10 / 154** (`auth`: 7, `registration`: 3) — **144 chưa có** | `src/VinaExam.Api/DependencyInjection.cs:146-202` |
+| **Endpoint có Rate Limiting** | **10 / 154** (`auth`: 7, `registration`: 3) - **144 chưa có** | `src/VinaExam.Api/DependencyInjection.cs:146-202` |
 | **Domain Entities / `DbSet<T>`** | **47** (**37** `ITenantEntity` + **5** `IOptionalTenantEntity` + **5** Global) | `src/VinaExam.Infrastructure/Persistence/AppDbContext.cs` |
 | **Entity có Optimistic Concurrency (`xmin`)** | **4 / 47** (`ExamAttempt`, `Invoice`, `User`, `TenantSignupRequest`) | `ExamAttempt.cs:74`, `Invoice.cs:120`, `User.cs:39`, `TenantSignupRequest.cs:80` |
 | **Database Provider & Migrations** | **PostgreSQL 16 (Npgsql 8.0.11)**, **8 migrations** (`InitialPostgres` → ...) | `Directory.Packages.props:19`, `Infrastructure/DependencyInjection.cs:116` |
@@ -60,7 +60,7 @@ Ngoài các thiếu sót trong danh sách Mục 0, quá trình đọc code phát
 
 ---
 
-## 3. Kiểm Toán Rate Limiting — Danh Sách Đầy Đủ 154 Endpoint (144 Chưa Có Rate Limit)
+## 3. Kiểm Toán Rate Limiting - Danh Sách Đầy Đủ 154 Endpoint (144 Chưa Có Rate Limit)
 
 ### 3.1 Hiện trạng
 - **Chỉ 10 / 154 endpoint** có `[EnableRateLimiting]`:
@@ -100,7 +100,7 @@ Ngoài các thiếu sót trong danh sách Mục 0, quá trình đọc code phát
 | `TenantsController` | 5 | 0 | **5** | `GET /tenants/public/{slug}` *(Anonymous -> `public-form` hoặc IP)*; `GET /entitlements`, `GET /settings`, `PUT /settings/branding`, `PUT /settings/payment` (`api-default`) | `public-form`, `api-default` |
 | `TenantSignupController` | 3 | 3 | **0** | *(Đã gắn `registration` và `auth`; ở B1 sẽ chuyển `verify-email` / `resend-verification` sang `public-form` cho nhất quán)* | `register`, `public-form` |
 | `UsersController` | 6 | 0 | **6** | `POST /users/import` (`heavy-export`); `GET/POST /users`, `GET /users/{id}`, `POST /users/{id}/suspend`, `POST /users/{id}/unsuspend` (`api-default`) | `heavy-export`, `api-default` |
-| `WebhooksController` | 3 | 0 | **3** | `POST /webhooks/sepay`, `POST /webhooks/sepay/platform`, `POST /webhooks/sepay/{tenantSlug}` *(Anonymous — cũng thiếu `[RequestSizeLimit]`)* | `webhook` (Fixed window rộng theo nguồn/slug) |
+| `WebhooksController` | 3 | 0 | **3** | `POST /webhooks/sepay`, `POST /webhooks/sepay/platform`, `POST /webhooks/sepay/{tenantSlug}` *(Anonymous - cũng thiếu `[RequestSizeLimit]`)* | `webhook` (Fixed window rộng theo nguồn/slug) |
 | **Tổng cộng** | **154** | **10** | **144** | *(Lưu ý: `live-monitor` sẽ gắn cho endpoint giám sát thi mới ở GĐ 22; `public-form` gắn thêm cho form tư vấn `/t/{slug}/consult` ở GĐ 25)* | **11 policies** |
 
 ---
@@ -137,10 +137,10 @@ Toàn bộ mã nguồn có **`0` lượt dùng `.AsSplitQuery()`**, **`0` lượ
 
 Hiện tại 47 bảng đã có các index cơ bản tốt (hầu hết đã đặt `TenantId` ở đầu), **nhưng đối chiếu trực tiếp với `WHERE`/`ORDER BY` thực tế của các handler còn thiếu 18 nhóm index quan trọng:**
 
-1. **`AttemptAnswers` (Rất gấp):** `(TenantId, RequiresManualGrading)` (partial `WHERE "RequiresManualGrading" = true OR "ManuallyGradedAt" IS NOT NULL`) — `GetManualGradingQueue` đang **full table scan** bảng lớn nhất hệ thống!
+1. **`AttemptAnswers` (Rất gấp):** `(TenantId, RequiresManualGrading)` (partial `WHERE "RequiresManualGrading" = true OR "ManuallyGradedAt" IS NOT NULL`) - `GetManualGradingQueue` đang **full table scan** bảng lớn nhất hệ thống!
 2. **`ExamAttempts`:** `(TenantId, StudentId, Status, SubmittedAt DESC)` (ParentPortal, Gradebook); partial `(TenantId, ExamId, SuspicionScore DESC) WHERE "FlaggedForReview" = true OR "SuspiciousEventCount" > 0` (`GetFlaggedAttempts`).
-3. **`RefreshTokens`:** `(FamilyId, RevokedAt)` (dùng cho `Logout` & `RefreshToken` reuse detection — index cũ `(TenantId, UserId, FamilyId)` không seek được theo `FamilyId`); partial `(TenantId) WHERE "RevokedAt" IS NULL` (thu hồi phiên khi khóa tenant).
-4. **`OutboxMessages` (Rất gấp):** Partial global `(Type, OccurredAt) WHERE "ProcessedAt" IS NULL` — worker chạy xuyên tenant nên index cũ `(TenantId, ProcessedAt, OccurredAt)` **không được dùng**!
+3. **`RefreshTokens`:** `(FamilyId, RevokedAt)` (dùng cho `Logout` & `RefreshToken` reuse detection - index cũ `(TenantId, UserId, FamilyId)` không seek được theo `FamilyId`); partial `(TenantId) WHERE "RevokedAt" IS NULL` (thu hồi phiên khi khóa tenant).
+4. **`OutboxMessages` (Rất gấp):** Partial global `(Type, OccurredAt) WHERE "ProcessedAt" IS NULL` - worker chạy xuyên tenant nên index cũ `(TenantId, ProcessedAt, OccurredAt)` **không được dùng**!
 5. **`Users`:** `(TenantId, Status, CreatedAt)` (`ExpiredRegistrationCleanupWorker`, `GetPendingApprovals`); `(TenantId, Role, Status, IsActive)`; `(TenantId, CreatedAt DESC)`.
 6. **`Exams`:** `(TenantId, IsPublished, CreatedAt DESC)` (học sinh xem danh sách đề không lọc môn); `(TenantId, CreatedAt DESC)`; `(TenantId, AssignedClassGroupId)`.
 7. **`Questions`:** `(TenantId, CreatedAt DESC)`; `(TenantId, SubjectId, TopicId, Type)`; cân nhắc GIN trigram `pg_trgm` cho tìm kiếm nội dung & chuẩn hóa tag ở GĐ 21.
@@ -159,23 +159,23 @@ Hiện tại 47 bảng đã có các index cơ bản tốt (hầu hết đã đ�
 ### 4.4 Tương thích Npgsql với Supabase Pooler (Supavisor)
 - `Infrastructure/DependencyInjection.cs:116-121` hiện truyền thẳng connection string mà chưa xử lý:
   - **Transaction Pooling (cổng 6543):** chưa cấu hình/ghi chú `No Reset On Close=true` và đảm bảo `Max Auto Prepare=0`.
-  - **Pool size:** mặc định Npgsql là `Maximum Pool Size=100` — kết hợp 5 `BackgroundService` dễ chạm trần kết nối gói Free/Pro của Supabase; cần cấu hình pool size hợp lý (ví dụ 15–20 cho 1 instance Render) và `Connection Idle Lifetime`.
+  - **Pool size:** mặc định Npgsql là `Maximum Pool Size=100` - kết hợp 5 `BackgroundService` dễ chạm trần kết nối gói Free/Pro của Supabase; cần cấu hình pool size hợp lý (ví dụ 15–20 cho 1 instance Render) và `Connection Idle Lifetime`.
   - **Migration connection tách biệt:** EF Core migration dùng `pg_advisory_lock` (session-level) sẽ lỗi qua Transaction Pooler cổng 6543 → cần tài liệu hóa rõ dùng Direct/Session pooler cổng 5432 cho `efbundle` (B8).
 
 ---
 
-## 5. Kiểm Toán Frontend — 32 Màn Hình, 4 Trạng Thái, Phòng Thi & i18n
+## 5. Kiểm Toán Frontend - 32 Màn Hình, 4 Trạng Thái, Phòng Thi & i18n
 
 ### 5.1 Đánh giá tổng thể
-- **Hệ thống màu / Dark mode:** Rất tốt — 32/32 trang dùng CSS variable semantic tokens (`bg-bg`, `text-fg`, `border-border`…), dark mode hoạt động nhất quán (chỉ 2 `bg-white` có chủ đích cho mã QR).
+- **Hệ thống màu / Dark mode:** Rất tốt - 32/32 trang dùng CSS variable semantic tokens (`bg-bg`, `text-fg`, `border-border`…), dark mode hoạt động nhất quán (chỉ 2 `bg-white` có chủ đích cho mã QR).
 - **Thiếu sót toàn cục (0 / 32 trang):**
   - **Chưa hiển thị `X-Request-Id` / `traceId`** khi báo lỗi (`web/src/lib/api.ts` không đọc header/field này).
-  - **Chưa xử lý thân thiện `429` (`Retry-After`), `412` (`ETag`/`If-Match`), `409` (Conflict)** — toàn bộ rơi về chuỗi lỗi chung.
+  - **Chưa xử lý thân thiện `429` (`Retry-After`), `412` (`ETag`/`If-Match`), `409` (Conflict)** - toàn bộ rơi về chuỗi lỗi chung.
   - **Thiếu React `ErrorBoundary`** trong `main.tsx`/`App.tsx` (lỗi tải lazy chunk hoặc runtime error làm trắng trang).
   - **TanStack Query (`main.tsx:12-16`)** đặt `retry: 1` mù quáng, retry cả lỗi `4xx`/`429`.
   - **Security headers trên `web/vercel.json` và `web/nginx.conf`: BẰNG 0** (không có CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, hay cache immutable cho `/assets/*`).
 
-### 5.2 Ma trận kiểm toán 4 trạng thái (Loading / Empty / Error / Success) — Toàn bộ 32 trang
+### 5.2 Ma trận kiểm toán 4 trạng thái (Loading / Empty / Error / Success) - Toàn bộ 32 trang
 
 | # | Trang (`web/src/pages/`) | Loading | Empty | Error (Fetch) | Đánh giá 4 trạng thái | Ghi chú i18n & Bug đáng chú ý |
 | --- | --- | :---: | :---: | :---: | :---: | --- |
@@ -215,7 +215,7 @@ Hiện tại 47 bảng đã có các index cơ bản tốt (hầu hết đã đ�
 > **Tóm tắt 4 trạng thái:** Trong **21 trang có fetch dữ liệu** (`useQuery`), chỉ **8 trang** đạt đủ 4 trạng thái sạch; **7 trang thiếu nặng** (`AdminApprovals`, `AdminBilling`, `AdminTenantSettings`, `AiAssistant`, `Register`, `ClassWorkspace`, `PlatformTenants`); **6 trang thiếu 1 phần** trên các query phụ.
 
 ### 5.3 Kiểm toán sâu Phòng thi (`web/src/pages/TakeExamPage.tsx`)
-- **Không có thư mục `web/src/hooks/`** — toàn bộ logic đồng hồ + autosave nằm dồn trong 1 component, chưa test được bằng Vitest.
+- **Không có thư mục `web/src/hooks/`** - toàn bộ logic đồng hồ + autosave nằm dồn trong 1 component, chưa test được bằng Vitest.
 - **Không có hàng đợi offline (IndexedDB / localStorage):** Đáp án chưa lưu chỉ nằm trên RAM React state; rớt mạng hoặc reload tab mất bài ngay.
 - **3 lỗi kỹ thuật cần sửa ở GĐ 22:** (1) `saveAnswers()` nuốt exception nên bấm Nộp bài khi mất mạng vẫn gửi `POST /submit` với dữ liệu cũ; (2) `setInterval` bị reset liên tục theo `[remainingSeconds, submitMutation]` và không tính offset từ `paper.serverTimeUtc`/`paper.expiresAt` (trễ giờ khi chuyển tab nền); (3) Hết giờ mà submit fail sẽ tạo vòng lặp gọi `submitMutation.mutate()` liên tục.
 
@@ -250,7 +250,7 @@ Hiện tại 47 bảng đã có các index cơ bản tốt (hầu hết đã đ�
 
 Thứ tự **GĐ 19 → 26** trong yêu cầu gốc rất hợp lý. Dựa trên các lỗi nghiêm trọng vừa phát hiện ở Bước 0, đề xuất **bổ sung vài điểm sửa nền tảng sớm ngay ở GĐ 19–20** để toàn bộ các giai đoạn sau đứng trên nền sạch:
 
-### GĐ 19 — Nền tảng vận hành & Sửa nền tảng hỏng (Ưu tiên cao nhất, hiệu quả CV nhanh)
+### GĐ 19 - Nền tảng vận hành & Sửa nền tảng hỏng (Ưu tiên cao nhất, hiệu quả CV nhanh)
 1. **Khôi phục `docker compose up` một lệnh với PostgreSQL 16** (`docker-compose.yml`, `override`, `prod`, `.env.example`, `appsettings.Development.json`, `ci.yml` + mở lại `pull_request` trigger).
 2. **Sửa 4 lỗi nền tảng ngay lập tức:** (a) Persist ASP.NET Core Data Protection keys vào PostgreSQL (để restart Render/Docker prod không hỏng giải mã SePay key); (b) Sửa allowlist CSV trong `TenantLockEnforcementMiddleware` (`/report/csv`, `/gradebook/csv`); (c) Sửa lỗ hổng `TenantSaveChangesInterceptor` trên `IOptionalTenantEntity`; (d) Hotfix `GetAttemptResult.cs` tôn trọng `Exam.ResultPolicy` & `ShowCorrectAnswers` (hoặc gộp sang GĐ 21 nếu bạn muốn tách sạch nghiệp vụ thi).
 3. **`UseForwardedHeaders`** (cấu hình proxy tin cậy + test giả mạo header `X-Forwarded-For`).
@@ -259,7 +259,7 @@ Thứ tự **GĐ 19 → 26** trong yêu cầu gốc rất hợp lý. Dựa trên
 6. **Response Compression** (Brotli/Gzip), **Bảng mã lỗi chuẩn** `docs/ERROR-CODES.md`, **dọn đồng bộ docs lệch** (SQL Server → PostgreSQL ở `ARCHITECTURE.md`, `DEPLOYMENT.md`, `DECISIONS.md`, `SEPAY-SETUP.md`, gắn nhãn `[Archived]` cho `AUDIT.md` & `AUDIT-TENANCY.md`, đồng bộ giá gói `legalEntity.ts` với DB, quyết định giữ hay gỡ `Mapster`).
 7. **Frontend nền tảng GĐ 19:** Hiển thị `X-Request-Id` khi lỗi, xử lý 429/409/412 thân thiện, thêm React `ErrorBoundary`, không retry 4xx trong TanStack Query, sửa lỗi `replaceLocaleInPath` cho `/t/:slug/:lang`, thêm key `roles.SuperAdmin`, thêm security headers cho `web/vercel.json` & `web/nginx.conf`.
 
-### GĐ 20 — Hiệu năng, Caching & Baseline Load Test (B2 + B3)
+### GĐ 20 - Hiệu năng, Caching & Baseline Load Test (B2 + B3)
 1. **Tầng Cache nhẹ theo tenant (`ICacheService` + `IMemoryCache`):** Cache tenant metadata/branding/lock status (xóa bỏ DB hit trên mọi request!), danh sách gói `Plans`, `Entitlements`, `Subjects/Topics`, dashboard/thống kê kỳ thi đã đóng; invalidation rõ ràng + test chống rò rỉ chéo tenant; **ETag + `If-None-Match` (304)** cho danh sách lớn; `Cache-Control` cho endpoint công khai.
 2. **Tối ưu truy vấn EF Core & PostgreSQL:**
    - Sửa toàn bộ **5 truy vấn Cartesian explosion** bằng `.AsSplitQuery()` / projection `Select`.
@@ -270,26 +270,26 @@ Thứ tự **GĐ 19 → 26** trong yêu cầu gốc rất hợp lý. Dựa trên
    - Ghi hướng dẫn cấu hình Npgsql + **Supabase Transaction/Session Pooler** vào `docs/DEPLOYMENT.md`.
 3. **Chạy k6 đo trước/sau** (200 VU nộp bài + 100 VU đọc nặng + kịch bản rate limit) và điền số liệu thật vào `docs/LOAD_TESTING.md` & `docs/PERFORMANCE.md`.
 
-### GĐ 21 — Vòng đời Kỳ thi & Ngân hàng Câu hỏi Chuyên nghiệp (A1 + A2)
+### GĐ 21 - Vòng đời Kỳ thi & Ngân hàng Câu hỏi Chuyên nghiệp (A1 + A2)
 - Viết `docs/features/exam-lifecycle.md` & `docs/features/question-bank-v2.md` trước khi code.
 - **A1:** Sửa/xóa mềm/lưu trữ/nhân bản/hủy xuất bản kỳ thi (theo trạng thái đã có attempt hay chưa), bảng `ExamAssignment` gán nhiều lớp/học sinh (tương thích `AssignedClassGroupId`), chính sách thi lại (cooldown, cách tính điểm Cao nhất/Lần cuối/Trung bình, mở thêm lượt), vào muộn (`min(ExpiresAt, EndsAt)` có unit test `FakeTimeProvider`), worker nhắc lịch thi 24h & 1h (idempotent), chế độ luyện tập + sổ tay câu sai (P1), gắn kỳ thi vào chương/lớp (P1).
 - **A2:** `QuestionVersion` (bất biến câu hỏi đã dùng, chấm dứt bug xóa cứng `QuestionOptions` khi sửa!), trạng thái duyệt `Draft → Approved`, báo lỗi câu hỏi + **Chấm lại hàng loạt an toàn (`RegradeRun`, batch + `xmin` + idempotent + audit + notification)**, nhóm câu hỏi đoạn văn/audio (P1), thao tác hàng loạt + phát hiện trùng lặp + xuất Excel (P1), KaTeX/code block (P2).
 
-### GĐ 22 — Ngày thi Vận hành & Chống Mất Mạng (A3 + B4 áp dụng ngay cho luồng thi)
-- **A3:** Màn hình giám sát thi trực tiếp **Live Monitor** (polling 5–10s có ETag/304 + policy `live-monitor`), can thiệp trong lúc thi (cộng giờ cá nhân/cả kỳ thi, force submit, mở lại attempt, cho thi lại, ghi chú sự cố — có audit + thông báo), **hàng đợi đáp án offline bằng IndexedDB** + tách hook `useExamTimer`/`useExamAutosave` sửa triệt để 3 bug của `TakeExamPage.tsx` (kèm Vitest), công bố kết quả có kiểm soát (`Publish results`), điều chỉnh điểm/quy đổi thang điểm (P1), chống gian lận nâng cao + dòng thời gian bằng chứng (P1), phiếu điểm/chứng chỉ PDF có mã `/verify/{code}` (P1 — chọn thư viện PDF mở như QuestPDF Community hoặc Typst/HTML-PDF ghi rõ ADR).
+### GĐ 22 - Ngày thi Vận hành & Chống Mất Mạng (A3 + B4 áp dụng ngay cho luồng thi)
+- **A3:** Màn hình giám sát thi trực tiếp **Live Monitor** (polling 5–10s có ETag/304 + policy `live-monitor`), can thiệp trong lúc thi (cộng giờ cá nhân/cả kỳ thi, force submit, mở lại attempt, cho thi lại, ghi chú sự cố - có audit + thông báo), **hàng đợi đáp án offline bằng IndexedDB** + tách hook `useExamTimer`/`useExamAutosave` sửa triệt để 3 bug của `TakeExamPage.tsx` (kèm Vitest), công bố kết quả có kiểm soát (`Publish results`), điều chỉnh điểm/quy đổi thang điểm (P1), chống gian lận nâng cao + dòng thời gian bằng chứng (P1), phiếu điểm/chứng chỉ PDF có mã `/verify/{code}` (P1 - chọn thư viện PDF mở như QuestPDF Community hoặc Typst/HTML-PDF ghi rõ ADR).
 
-### GĐ 23 — Vận hành Lớp học & Trung tâm (A4)
+### GĐ 23 - Vận hành Lớp học & Trung tâm (A4)
 - **A4:** Vòng đời lớp (sửa/hủy/đóng lớp, nối `PromoteFromWaitlist()` tự động), quản lý buổi học (sửa/dời/hủy có chạy lại `ScheduleConflictDetector`, dạy thay trên buổi có sẵn, buổi học bù, lịch nghỉ lễ theo tenant), đếm buổi đã học/còn lại + cảnh báo sắp hết buổi, chuyển lớp/bảo lưu (`OnHold`)/nghỉ học (`Dropped` + quy tắc hoàn tiền) có lịch sử, trang Hồ sơ học viên 360°, Sổ liên lạc + báo cáo học tập PDF, nâng cấp Cổng phụ huynh + cảnh báo vắng/điểm thấp, sửa bug Gradebook chỉ tính đề của lớp, đổi iCal sang token riêng có thể thu hồi (không dùng JWT), Kiểm tra đầu vào (P1), điểm danh nâng cao (P1), bài tập nâng cao (P1), thảo luận lớp (P1).
 
-### GĐ 24 — Tài chính & Nhân sự Trung tâm (A5)
+### GĐ 24 - Tài chính & Nhân sự Trung tâm (A5)
 - **A5:** Bảng giá khóa học + tự động tạo hóa đơn khi ghi danh, mã giảm giá/học bổng (%, cố định, anh/chị em, hạn/lượt dùng), thu tiền mặt/POS/CK thủ công + biên nhận PDF thương hiệu tenant, **hàng đợi đối soát giao dịch SePay cấp tenant** (giao dịch không khớp/thiếu/thừa), báo cáo tài chính (doanh thu theo ngày/tháng/lớp/khóa/GV, công nợ theo độ tuổi 0–30/31–60/60+, xuất Excel streaming), chuyển email biên lai SePay tenant sang Outbox, **Lương giáo viên** (P1: tính từ buổi dạy thực tế & dạy thay, phiếu lương PDF/Excel, chốt kỳ lương bất biến), nhắc nợ nhiều mức (P1).
 
-### GĐ 25 — Tuyển sinh (CRM), Dashboard theo Role, Quyền Riêng Tư & Thông báo (A6 + A7 + A8)
+### GĐ 25 - Tuyển sinh (CRM), Dashboard theo Role, Quyền Riêng Tư & Thông báo (A6 + A7 + A8)
 - **A6:** Lead pipeline + chuyển đổi 1 bước sang Học viên/Ghi danh/Hóa đơn, form tư vấn công khai `/t/{slug}/consult` (rate limit `public-form` + honeypot + `ICaptchaVerifier`), báo cáo phễu tuyển sinh.
 - **A7:** Endpoint dashboard tổng hợp riêng cho 5 role (Admin, Teacher, Student, Parent, SuperAdmin) tối ưu projection + cache ngắn, bản đồ nhiệt kiến thức theo chủ đề (P1).
 - **A8:** Quyền dữ liệu cá nhân (tải "Dữ liệu của tôi" JSON/ZIP, yêu cầu xóa/ẩn danh có duyệt Admin vẫn giữ sổ cái ẩn danh, xuất toàn bộ dữ liệu tenant khi chấm dứt hợp đồng), nâng cấp trung tâm thông báo (gom nhóm, mẫu tùy biến theo tenant, thông báo hàng loạt, `ISmsNotificationSender` Fake), hoàn thiện 4 trạng thái & dọn i18n cho 7 trang Frontend đang thiếu (đặc biệt `PlatformTenants`, `AdminApprovals`, `AdminBilling`, `AdminTenantSettings`, `AiAssistant`, `ClassWorkspace`, `Register`).
 
-### GĐ 26 — Độ Tin Cậy (B4), Bảo Mật (B6), Kiểm Thử & CI (B7), DevOps & Hồ Sơ Phỏng Vấn (B8)
+### GĐ 26 - Độ Tin Cậy (B4), Bảo Mật (B6), Kiểm Thử & CI (B7), DevOps & Hồ Sơ Phỏng Vấn (B8)
 - **B4:** HTTP `Idempotency-Key` middleware, Optimistic concurrency `ETag/If-Match` (412/409) + thêm `xmin` cho các entity nhạy cảm (`Exam`, `Question`, `ClassGroup`, `RefreshToken`, `PlatformSubscriptionInvoice`, `Tenant`), Polly/`Microsoft.Extensions.Http.Resilience` cho AI/Cloudinary/SMTP, **PostgreSQL advisory lock** + `FOR UPDATE SKIP LOCKED` cho 5+ worker (kèm test chạy 2 worker song song), Domain Events nội bộ cho luồng nhiều tác vụ phụ.
 - **B6:** 2FA TOTP + quản lý phiên/thiết bị (P1), kiểm tra magic bytes + theo dõi `StorageUsedBytes` khi upload, xoay khóa JWT có `kid`, chống replay & giới hạn body webhook, chính sách mật khẩu phổ biến, CI security scan (`dotnet list package --vulnerable`, Dependabot, CodeQL, gitleaks, `npm audit`), IDOR test toàn diện cho controller mới.
 - **B7:** Coverage gate CI (≥70% Domain + Application + ReportGenerator), `dotnet format --verify-no-changes`, OpenAPI snapshot test, Playwright E2E (4–5 luồng cốt lõi), Vitest + Testing Library + script kiểm tra thiếu/lệch khóa i18n trong CI, kiểm tra Lighthouse ≥ 90 cho Landing Page.
@@ -300,6 +300,6 @@ Thứ tự **GĐ 19 → 26** trong yêu cầu gốc rất hợp lý. Dựa trên
 ## 8. Các Câu Hỏi Cần Bạn Xác Nhận Trước Khi Bắt Đầu Code Giai Đoạn 19
 
 1. **Xác nhận thứ tự & phạm vi GĐ 19:** Bạn đồng ý đưa việc **sửa `docker-compose*.yml` sang PostgreSQL 16**, **persist Data Protection keys vào DB**, **sửa allowlist CSV của `TenantLockEnforcementMiddleware`**, và **hotfix `Exam.ResultPolicy`/`ShowCorrectAnswers`** ngay vào GĐ 19 (cùng với `UseForwardedHeaders`, bộ 11 rate-limit policy B1, Correlation ID + health check chi tiết B5, Response Compression, `ERROR-CODES.md`, và sửa docs lệch) không?
-2. **Gói `Mapster` đang không được dùng (`0` lượt gọi trong `src/`):** Bạn muốn **gỡ bỏ `Mapster`** khỏi `Directory.Packages.props` & `VinaExam.Application.csproj` (cập nhật ADR-004 là "chuyển sang projection thủ công để tối ưu EF Core SQL và tránh phụ thuộc thừa" — điểm cộng khi phỏng vấn) hay giữ lại?
+2. **Gói `Mapster` đang không được dùng (`0` lượt gọi trong `src/`):** Bạn muốn **gỡ bỏ `Mapster`** khỏi `Directory.Packages.props` & `VinaExam.Application.csproj` (cập nhật ADR-004 là "chuyển sang projection thủ công để tối ưu EF Core SQL và tránh phụ thuộc thừa" - điểm cộng khi phỏng vấn) hay giữ lại?
 3. **Lệch giá gói giữa Landing Page và Backend DB:** Hiện DB đang seed Pro **499.000đ / 10 GB** và Max **1.290.000đ / 5.000 users / 100 GB**, còn `web/src/config/legalEntity.ts` hiển thị Pro **490.000đ / 5 GB** và Max **990.000đ / 2.000 users / 20 GB**. Bạn muốn **đồng bộ Landing Page theo giá DB Backend** (hoặc fetch trực tiếp `GET /api/v1/plans` để không bao giờ lệch nữa)?
 4. **Thư viện sinh PDF cho GĐ 22–24** (phiếu điểm, chứng chỉ, báo cáo học tập, biên nhận, phiếu lương): Bạn ưu tiên **QuestPDF** (Community License miễn phí cho dự án/doanh thu < \$1M USD, thuần C# Fluent API rất đẹp cho CV .NET) hay xuất HTML → in PDF phía trình duyệt?

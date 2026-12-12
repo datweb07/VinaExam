@@ -303,7 +303,7 @@ internal sealed partial class ExamReminderWorker(
             }
             catch (DbUpdateException ex)
             {
-                // Concurrent instance already inserted the unique dispatch key — safe to ignore.
+                // Concurrent instance already inserted the unique dispatch key - safe to ignore.
                 LogWorkerError(logger, ex);
                 return 0;
             }

@@ -251,7 +251,7 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
         ReplaceMatrixRules(matrixRules);
     }
 
-    /// <summary>Safe update allowed after attempts exist — never alters matrix, duration, or pass score.</summary>
+    /// <summary>Safe update allowed after attempts exist - never alters matrix, duration, or pass score.</summary>
     public void UpdateSafeFields(
         string title,
         string? description,

@@ -181,8 +181,8 @@ public static class TenantEmailTemplates
     {
         var isEn = string.Equals(tenant.DefaultLocale, "en", StringComparison.OrdinalIgnoreCase);
         var subject = isEn
-            ? $"[{tenant.Name}] Workspace locked — upgrade or export data within {retentionDays} days"
-            : $"[{tenant.Name}] Không gian làm việc đã tạm khóa — gia hạn hoặc xuất dữ liệu trong {retentionDays} ngày";
+            ? $"[{tenant.Name}] Workspace locked - upgrade or export data within {retentionDays} days"
+            : $"[{tenant.Name}] Không gian làm việc đã tạm khóa - gia hạn hoặc xuất dữ liệu trong {retentionDays} ngày";
         var body = isEn
             ? $"<p>The workspace for <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> has been temporarily locked ({WebUtility.HtmlEncode(tenant.LockReason ?? "TrialExpired")}).</p><p>Teachers, students, and parents cannot sign in until upgraded. Center Administrators can still sign in to renew/upgrade or export CSV reports. Your data is safely retained for <strong>{retentionDays} days</strong>.</p>"
             : $"<p>Không gian làm việc của <strong>{WebUtility.HtmlEncode(tenant.Name)}</strong> đã tạm khóa ({WebUtility.HtmlEncode(tenant.LockReason ?? "TrialExpired")}).</p><p>Giáo viên, học viên và phụ huynh tạm thời không thể đăng nhập. Quản trị viên trung tâm vẫn có thể đăng nhập để nâng cấp gói hoặc xuất báo cáo CSV. Dữ liệu của bạn được bảo lưu an toàn trong <strong>{retentionDays} ngày</strong>.</p>";

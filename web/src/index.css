@@ -41,6 +41,11 @@
   --radius-card: 8px;
   --radius-control: 8px;
   --radius-pill: 9999px;
+
+  --motion-fast: 180ms;
+  --motion-base: 320ms;
+  --motion-slow: 520ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark {
@@ -115,4 +120,43 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Subtle academic dot-grid texture for Hero background (opacity <= 6%, token-based) */
+.landing-dot-grid {
+  background-image: radial-gradient(currentColor 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Frosted-glass floating pill -> full-width sticky navbar on scroll */
+.landing-navbar {
+  background-color: var(--bg);
+  background-color: color-mix(in srgb, var(--bg) 78%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  margin-top: 16px;
+  width: calc(100% - 24px);
+  max-width: 1040px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-popover);
+  transition:
+    margin-top 0.35s var(--ease-out),
+    width 0.35s var(--ease-out),
+    max-width 0.35s var(--ease-out),
+    border-radius 0.35s var(--ease-out),
+    background-color 0.35s var(--ease-out),
+    box-shadow 0.35s var(--ease-out);
+}
+
+.landing-navbar.landing-navbar-scrolled {
+  background-color: var(--bg);
+  background-color: color-mix(in srgb, var(--bg) 82%, transparent);
+  margin-top: 0;
+  width: 100%;
+  max-width: 100%;
+  border-radius: 0;
+  border-top-color: transparent;
+  border-left-color: transparent;
+  border-right-color: transparent;
 }

@@ -13,7 +13,7 @@ namespace VinaExam.Infrastructure.Persistence.Interceptors;
 /// whenever <see cref="Tenant"/>, <see cref="Plan"/>, <see cref="Subject"/>, <see cref="Topic"/>,
 /// <see cref="Invoice"/>, or <see cref="LedgerEntry"/> rows are persisted.
 /// Guarantees zero stale reads even when entities are mutated from background workers,
-/// new handlers, or direct DbContext operations — and only flushes after commit succeeds.
+/// new handlers, or direct DbContext operations - and only flushes after commit succeeds.
 /// </summary>
 internal sealed class CacheInvalidationSaveChangesInterceptor(ICacheService cache) : SaveChangesInterceptor
 {

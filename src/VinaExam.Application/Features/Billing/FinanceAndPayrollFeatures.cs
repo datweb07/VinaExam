@@ -277,7 +277,7 @@ internal sealed class GenerateClassInvoicesCommandHandler(
                 sid,
                 NotificationType.InvoiceIssued,
                 $"Hóa đơn học phí mới: {code}",
-                $"{description} — Số tiền: {cls.Course.TuitionFee:N0} VND. Hạn đóng: {request.DueDate:dd/MM/yyyy}.",
+                $"{description} - Số tiền: {cls.Course.TuitionFee:N0} VND. Hạn đóng: {request.DueDate:dd/MM/yyyy}.",
                 now));
         }
 

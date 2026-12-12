@@ -1,6 +1,6 @@
 # Cấu hình Trợ lý AI Đa nhà cung cấp (OpenRouter, Groq, Gemini, OpenAI...)
 
-VinaExam sử dụng **Real AI Wrapper** (`ConfigurableAiProvider` triển khai `IAiProvider`) đọc cấu hình hoàn toàn từ biến môi trường (`Ai__*`) qua `IOptionsMonitor<AiOptions>` — **không fake dữ liệu** và **không hardcode API key**. Bạn có thể đổi nhà cung cấp, API key hoặc tên model bất cứ lúc nào chỉ bằng cách đổi biến môi trường.
+VinaExam sử dụng **Real AI Wrapper** (`ConfigurableAiProvider` triển khai `IAiProvider`) đọc cấu hình hoàn toàn từ biến môi trường (`Ai__*`) qua `IOptionsMonitor<AiOptions>` - **không fake dữ liệu** và **không hardcode API key**. Bạn có thể đổi nhà cung cấp, API key hoặc tên model bất cứ lúc nào chỉ bằng cách đổi biến môi trường.
 
 ## 1. Danh sách biến môi trường (`Ai__*`)
 

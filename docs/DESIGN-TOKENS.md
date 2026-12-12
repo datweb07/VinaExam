@@ -1,6 +1,6 @@
-# Design Tokens & Kiểm chứng Tương phản WCAG 2.1 AA — VinaExam
+# Design Tokens & Kiểm chứng Tương phản WCAG 2.1 AA - VinaExam
 
-> **English Summary:** Official brand color tokens for VinaExam — Charcoal Ink (`#0A070A`), Warm Ivory (`#FDFBFD`), and Royal Blue (`#134BCE` light / `#6B97F7` dark) — with automated WCAG 2.1 AA contrast verification enforced in CI by [`web/src/lib/contrast.test.ts`](../web/src/lib/contrast.test.ts).
+> **English Summary:** Official brand color tokens for VinaExam - Charcoal Ink (`#0A070A`), Warm Ivory (`#FDFBFD`), and Royal Blue (`#134BCE` light / `#6B97F7` dark) - with automated WCAG 2.1 AA contrast verification enforced in CI by [`web/src/lib/contrast.test.ts`](../web/src/lib/contrast.test.ts).
 
 ---
 
@@ -17,7 +17,7 @@
 
 ## 2. Bảng Tỉ số Tương phản WCAG 2.1 AA (Đo trực tiếp từ `web/src/index.css`)
 
-Kiểm chứng tự động trong CI bằng `npm test` ([`web/src/lib/contrast.test.ts`](../web/src/lib/contrast.test.ts)) — tự động alpha-composite các nền `rgba(...)` lên `--bg`/`--surface` và **fail CI** nếu bất kỳ cặp nào dưới ngưỡng.
+Kiểm chứng tự động trong CI bằng `npm test` ([`web/src/lib/contrast.test.ts`](../web/src/lib/contrast.test.ts)) - tự động alpha-composite các nền `rgba(...)` lên `--bg`/`--surface` và **fail CI** nếu bất kỳ cặp nào dưới ngưỡng.
 
 | Cặp màu | Ngưỡng WCAG | Sáng (`#FDFBFD`) | Tối (`#0A070A`) | Trạng thái |
 |---|---:|---:|---:|:---:|
@@ -58,3 +58,14 @@ Trong [`web/src/lib/tenantBranding.ts`](../web/src/lib/tenantBranding.ts), `deri
 - `--tenant-accent-solid-fg`: tự chọn `#FFFFFF` hoặc `#0A070A` sao cho đạt tương phản tối đa (**≥ 4.5:1**) trên nền đặc `--tenant-accent-solid`.
 
 Vì `index.css` dùng `var(--tenant-accent-light, #134BCE)` ở `:root` và `var(--tenant-accent-dark, #6B97F7)` ở `.dark`, việc chuyển đổi chế độ sáng/tối không bao giờ bị inline style ghi đè.
+
+---
+
+## 4. Quy ước Chuyển động (Motion Tokens)
+
+Định nghĩa trong `web/src/index.css` (`:root`) và đồng bộ hằng số tại `web/src/components/landing/motion.ts`:
+
+- **Thời lượng:** `--motion-fast: 180ms` (tương tác nhỏ, tab, toggle), `--motion-base: 320ms` (reveal section, chuyển cảnh), `--motion-slow: 520ms` (gạch chân tiêu đề, hero).
+- **Easing:** `--ease-out: cubic-bezier(0.22, 1, 0.36, 1)` - dứt khoát, không nảy (không spring bật quá đà).
+- **Thuộc tính an toàn hiệu năng:** Chỉ animate `transform` và `opacity` (trừ accordion FAQ chiều cao có kiểm soát), dịch chuyển ≤ 24px, chạy 1 lần khi vào viewport (`once: true`).
+- **Tôn trọng `prefers-reduced-motion`:** Cả CSS (`index.css`) lẫn `MotionConfig reducedMotion="user"` và `useReducedMotion()` đều tắt animation và hiển thị ngay trạng thái cuối.

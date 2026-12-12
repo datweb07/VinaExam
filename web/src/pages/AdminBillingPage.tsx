@@ -307,9 +307,8 @@ export function AdminBillingPage() {
                 key={cycle}
                 type="button"
                 onClick={() => setBillingCycle(cycle)}
-                className={`rounded-pill px-3 py-1 font-medium transition-colors ${
-                  billingCycle === cycle ? 'bg-primary text-primary-fg' : 'text-fg-secondary hover:text-fg'
-                }`}
+                className={`rounded-pill px-3 py-1 font-medium transition-colors ${billingCycle === cycle ? 'bg-primary text-primary-fg' : 'text-fg-secondary hover:text-fg'
+                  }`}
               >
                 {cycle === 'Monthly'
                   ? isEn
@@ -444,7 +443,7 @@ export function AdminBillingPage() {
                           {isEn ? 'Show QR' : 'Xem QR'}
                         </Button>
                       ) : (
-                        <span className="text-ds-xs text-fg-secondary">—</span>
+                        <span className="text-ds-xs text-fg-secondary">-</span>
                       )}
                     </td>
                   </tr>

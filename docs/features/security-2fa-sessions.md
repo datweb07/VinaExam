@@ -1,4 +1,4 @@
-# Tính năng B5: Bảo mật Tài khoản — 2FA TOTP & Quản lý Phiên Đăng nhập
+# Tính năng B5: Bảo mật Tài khoản - 2FA TOTP & Quản lý Phiên Đăng nhập
 
 > **English Summary:** RFC 6238 TOTP two-factor authentication (zero external dependencies, encrypted secret via PostgreSQL Data Protection ring, 8 single-use hashed recovery codes) plus active session listing and remote revocation for all authenticated users.
 

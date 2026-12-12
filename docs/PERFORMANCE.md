@@ -1,6 +1,6 @@
-# Hiệu năng — Giai đoạn 20 (Caching B2 + Tối ưu truy vấn/Index/Worker B3)
+# Hiệu năng - Giai đoạn 20 (Caching B2 + Tối ưu truy vấn/Index/Worker B3)
 
-> **English Summary:** Phase 20 added a tenant-scoped in-process cache (`ICacheService` over a bounded, isolated `MemoryCache` with single-flight stampede protection and post-commit invalidation), weak ETag/`304 Not Modified`, removed 5 Cartesian-explosion queries, introduced bulk `ExecuteUpdateAsync`, keyset pagination, 39 composite/partial indexes (18 groups) and a bounded Npgsql pool (`MaxPoolSize=25`). Measured on the same laptop, same Docker Compose stack and same k6 scripts: 200-VU exam flow p95 **7.16 s → 2.37 s**, read-heavy 100-VU throughput **506 → 1,249 req/s**, hot dashboard endpoints p95 **5–7.6× faster**, and the hottest PostgreSQL queries **3–98× faster** with far fewer buffers read. All numbers below come from raw k6 JSON / `EXPLAIN (ANALYZE, BUFFERS)` output — nothing is estimated.
+> **English Summary:** Phase 20 added a tenant-scoped in-process cache (`ICacheService` over a bounded, isolated `MemoryCache` with single-flight stampede protection and post-commit invalidation), weak ETag/`304 Not Modified`, removed 5 Cartesian-explosion queries, introduced bulk `ExecuteUpdateAsync`, keyset pagination, 39 composite/partial indexes (18 groups) and a bounded Npgsql pool (`MaxPoolSize=25`). Measured on the same laptop, same Docker Compose stack and same k6 scripts: 200-VU exam flow p95 **7.16 s → 2.37 s**, read-heavy 100-VU throughput **506 → 1,249 req/s**, hot dashboard endpoints p95 **5–7.6× faster**, and the hottest PostgreSQL queries **3–98× faster** with far fewer buffers read. All numbers below come from raw k6 JSON / `EXPLAIN (ANALYZE, BUFFERS)` output - nothing is estimated.
 
 ## 1. Môi trường đo (giống hệt TRƯỚC và SAU)
 
@@ -37,7 +37,7 @@
 - [`MemoryCacheService`](../src/VinaExam.Infrastructure/Caching/MemoryCacheService.cs) sở hữu **một `MemoryCache` riêng có `SizeLimit=10_000`** (không đặt `SizeLimit` lên `IMemoryCache` dùng chung, vì ASP.NET Core/EF Core ghi entry không có `Size` sẽ ném exception).
 - **Chống cache stampede:** 256 `SemaphoreSlim` phân dải (striped) theo hash của key → khi cache hết hạn, chỉ 1 request truy vấn DB, 99 request còn lại chờ và dùng chung kết quả (single-flight).
 - **Cô lập tenant:** mọi key qua [`CacheKeys`](../src/VinaExam.Application/Common/Caching/CacheKeys.cs) với tiền tố `t:{tenantId:N}:`; catalog toàn cục dùng `g:`. Có test tenant A không đọc được cache của tenant B.
-- **Invalidation 2 lớp:** (1) handler gọi `Remove` tường minh; (2) [`CacheInvalidationSaveChangesInterceptor`](../src/VinaExam.Infrastructure/Persistence/Interceptors/CacheInvalidationSaveChangesInterceptor.cs) xóa cache **sau commit** (`SavedChangesAsync`) cho `Tenant`/`Plan`/`Subject`/`Topic`/`Invoice`/`LedgerEntry` — kể cả code sửa thẳng `AppDbContext`.
+- **Invalidation 2 lớp:** (1) handler gọi `Remove` tường minh; (2) [`CacheInvalidationSaveChangesInterceptor`](../src/VinaExam.Infrastructure/Persistence/Interceptors/CacheInvalidationSaveChangesInterceptor.cs) xóa cache **sau commit** (`SavedChangesAsync`) cho `Tenant`/`Plan`/`Subject`/`Topic`/`Invoice`/`LedgerEntry` - kể cả code sửa thẳng `AppDbContext`.
 
 | Dữ liệu được cache | Key | TTL | Bị xóa khi |
 | --- | --- | --- | --- |
@@ -77,7 +77,7 @@ TTL cụ thể cấu hình trong [`CacheOptions`](../src/VinaExam.Application/Co
 | `POST /notifications/read-all` (6 thông báo) | **đúng 1** `UPDATE` |
 | `PUT /attempts/{id}/answers` (autosave) | 1–4 |
 
-## 5. Index (B3b) — `EXPLAIN (ANALYZE, BUFFERS)` TRƯỚC/SAU
+## 5. Index (B3b) - `EXPLAIN (ANALYZE, BUFFERS)` TRƯỚC/SAU
 
 Migration additive [`AddPhase20PerformanceIndexes`](../src/VinaExam.Infrastructure/Persistence/Migrations/20261208124929_AddPhase20PerformanceIndexes.cs): **39 index** (composite + partial) phủ 18 nhóm trong `AUDIT-V2 §4.3`, luôn đặt `TenantId` đứng đầu.
 
@@ -98,9 +98,9 @@ Migration additive [`AddPhase20PerformanceIndexes`](../src/VinaExam.Infrastructu
 - **Q7:** truy vấn lấy ~56 % số dòng của tenant, nên PostgreSQL **đúng** khi chọn Seq Scan; plan và buffers y hệt nhau. Chênh lệch thời gian là nhiễu (cache CPU/JIT), **không phải do index**. Giải pháp thật cho Q7 là cache `financial-summary` (p95 312 → 41 ms ở k6).
 - Q6a vs Q6b: kể cả có index, keyset vẫn đọc ít trang hơn `OFFSET` (4 vs 47 buffers) và không chậm dần khi trang càng sâu.
 
-## 6. Pool kết nối Npgsql — sự cố thật được phát hiện khi đo
+## 6. Pool kết nối Npgsql - sự cố thật được phát hiện khi đo
 
-- **TRƯỚC:** Npgsql mặc định `Maximum Pool Size=100` = đúng `max_connections=100` của PostgreSQL. Sau đợt 200 VU, `psql` báo `FATAL: sorry, too many clients already` — admin không vào được DB, migration/health check cũng sẽ thất bại.
+- **TRƯỚC:** Npgsql mặc định `Maximum Pool Size=100` = đúng `max_connections=100` của PostgreSQL. Sau đợt 200 VU, `psql` báo `FATAL: sorry, too many clients already` - admin không vào được DB, migration/health check cũng sẽ thất bại.
 - **SAU:** [`DatabaseOptions`](../src/VinaExam.Infrastructure/Persistence/DatabaseOptions.cs) đặt `MaxPoolSize=25`, `ConnectionIdleLifetimeSeconds=60`; tùy chọn `UseTransactionPooler=true` cho Supabase cổng 6543 (`No Reset On Close`, `Max Auto Prepare=0`). Ngay sau 200+100 VU: **11 kết nối, 10 idle**.
 - **Đánh đổi:** pool 25 khiến 200 request nộp bài đồng thời phải xếp hàng → `submit` p95 1,76 s, hơi trên ngưỡng 1,5 s. Đây là lựa chọn có chủ đích: chậm hơn một chút nhưng DB không bao giờ bị khóa ngoài. Trên Supabase (pooler giới hạn kết nối) càng phải giới hạn. Xem [ADR-028](DECISIONS.md).
 
@@ -117,7 +117,7 @@ docker run --rm --network vinaexam_default -v d:/VinaExam/loadtests:/scripts gra
 # 3. Kiểm tra pool sau tải
 docker exec vinaexam-postgres-1 psql -U vinaexam -d vinaexam -c "SELECT count(*) FROM pg_stat_activity WHERE datname='vinaexam';"
 
-# 4. EXPLAIN (ANALYZE, BUFFERS) cho Q1–Q8 (seed dữ liệu tổng hợp vào tenant mặc định — CHỈ chạy trên DB local)
+# 4. EXPLAIN (ANALYZE, BUFFERS) cho Q1–Q8 (seed dữ liệu tổng hợp vào tenant mặc định - CHỈ chạy trên DB local)
 Get-Content loadtests/benchmark-explain.sql -Raw | docker exec -i vinaexam-postgres-1 psql -U vinaexam -d vinaexam -v ON_ERROR_STOP=1
 
 # 5. Dọn dẹp

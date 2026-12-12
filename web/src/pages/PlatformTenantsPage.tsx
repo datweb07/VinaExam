@@ -607,7 +607,7 @@ export function PlatformTenantsPage() {
             <tr key={inv.id} className="hover:bg-surface/60">
               <td className="px-4 py-2.5 font-mono text-ds-xs font-semibold">{inv.invoiceCode}</td>
               <td className="px-4 py-2.5 text-ds-xs">
-                {inv.tenantName ?? '—'} {inv.tenantSlug ? `(/t/${inv.tenantSlug})` : ''}
+                {inv.tenantName ?? '-'} {inv.tenantSlug ? `(/t/${inv.tenantSlug})` : ''}
               </td>
               <td className="px-4 py-2.5 text-ds-xs">
                 {inv.planName} ({inv.billingCycle})
@@ -631,7 +631,7 @@ export function PlatformTenantsPage() {
                     {isEn ? 'Confirm Paid' : 'Xác nhận đã thu'}
                   </Button>
                 ) : (
-                  <span className="text-ds-xs text-fg-secondary">—</span>
+                  <span className="text-ds-xs text-fg-secondary">-</span>
                 )}
               </td>
             </tr>
@@ -928,11 +928,10 @@ export function PlatformTenantsPage() {
                         setSelectedPlanCode(plan.code);
                         setPlanDurationDays(plan.code === 'free' ? String(plan.trialDays || 7) : '30');
                       }}
-                      className={`rounded-card border p-3 text-left transition-colors space-y-1.5 ${
-                        isSelected
+                      className={`rounded-card border p-3 text-left transition-colors space-y-1.5 ${isSelected
                           ? 'border-primary bg-primary/5 ring-1 ring-primary'
                           : 'border-border bg-bg hover:bg-surface'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-ds-sm font-semibold text-fg">{plan.name}</span>
@@ -1012,7 +1011,7 @@ export function PlatformTenantsPage() {
                     <li>
                       {isEn
                         ? 'Branding, payment settings, and historical AI/exam data are preserved and restored automatically when re-upgraded.'
-                        : 'Cấu hình thương hiệu, thanh toán và lịch sử AI/thi được bảo lưu toàn vẹn — trung tâm mua lại hoặc SuperAdmin nâng lại sẽ khôi phục ngay lập tức.'}
+                        : 'Cấu hình thương hiệu, thanh toán và lịch sử AI/thi được bảo lưu toàn vẹn - trung tâm mua lại hoặc SuperAdmin nâng lại sẽ khôi phục ngay lập tức.'}
                     </li>
                   </ul>
                 </div>
@@ -1026,15 +1025,15 @@ export function PlatformTenantsPage() {
                   options={
                     selectedPlanCode === 'free'
                       ? [
-                          { value: '7', label: isEn ? '7 days (Standard Trial)' : '7 ngày (Dùng thử chuẩn)' },
-                          { value: '14', label: isEn ? '14 days' : '14 ngày' },
-                          { value: '30', label: isEn ? '30 days' : '30 ngày' },
-                        ]
+                        { value: '7', label: isEn ? '7 days (Standard Trial)' : '7 ngày (Dùng thử chuẩn)' },
+                        { value: '14', label: isEn ? '14 days' : '14 ngày' },
+                        { value: '30', label: isEn ? '30 days' : '30 ngày' },
+                      ]
                       : [
-                          { value: '30', label: isEn ? '30 days (1 month)' : '30 ngày (1 tháng)' },
-                          { value: '90', label: isEn ? '90 days (3 months)' : '90 ngày (3 tháng)' },
-                          { value: '365', label: isEn ? '365 days (1 year)' : '365 ngày (1 năm)' },
-                        ]
+                        { value: '30', label: isEn ? '30 days (1 month)' : '30 ngày (1 tháng)' },
+                        { value: '90', label: isEn ? '90 days (3 months)' : '90 ngày (3 tháng)' },
+                        { value: '365', label: isEn ? '365 days (1 year)' : '365 ngày (1 năm)' },
+                      ]
                   }
                 />
                 <Input

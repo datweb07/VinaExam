@@ -280,7 +280,7 @@ public sealed class ExamsController(ISender sender) : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Soft-deletes an exam (blocked with 422 if attempts already exist — use Archive instead).</summary>
+    /// <summary>Soft-deletes an exam (blocked with 422 if attempts already exist - use Archive instead).</summary>
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

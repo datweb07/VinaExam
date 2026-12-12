@@ -69,7 +69,7 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 
 ## ADR-004: ~~Mapster~~ → Gỡ bỏ, ưu tiên Map thủ công & LINQ Projection (Superseded ở GĐ 19)
 
-**Bối cảnh.** Ban đầu cài `Mapster` 7.4.0 (MIT) thay AutoMapper. Tuy nhiên qua khảo sát GĐ 19 (`AUDIT-V2`), thực tế toàn bộ `src/` có **0 lượt sử dụng** `Mapster` — mọi truy vấn đọc đều viết projection `Select(...)` trực tiếp sang DTO và mọi command map tường minh để EF Core sinh câu SQL gọn nhất và đảm bảo kiểm tra kiểu lúc biên dịch.
+**Bối cảnh.** Ban đầu cài `Mapster` 7.4.0 (MIT) thay AutoMapper. Tuy nhiên qua khảo sát GĐ 19 (`AUDIT-V2`), thực tế toàn bộ `src/` có **0 lượt sử dụng** `Mapster` - mọi truy vấn đọc đều viết projection `Select(...)` trực tiếp sang DTO và mọi command map tường minh để EF Core sinh câu SQL gọn nhất và đảm bảo kiểm tra kiểu lúc biên dịch.
 
 **Quyết định (GĐ 19.6).** Gỡ bỏ hoàn toàn gói `Mapster` khỏi `Directory.Packages.props` và `VinaExam.Application.csproj`. Tiếp tục dùng projection LINQ `Select` + constructor DTO tường minh.
 
@@ -180,7 +180,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Transactional Outbox (`OutboxMessages` + `OutboxEmailWorker`):** Thay vì gọi SMTP trực tiếp trong HTTP request handler, handler lưu `OutboxMessage` trong cùng transaction DB với thay đổi nghiệp vụ. `OutboxEmailWorker` (`BackgroundService`) quét định kỳ mỗi 10 giây, gửi qua `IEmailSender` và retry tối đa 5 lần nếu SMTP tạm thời gián đoạn.
 - **Thông báo Polling 30s thay vì SignalR/SSE:** Ở quy mô trung tâm đào tạo, polling `GET /api/v1/notifications` mỗi 30 giây qua TanStack Query (`refetchInterval: 30000`) đơn giản, stateless, không cần sticky session hay Redis backplane khi scale ngang API. Khi cần real-time dưới 1 giây có thể bổ sung SSE sau.
 - **Password Reset Token chỉ lưu SHA-256 hash:** Áp dụng cùng nguyên tắc với `RefreshToken` (ADR-012) - token gốc gửi qua email, DB chỉ giữ hash + hạn 30 phút, dùng 1 lần và thu hồi toàn bộ refresh token đang hoạt động sau khi đặt lại mật khẩu; `POST /auth/forgot-password` luôn trả 204 để chống dò email (email enumeration).
-- **Ranh giới bảo mật `.env` Frontend:** Mọi API key/secret (`SePay`, `SMTP`, `Cloudinary`, `JWT`, `PostgreSQL`, `Ai__ApiKey`) chỉ tồn tại ở backend (`D:\VinaExam\.env`). `web/.env.example` chỉ chứa cấu hình công khai (`VITE_API_BASE_URL`, `VITE_OFFICE_*`, `VITE_LEGAL_ENTITY_*` — 12 biến công khai) vì Vite nhúng mọi biến `VITE_*` thẳng vào JS bundle trình duyệt.
+- **Ranh giới bảo mật `.env` Frontend:** Mọi API key/secret (`SePay`, `SMTP`, `Cloudinary`, `JWT`, `PostgreSQL`, `Ai__ApiKey`) chỉ tồn tại ở backend (`D:\VinaExam\.env`). `web/.env.example` chỉ chứa cấu hình công khai (`VITE_API_BASE_URL`, `VITE_OFFICE_*`, `VITE_LEGAL_ENTITY_*` - 12 biến công khai) vì Vite nhúng mọi biến `VITE_*` thẳng vào JS bundle trình duyệt.
 
 ## ADR-019: Strategy Pattern cho Chấm điểm 7 Loại Câu hỏi (`IQuestionGradingStrategy`)
 
@@ -224,7 +224,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 **Bối cảnh.** VinaExam chuyển sang mô hình SaaS cho nhiều trung tâm/trường thuê lại trên cùng hạ tầng (bao gồm môi trường free-tier PostgreSQL như Neon.tech / Supabase và Docker Compose 1 lệnh), nhưng phải đảm bảo cô lập dữ liệu tuyệt đối giữa các tenant, giữ nguyên toàn bộ dữ liệu/chức năng cũ, và không làm suy giảm đáng kể hiệu năng truy vấn.
 
 **Quyết định.**
-- **Shared Database, Shared Schema + Cột `TenantId` (Denormalized):** Mọi bảng nghiệp vụ (kể cả bảng con bị truy vấn trực tiếp qua `DbSet<T>`) đều có cột `TenantId` làm cột dẫn đầu trong các composite/unique index. 5 bảng có thể tồn tại ở cấp nền tảng (`Users`, `RefreshTokens`, `PasswordResetTokens`, `AuditLogs`, `OutboxMessages`) dùng `Guid? TenantId` (`IOptionalTenantEntity`); **37** bảng thuần tenant dùng `Guid TenantId` (`ITenantEntity`); **6** bảng toàn cục (`Tenants`, `Plans`, `PlatformSubscriptionInvoices`, `TenantSignupRequests`, `TenantSignupStatusHistories`, `DataProtectionKeys`) — tổng **48** `DbSet<T>`.
+- **Shared Database, Shared Schema + Cột `TenantId` (Denormalized):** Mọi bảng nghiệp vụ (kể cả bảng con bị truy vấn trực tiếp qua `DbSet<T>`) đều có cột `TenantId` làm cột dẫn đầu trong các composite/unique index. 5 bảng có thể tồn tại ở cấp nền tảng (`Users`, `RefreshTokens`, `PasswordResetTokens`, `AuditLogs`, `OutboxMessages`) dùng `Guid? TenantId` (`IOptionalTenantEntity`); **37** bảng thuần tenant dùng `Guid TenantId` (`ITenantEntity`); **6** bảng toàn cục (`Tenants`, `Plans`, `PlatformSubscriptionInvoices`, `TenantSignupRequests`, `TenantSignupStatusHistories`, `DataProtectionKeys`) - tổng **48** `DbSet<T>`.
 - **Kết hợp Global Query Filter (`IsDeleted` + `TenantId`) & Interceptor:** EF Core 8 chỉ cho phép 1 `HasQueryFilter` mỗi entity nên `AppDbContext` gộp cả 2 điều kiện vào một biểu thức tham số hóa theo `ITenantContext` (fail-closed: nếu chưa resolve được tenant thì trả 0 dòng). `TenantSaveChangesInterceptor` tự động gán `TenantId` khi `Added` và chặn mọi ghi/sửa/xóa/đổi `TenantId` chéo tenant (kể cả trên `IOptionalTenantEntity`) ở tầng persistence.
 - **Tránh bẫy `.IgnoreQueryFilters()`:** Cấm gọi `.IgnoreQueryFilters()` trần trong các handler nghiệp vụ (vì sẽ vô tình tắt luôn lọc tenant); thay bằng extension `IncludeSoftDeletedForTenant(tenantContext)` và bảo vệ bằng **Architecture Test tự động** trong `TenancyArchitectureTests` (`EveryNonGlobalEntity_ShouldImplementTenancyInterface_AndHaveTenantQueryFilter` + `ApplicationHandlers_ShouldNotCallRawIgnoreQueryFilters_OutsideSafeHelper`).
 - **Trùng Email giữa các Tenant & Bẫy `NULL` của PostgreSQL:** Dùng **2 partial unique index** trên `Users`: `(TenantId, NormalizedEmail) WHERE "TenantId" IS NOT NULL` và `(NormalizedEmail) WHERE "TenantId" IS NULL` (chặn 2 SuperAdmin trùng email). Tenant khi đăng nhập được resolve từ subdomain hoặc `/t/{slug}` / `X-Tenant-Slug` (mặc định `default`); sau khi đăng nhập, `TenantId` chỉ lấy từ signed JWT claim `tenant_id`.
@@ -266,7 +266,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 
 **Đánh đổi.** Rate limiter in-memory (`System.Threading.RateLimiting`) hoạt động tối ưu cho mô hình 1 instance API (50–100 người dùng); khi scale lên nhiều instance sau này có thể đổi store sang Redis/distributed limiter mà giữ nguyên hoàn toàn 11 policy và attribute trên controller. Tương tự, `System.Diagnostics.Metrics` dễ gắn OpenTelemetry exporter sau này mà không sửa code nghiệp vụ.
 
-## ADR-027: Multi-Tenant `IMemoryCache` (`ICacheService`) + Post-Commit Interceptor & HTTP `ETag`/`304` (GĐ 20 — B2)
+## ADR-027: Multi-Tenant `IMemoryCache` (`ICacheService`) + Post-Commit Interceptor & HTTP `ETag`/`304` (GĐ 20 - B2)
 
 **Bối cảnh.** Trước GĐ 20, mọi HTTP request đã đăng nhập đều bắn tối thiểu 1 truy vấn `SELECT ... FROM "Tenants"` trong `TenantLockEnforcementMiddleware`; các endpoint công khai (`GET /plans`, `GET /tenants/public/{slug}`), danh mục (`GET /subjects`), `EntitlementService` và báo cáo tài chính/thống kê thi bị gọi lặp liên tục dưới tải 100 VU mà không có cache hoặc conditional GET (`304`). Tuy nhiên dự án mục tiêu 50–100 người dùng chạy 1 instance API trên Render (512 MB RAM) và không dựng cụm Redis (theo Nguyên tắc 4).
 
@@ -274,11 +274,11 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Interface mỏng `ICacheService` + Dedicated Bounded `MemoryCacheService`:** Tạo instance `MemoryCache` riêng có `SizeLimit` (mặc định `10.000` entry, mỗi entry `Size = 1`) để tuyệt đối không đụng với cache nội bộ của EF Core/ASP.NET Core (vốn không đặt `Size`) và tránh OOM trên RAM 512 MB. Interface mỏng cho phép thay bằng Redis / `HybridCache` về sau nếu chạy nhiều instance mà không sửa handler.
 - **Khóa luôn mang `TenantId` (`CacheKeys`) & Chống Cache Stampede:** Mọi khóa theo tenant bắt buộc theo dạng `t:{tenantId:N}:<domain>` (chỉ các catalog toàn cục như `g:plans:active`, `g:tenant-slug:{slug}`, `g:tenant-public:{slug}` mang tiền tố `g:`). Dùng mảng cố định 256 `SemaphoreSlim` theo hash khóa (striped single-flight locking) để 32+ request miss đồng thời chỉ thực thi duy nhất 1 truy vấn DB và không rò rỉ bộ nhớ semaphore. Không cache giá trị `null` (tránh negative caching gây trễ khi trung tâm mới đăng ký).
 - **Vô hiệu hóa hai lớp (Explicit + `CacheInvalidationSaveChangesInterceptor`):** Ngoài gọi rõ trong handler, interceptor EF Core chỉ xóa cache trong `SavedChangesAsync` (sau khi transaction commit thành công, tránh xóa nhầm nếu rollback) cho mọi thay đổi trên `Tenant`, `Plan`, `Subject`, `Topic`, `Invoice`, `LedgerEntry`.
-- **Weak HTTP `ETag` + `If-None-Match` (`304 Not Modified`):** Filter `[ConditionalETag]` sinh weak ETag `W/"<sha256-16bytes>"` theo RFC 9110 trên các endpoint GET lớn/thống kê/danh mục — dùng weak validator để tương thích hoàn toàn với nén Brotli/Gzip (`UseResponseCompression`).
+- **Weak HTTP `ETag` + `If-None-Match` (`304 Not Modified`):** Filter `[ConditionalETag]` sinh weak ETag `W/"<sha256-16bytes>"` theo RFC 9110 trên các endpoint GET lớn/thống kê/danh mục - dùng weak validator để tương thích hoàn toàn với nén Brotli/Gzip (`UseResponseCompression`).
 
 **Đánh đổi.** Khi chạy 2 instance API mà chưa thay `ICacheService` bằng Redis, cache mỗi instance có độ trễ nhất quán tối đa bằng TTL (30–60s cho trạng thái khóa/entitlements, 5 phút cho danh mục). Với quy mô hiện tại 1 instance Render, đánh đổi này đổi lại độ trễ gần bằng 0 ms và chi phí hạ tầng \$0.
 
-## ADR-028: 39 Composite/Partial Indexes, Tách Truy vấn Chống Cartesian Explosion, Keyset Pagination, Bulk `ExecuteUpdateAsync` & Giới hạn Pool Npgsql (GĐ 20 — B3)
+## ADR-028: 39 Composite/Partial Indexes, Tách Truy vấn Chống Cartesian Explosion, Keyset Pagination, Bulk `ExecuteUpdateAsync` & Giới hạn Pool Npgsql (GĐ 20 - B3)
 
 **Bối cảnh.** Khảo sát `AUDIT-V2` và benchmark Baseline k6 trước GĐ 20 chỉ ra 5 nút thắt cốt lõi: (1) 5 truy vấn `.Include()` nhiều collection gây tích Đề-các (Cartesian explosion) đẩy `submit` p95 lên `3.79s` dưới 200 VU; (2) 18 nhóm index thiếu khiến PostgreSQL phải `Seq Scan` trên `AttemptAnswers`, `OutboxMessages`, `AuditLogs`, `LedgerEntries`, `ExamAttempts`, `Questions`; (3) Npgsql mặc định `Maximum Pool Size=100` làm cạn toàn bộ `max_connections=100` của PostgreSQL dưới tải 200 VU (`FATAL: sorry, too many clients already`); (4) `TenantSignupLifecycleWorker` dùng `.Take(100)` không `OrderBy` và không lọc hạn gây starvation khi >100 tenant; (5) tìm kiếm `.Contains()` phân biệt hoa/thường trên PostgreSQL và thiếu phân trang keyset cho luồng log/sổ cái lớn.
 
@@ -290,7 +290,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 
 **Đánh đổi.** 39 index mới làm tăng nhẹ chi phí ghi (`INSERT`/`UPDATE`) và dung lượng đĩa ~10–15%; tuy nhiên phần lớn là partial index rất nhỏ (chỉ chứa 0.5–1% số dòng) và hệ thống mang đặc thù đọc/lọc nặng nên lợi ích đọc & ổn định p95 vượt xa chi phí ghi.
 
-## ADR-029: Bất biến Phiên bản Câu hỏi (`QuestionVersion`), Chấm lại Theo lô Idempotent (`RegradeRun`) & Nhắc lịch Thi Idempotent (`ExamReminderDispatch`) (GĐ 21 — A1 + A2)
+## ADR-029: Bất biến Phiên bản Câu hỏi (`QuestionVersion`), Chấm lại Theo lô Idempotent (`RegradeRun`) & Nhắc lịch Thi Idempotent (`ExamReminderDispatch`) (GĐ 21 - A1 + A2)
 
 **Bối cảnh.** Trong vận hành thực tế trung tâm/trường học, có 3 rủi ro nghiêm trọng nếu không thiết kế kỹ: (1) giáo viên sửa câu hỏi đang có trong bài thi cũ làm xóa cứng `QuestionOptions` (lỗi đã ghi nhận ở `AUDIT-V2`) khiến kết quả bài thi lịch sử bị mất đáp án/lệch đề; (2) giáo viên phát hiện đáp án sai sau khi hàng chục/hàng trăm học sinh đã nộp bài và cần chấm lại toàn bộ mà không gây race condition hoặc gửi trùng thông báo nếu bấm hai lần; (3) worker gửi nhắc lịch thi 24h/1h có thể gửi email trùng nếu chạy lặp hoặc mở rộng lên 2 instance.
 
@@ -299,9 +299,9 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Batch Idempotent `RegradeRun` với `xmin` Retry:** `RegradeExamCommandHandler` kiểm tra `IdempotencyKey` (unique index theo tenant) trước khi xử lý; duyệt bài đã nộp theo lô 50 bản ghi, cập nhật điểm câu + tổng điểm dưới cơ chế optimistic concurrency `xmin` (retry tối đa 3 lần khi gặp `DbUpdateConcurrencyException`), ghi nhật ký bất biến `RegradeRun` (có delta điểm trước/sau), gửi `Notification(GradePublished)` chỉ cho học sinh đổi điểm, và invalidate cache thống kê kỳ thi.
 - **Idempotent `ExamReminderWorker`:** Bảng `ExamReminderDispatches` đặt unique index `(TenantId, ExamId, StudentId, ReminderKind)` giúp worker an toàn khi chạy lặp và cả khi chạy 2 instance song song.
 
-**Đánh đổi.** Lưu thêm bảng `QuestionVersions` tăng nhẹ dung lượng JSON theo số lần sửa câu hỏi, nhưng mỗi snapshot rất nhỏ (~0.5–1 KB) và tách biệt hoàn toàn lịch sử bài thi khỏi ngân hàng câu hỏi đang biên tập — đơn giản hơn nhiều so với Event Sourcing mà vẫn đảm bảo tính kiểm toán tuyệt đối.
+**Đánh đổi.** Lưu thêm bảng `QuestionVersions` tăng nhẹ dung lượng JSON theo số lần sửa câu hỏi, nhưng mỗi snapshot rất nhỏ (~0.5–1 KB) và tách biệt hoàn toàn lịch sử bài thi khỏi ngân hàng câu hỏi đang biên tập - đơn giản hơn nhiều so với Event Sourcing mà vẫn đảm bảo tính kiểm toán tuyệt đối.
 
-## ADR-030: Sinh Phiếu điểm / Chứng chỉ PDF bằng QuestPDF sau Interface `IPdfDocumentGenerator` (GĐ 22 — A3)
+## ADR-030: Sinh Phiếu điểm / Chứng chỉ PDF bằng QuestPDF sau Interface `IPdfDocumentGenerator` (GĐ 22 - A3)
 
 **Bối cảnh.** Giai đoạn 22 cần xuất phiếu điểm / chứng chỉ PDF mang thương hiệu từng trung tâm (tên trung tâm, thông tin thí sinh, điểm số, thang quy đổi, mã xác minh công khai `/verify/{code}`) chạy mượt trên Linux container (Render) không cần cài trình duyệt Chromium nặng RAM (512 MB).
 
@@ -317,12 +317,12 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 
 **Đánh đổi.** QuestPDF mang theo native SkiaSharp library làm kích thước image tăng nhẹ (~25–35 MB), nhưng đổi lại tốc độ sinh PDF dưới 30 ms trong tiến trình, tiêu tốn rất ít RAM (phù hợp Render 512 MB) và bố cục đẹp, nhất quán trên cả Windows lẫn Linux.
 
-## ADR-031: Khóa Phân tán PostgreSQL Advisory Locks cho Multi-Instance Workers & Ẩn danh PII Bảo toàn Sổ cái (GĐ 25 — A8 + B4)
+## ADR-031: Khóa Phân tán PostgreSQL Advisory Locks cho Multi-Instance Workers & Ẩn danh PII Bảo toàn Sổ cái (GĐ 25 - A8 + B4)
 
 **Bối cảnh.** Khi mở rộng API từ 1 lên 2+ container (zero-downtime deploy hoặc mùa thi cao điểm), các background worker định kỳ (`AutoSubmitExpiredAttemptsWorker`, `ExamReminderWorker`) có thể chạy song song trên nhiều instance. Đồng thời, yêu cầu tuân thủ quyền dữ liệu cá nhân (GDPR / Nghị định 13/2023/NĐ-CP) đòi hỏi người dùng tự xuất dữ liệu và yêu cầu xóa tài khoản mà không phá vỡ tính bất biến của sổ cái kế toán (`LedgerEntries`).
 
 **Quyết định.**
-- **PostgreSQL Session Advisory Lock (`IDistributedLockService` / `PostgresAdvisoryLockService`):** Dùng `pg_try_advisory_lock(bigint)` với khóa FNV-1a 64-bit cố định theo tên worker thay vì dựng thêm cụm Redis/Redlock. Nếu instance giữ khóa gặp sự cố và tắt đột ngột, PostgreSQL tự động giải phóng khóa ngay khi kết nối TCP đóng — không tồn tại rủi ro deadlock vĩnh viễn và không phát sinh chi phí hạ tầng.
+- **PostgreSQL Session Advisory Lock (`IDistributedLockService` / `PostgresAdvisoryLockService`):** Dùng `pg_try_advisory_lock(bigint)` với khóa FNV-1a 64-bit cố định theo tên worker thay vì dựng thêm cụm Redis/Redlock. Nếu instance giữ khóa gặp sự cố và tắt đột ngột, PostgreSQL tự động giải phóng khóa ngay khi kết nối TCP đóng - không tồn tại rủi ro deadlock vĩnh viễn và không phát sinh chi phí hạ tầng.
 - **Ẩn danh PII (`User.AnonymizeForPrivacy`) & Xuất ZIP Tenant không khóa chân (`GET /api/v1/tenants/export-data`):** Yêu cầu xác nhận email + mật khẩu hiện tại, thay email/tên bằng chuỗi ẩn danh bất biến, tắt 2FA và thu hồi toàn bộ `RefreshToken` trong khi giữ nguyên toàn bộ `LedgerEntries` và thống kê `ExamAttempts`. Endpoint xuất ZIP toàn bộ dữ liệu trung tâm được mở sẵn trong vùng hẹp `TenantLockEnforcementMiddleware` ngay cả khi tenant ở trạng thái `Locked`.
 
 **Đánh đổi.** Session advisory lock yêu cầu kết nối giữ mở trong suốt chu kỳ quét ngắn (vài chục đến vài trăm mili-giây) và tương thích tốt nhất với direct connection / session pooler. Đổi lại, kiến trúc giữ nguyên sự tối giản 1 database duy nhất mà vẫn an toàn khi chạy đa phiên bản.

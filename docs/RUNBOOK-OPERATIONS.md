@@ -22,7 +22,7 @@ pg_dump "postgresql://postgres:<PASSWORD>@db.<PROJECT_REF>.supabase.co:5432/post
   --file="vinaexam-backup-$(date +%Y%m%d-%H%M).dump"
 ```
 
-### 1.3. Quy trình Diễn tập Restore (Restore Drill — khuyến nghị 1 lần/tháng)
+### 1.3. Quy trình Diễn tập Restore (Restore Drill - khuyến nghị 1 lần/tháng)
 1. Tạo database staging rỗng (local Docker PostgreSQL 16 hoặc nhánh Supabase staging):
    ```bash
    pg_restore --clean --if-exists --no-owner --no-privileges \
@@ -44,7 +44,7 @@ pg_dump "postgresql://postgres:<PASSWORD>@db.<PROJECT_REF>.supabase.co:5432/post
   - `Database__UseTransactionPooler=true` nếu dùng cổng `6543` của Supabase (`NoResetOnClose=true`, `MaxAutoPrepare=0`).
   - `Cache__SizeLimit=10000` (giới hạn `IMemoryCache` an toàn trong ~30–50 MB RAM).
   - `RateLimiting__Enabled=true` (11 policies bảo vệ auth, autosave, heavy-export, live-monitor).
-- **Thông lượng đã đo thực tế bằng k6 (Giai đoạn 20 — `docs/PERFORMANCE.md`):**
+- **Thông lượng đã đo thực tế bằng k6 (Giai đoạn 20 - `docs/PERFORMANCE.md`):**
   - **200 VU nộp bài đồng thời:** p95 latency giảm từ Baseline xuống mức an toàn với 0% lỗi 5xx.
   - **100 VU đọc nặng + ETag 304:** băng thông giảm mạnh nhờ cache nội bộ theo tenant + Brotli/Gzip compression.
 

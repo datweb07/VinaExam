@@ -13,13 +13,13 @@
 
 | Hành động | SuperAdmin | Admin | Teacher (tác giả) | Teacher (khác) | Student | Parent |
 | --- | --- | --- | --- | --- | --- | --- |
-| Tạo / Sửa câu hỏi | — | Có | Có | Không (403) | Không (403) | Không (403) |
-| Xem lịch sử `QuestionVersion` | — | Có | Có | Có | Không (403) | Không (403) |
-| Duyệt / Từ chối câu hỏi (`Approve`/`Reject`) | — | Có | Không (403) | Không (403) | Không (403) | Không (403) |
-| Báo lỗi câu hỏi (`report-issue`) | — | Không | Không | Không | Có (trên attempt đã nộp của mình) | Không |
-| Xem & xử lý báo lỗi | — | Có | Có | Có | Không (403) | Không (403) |
-| Chấm lại kỳ thi (`regrade`) & xem `RegradeRun` | — | Có | Có (kỳ thi của mình) | Không (403) | Không (403) | Không (403) |
-| Quản lý `QuestionPassage` & Bulk action | — | Có | Có | Xem / bulk chỉ câu mình tạo | Không (403) | Không (403) |
+| Tạo / Sửa câu hỏi | - | Có | Có | Không (403) | Không (403) | Không (403) |
+| Xem lịch sử `QuestionVersion` | - | Có | Có | Có | Không (403) | Không (403) |
+| Duyệt / Từ chối câu hỏi (`Approve`/`Reject`) | - | Có | Không (403) | Không (403) | Không (403) | Không (403) |
+| Báo lỗi câu hỏi (`report-issue`) | - | Không | Không | Không | Có (trên attempt đã nộp của mình) | Không |
+| Xem & xử lý báo lỗi | - | Có | Có | Có | Không (403) | Không (403) |
+| Chấm lại kỳ thi (`regrade`) & xem `RegradeRun` | - | Có | Có (kỳ thi của mình) | Không (403) | Không (403) | Không (403) |
+| Quản lý `QuestionPassage` & Bulk action | - | Có | Có | Xem / bulk chỉ câu mình tạo | Không (403) | Không (403) |
 
 ## 3. Tiêu chí chấp nhận (Given / When / Then) & Quy tắc biên
 
@@ -37,7 +37,7 @@
    - *Given* học sinh S đã nộp attempt A chứa câu Q.
    - *When* S gọi `POST /api/v1/attempts/{A}/questions/{Q}/report-issue` với lý do.
    - *Then* tạo `QuestionIssueReport` trạng thái `Open` (chặn báo trùng cùng `(AttemptId, QuestionId)` đang `Open`).
-4. **Chấm lại hàng loạt (`RegradeRun`) — Idempotent & Concurrency-safe:**
+4. **Chấm lại hàng loạt (`RegradeRun`) - Idempotent & Concurrency-safe:**
    - *Given* kỳ thi E có 3 bài đã nộp chứa câu Q; giáo viên chọn `Action = VoidQuestionAwardAll` (hoặc `ChangeCorrectOptions` / `AcceptMultipleOptions`) kèm `Reason` và `IdempotencyKey`.
    - *When* gọi `POST /api/v1/exams/{E}/regrade`.
    - *Then* hệ thống xử lý theo lô 50 attempt, cập nhật `AttemptAnswer.EarnedPoints` & `ExamAttempt.Score`/`IsPassed` dưới kiểm soát `xmin` (`DbUpdateConcurrencyException` retry tối đa 3 lần), lưu 1 bản ghi `RegradeRun` (có `AffectedAttemptCount`, `ScoreChangedCount`, `SummaryJson`), gửi `Notification(GradePublished)` cho học sinh đổi điểm, xóa cache thống kê kỳ thi, ghi `AuditLog`.

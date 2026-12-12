@@ -4,7 +4,7 @@
 
 ## 1. User Stories
 - **US-A3.1 (Giám sát trực tiếp):** Là Giáo viên/Admin, tôi muốn theo dõi trực tiếp bảng thí sinh (chưa vào / đang làm / đã nộp / bị gắn cờ), tiến độ trả lời, thời gian còn lại và nhịp tim cuối (`LastHeartbeatAt`) qua polling 5–10 giây có ETag để phát hiện sự cố mà không cần dựng hạ tầng SignalR.
-- **US-A3.2 (Can thiệp có kiểm soát):** Là Giáo viên/Admin, khi thí sinh gặp sự cố (mất điện, rớt mạng, bấm nộp nhầm), tôi muốn cộng thêm giờ (cho 1 em hoặc cả phòng), nộp bài thay, mở lại bài nộp nhầm, ghi chú sự cố hoặc điều chỉnh điểm — mọi thao tác đều có lý do, audit log, `IdempotencyKey` và thông báo cho thí sinh.
+- **US-A3.2 (Can thiệp có kiểm soát):** Là Giáo viên/Admin, khi thí sinh gặp sự cố (mất điện, rớt mạng, bấm nộp nhầm), tôi muốn cộng thêm giờ (cho 1 em hoặc cả phòng), nộp bài thay, mở lại bài nộp nhầm, ghi chú sự cố hoặc điều chỉnh điểm - mọi thao tác đều có lý do, audit log, `IdempotencyKey` và thông báo cho thí sinh.
 - **US-A3.3 (Chịu mất mạng phía client):** Là Học sinh, nếu mạng chập chờn khi đang làm bài, đáp án của tôi phải được xếp hàng an toàn trong IndexedDB và tự động đồng bộ ngay khi có mạng trở lại, luôn hiển thị trạng thái đã lưu/chờ đồng bộ và tuyệt đối dùng đồng hồ từ server.
 - **US-A3.4 (Công bố kết quả có kiểm soát):** Là Giáo viên, tôi muốn giữ kết quả ở trạng thái chưa công bố rồi bấm "Công bố kết quả" hàng loạt (idempotent) để gửi thông báo đồng loạt tới học sinh và phụ huynh liên kết.
 - **US-A3.5 (Bằng chứng gian lận & Phiếu điểm PDF):** Là Giáo viên, tôi muốn xem dòng thời gian bằng chứng gian lận (chuyển tab, phiên song song, đổi IP/UA) và ghi kết luận xử lý; là Học sinh/Phụ huynh, tôi muốn tải phiếu điểm/chứng chỉ PDF mang thương hiệu trung tâm có mã xác minh công khai `/verify/{code}`.
@@ -13,12 +13,12 @@
 
 | Hành động | SuperAdmin | Admin | Teacher (chủ sở hữu) | Teacher (khác) | Student | Parent / Public |
 | --- | --- | --- | --- | --- | --- | --- |
-| Live Monitor (`GET /exams/{id}/live-monitor`) | — | Có | Có | Có | Không (403) | Không |
-| Can thiệp (cộng giờ, nộp thay, mở lại, sự cố, chỉnh điểm) | — | Có | Có | Không (403) | Không (403) | Không |
-| Công bố kết quả (`POST /exams/{id}/publish-results`) | — | Có | Có | Không (403) | Không (403) | Không |
-| Xem dòng thời gian bằng chứng & kết luận cờ | — | Có | Có | Có (xem) / Không (sửa) | Không (403) | Không |
-| Heartbeat phòng thi (`POST /attempts/{id}/heartbeat`) | — | Không | Không | Không | Có (bài của mình) | Không |
-| Tải phiếu điểm PDF (`GET /attempts/{id}/certificate.pdf`) | — | Có | Có | Có | Có (khi kết quả đã công bố) | Không |
+| Live Monitor (`GET /exams/{id}/live-monitor`) | - | Có | Có | Có | Không (403) | Không |
+| Can thiệp (cộng giờ, nộp thay, mở lại, sự cố, chỉnh điểm) | - | Có | Có | Không (403) | Không (403) | Không |
+| Công bố kết quả (`POST /exams/{id}/publish-results`) | - | Có | Có | Không (403) | Không (403) | Không |
+| Xem dòng thời gian bằng chứng & kết luận cờ | - | Có | Có | Có (xem) / Không (sửa) | Không (403) | Không |
+| Heartbeat phòng thi (`POST /attempts/{id}/heartbeat`) | - | Không | Không | Không | Có (bài của mình) | Không |
+| Tải phiếu điểm PDF (`GET /attempts/{id}/certificate.pdf`) | - | Có | Có | Có | Có (khi kết quả đã công bố) | Không |
 | Xác minh chứng chỉ (`GET /api/v1/verify/{code}`) | Công khai | Công khai | Công khai | Công khai | Công khai | **Công khai (`AllowAnonymous`)** |
 
 ## 3. Tiêu chí chấp nhận (Given / When / Then) & Quy tắc biên (B4)

@@ -57,36 +57,36 @@ Toàn bộ cấu hình nằm trong section `RateLimiting` ([RateLimitSettings.cs
 
 ## 3. Ánh Xạ Đầy Đủ Toàn Bộ 156 Endpoint ↔ Policy (25 Controllers)
 
-Mọi endpoint mới thêm trong tương lai **bắt buộc** có `[EnableRateLimiting]` (ở cấp action hoặc controller) hoặc `[DisableRateLimiting]` tường minh — nếu quên, test kiến trúc [`RateLimitingArchitectureTests`](../tests/VinaExam.ArchitectureTests/RateLimitingArchitectureTests.cs) sẽ **làm đỏ CI ngay lập tức**.
+Mọi endpoint mới thêm trong tương lai **bắt buộc** có `[EnableRateLimiting]` (ở cấp action hoặc controller) hoặc `[DisableRateLimiting]` tường minh - nếu quên, test kiến trúc [`RateLimitingArchitectureTests`](../tests/VinaExam.ArchitectureTests/RateLimitingArchitectureTests.cs) sẽ **làm đỏ CI ngay lập tức**.
 
 | Controller (Route prefix) | Số EP | Policy cấp Class | Action ghi đè Policy chuyên biệt |
 | --- | :---: | --- | --- |
-| `AdminController` (`/api/v1/admin`) | 2 | `api-default` | — |
+| `AdminController` (`/api/v1/admin`) | 2 | `api-default` | - |
 | `AiAssistantController` (`/api/v1/ai`) | 4 | `api-default` | `POST generate-questions`, `POST assist-grading`, `POST study-plan` → **`ai`** (`GET quota` giữ `api-default`) |
 | `AttemptsController` (`/api/v1`) | 6 | `api-default` | `POST exams/{examId}/attempts/start`, `POST attempts/{attemptId}/submit` → **`exam-start-submit`**; `PUT attempts/{attemptId}/answers`, `POST attempts/{attemptId}/suspicious-events` → **`exam-autosave`** (`GET attempts/{id}`, `GET attempts/{id}/result` giữ `api-default`) |
-| `AuditLogsController` (`/api/v1/audit-logs`) | 1 | `api-default` | — |
+| `AuditLogsController` (`/api/v1/audit-logs`) | 1 | `api-default` | - |
 | `AuthController` (`/api/v1/auth`) | 9 | `api-default` | `POST login`, `POST refresh`, `POST logout`, `POST forgot-password`, `POST reset-password` → **`auth`**; `POST me/avatar` → **`upload`** (`POST change-password`, `GET me`, `PUT me` giữ `api-default`) |
-| `ClassesController` (`/api/v1`) | 8 | `api-default` | — |
-| `CoursesController` (`/api/v1`) | 4 | `api-default` | — |
+| `ClassesController` (`/api/v1`) | 8 | `api-default` | - |
+| `CoursesController` (`/api/v1`) | 4 | `api-default` | - |
 | `ExamsController` (`/api/v1/exams`) | 12 | `api-default` | `GET {id}/report/csv` → **`heavy-export`** (11 endpoint còn lại giữ `api-default`) |
-| `GradingController` (`/api/v1`) | 7 | `api-default` | — |
+| `GradingController` (`/api/v1`) | 7 | `api-default` | - |
 | `InvoicesController` (`/api/v1/invoices`) | 13 | `api-default` | `GET financial-summary` → **`heavy-export`** (12 endpoint còn lại kể cả `GET ledger` giữ `api-default`) |
 | `LmsLearningController` (`/api/v1`) | 14 | `api-default` | `GET classes/{classId}/gradebook/csv`, `GET sessions/ical` → **`heavy-export`** (12 endpoint còn lại giữ `api-default`) |
-| `NotificationsController` (`/api/v1/notifications`) | 5 | `api-default` | — |
+| `NotificationsController` (`/api/v1/notifications`) | 5 | `api-default` | - |
 | `OnboardingController` (`/api/v1/onboarding`) | 10 | `api-default` | `POST invitations/accept` → **`registration`** (9 endpoint còn lại giữ `api-default`) |
-| `ParentPortalController` (`/api/v1/parents`) | 2 | `api-default` | — |
+| `ParentPortalController` (`/api/v1/parents`) | 2 | `api-default` | - |
 | `PlansController` (`/api/v1/plans`) | 1 | **`public-form`** | `GET /api/v1/plans` → **`public-form`** |
-| `PlatformBillingController` (`/api/v1/platform-billing`) | 5 | `api-default` | — |
-| `PlatformTenantsController` (`/api/v1/platform`) | 15 | `api-default` | — |
+| `PlatformBillingController` (`/api/v1/platform-billing`) | 5 | `api-default` | - |
+| `PlatformTenantsController` (`/api/v1/platform`) | 15 | `api-default` | - |
 | `QuestionsController` (`/api/v1/questions`) | 7 | `api-default` | `POST {id}/image` → **`upload`**; `POST import` → **`heavy-export`** (5 endpoint CRUD giữ `api-default`) |
 | `RegistrationController` (`/api/v1/registration`) | 9 | `api-default` | `POST register` → **`registration`**; `POST verify-email` → **`public-form`** (7 endpoint Admin giữ `api-default`) |
-| `SubjectsController` (`/api/v1/subjects`) | 3 | `api-default` | — |
+| `SubjectsController` (`/api/v1/subjects`) | 3 | `api-default` | - |
 | `SystemController` (`/api/v1/system`) | 2 | `api-default` | `GET info`, `GET metrics` → `api-default` |
 | `TenantsController` (`/api/v1/tenants`) | 5 | `api-default` | `GET public/{slug}` → **`public-form`** (4 endpoint nội bộ giữ `api-default`) |
 | `TenantSignupController` (`/api/v1/signup`) | 3 | *(per-action)* | `POST /` → **`registration`**; `POST verify-email`, `POST resend-verification` → **`public-form`** |
 | `UsersController` (`/api/v1/users`) | 6 | `api-default` | `POST import` → **`heavy-export`** (5 endpoint còn lại giữ `api-default`) |
 | `WebhooksController` (`/api/v1/webhooks`) | 3 | **`webhook`** | `POST sepay`, `POST sepay/platform`, `POST sepay/{tenantSlug}` → **`webhook`** |
-| **Tổng cộng (GĐ 19 baseline)** | **156** | | **Đến GĐ 25: 227 / 227 endpoint trên 29 controller** *(bổ sung `PassagesController`, `VerifyController`, `PayrollController`, `PrivacyController`, và các endpoint GĐ 21–25: `live-monitor`, `heavy-export` cho PDF/ZIP/GDPR, `auth` cho 2FA & anonymize — 100% kiểm tra tự động bởi `RateLimitingArchitectureTests`)* |
+| **Tổng cộng (GĐ 19 baseline)** | **156** | | **Đến GĐ 25: 227 / 227 endpoint trên 29 controller** *(bổ sung `PassagesController`, `VerifyController`, `PayrollController`, `PrivacyController`, và các endpoint GĐ 21–25: `live-monitor`, `heavy-export` cho PDF/ZIP/GDPR, `auth` cho 2FA & anonymize - 100% kiểm tra tự động bởi `RateLimitingArchitectureTests`)* |
 
 > **Phân bổ tổng theo policy hiện tại:** `api-default`: **125**, `heavy-export`: **6**, `auth`: **5**, `public-form`: **5**, `registration`: **3**, `ai`: **3**, `webhook`: **3**, `exam-start-submit`: **2**, `exam-autosave`: **2**, `upload`: **2**, `live-monitor`: **đã đăng ký & test, sẵn sàng gắn vào GĐ 22** *(tổng = **156** action trên 25 controllers)*.
 

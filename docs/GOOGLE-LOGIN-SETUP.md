@@ -23,14 +23,14 @@ Hướng dẫn này dùng luồng Google Identity Services (GIS) trả ID token 
 
 ## 3. Cấu hình Render và Vercel
 
-**Render (API backend)** — đặt Environment Variables:
+**Render (API backend)** - đặt Environment Variables:
 
 - `Google__Enabled=true`
 - `Google__ClientId=<Client ID vừa tạo>`
 
 Thiếu `ClientId` hoặc `Enabled=false` thì backend tự tắt tính năng và API trả `auth.google_disabled`.
 
-**Vercel (web)** — đặt Environment Variable cho Production (và Preview nếu dùng client riêng):
+**Vercel (web)** - đặt Environment Variable cho Production (và Preview nếu dùng client riêng):
 
 - `VITE_GOOGLE_CLIENT_ID=<cùng Client ID>`
 

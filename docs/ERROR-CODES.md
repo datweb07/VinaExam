@@ -1,4 +1,4 @@
-# Bảng Mã Lỗi Chuẩn (Error Codes — RFC 7807 `ProblemDetails`)
+# Bảng Mã Lỗi Chuẩn (Error Codes - RFC 7807 `ProblemDetails`)
 
 > **English Summary:** Authoritative catalog of stable machine-readable error codes emitted in `ProblemDetails.extensions["errorCode"]` across VinaExam APIs. Clients (React SPA, mobile, integrations) must branch on `errorCode` + HTTP status rather than matching localized text, and display `traceId` (matching response header `X-Request-Id`) so operators can correlate errors directly in Serilog logs.
 
@@ -43,7 +43,7 @@ Mọi phản hồi lỗi 4xx/5xx đều tuân theo chuẩn RFC 7807 kèm 2 trư�
 | `TENANT_SUSPENDED` | `403` | Trung tâm đã bị quản trị nền tảng tạm khóa (`Suspended`). | Organization has been suspended by platform admin. | Hiện màn hình thông báo liên hệ hỗ trợ nền tảng. |
 | `TENANT_CONTEXT_MISMATCH` | `403` | Header `X-Tenant-Slug` lệch với `tenant_slug` trong JWT hiện tại. | Requested organization slug conflicts with JWT session. | Xóa phiên cũ hoặc điều hướng về đúng trung tâm của phiên. |
 | `EXAM_RESULT_HIDDEN` | `403` | Giảng viên đang ẩn kết quả thi (`Hidden`) hoặc kỳ thi chưa đóng (`AfterExamCloses`). | Exam results are hidden or not yet released until close. | Hiện thông báo thân thiện thay vì coi là lỗi hệ thống. |
-| `RESOURCE_NOT_FOUND` | `404` | Không tìm thấy bản ghi (hoặc bản ghi thuộc tenant khác — fail-closed chống dò ID). | Entity not found (or isolated in another tenant). | Hiện trạng thái không tìm thấy kèm nút quay lại. |
+| `RESOURCE_NOT_FOUND` | `404` | Không tìm thấy bản ghi (hoặc bản ghi thuộc tenant khác - fail-closed chống dò ID). | Entity not found (or isolated in another tenant). | Hiện trạng thái không tìm thấy kèm nút quay lại. |
 | `RESOURCE_CONFLICT` | `409` | Xung đột dữ liệu nghiệp vụ (trùng email, trùng mã, trùng lịch phòng/GV/học viên). | Business state conflict (duplicate code/email, schedule overlap). | Hiển thị rõ nguyên nhân xung đột, không tự động retry. |
 | `CONCURRENCY_CONFLICT` | `409` / `412` | Bản ghi vừa bị người khác hoặc tiến trình nền cập nhật đồng thời (`xmin` / `ETag`). | Optimistic concurrency conflict (stale version). | Thông báo dữ liệu đã thay đổi và yêu cầu tải lại trang trước khi lưu. |
 | `BUSINESS_RULE_VIOLATION` | `422` | Vi phạm quy tắc nghiệp vụ miền (ví dụ: vượt số lượt thi, quá hạn, số tiền hoàn vượt số đã đóng). | Domain business rule violation. | Hiển thị trực tiếp `detail` cho người dùng. |

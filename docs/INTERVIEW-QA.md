@@ -1,4 +1,4 @@
-# Interview Q&A — Google Login
+# Interview Q&A - Google Login
 
 ## OIDC ID token là gì?
 

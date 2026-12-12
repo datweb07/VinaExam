@@ -1,4 +1,4 @@
-# Bộ Câu hỏi Phỏng vấn Kiến trúc & Kinh nghiệm Thực chiến (VinaExam — GĐ 19–26)
+# Bộ Câu hỏi Phỏng vấn Kiến trúc & Kinh nghiệm Thực chiến (VinaExam - GĐ 19–26)
 
 > **English Summary:** Battle-tested backend & system design interview Q&A distilled from real architectural trade-offs, benchmarks, and production bugs solved across VinaExam Phases 19–26.
 
@@ -18,7 +18,7 @@
 
 **Q1: VinaExam cô lập dữ liệu nhiều trung tâm (multi-tenant) như thế nào? Làm sao chắc chắn lập trình viên mới không quên lọc `TenantId`?**
 - **Cách làm:** Shared-database, shared-schema với cột `TenantId` trên mọi entity thuộc tenant (`ITenantEntity`), tự động áp dụng bằng EF Core **Global Query Filter** trong `AppDbContext` và tự động gán `TenantId` trong `TenantSaveChangesInterceptor`.
-- **Lưới an toàn (Guardrail):** `ArchitectureTests` dùng Reflection quét toàn bộ assembly `VinaExam.Domain` — nếu ai thêm entity mới mà không implement `ITenantEntity` (hoặc không nằm trong whitelist global entities như `Plan`, `Tenant`), CI lập tức fail. Ngoài ra còn có bộ `MultiTenantIsolationTests` kiểm tra chéo 2 tenant trên PostgreSQL thật qua Testcontainers.
+- **Lưới an toàn (Guardrail):** `ArchitectureTests` dùng Reflection quét toàn bộ assembly `VinaExam.Domain` - nếu ai thêm entity mới mà không implement `ITenantEntity` (hoặc không nằm trong whitelist global entities như `Plan`, `Tenant`), CI lập tức fail. Ngoài ra còn có bộ `MultiTenantIsolationTests` kiểm tra chéo 2 tenant trên PostgreSQL thật qua Testcontainers.
 
 **Q2: Khi tenant hết hạn dùng thử (`TenantStatus.Locked`), hệ thống xử lý ra sao để không khóa chân khách hàng?**
 - `TenantLockEnforcementMiddleware` chặn toàn bộ request thường bằng `403 TENANT_LOCKED`, nhưng mở một **"vùng hẹp" (`AdminNarrowZonePrefixes/Suffixes`)** cho Center Admin: vẫn được đăng nhập, xem entitlements, nâng cấp gói (`/api/v1/platform-billing`), xuất CSV báo cáo/sổ điểm, và tải toàn bộ dữ liệu trung tâm dưới dạng file ZIP (`/api/v1/tenants/export-data`).
@@ -47,14 +47,14 @@
   - Các lệnh can thiệp giám thị (`AddTime`, `Reopen`, `ForceSubmit`), chấm lại hàng loạt (`RegradeRun`) và thu tiền mặt tại quầy đều hỗ trợ **`Idempotency-Key`** (qua body hoặc HTTP header `Idempotency-Key`) để retry không tạo bản ghi trùng.
 
 **Q6: Nếu scale lên 2 API instances, `BackgroundService` (`AutoSubmitExpiredAttemptsWorker`, `ExamReminderWorker`) có chạy trùng không?**
-- Không. Cả hai worker đều xin khóa phân tán `IDistributedLockService` cài bằng **PostgreSQL Session Advisory Lock** (`pg_try_advisory_lock(bigint)` với FNV-1a 64-bit hash). Nếu instance A đang giữ khóa và bị crash đột ngột, PostgreSQL tự động nhả khóa ngay khi kết nối TCP đóng — không bao giờ bị deadlock vĩnh viễn và không cần Redis.
+- Không. Cả hai worker đều xin khóa phân tán `IDistributedLockService` cài bằng **PostgreSQL Session Advisory Lock** (`pg_try_advisory_lock(bigint)` với FNV-1a 64-bit hash). Nếu instance A đang giữ khóa và bị crash đột ngột, PostgreSQL tự động nhả khóa ngay khi kết nối TCP đóng - không bao giờ bị deadlock vĩnh viễn và không cần Redis.
 
 ---
 
 ## 4. Nghiệp vụ Kế toán, Bảo mật & Bug Thực tế Đã Bắt Được
 
 **Q7: Tại sao không hard-delete hóa đơn hay tài khoản người dùng khi user yêu cầu xóa dữ liệu (GDPR / NĐ 13)?**
-- Sổ cái học phí (`LedgerEntry`) là **append-only** (không sửa/xóa) để bảo toàn đối soát kế toán. Khi user gọi `POST /api/v1/privacy/anonymize-me` (yêu cầu xác nhận email + mật khẩu), hệ thống ẩn danh PII trên `User` (`deleted-{id}@anonymized.vinaexam.local`, `FullName = "Deleted User"`), tắt 2FA, thu hồi toàn bộ `RefreshToken` và soft-delete — giữ nguyên tính toàn vẹn khóa ngoại và báo cáo tài chính.
+- Sổ cái học phí (`LedgerEntry`) là **append-only** (không sửa/xóa) để bảo toàn đối soát kế toán. Khi user gọi `POST /api/v1/privacy/anonymize-me` (yêu cầu xác nhận email + mật khẩu), hệ thống ẩn danh PII trên `User` (`deleted-{id}@anonymized.vinaexam.local`, `FullName = "Deleted User"`), tắt 2FA, thu hồi toàn bộ `RefreshToken` và soft-delete - giữ nguyên tính toàn vẹn khóa ngoại và báo cáo tài chính.
 
 **Q8: Kể 2 bug thực tế khó chịu bạn từng gặp trong dự án và cách xử lý?**
 1. **EF Core CLR-Default Enum Sentinel Bug (GĐ 21):** Khi thêm `Question.ApprovalStatus` có default DB là `Approved (1)`, nhưng giá trị `Draft = 0` trùng với CLR default của enum, EF Core âm thầm bỏ qua cột này khi `INSERT` khiến câu hỏi `Draft` bị lưu thành `Approved`. **Cách sửa:** thêm `.ValueGeneratedNever()` trong `QuestionConfiguration` và viết integration test xác minh câu hỏi mới tạo luôn ở trạng thái `Draft`.

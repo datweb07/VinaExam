@@ -1,8 +1,8 @@
-# CV Highlights — Số Liệu Đo Thực Tế & Bằng Chứng Trong Repo
+# CV Highlights - Số Liệu Đo Thực Tế & Bằng Chứng Trong Repo
 
 > **English Summary:** Evidence-backed resume bullets derived strictly from verified metrics, benchmarks, and automated tests in the VinaExam repository. Each bullet links directly to the concrete implementation and test artifacts so every claim can be defended confidently in technical interviews.
 
-## Giai đoạn 27 — Đăng nhập Google đa tenant
+## Giai đoạn 27 - Đăng nhập Google đa tenant
 
 - **Thiết kế đăng nhập OIDC ID token tenant-scoped cho 3 nhóm Student/Teacher/Parent** với Google GIS, xác minh audience/issuer/email_verified qua thư viện chính thức, nonce một lần TTL 5 phút, auto-link theo email đã xác minh và unique `(TenantId, provider, sub)`; Admin/SuperAdmin bị loại trừ và Google link tự thu hồi khi role được nâng lên Admin.
 - **Tách phát hành access/refresh session dùng chung giữa login mật khẩu và Google**, giữ refresh-token family, audit và trạng thái hiện hữu; hỗ trợ Google-only user với password nullable và đường đặt mật khẩu qua quên mật khẩu.
@@ -10,7 +10,7 @@
 
 ---
 
-## Giai đoạn 19 — Nền tảng Vận hành, Bảo mật & Quan sát (Operational Readiness)
+## Giai đoạn 19 - Nền tảng Vận hành, Bảo mật & Quan sát (Operational Readiness)
 
 - **Thiết kế và triển khai 11 policy Rate Limiting bằng 4 thuật toán (`Fixed Window`, `Sliding Window`, `Token Bucket`, `Concurrency Limiter`) bảo vệ 100% (155 / 155) API endpoint trên 25 controller**, kết hợp `UseForwardedHeaders` tin cậy theo proxy/CIDR và token bucket chiều đi cho `OutboxEmailWorker`; viết CI reflection guardrail tự động fail build nếu endpoint mới thiếu policy và **9 integration test** kiểm chứng `429` + `Retry-After`, cô lập user/tenant, và chống giả mạo `X-Forwarded-For`.
   - *Bằng chứng:* [`RateLimitingExtensions.cs`](../src/VinaExam.Api/Common/RateLimitingExtensions.cs), [`ForwardedHeadersSettings.cs`](../src/VinaExam.Api/Common/ForwardedHeadersSettings.cs), [`OutboxEmailWorker.cs`](../src/VinaExam.Infrastructure/BackgroundServices/OutboxEmailWorker.cs), [`RateLimitingArchitectureTests.cs`](../tests/VinaExam.ArchitectureTests/RateLimitingArchitectureTests.cs), [`RateLimitingAndForwardedHeadersTests.cs`](../tests/VinaExam.IntegrationTests/RateLimitingAndForwardedHeadersTests.cs), [`docs/RATE-LIMITING.md`](RATE-LIMITING.md).
@@ -26,12 +26,12 @@
 
 ---
 
-## Giai đoạn 20 — Caching, Tối ưu Truy vấn & Benchmark Trước/Sau (Performance)
+## Giai đoạn 20 - Caching, Tối ưu Truy vấn & Benchmark Trước/Sau (Performance)
 
 - **Giảm 66,9 % độ trễ p95 (7,16 s → 2,37 s) cho kịch bản 200 học sinh làm & nộp bài đồng thời và giảm 54 % tổng thời gian hoàn tất (17,2 s → 7,9 s), 0 % lỗi**, đo bằng k6 trên cùng máy/cùng script trước và sau khi loại bỏ 5 truy vấn Cartesian explosion (projection, `AsSplitQuery`, tracking đúng aggregate) và thay cập nhật từng dòng bằng `ExecuteUpdateAsync`.
   - *Bằng chứng:* [`SubmitAttempt.cs`](../src/VinaExam.Application/Features/Attempts/SubmitAttempt.cs), [`StartOrResumeAttempt.cs`](../src/VinaExam.Application/Features/Attempts/StartOrResumeAttempt.cs), [`exam-submit-200vus.js`](../loadtests/exam-submit-200vus.js), [`docs/LOAD_TESTING.md`](LOAD_TESTING.md).
 
-- **Tăng throughput dashboard 2,47 lần (506 → 1.249 req/s) và giảm p95 các endpoint nóng 5–7,6 lần (268 ms → 44 ms)** nhờ tầng cache trong tiến trình theo tenant (`IMemoryCache` riêng có giới hạn, khóa single-flight chống cache stampede, xóa cache sau commit bằng EF Core interceptor) và ETag yếu/`304 Not Modified` — 97 % phản hồi trả `304`, giảm 83,6 % dữ liệu truyền đi mỗi request.
+- **Tăng throughput dashboard 2,47 lần (506 → 1.249 req/s) và giảm p95 các endpoint nóng 5–7,6 lần (268 ms → 44 ms)** nhờ tầng cache trong tiến trình theo tenant (`IMemoryCache` riêng có giới hạn, khóa single-flight chống cache stampede, xóa cache sau commit bằng EF Core interceptor) và ETag yếu/`304 Not Modified` - 97 % phản hồi trả `304`, giảm 83,6 % dữ liệu truyền đi mỗi request.
   - *Bằng chứng:* [`MemoryCacheService.cs`](../src/VinaExam.Infrastructure/Caching/MemoryCacheService.cs), [`CacheInvalidationSaveChangesInterceptor.cs`](../src/VinaExam.Infrastructure/Persistence/Interceptors/CacheInvalidationSaveChangesInterceptor.cs), [`ConditionalETagAttribute.cs`](../src/VinaExam.Api/Common/ConditionalETagAttribute.cs), [`CachingAndETagTests.cs`](../tests/VinaExam.IntegrationTests/CachingAndETagTests.cs), [`read-heavy-100vus.js`](../loadtests/read-heavy-100vus.js).
 
 - **Thiết kế 39 index composite/partial (18 nhóm) trên PostgreSQL 16 bằng migration chỉ-thêm, tăng tốc các truy vấn nóng 3–98 lần theo `EXPLAIN (ANALYZE, BUFFERS)`** (vd. hàng chờ chấm tay 3,88 ms → 0,075 ms, đọc 416 → 26 buffer; poll Outbox 3,17 ms → 0,072 ms); thay phân trang `OFFSET` bằng keyset cursor (1 câu SQL, không `COUNT(*)`), và ghi nhận trung thực các truy vấn index không giúp được (PostgreSQL chọn Seq Scan đúng khi lấy >50 % dòng).
@@ -42,7 +42,7 @@
 
 ---
 
-## Giai đoạn 21 — Vòng đời Kỳ thi & Ngân hàng Câu hỏi Chuyên nghiệp (A1 + A2)
+## Giai đoạn 21 - Vòng đời Kỳ thi & Ngân hàng Câu hỏi Chuyên nghiệp (A1 + A2)
 
 - **Thiết kế và triển khai cơ chế bất biến phiên bản câu hỏi (`QuestionVersion`) & chấm lại hàng loạt an toàn (`RegradeRun`) cho kỳ thi trực tuyến:** sửa câu hỏi đã dùng tự động tạo snapshot phiên bản mới mà không làm biến đổi kết quả bài thi lịch sử (giải quyết triệt để lỗi xóa cứng `QuestionOptions`), đồng thời cho phép đổi đáp án / chấp nhận nhiều đáp án / hủy câu và chấm lại theo lô 50 bài với optimistic concurrency PostgreSQL `xmin` (retry tự động), chống chạy trùng bằng `IdempotencyKey` (unique index theo tenant), tự động thông báo học sinh đổi điểm và xóa cache thống kê.
   - *Bằng chứng:* [`QuestionProEntities.cs`](../src/VinaExam.Domain/Questions/QuestionProEntities.cs), [`ExamRegradeFeatures.cs`](../src/VinaExam.Application/Features/Exams/ExamRegradeFeatures.cs), [`ManageQuestions.cs`](../src/VinaExam.Application/Features/Questions/ManageQuestions.cs), [`Phase21ExamLifecycleAndQuestionBankTests.cs`](../tests/VinaExam.IntegrationTests/Phase21ExamLifecycleAndQuestionBankTests.cs), [`docs/DECISIONS.md`](DECISIONS.md) (ADR-029).
@@ -52,17 +52,17 @@
 
 ---
 
-## Giai đoạn 22 — Ngày thi Vận hành, Chịu mất mạng & Phiếu điểm PDF (A3 + B4)
+## Giai đoạn 22 - Ngày thi Vận hành, Chịu mất mạng & Phiếu điểm PDF (A3 + B4)
 
 - **Xây dựng bộ công cụ vận hành ngày thi không cần SignalR:** màn hình **Live Monitor** dùng polling 6s kết hợp weak `ETag`/`304 Not Modified` dưới policy `live-monitor`; **5 thao tác can thiệp của giám thị** (cộng giờ cá nhân/cả phòng, nộp bài thay, mở lại bài nộp nhầm, ghi chú sự cố, điều chỉnh điểm) đều có `IdempotencyKey` (unique index theo tenant), audit log `AttemptIntervention`, thông báo học sinh và xóa cache thống kê; phát hiện tự động **phiên làm bài song song** (`ConcurrentSession`) và đổi IP/User-Agent qua Heartbeat; dòng thời gian bằng chứng chống gian lận; và bước **công bố kết quả có kiểm soát** gửi thông báo đồng loạt tới học sinh & phụ huynh.
   - *Bằng chứng:* [`ExamDayOperationsFeatures.cs`](../src/VinaExam.Application/Features/Attempts/ExamDayOperationsFeatures.cs), [`AttemptIntervention.cs`](../src/VinaExam.Domain/Attempts/AttemptIntervention.cs), [`Phase22ExamDayOperationsTests.cs`](../tests/VinaExam.IntegrationTests/Phase22ExamDayOperationsTests.cs), [`docs/features/exam-day-operations.md`](features/exam-day-operations.md).
 
-- **Chống mất bài khi rớt mạng phía client (IndexedDB Offline Queue + Vitest) & xuất Phiếu điểm/Chứng chỉ PDF có xác minh công khai (`/verify/{code}`):** tách [`ExamAutosaveController`](../web/src/hooks/useExamAutosave.ts) + [`offlineAnswerQueue.ts`](../web/src/lib/offlineAnswerQueue.ts) tự xếp hàng đáp án khi offline, tự đồng bộ khi có mạng lại, sửa triệt để lỗi đồng hồ đếm ngược trên `TakeExamPage`, kiểm chứng bằng **Vitest**; tích hợp **QuestPDF** sau abstraction [`IPdfDocumentGenerator`](../src/VinaExam.Application/Common/Interfaces/IPdfDocumentGenerator.cs) (xác minh chính thức Community License < USD \$1M doanh thu trong **ADR-030**) sinh PDF mang thương hiệu trung tâm với mã xác minh công khai `GET /api/v1/verify/{code}` — nâng tổng bộ test lên **250 / 250 backend + 2 / 2 Vitest (0 lỗi, 0 cảnh báo)**.
+- **Chống mất bài khi rớt mạng phía client (IndexedDB Offline Queue + Vitest) & xuất Phiếu điểm/Chứng chỉ PDF có xác minh công khai (`/verify/{code}`):** tách [`ExamAutosaveController`](../web/src/hooks/useExamAutosave.ts) + [`offlineAnswerQueue.ts`](../web/src/lib/offlineAnswerQueue.ts) tự xếp hàng đáp án khi offline, tự đồng bộ khi có mạng lại, sửa triệt để lỗi đồng hồ đếm ngược trên `TakeExamPage`, kiểm chứng bằng **Vitest**; tích hợp **QuestPDF** sau abstraction [`IPdfDocumentGenerator`](../src/VinaExam.Application/Common/Interfaces/IPdfDocumentGenerator.cs) (xác minh chính thức Community License < USD \$1M doanh thu trong **ADR-030**) sinh PDF mang thương hiệu trung tâm với mã xác minh công khai `GET /api/v1/verify/{code}` - nâng tổng bộ test lên **250 / 250 backend + 2 / 2 Vitest (0 lỗi, 0 cảnh báo)**.
   - *Bằng chứng:* [`QuestPdfDocumentGenerator.cs`](../src/VinaExam.Infrastructure/Pdf/QuestPdfDocumentGenerator.cs), [`VerifyController.cs`](../src/VinaExam.Api/Controllers/V1/VerifyController.cs), [`VerifyCertificatePage.tsx`](../web/src/pages/VerifyCertificatePage.tsx), [`useExamAutosave.test.ts`](../web/src/hooks/useExamAutosave.test.ts), [`docs/DECISIONS.md`](DECISIONS.md) (ADR-030).
 
 ---
 
-## Giai đoạn 23 — Vận hành Lớp học, Ngày nghỉ lễ, Sổ liên lạc & Sửa lỗi Sổ điểm (A4)
+## Giai đoạn 23 - Vận hành Lớp học, Ngày nghỉ lễ, Sổ liên lạc & Sửa lỗi Sổ điểm (A4)
 
 - **Hoàn thiện vòng đời vận hành lớp học & lịch dạy cho trung tâm giáo dục (18 endpoint mới, 2 bảng additive `TenantHolidays` và `ContactBookEntries`):** sửa/hủy lớp (tự hủy buổi tương lai + thông báo), đếm tiến độ số buổi dạy/dạy bù/còn lại, dời buổi/hủy buổi/dạy thay/dạy bù kiểm tra trùng lịch phòng–giáo viên–học viên, **tự động bỏ qua ngày nghỉ lễ (cố định & lặp hàng năm)** khi sinh lịch lặp, vòng đời ghi danh (bảo lưu `OnHold` có hạn, khôi phục kiểm tra sĩ số, nghỉ học, chuyển lớp kèm thông báo phụ huynh), sổ liên lạc giáo viên–phụ huynh có xác nhận đã đọc, và hồ sơ học viên 360°.
   - *Bằng chứng:* [`ClassOperationsFeatures.cs`](../src/VinaExam.Application/Features/Lms/ClassOperationsFeatures.cs), [`ClassOperationsEntities.cs`](../src/VinaExam.Domain/Lms/ClassOperationsEntities.cs), [`20261208155053_AddPhase23ClassOperations.cs`](../src/VinaExam.Infrastructure/Persistence/Migrations/20261208155053_AddPhase23ClassOperations.cs), [`Phase23ClassOperationsTests.cs`](../tests/VinaExam.IntegrationTests/Phase23ClassOperationsTests.cs), [`docs/features/class-operations.md`](features/class-operations.md).
@@ -72,20 +72,20 @@
 
 ---
 
-## Giai đoạn 24 — Tài chính, Lương Giáo viên & Bảo mật 2FA TOTP (A5 + B5)
+## Giai đoạn 24 - Tài chính, Lương Giáo viên & Bảo mật 2FA TOTP (A5 + B5)
 
 - **Hoàn thiện nghiệp vụ tài chính trung tâm & bảng lương giáo viên (10 endpoint mới, 2 bảng additive `DiscountCoupons` và `TeacherPayRates`):** mã giảm giá / học bổng (% có trần tối đa hoặc số tiền cố định, giới hạn lượt/hạn dùng) ghi bút toán `Discount` bất biến vào sổ cái; tạo hóa đơn học phí hàng loạt theo lớp (idempotent); thu tiền mặt / chuyển khoản tại quầy tự sinh số phiếu thu (`PT-YYYYMM-XXXX`) chống ghi trùng bằng `IdempotencyKey`; báo cáo tuổi nợ 4 nhóm (`NotDue`, `1–15d`, `16–30d`, `>30d`); và bảng lương tháng giáo viên tự tổng hợp theo số buổi dạy chính, dạy thay và phụ cấp dạy bù (loại trừ buổi hủy).
   - *Bằng chứng:* [`FinanceProEntities.cs`](../src/VinaExam.Domain/Billing/FinanceProEntities.cs), [`FinanceAndPayrollFeatures.cs`](../src/VinaExam.Application/Features/Billing/FinanceAndPayrollFeatures.cs), [`PayrollController.cs`](../src/VinaExam.Api/Controllers/V1/PayrollController.cs), [`Phase24FinanceAndSecurityTests.cs`](../tests/VinaExam.IntegrationTests/Phase24FinanceAndSecurityTests.cs).
 
-- **Xây dựng xác thực 2 lớp 2FA TOTP chuẩn RFC 6238 (0 thư viện ngoài) & quản lý phiên đăng nhập từ xa (6 endpoint mới):** tự hiện thực `TotpAuthenticator` (HMAC-SHA1, cửa sổ 30s, dung sai ±1 bước, `otpauth://` tương thích Google/Microsoft Authenticator), mã hóa secret bằng Data Protection key ring trong PostgreSQL (`[AuditMasked]`), 8 mã dự phòng one-time lưu dạng SHA-256 hash, mã lỗi chuẩn `TWO_FACTOR_REQUIRED`, và quản lý/thu hồi phiên đăng nhập hàng loạt bằng `ExecuteUpdateAsync` — nâng tổng bộ test lên **259 / 259 backend + 2 / 2 Vitest (0 cảnh báo)**.
+- **Xây dựng xác thực 2 lớp 2FA TOTP chuẩn RFC 6238 (0 thư viện ngoài) & quản lý phiên đăng nhập từ xa (6 endpoint mới):** tự hiện thực `TotpAuthenticator` (HMAC-SHA1, cửa sổ 30s, dung sai ±1 bước, `otpauth://` tương thích Google/Microsoft Authenticator), mã hóa secret bằng Data Protection key ring trong PostgreSQL (`[AuditMasked]`), 8 mã dự phòng one-time lưu dạng SHA-256 hash, mã lỗi chuẩn `TWO_FACTOR_REQUIRED`, và quản lý/thu hồi phiên đăng nhập hàng loạt bằng `ExecuteUpdateAsync` - nâng tổng bộ test lên **259 / 259 backend + 2 / 2 Vitest (0 cảnh báo)**.
   - *Bằng chứng:* [`TotpAuthenticator.cs`](../src/VinaExam.Domain/Users/TotpAuthenticator.cs), [`TwoFactorAndSessionsFeatures.cs`](../src/VinaExam.Application/Features/Auth/TwoFactorAndSessionsFeatures.cs), [`ProfilePage.tsx`](../web/src/pages/ProfilePage.tsx), [`Phase24FinanceAndSecurityTests.cs`](../tests/VinaExam.IntegrationTests/Phase24FinanceAndSecurityTests.cs).
 
 ---
 
-## Giai đoạn 25–26 — Quyền Dữ liệu Cá nhân, Khóa Phân tán PostgreSQL, CI Coverage Gate & Sổ tay Vận hành (A8 + B4 + B7 + B8)
+## Giai đoạn 25–26 - Quyền Dữ liệu Cá nhân, Khóa Phân tán PostgreSQL, CI Coverage Gate & Sổ tay Vận hành (A8 + B4 + B7 + B8)
 
 - **Triển khai Quyền Dữ liệu Cá nhân (GDPR / Nghị định 13/2023/NĐ-CP) & Chống khóa chân khách hàng (Anti-Vendor Lock-in):** endpoint `GET /api/v1/privacy/my-data` xuất bản sao JSON dữ liệu cá nhân (lọc sạch `PasswordHash` và bí mật 2FA); `POST /api/v1/privacy/anonymize-me` ẩn danh PII bất biến (`User.AnonymizeForPrivacy`), tắt 2FA và thu hồi toàn bộ `RefreshToken` mà vẫn **bảo toàn 100% tính toàn vẹn sổ cái tài chính (`LedgerEntries`)**; và `GET /api/v1/tenants/export-data` đóng gói ZIP toàn bộ dữ liệu trung tâm (dùng `System.IO.Compression.ZipArchive`, 0 package ngoài), được phép gọi ngay cả khi tenant đang bị `Locked`.
   - *Bằng chứng:* [`PrivacyFeatures.cs`](../src/VinaExam.Application/Features/Privacy/PrivacyFeatures.cs), [`PrivacyController.cs`](../src/VinaExam.Api/Controllers/V1/PrivacyController.cs), [`TenantLockEnforcementMiddleware.cs`](../src/VinaExam.Api/Common/TenantLockEnforcementMiddleware.cs), [`Phase25DataRightsAndOpenApiTests.cs`](../tests/VinaExam.IntegrationTests/Phase25DataRightsAndOpenApiTests.cs).
 
-- **Gia cố độ tin cậy đa phiên bản (Multi-Instance) & Cổng chất lượng CI toàn diện:** cài đặt `IDistributedLockService` bằng **PostgreSQL Session Advisory Lock** (`pg_try_advisory_lock` + FNV-1a 64-bit) bảo vệ `AutoSubmitExpiredAttemptsWorker` và `ExamReminderWorker` khi chạy 2+ API container (tự nhả khóa khi crash, 0 cần Redis — **ADR-031**); hỗ trợ HTTP header chuẩn `Idempotency-Key`; bổ sung **CI Domain Coverage Gate (≥ 60%, thực tế đạt 68,48%)**, test hợp đồng **OpenAPI v1 (`/swagger/v1/swagger.json`)**, **Vitest (5/5)** trong GitHub Actions, bộ kịch bản Playwright E2E smoke, cùng sổ tay vận hành **Backup/Restore + Capacity Plan + Checklist Ngày thi** và **Bộ câu hỏi phỏng vấn** — chốt tổng **266 / 266 backend tests + 5 / 5 Vitest tests (0 cảnh báo, 0 lỗi)** phủ 100% **227 endpoint trên 29 controller**.
+- **Gia cố độ tin cậy đa phiên bản (Multi-Instance) & Cổng chất lượng CI toàn diện:** cài đặt `IDistributedLockService` bằng **PostgreSQL Session Advisory Lock** (`pg_try_advisory_lock` + FNV-1a 64-bit) bảo vệ `AutoSubmitExpiredAttemptsWorker` và `ExamReminderWorker` khi chạy 2+ API container (tự nhả khóa khi crash, 0 cần Redis - **ADR-031**); hỗ trợ HTTP header chuẩn `Idempotency-Key`; bổ sung **CI Domain Coverage Gate (≥ 60%, thực tế đạt 68,48%)**, test hợp đồng **OpenAPI v1 (`/swagger/v1/swagger.json`)**, **Vitest (5/5)** trong GitHub Actions, bộ kịch bản Playwright E2E smoke, cùng sổ tay vận hành **Backup/Restore + Capacity Plan + Checklist Ngày thi** và **Bộ câu hỏi phỏng vấn** - chốt tổng **266 / 266 backend tests + 5 / 5 Vitest tests (0 cảnh báo, 0 lỗi)** phủ 100% **227 endpoint trên 29 controller**.
   - *Bằng chứng:* [`PostgresAdvisoryLockService.cs`](../src/VinaExam.Infrastructure/Persistence/PostgresAdvisoryLockService.cs), [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), [`docs/RUNBOOK-OPERATIONS.md`](RUNBOOK-OPERATIONS.md), [`docs/INTERVIEW-GUIDE.md`](INTERVIEW-GUIDE.md), [`docs/DECISIONS.md`](DECISIONS.md) (ADR-031).
