@@ -131,7 +131,7 @@
 /* Frosted-glass floating pill -> full-width sticky navbar on scroll */
 .landing-navbar {
   background-color: var(--bg);
-  background-color: color-mix(in srgb, var(--bg) 78%, transparent);
+  background-color: color-mix(in srgb, var(--bg) 65%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   margin-top: 16px;
@@ -151,7 +151,7 @@
 
 .landing-navbar.landing-navbar-scrolled {
   background-color: var(--bg);
-  background-color: color-mix(in srgb, var(--bg) 82%, transparent);
+  background-color: color-mix(in srgb, var(--bg) 50%, transparent);
   margin-top: 0;
   width: 100%;
   max-width: 100%;

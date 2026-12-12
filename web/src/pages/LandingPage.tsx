@@ -19,7 +19,6 @@ import { HowItWorks } from '../components/landing/HowItWorks';
 import { PricingSection } from '../components/landing/PricingSection';
 import { ScrollProgressBar } from '../components/landing/ScrollProgressBar';
 import { SecuritySection } from '../components/landing/SecuritySection';
-import { StatStrip } from '../components/landing/StatStrip';
 import { OfficeMap } from '../components/OfficeMap';
 import { defaultRouteForRole } from '../components/RoleGuard';
 import { Button, CardSkeleton, Drawer, DropdownMenu, IconButton } from '../components/ui';
@@ -296,13 +295,10 @@ export function LandingPage() {
             {/* 1. Hero Section */}
             <HeroSection isEn={isEn} to={to} />
 
-            {/* 2. Verifiable Product Stat Strip */}
-            <StatStrip isEn={isEn} locale={locale} />
-
-            {/* 3. Interactive Feature Tabs & Live UI Mockups */}
+            {/* 2. Interactive Feature Tabs & Live UI Mockups */}
             <FeatureTabs isEn={isEn} />
 
-            {/* 4. Interactive Sample Question Demo (Lazy-loaded) */}
+            {/* 3. Interactive Sample Question Demo (Lazy-loaded) */}
             <Suspense
               fallback={
                 <div className="border-y border-border bg-surface py-20">
@@ -315,10 +311,10 @@ export function LandingPage() {
               <QuestionDemo isEn={isEn} />
             </Suspense>
 
-            {/* 5. How It Works (3 Steps + Scroll-Linked Line) */}
+            {/* 4. How It Works (3 Steps + Scroll-Linked Line) */}
             <HowItWorks isEn={isEn} />
 
-            {/* 6. Pricing Section */}
+            {/* 5. Pricing Section */}
             <PricingSection
               isEn={isEn}
               locale={locale}
@@ -330,10 +326,10 @@ export function LandingPage() {
               plans={displayPlans}
             />
 
-            {/* 7. Security & Trust */}
+            {/* 6. Security & Trust */}
             <SecuritySection isEn={isEn} />
 
-            {/* 8. FAQ Accordion */}
+            {/* 7. FAQ Accordion */}
             <FaqSection
               isEn={isEn}
               openFaq={openFaq}
