@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocale } from '../i18n/useLocale';
 import { cn } from '../lib/cn';
-import type { ClassSessionDto } from '../lib/types';
+import type { ClassSessionDto, TenantHolidayDto } from '../lib/types';
 import { Button, Card, EmptyState, IconButton } from './ui';
 
 type CalendarMode = 'week' | 'month' | 'list';
@@ -25,7 +25,23 @@ function isSameDay(a: Date, b: Date): boolean {
   );
 }
 
-export function ScheduleCalendar({ sessions }: { sessions: ClassSessionDto[] }) {
+function matchHoliday(day: Date, holidays?: TenantHolidayDto[]): TenantHolidayDto | undefined {
+  if (!holidays || holidays.length === 0) return undefined;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const iso = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+  const md = `${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+  return holidays.find((h) => h.date === iso || (h.isRecurringAnnual && h.date.slice(5) === md));
+}
+
+export function ScheduleCalendar({
+  sessions,
+  holidays,
+  onSessionClick,
+}: {
+  sessions: ClassSessionDto[];
+  holidays?: TenantHolidayDto[];
+  onSessionClick?: (session: ClassSessionDto) => void;
+}) {
   const { t } = useTranslation();
   const { locale } = useLocale();
   const intlLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
@@ -128,8 +144,15 @@ export function ScheduleCalendar({ sessions }: { sessions: ClassSessionDto[] }) 
           {weekDays.map((day) => {
             const isToday = isSameDay(day, today);
             const daySessions = sessionsForDay(day);
+            const holiday = matchHoliday(day, holidays);
             return (
-              <div key={day.toISOString()} className="min-h-[160px] md:min-h-[260px] p-2.5 bg-bg">
+              <div
+                key={day.toISOString()}
+                className={cn(
+                  'min-h-[160px] md:min-h-[260px] p-2.5',
+                  holiday ? 'bg-warning-bg/35' : 'bg-bg'
+                )}
+              >
                 <div className="flex items-center justify-between md:flex-col md:items-center pb-2 mb-2 border-b border-border-subtle">
                   <span className="text-[11px] uppercase font-medium text-fg-secondary">
                     {day.toLocaleDateString(intlLocale, { weekday: 'short' })}
@@ -143,11 +166,35 @@ export function ScheduleCalendar({ sessions }: { sessions: ClassSessionDto[] }) 
                     {day.getDate()}
                   </span>
                 </div>
+                {holiday && (
+                  <div
+                    className="mb-1.5 truncate rounded bg-warning-bg px-1.5 py-0.5 text-[11px] font-medium text-warning"
+                    title={holiday.name}
+                  >
+                    {holiday.name}
+                  </div>
+                )}
                 <div className="space-y-1.5">
                   {daySessions.map((s) => (
                     <div
                       key={s.id}
-                      className="rounded-control border border-info/30 bg-info-bg/70 px-2 py-1.5 text-ds-xs"
+                      role={onSessionClick ? 'button' : undefined}
+                      tabIndex={onSessionClick ? 0 : undefined}
+                      onClick={onSessionClick ? () => onSessionClick(s) : undefined}
+                      onKeyDown={
+                        onSessionClick
+                          ? (e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                onSessionClick(s);
+                              }
+                            }
+                          : undefined
+                      }
+                      className={cn(
+                        'rounded-control border border-info/30 bg-info-bg/70 px-2 py-1.5 text-ds-xs text-left',
+                        onSessionClick && 'cursor-pointer hover:border-accent hover:bg-accent-bg/80 transition-colors'
+                      )}
                     >
                       <div className="font-semibold text-fg truncate">{s.className}</div>
                       <div className="text-[11px] text-fg-secondary tabular-nums">
@@ -180,27 +227,54 @@ export function ScheduleCalendar({ sessions }: { sessions: ClassSessionDto[] }) 
               const inMonth = day.getMonth() === anchor.getMonth();
               const isToday = isSameDay(day, today);
               const daySessions = sessionsForDay(day);
+              const holiday = matchHoliday(day, holidays);
               return (
                 <div
                   key={day.toISOString()}
                   className={cn(
                     'min-h-[84px] sm:min-h-[100px] p-1.5',
-                    inMonth ? 'bg-bg' : 'bg-surface/40 text-fg-disabled'
+                    holiday ? 'bg-warning-bg/35' : inMonth ? 'bg-bg' : 'bg-surface/40 text-fg-disabled'
                   )}
                 >
-                  <span
-                    className={cn(
-                      'inline-flex h-6 w-6 items-center justify-center rounded-full text-ds-xs font-medium tabular-nums',
-                      isToday && 'bg-primary text-primary-fg font-semibold'
+                  <div className="flex items-center justify-between gap-1">
+                    <span
+                      className={cn(
+                        'inline-flex h-6 w-6 items-center justify-center rounded-full text-ds-xs font-medium tabular-nums',
+                        isToday && 'bg-primary text-primary-fg font-semibold'
+                      )}
+                    >
+                      {day.getDate()}
+                    </span>
+                    {holiday && (
+                      <span
+                        className="truncate rounded bg-warning-bg px-1 py-0.5 text-[10px] font-medium text-warning max-w-[75%]"
+                        title={holiday.name}
+                      >
+                        {holiday.name}
+                      </span>
                     )}
-                  >
-                    {day.getDate()}
-                  </span>
+                  </div>
                   <div className="mt-1 space-y-1">
                     {daySessions.slice(0, 2).map((s) => (
                       <div
                         key={s.id}
-                        className="truncate rounded bg-info-bg px-1.5 py-0.5 text-[11px] font-medium text-info"
+                        role={onSessionClick ? 'button' : undefined}
+                        tabIndex={onSessionClick ? 0 : undefined}
+                        onClick={onSessionClick ? () => onSessionClick(s) : undefined}
+                        onKeyDown={
+                          onSessionClick
+                            ? (e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  onSessionClick(s);
+                                }
+                              }
+                            : undefined
+                        }
+                        className={cn(
+                          'truncate rounded bg-info-bg px-1.5 py-0.5 text-[11px] font-medium text-info',
+                          onSessionClick && 'cursor-pointer hover:bg-accent-bg'
+                        )}
                         title={`${s.className} (${s.classroomName})`}
                       >
                         {new Date(s.startsAt).toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' })}{' '}
@@ -233,7 +307,26 @@ export function ScheduleCalendar({ sessions }: { sessions: ClassSessionDto[] }) 
               {[...sessions]
                 .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
                 .map((s) => (
-                  <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                  <div
+                    key={s.id}
+                    role={onSessionClick ? 'button' : undefined}
+                    tabIndex={onSessionClick ? 0 : undefined}
+                    onClick={onSessionClick ? () => onSessionClick(s) : undefined}
+                    onKeyDown={
+                      onSessionClick
+                        ? (e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onSessionClick(s);
+                            }
+                          }
+                        : undefined
+                    }
+                    className={cn(
+                      'flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0',
+                      onSessionClick && 'cursor-pointer hover:bg-surface-hover rounded-control px-2 -mx-2 transition-colors'
+                    )}
+                  >
                     <div className="min-w-0">
                       <div className="text-ds-sm font-semibold text-fg">
                         {s.className}

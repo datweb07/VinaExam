@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  BarChart3,
   Bell,
   BookOpen,
+  BookText,
   Building2,
+  CalendarClock,
   CalendarDays,
   CheckCheck,
   ChevronLeft,
@@ -12,23 +15,30 @@ import {
   ClipboardEdit,
   Clock,
   CreditCard,
+  Download,
   FileQuestion,
   GraduationCap,
+  KeyRound,
   LayoutDashboard,
   Lock,
   LogOut,
+  Megaphone,
   Menu,
   Moon,
   Palette,
   Receipt,
   Search,
   Settings,
+  Shield,
   ShieldCheck,
   Sparkles,
   Sun,
+  Tag,
+  Trash2,
   UserCheck,
   User as UserIcon,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -40,6 +50,7 @@ import { cn } from '../lib/cn';
 import { applyTenantAccentColor } from '../lib/tenantBranding';
 import { useTheme } from '../lib/theme';
 import type { NotificationFeedResponse, UserRole } from '../lib/types';
+import { AdminSidebarNav, type AdminNavGroup } from './admin/AdminSidebarNav';
 import { Avatar, Drawer, DropdownMenu, IconButton, Tooltip, useToast } from './ui';
 import { defaultRouteForRole } from './RoleGuard';
 
@@ -88,6 +99,22 @@ export function Layout() {
   });
   const pendingCount = pendingApprovalsQuery.data?.pendingCount ?? 0;
 
+  const pendingRefundsQuery = useQuery({
+    queryKey: ['admin-pending-refunds-count'],
+    queryFn: async () => (await api.get<Array<{ id: string }>>('/invoices/refund-requests?status=Pending')).data,
+    enabled: user?.role === 'Admin',
+    refetchInterval: 60000,
+  });
+  const pendingRefundCount = pendingRefundsQuery.data?.length ?? 0;
+
+  const overdueInvoicesQuery = useQuery({
+    queryKey: ['admin-overdue-invoices-count'],
+    queryFn: async () => (await api.get<{ totalCount: number }>('/invoices?status=Overdue&page=1&pageSize=1')).data,
+    enabled: user?.role === 'Admin',
+    refetchInterval: 60000,
+  });
+  const overdueInvoiceCount = overdueInvoicesQuery.data?.totalCount ?? 0;
+
   const pendingSignupsQuery = useQuery({
     queryKey: ['platform-pending-signups-count'],
     queryFn: async () => (await api.get<{ pendingCount: number }>('/platform/signups?status=PendingApproval')).data,
@@ -118,6 +145,7 @@ export function Layout() {
         trialEndsAt?: string | null;
         planExpiresAt?: string | null;
         daysRemaining?: number | null;
+        features?: string[];
       }>('/tenants/entitlements')).data,
     enabled: Boolean(user) && user?.role !== 'SuperAdmin',
     staleTime: 60_000,
@@ -173,8 +201,219 @@ export function Layout() {
     }
   }
 
+  const adminNavGroups = useMemo<AdminNavGroup[]>(() => {
+    if (user?.role !== 'Admin') return [];
+    const features = new Set((entitlements?.features ?? []).map((f) => f.toLowerCase()));
+    const hasAi = features.size === 0 || features.has('ai.question_gen');
+    const billingPath = to('/admin/billing');
+    const upgradeTooltip = t('nav.upgradeToUnlock');
+
+    return [
+      {
+        id: 'overview',
+        label: t('nav.groups.overview'),
+        items: [
+          {
+            id: 'admin-dashboard',
+            label: t('nav.admin.dashboard'),
+            to: to('/admin'),
+            icon: <LayoutDashboard className="h-4 w-4" />,
+            end: true,
+          },
+          {
+            id: 'admin-reports',
+            label: t('nav.admin.reports'),
+            to: to('/admin/reports'),
+            icon: <BarChart3 className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-ai',
+            label: t('nav.admin.aiAssistant'),
+            to: to('/ai'),
+            icon: <Sparkles className="h-4 w-4" />,
+            locked: !hasAi,
+            lockedTo: billingPath,
+            lockedTooltip: upgradeTooltip,
+          },
+        ],
+      },
+      {
+        id: 'users',
+        label: t('nav.groups.users'),
+        items: [
+          {
+            id: 'admin-users',
+            label: t('nav.admin.users'),
+            to: to('/admin/users'),
+            icon: <Users className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-approvals',
+            label: t('nav.admin.approvals'),
+            to: to('/admin/approvals'),
+            icon: <UserCheck className="h-4 w-4" />,
+            badgeCount: pendingCount,
+            badgeTone: 'danger',
+            badgeTitle: t('nav.pendingApprovalsBadge', { count: pendingCount }),
+          },
+          {
+            id: 'admin-invitations',
+            label: t('nav.admin.invitations'),
+            to: to('/admin/invitations'),
+            icon: <KeyRound className="h-4 w-4" />,
+          },
+        ],
+      },
+      {
+        id: 'academic',
+        label: t('nav.groups.academic'),
+        items: [
+          {
+            id: 'admin-classes',
+            label: t('nav.admin.classes'),
+            to: to('/admin/classes'),
+            icon: <CalendarDays className="h-4 w-4" />,
+            end: true,
+          },
+          {
+            id: 'admin-catalog',
+            label: t('nav.admin.catalog'),
+            to: to('/admin/catalog'),
+            icon: <Building2 className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-schedule',
+            label: t('nav.admin.schedule'),
+            to: to('/admin/schedule'),
+            icon: <CalendarClock className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-workspace',
+            label: t('nav.admin.classWorkspace'),
+            to: to('/classes/workspace'),
+            icon: <BookOpen className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-questions',
+            label: t('nav.admin.questions'),
+            to: to('/teacher/questions'),
+            icon: <FileQuestion className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-exams',
+            label: t('nav.admin.exams'),
+            to: to('/teacher/exams'),
+            icon: <ClipboardCheck className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-grading',
+            label: t('nav.admin.grading'),
+            to: to('/teacher/grading'),
+            icon: <ClipboardEdit className="h-4 w-4" />,
+          },
+        ],
+      },
+      {
+        id: 'finance',
+        label: t('nav.groups.finance'),
+        items: [
+          {
+            id: 'admin-invoices',
+            label: t('nav.admin.invoices'),
+            to: to('/admin/invoices'),
+            icon: <Receipt className="h-4 w-4" />,
+            badgeCount: pendingRefundCount,
+            badgeTone: 'warning',
+            badgeTitle: t('nav.pendingRefundsBadge', { count: pendingRefundCount }),
+          },
+          {
+            id: 'admin-coupons',
+            label: t('nav.admin.coupons'),
+            to: to('/admin/coupons'),
+            icon: <Tag className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-aging',
+            label: t('nav.admin.aging'),
+            to: to('/admin/aging'),
+            icon: <AlertTriangle className="h-4 w-4" />,
+            badgeCount: overdueInvoiceCount,
+            badgeTone: 'danger',
+            badgeTitle: t('nav.overdueInvoicesBadge', { count: overdueInvoiceCount }),
+          },
+          {
+            id: 'admin-payroll',
+            label: t('nav.admin.payroll'),
+            to: to('/admin/payroll'),
+            icon: <Wallet className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-ledger',
+            label: t('nav.admin.ledger'),
+            to: to('/admin/ledger'),
+            icon: <BookText className="h-4 w-4" />,
+          },
+        ],
+      },
+      {
+        id: 'communication',
+        label: t('nav.groups.communication'),
+        items: [
+          {
+            id: 'admin-announcements',
+            label: t('nav.admin.announcements'),
+            to: to('/admin/announcements'),
+            icon: <Megaphone className="h-4 w-4" />,
+          },
+        ],
+      },
+      {
+        id: 'system',
+        label: t('nav.groups.system'),
+        items: [
+          {
+            id: 'admin-settings',
+            label: t('nav.admin.settings'),
+            to: to('/admin/settings'),
+            icon: <Settings className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-security',
+            label: t('nav.admin.security'),
+            to: to('/admin/security'),
+            icon: <Shield className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-audit-logs',
+            label: t('nav.admin.auditLogs'),
+            to: to('/admin/audit-logs'),
+            icon: <ShieldCheck className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-recycle-bin',
+            label: t('nav.admin.recycleBin'),
+            to: to('/admin/recycle-bin'),
+            icon: <Trash2 className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-data-export',
+            label: t('nav.admin.dataExport'),
+            to: to('/admin/data-export'),
+            icon: <Download className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-billing',
+            label: t('nav.admin.billing'),
+            to: billingPath,
+            icon: <CreditCard className="h-4 w-4" />,
+          },
+        ],
+      },
+    ];
+  }, [entitlements?.features, overdueInvoiceCount, pendingCount, pendingRefundCount, t, to, user?.role]);
+
   const navItems = useMemo<NavItem[]>(() => {
-    if (!user) return [];
+    if (!user || user.role === 'Admin') return [];
     const role: UserRole = user.role;
     const items: NavItem[] = [];
 
@@ -185,26 +424,6 @@ export function Layout() {
         icon: <Building2 className="h-4 w-4" />,
         end: true,
       });
-    } else if (role === 'Admin') {
-      items.push(
-        { label: t('nav.dashboard'), to: to('/admin'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-        { label: t('nav.adminUsers'), to: to('/admin/users'), icon: <Users className="h-4 w-4" /> },
-        {
-          label: `${locale === 'en' ? 'Approvals' : 'Duyệt đăng ký'}${pendingCount > 0 ? ` (${pendingCount})` : ''}`,
-          to: to('/admin/approvals'),
-          icon: <UserCheck className="h-4 w-4" />,
-        },
-        { label: t('nav.adminClasses'), to: to('/admin/classes'), icon: <CalendarDays className="h-4 w-4" /> },
-        { label: t('nav.classWorkspace'), to: to('/classes/workspace'), icon: <BookOpen className="h-4 w-4" /> },
-        { label: t('nav.adminInvoices'), to: to('/admin/invoices'), icon: <Receipt className="h-4 w-4" /> },
-        { label: t('nav.teacherQuestions'), to: to('/teacher/questions'), icon: <FileQuestion className="h-4 w-4" /> },
-        { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> },
-        { label: t('nav.teacherGrading'), to: to('/teacher/grading'), icon: <ClipboardEdit className="h-4 w-4" /> },
-        { label: locale === 'en' ? 'AI Assistant' : 'Trợ lý AI (Max)', to: to('/ai'), icon: <Sparkles className="h-4 w-4" /> },
-        { label: t('nav.adminAuditLogs'), to: to('/admin/audit-logs'), icon: <ShieldCheck className="h-4 w-4" /> },
-        { label: locale === 'en' ? 'Plan & Billing' : 'Gói dịch vụ & Thanh toán', to: to('/admin/billing'), icon: <CreditCard className="h-4 w-4" /> },
-        { label: locale === 'en' ? 'Branding & Payment' : 'Thương hiệu & Thanh toán', to: to('/admin/settings'), icon: <Settings className="h-4 w-4" /> }
-      );
     } else if (role === 'Teacher') {
       items.push(
         { label: t('nav.dashboard'), to: to('/teacher'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
@@ -239,6 +458,49 @@ export function Layout() {
   }, [t, to, user]);
 
   function renderNavList(compact: boolean, onItemClick?: () => void) {
+    if (user?.role === 'Admin') {
+      return (
+        <div className="flex flex-col gap-3">
+          <AdminSidebarNav groups={adminNavGroups} compact={compact} onItemClick={onItemClick} />
+          <div className="border-t border-border-subtle pt-2 flex flex-col gap-1">
+            {[
+              { label: t('nav.profile'), to: to('/profile'), icon: <UserIcon className="h-4 w-4" /> },
+              ...(import.meta.env.DEV
+                ? [{ label: t('nav.designSystem'), to: to('/design-system'), icon: <Palette className="h-4 w-4" /> }]
+                : []),
+            ].map((item) => {
+              const link = (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  onClick={onItemClick}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center gap-2.5 rounded-pill px-3 py-1.5 text-ds-sm font-medium transition-colors',
+                      compact && 'justify-center px-2 py-2',
+                      isActive
+                        ? 'bg-accent-bg text-accent font-semibold'
+                        : 'text-fg-secondary hover:bg-surface-hover hover:text-fg'
+                    )
+                  }
+                >
+                  <span className="shrink-0" aria-hidden="true">{item.icon}</span>
+                  {!compact && <span className="truncate">{item.label}</span>}
+                </NavLink>
+              );
+              return compact ? (
+                <Tooltip key={item.to} content={item.label} side="right">
+                  {link}
+                </Tooltip>
+              ) : (
+                link
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
     return (
       <nav aria-label="Main navigation" className="flex flex-col gap-1">
         {navItems.map((item) => {
@@ -456,10 +718,10 @@ export function Layout() {
         <aside
           className={cn(
             'hidden lg:flex flex-col justify-between border-r border-border bg-bg p-3 transition-[width] duration-200 shrink-0',
-            collapsed ? 'w-[68px]' : 'w-60'
+            collapsed ? 'w-[68px]' : 'w-64'
           )}
         >
-          <div>{renderNavList(collapsed)}</div>
+          <div className="flex-1 overflow-y-auto pr-0.5">{renderNavList(collapsed)}</div>
 
           <div className="pt-3 border-t border-border-subtle flex justify-end">
             <Tooltip content={collapsed ? t('common.expandSidebar') : t('common.collapseSidebar')} side="right">

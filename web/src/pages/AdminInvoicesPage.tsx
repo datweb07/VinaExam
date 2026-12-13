@@ -13,6 +13,9 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Tag,
+  Users,
+  Wallet,
 } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -51,6 +54,11 @@ import type {
   RefundApprovalRequestDto,
   UserDto,
 } from '../lib/types';
+import {
+  ApplyCouponDialog,
+  BatchClassInvoicesDialog,
+  CounterCashPaymentDialog,
+} from './admin/finance/InvoiceProDialogs';
 
 function invoiceStatusTone(status: string): BadgeTone {
   switch (status) {
@@ -86,6 +94,9 @@ export function AdminInvoicesPage() {
 
   // Admin action dialogs
   const [createOpen, setCreateOpen] = useState(false);
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [couponOpen, setCouponOpen] = useState(false);
+  const [cashOpen, setCashOpen] = useState(false);
   const [discountOpen, setDiscountOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [refundOpen, setRefundOpen] = useState(false);
@@ -318,15 +329,26 @@ export function AdminInvoicesPage() {
             {t('common.refresh')}
           </Button>
           {isAdmin && (
-            <Button
-              variant="primary"
-              size="sm"
-              leftIcon={<Plus className="h-4 w-4" />}
-              onClick={() => setCreateOpen(true)}
-              disabled={students.length === 0}
-            >
-              {t('billing.createInvoice')}
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<Users className="h-4 w-4" />}
+                onClick={() => setBatchOpen(true)}
+                disabled={classes.length === 0}
+              >
+                {t('finance.batchGenerateBtn')}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<Plus className="h-4 w-4" />}
+                onClick={() => setCreateOpen(true)}
+                disabled={students.length === 0}
+              >
+                {t('billing.createInvoice')}
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -345,7 +367,7 @@ export function AdminInvoicesPage() {
           />
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {(['', 'Issued', 'PartiallyPaid', 'Paid', 'Refunded'] as const).map((st) => (
+          {(['', 'Issued', 'PartiallyPaid', 'Overdue', 'Paid', 'Refunded'] as const).map((st) => (
             <Chip
               key={st || 'all'}
               label={st ? t(`status.${st}`) : t('common.all')}
@@ -519,6 +541,14 @@ export function AdminInvoicesPage() {
                   {detail.balanceDue > 0 && (
                     <>
                       <Button
+                        variant="accent"
+                        size="sm"
+                        leftIcon={<Wallet className="h-3.5 w-3.5" />}
+                        onClick={() => setCashOpen(true)}
+                      >
+                        {t('finance.counterCashBtn')}
+                      </Button>
+                      <Button
                         variant="primary"
                         size="sm"
                         leftIcon={<CreditCard className="h-3.5 w-3.5" />}
@@ -528,6 +558,14 @@ export function AdminInvoicesPage() {
                         }}
                       >
                         {t('billing.recordPayment')}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<Tag className="h-3.5 w-3.5" />}
+                        onClick={() => setCouponOpen(true)}
+                      >
+                        {t('finance.applyCouponBtn')}
                       </Button>
                       <Button
                         variant="secondary"
@@ -1015,6 +1053,29 @@ export function AdminInvoicesPage() {
           </div>
         </form>
       </Dialog>
+
+      {isAdmin && (
+        <>
+          <BatchClassInvoicesDialog
+            open={batchOpen}
+            onOpenChange={setBatchOpen}
+            classes={classes}
+            onGenerated={invalidateBilling}
+          />
+          <ApplyCouponDialog
+            invoice={detail ?? null}
+            open={couponOpen}
+            onOpenChange={setCouponOpen}
+            onApplied={invalidateBilling}
+          />
+          <CounterCashPaymentDialog
+            invoice={detail ?? null}
+            open={cashOpen}
+            onOpenChange={setCashOpen}
+            onRecorded={invalidateBilling}
+          />
+        </>
+      )}
     </div>
   );
 }

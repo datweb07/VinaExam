@@ -24,7 +24,7 @@ import type { AuditLogDto, DeletedRecordDto, PagedResult } from '../lib/types';
 const ENTITY_FILTER_OPTIONS = ['', 'User', 'Question', 'Exam', 'ClassGroup', 'Enrollment', 'Invoice', 'ProgressGrade'] as const;
 const RECYCLE_TYPES = ['Questions', 'Exams', 'Users', 'Courses', 'Classes'] as const;
 
-export function AdminAuditLogsPage() {
+export function AdminAuditLogsPage({ initialTab = 'logs' }: { initialTab?: 'logs' | 'recycle' } = {}) {
   const { t } = useTranslation();
   const { locale, to } = useLocale();
   const { toast } = useToast();
@@ -81,6 +81,7 @@ export function AdminAuditLogsPage() {
       </div>
 
       <Tabs
+        defaultValue={initialTab}
         items={[
           {
             value: 'logs',

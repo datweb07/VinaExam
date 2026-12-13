@@ -449,7 +449,185 @@ export interface ClassSessionDto {
   topicTitle?: string | null;
 }
 
+export type ClassGroupStatus = 'Active' | 'Completed' | 'Cancelled';
+
+export interface ClassSessionProgressDto {
+  classGroupId: string;
+  className: string;
+  status: ClassGroupStatus;
+  plannedTotalSessions: number;
+  scheduledCount: number;
+  completedCount: number;
+  cancelledCount: number;
+  rescheduledCount: number;
+  makeupCount: number;
+  remainingSessions: number;
+}
+
+export interface TenantHolidayDto {
+  id: string;
+  date: string;
+  name: string;
+  isRecurringAnnual: boolean;
+}
+
+export type EnrollmentStatus = 'Active' | 'Completed' | 'Dropped' | 'Waitlisted' | 'OnHold';
+
+export interface ClassEnrollmentDetailDto {
+  id: string;
+  classGroupId: string;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  status: EnrollmentStatus;
+  holdUntil?: string | null;
+  statusReason?: string | null;
+  transferredFromClassId?: string | null;
+  enrolledAt: string;
+}
+export type ContactBookCategory = 'General' | 'Praise' | 'Warning' | 'Homework' | 'Attendance';
+
+export interface ContactBookEntryDto {
+  id: string;
+  classGroupId: string;
+  studentId: string;
+  studentName: string;
+  authorUserId: string;
+  authorName: string;
+  category: ContactBookCategory;
+  content: string;
+  visibleToParent: boolean;
+  parentAcknowledgedAt?: string | null;
+  createdAt: string;
+}
+
+export interface StudentProfileSummaryDto {
+  studentId: string;
+  fullName: string;
+  email: string;
+  totalSessionsAttended: number;
+  totalSessionsRecorded: number;
+  attendanceRatePercent: number;
+  enrollments: Array<{
+    enrollmentId: string;
+    classGroupId: string;
+    classCode: string;
+    className: string;
+    status: EnrollmentStatus;
+    holdUntil?: string | null;
+    statusReason?: string | null;
+    enrolledAt: string;
+  }>;
+  recentAttempts: Array<{
+    attemptId: string;
+    examId: string;
+    examTitle: string;
+    score: number;
+    maxScore: number;
+    isPassed: boolean;
+    submittedAt?: string | null;
+  }>;
+  recentContactBookEntries: ContactBookEntryDto[];
+}
+
 export type AttendanceStatus = 'Present' | 'Absent' | 'Late';
+
+export type DiscountType = 'Percent' | 'FixedAmount';
+export type CashPaymentMethod = 'Cash' | 'BankTransfer' | 'Card';
+export type LedgerEntryType = 'Charge' | 'Discount' | 'Payment' | 'Refund';
+
+export interface DiscountCouponDto {
+  id: string;
+  code: string;
+  name: string;
+  discountType: DiscountType;
+  value: number;
+  maxDiscountAmount?: number | null;
+  minOrderAmount?: number | null;
+  maxRedemptions?: number | null;
+  redeemedCount: number;
+  validFrom?: string | null;
+  validTo?: string | null;
+  isActive: boolean;
+}
+
+export interface GenerateClassInvoicesResultDto {
+  classGroupId: string;
+  createdCount: number;
+  skippedExistingCount: number;
+  createdInvoiceIds: string[];
+}
+
+export interface CashPaymentReceiptDto {
+  invoiceId: string;
+  invoiceCode: string;
+  receiptNumber: string;
+  paymentMethod: CashPaymentMethod;
+  amountPaid: number;
+  remainingBalance: number;
+  invoiceStatus: string;
+  paidAtUtc: string;
+}
+
+export interface AgingBucketDto {
+  bucket: string;
+  invoiceCount: number;
+  totalBalance: number;
+}
+
+export interface AgingReceivablesReportDto {
+  asOfDate: string;
+  totalReceivable: number;
+  buckets: AgingBucketDto[];
+}
+
+export interface LedgerStreamItemDto {
+  id: string;
+  invoiceId: string;
+  invoiceCode: string;
+  type: LedgerEntryType;
+  amount: number;
+  signedAmount: number;
+  idempotencyKey: string;
+  externalTransactionId?: string | null;
+  note?: string | null;
+  occurredAt: string;
+}
+
+export interface KeysetPageResult<T> {
+  items: T[];
+  pageSize: number;
+  hasNext: boolean;
+  nextCursor?: string | null;
+}
+
+export interface TeacherPayRateDto {
+  id: string;
+  teacherId: string;
+  teacherName: string;
+  ratePerSession: number;
+  makeupBonusPerSession: number;
+  effectiveFrom: string;
+}
+
+export interface TeacherPayrollRowDto {
+  teacherId: string;
+  teacherName: string;
+  regularSessionsCount: number;
+  substituteSessionsCount: number;
+  makeupSessionsCount: number;
+  totalTaughtSessions: number;
+  ratePerSession: number;
+  makeupBonusPerSession: number;
+  totalPayVnd: number;
+}
+
+export interface MonthlyPayrollSummaryDto {
+  year: number;
+  month: number;
+  grandTotalPayVnd: number;
+  teachers: TeacherPayrollRowDto[];
+}
 
 export interface InvoiceSummaryDto {
   id: string;
