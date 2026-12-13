@@ -7,6 +7,7 @@ using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Onboarding;
+using VinaExam.Domain.Operations;
 using VinaExam.Domain.Questions;
 using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
@@ -138,6 +139,16 @@ public interface IAppDbContext
     DbSet<AccountStatusHistory> AccountStatusHistories { get; }
 
     DbSet<EmailVerificationToken> EmailVerificationTokens { get; }
+
+    DbSet<Branch> Branches { get; }
+
+    DbSet<AdmissionLead> AdmissionLeads { get; }
+
+    DbSet<StaffPermissionSet> StaffPermissionSets { get; }
+
+    DbSet<UserPermissionGrant> UserPermissionGrants { get; }
+
+    DbSet<RecurringBillingSchedule> RecurringBillingSchedules { get; }
 
     void ClearChangeTracker();
 

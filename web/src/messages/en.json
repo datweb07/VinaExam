@@ -118,7 +118,11 @@
       "auditLogs": "Audit Logs",
       "recycleBin": "Recycle Bin",
       "dataExport": "Data Export",
-      "billing": "Plan & Billing"
+      "billing": "Plan & Billing",
+      "leads": "Admissions & Trials",
+      "staffPermissions": "Staff Permissions",
+      "branches": "Branches",
+      "recurringBilling": "Recurring Billing"
     }
   },
   "admin": {
@@ -326,6 +330,74 @@
     "sendBroadcastBtn": "Send broadcast",
     "broadcastSent": "Announcement sent to {{count}} recipient(s).",
     "emailRetried": "Email re-queued for immediate retry."
+  },
+  "phase3": {
+    "leads": {
+      "subtitle": "Admissions pipeline from inquiry → trial class → student conversion with follow-up reminders.",
+      "createLead": "Add lead",
+      "dueFollowUpOnly": "Follow-up due",
+      "phone": "Phone",
+      "source": "Source",
+      "trialClass": "Trial class",
+      "trialTime": "Trial schedule",
+      "nextFollowUp": "Next follow-up",
+      "updatePipeline": "Update stage",
+      "convertBtn": "Convert to student",
+      "convertTitle": "Convert {{name}} to student",
+      "enrollClassOptional": "Enroll in class immediately (optional)",
+      "created": "Admission lead created.",
+      "updated": "Lead stage updated.",
+      "convertedSuccess": "Lead converted to student account and welcome email queued.",
+      "deleted": "Lead soft-deleted.",
+      "status": {
+        "New": "New",
+        "Contacted": "Contacted",
+        "TrialScheduled": "Trial Scheduled",
+        "TrialCompleted": "Trial Completed",
+        "Converted": "Converted",
+        "Lost": "Lost"
+      }
+    },
+    "permissions": {
+      "subtitle": "Granular staff permissions (Accountant, Academic Coordinator, Branch Manager, Admissions) via Permission Sets.",
+      "createSet": "Create permission set",
+      "editSet": "Edit permission set",
+      "setsTab": "Permission sets",
+      "grantsTab": "Staff grants",
+      "selectPermissions": "Select feature permissions",
+      "assignTitle": "Assign permission set to staff",
+      "branchScope": "Branch scope",
+      "allBranches": "All branches",
+      "assignBtn": "Assign",
+      "setSaved": "Permission set saved.",
+      "setDeleted": "Permission set deleted.",
+      "grantAssigned": "Permission granted to staff member.",
+      "grantRevoked": "Permission grant revoked."
+    },
+    "branches": {
+      "subtitle": "Manage multiple branches/campuses and compare operational performance.",
+      "createBranch": "Add branch",
+      "editBranch": "Edit branch",
+      "listTab": "Branches",
+      "comparisonTab": "Branch comparison",
+      "comparisonTitle": "Multi-branch operational & financial comparison",
+      "address": "Address",
+      "saved": "Branch saved.",
+      "deleted": "Branch soft-deleted."
+    },
+    "recurring": {
+      "subtitle": "Automated monthly recurring tuition billing (idempotent) with automatic reminder notifications & emails.",
+      "createSchedule": "Create recurring schedule",
+      "billingDay": "Billing day (1–28)",
+      "dueDays": "Due after (days)",
+      "nextRun": "Next run date",
+      "autoReminder": "Auto-send payment reminder notification & email",
+      "runNowBtn": "Run billing now",
+      "runConfirm": "Issue recurring invoices for \"{{title}}\"? Students already billed for this period are skipped automatically.",
+      "created": "Recurring billing schedule created.",
+      "deleted": "Recurring billing schedule deleted.",
+      "runSuccess": "Period {{period}}: created {{created}} invoice(s) (skipped {{skipped}})."
+    }
   },
   "auth": {
     "signInTitle": "Sign in",

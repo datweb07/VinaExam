@@ -47,6 +47,18 @@ const AdminReportsPage = lazy(() =>
 const AdminAnnouncementsPage = lazy(() =>
   import('./pages/admin/comms/AdminAnnouncementsPage').then((m) => ({ default: m.AdminAnnouncementsPage }))
 );
+const AdminLeadsPage = lazy(() =>
+  import('./pages/admin/enterprise/AdminLeadsPage').then((m) => ({ default: m.AdminLeadsPage }))
+);
+const AdminStaffPermissionsPage = lazy(() =>
+  import('./pages/admin/enterprise/AdminStaffPermissionsPage').then((m) => ({ default: m.AdminStaffPermissionsPage }))
+);
+const AdminBranchesPage = lazy(() =>
+  import('./pages/admin/enterprise/AdminBranchesPage').then((m) => ({ default: m.AdminBranchesPage }))
+);
+const AdminRecurringBillingPage = lazy(() =>
+  import('./pages/admin/enterprise/AdminRecurringBillingPage').then((m) => ({ default: m.AdminRecurringBillingPage }))
+);
 const AiAssistantPage = lazy(() => import('./pages/AiAssistantPage').then((m) => ({ default: m.AiAssistantPage })));
 const AttemptResultPage = lazy(() => import('./pages/AttemptResultPage').then((m) => ({ default: m.AttemptResultPage })));
 const ClassWorkspacePage = lazy(() => import('./pages/ClassWorkspacePage').then((m) => ({ default: m.ClassWorkspacePage })));
@@ -385,6 +397,38 @@ export function App() {
               element={
                 <RoleGuard allowedRoles={['Admin']}>
                   <AdminDataExportPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/leads"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminLeadsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/staff-permissions"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminStaffPermissionsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/branches"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminBranchesPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/recurring-billing"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminRecurringBillingPage />
                 </RoleGuard>
               }
             />

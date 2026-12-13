@@ -118,7 +118,11 @@
       "auditLogs": "Nhật ký hoạt động",
       "recycleBin": "Thùng rác",
       "dataExport": "Xuất dữ liệu",
-      "billing": "Gói dịch vụ"
+      "billing": "Gói dịch vụ",
+      "leads": "Tuyển sinh & Học thử",
+      "staffPermissions": "Phân quyền nhân sự",
+      "branches": "Cơ sở / Chi nhánh",
+      "recurringBilling": "Thu phí định kỳ"
     }
   },
   "admin": {
@@ -326,6 +330,74 @@
     "sendBroadcastBtn": "Gửi thông báo",
     "broadcastSent": "Đã gửi thông báo tới {{count}} người nhận.",
     "emailRetried": "Đã đưa email vào hàng đợi gửi lại."
+  },
+  "phase3": {
+    "leads": {
+      "subtitle": "Pipeline đăng ký tư vấn → học thử → chuyển đổi học viên, nhắc chăm sóc tự động.",
+      "createLead": "Thêm khách hàng tiềm năng",
+      "dueFollowUpOnly": "Cần chăm sóc ngay",
+      "phone": "Số điện thoại",
+      "source": "Nguồn",
+      "trialClass": "Lớp học thử",
+      "trialTime": "Thời gian học thử",
+      "nextFollowUp": "Hẹn chăm sóc tiếp",
+      "updatePipeline": "Cập nhật trạng thái",
+      "convertBtn": "Chuyển thành học viên",
+      "convertTitle": "Chuyển {{name}} thành học viên",
+      "enrollClassOptional": "Ghi danh ngay vào lớp (tùy chọn)",
+      "created": "Đã thêm hồ sơ tuyển sinh.",
+      "updated": "Đã cập nhật trạng thái tuyển sinh.",
+      "convertedSuccess": "Đã chuyển đổi thành học viên và gửi email thiết lập mật khẩu.",
+      "deleted": "Đã xóa mềm hồ sơ tuyển sinh.",
+      "status": {
+        "New": "Mới",
+        "Contacted": "Đã liên hệ",
+        "TrialScheduled": "Đã xếp học thử",
+        "TrialCompleted": "Đã học thử",
+        "Converted": "Đã ghi danh",
+        "Lost": "Không thành công"
+      }
+    },
+    "permissions": {
+      "subtitle": "Phân quyền nhân sự chi tiết (Kế toán, Giáo vụ, Quản lý cơ sở, Tuyển sinh) theo Permission Set.",
+      "createSet": "Tạo tập quyền",
+      "editSet": "Sửa tập quyền",
+      "setsTab": "Tập quyền",
+      "grantsTab": "Nhân sự được cấp quyền",
+      "selectPermissions": "Chọn các quyền tính năng",
+      "assignTitle": "Cấp tập quyền cho nhân sự",
+      "branchScope": "Phạm vi cơ sở",
+      "allBranches": "Toàn trung tâm",
+      "assignBtn": "Cấp quyền",
+      "setSaved": "Đã lưu tập quyền.",
+      "setDeleted": "Đã xóa tập quyền.",
+      "grantAssigned": "Đã cấp quyền cho nhân sự.",
+      "grantRevoked": "Đã thu hồi quyền."
+    },
+    "branches": {
+      "subtitle": "Quản lý nhiều cơ sở / chi nhánh và báo cáo so sánh hiệu quả vận hành.",
+      "createBranch": "Thêm cơ sở",
+      "editBranch": "Sửa cơ sở",
+      "listTab": "Danh sách cơ sở",
+      "comparisonTab": "So sánh cơ sở",
+      "comparisonTitle": "Báo cáo tổng hợp & so sánh các cơ sở",
+      "address": "Địa chỉ",
+      "saved": "Đã lưu thông tin cơ sở.",
+      "deleted": "Đã xóa mềm cơ sở."
+    },
+    "recurring": {
+      "subtitle": "Tự động tạo hóa đơn học phí định kỳ hàng tháng (idempotent) kèm thông báo & email nhắc thanh toán.",
+      "createSchedule": "Tạo lịch thu phí định kỳ",
+      "billingDay": "Ngày phát hành (1–28)",
+      "dueDays": "Hạn đóng (ngày)",
+      "nextRun": "Kỳ chạy tiếp theo",
+      "autoReminder": "Tự động gửi thông báo & email nhắc thanh toán",
+      "runNowBtn": "Chạy thu phí ngay",
+      "runConfirm": "Phát hành hóa đơn định kỳ cho lịch \"{{title}}\"? Học viên đã có hóa đơn kỳ này sẽ được tự động bỏ qua.",
+      "created": "Đã tạo lịch thu phí định kỳ.",
+      "deleted": "Đã xóa lịch thu phí định kỳ.",
+      "runSuccess": "Kỳ {{period}}: đã tạo {{created}} hóa đơn (bỏ qua {{skipped}})."
+    }
   },
   "auth": {
     "signInTitle": "Đăng nhập",

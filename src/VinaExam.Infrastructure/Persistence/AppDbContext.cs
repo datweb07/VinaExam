@@ -11,6 +11,7 @@ using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Onboarding;
+using VinaExam.Domain.Operations;
 using VinaExam.Domain.Questions;
 using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
@@ -155,6 +156,16 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
     public DbSet<AccountStatusHistory> AccountStatusHistories => Set<AccountStatusHistory>();
 
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
+
+    public DbSet<Branch> Branches => Set<Branch>();
+
+    public DbSet<AdmissionLead> AdmissionLeads => Set<AdmissionLead>();
+
+    public DbSet<StaffPermissionSet> StaffPermissionSets => Set<StaffPermissionSet>();
+
+    public DbSet<UserPermissionGrant> UserPermissionGrants => Set<UserPermissionGrant>();
+
+    public DbSet<RecurringBillingSchedule> RecurringBillingSchedules => Set<RecurringBillingSchedule>();
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
