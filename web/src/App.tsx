@@ -17,9 +17,6 @@ const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then(
 const AdminInvoicesPage = lazy(() => import('./pages/AdminInvoicesPage').then((m) => ({ default: m.AdminInvoicesPage })));
 const AdminTenantSettingsPage = lazy(() => import('./pages/AdminTenantSettingsPage').then((m) => ({ default: m.AdminTenantSettingsPage })));
 const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })));
-const AdminSectionPlaceholderPage = lazy(() =>
-  import('./pages/admin/AdminSectionPlaceholderPage').then((m) => ({ default: m.AdminSectionPlaceholderPage }))
-);
 const AdminSchedulePage = lazy(() =>
   import('./pages/admin/classes/AdminSchedulePage').then((m) => ({ default: m.AdminSchedulePage }))
 );
@@ -43,6 +40,12 @@ const AdminInvitationsPage = lazy(() =>
 );
 const AdminDataExportPage = lazy(() =>
   import('./pages/admin/system/AdminDataExportPage').then((m) => ({ default: m.AdminDataExportPage }))
+);
+const AdminReportsPage = lazy(() =>
+  import('./pages/admin/reports/AdminReportsPage').then((m) => ({ default: m.AdminReportsPage }))
+);
+const AdminAnnouncementsPage = lazy(() =>
+  import('./pages/admin/comms/AdminAnnouncementsPage').then((m) => ({ default: m.AdminAnnouncementsPage }))
 );
 const AiAssistantPage = lazy(() => import('./pages/AiAssistantPage').then((m) => ({ default: m.AiAssistantPage })));
 const AttemptResultPage = lazy(() => import('./pages/AttemptResultPage').then((m) => ({ default: m.AttemptResultPage })));
@@ -301,7 +304,7 @@ export function App() {
               path="admin/reports"
               element={
                 <RoleGuard allowedRoles={['Admin']}>
-                  <AdminSectionPlaceholderPage titleKey="nav.admin.reports" fallbackTo="/admin" />
+                  <AdminReportsPage />
                 </RoleGuard>
               }
             />
@@ -365,7 +368,7 @@ export function App() {
               path="admin/announcements"
               element={
                 <RoleGuard allowedRoles={['Admin']}>
-                  <AdminSectionPlaceholderPage titleKey="nav.admin.announcements" fallbackTo="/admin" />
+                  <AdminAnnouncementsPage />
                 </RoleGuard>
               }
             />

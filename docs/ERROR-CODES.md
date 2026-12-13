@@ -54,6 +54,8 @@ Mọi phản hồi lỗi 4xx/5xx đều tuân theo chuẩn RFC 7807 kèm 2 trư�
 | `PUBLIC_CHAT_DISABLED` | `503` | Chatbot công khai đang tắt (`PublicChat__Enabled=false`) hoặc chưa cấu hình `Ai__ApiKey`. | Public landing chatbot is disabled or unconfigured. | Chuyển khung chat sang chế độ FAQ tĩnh kèm nút Zalo/Form liên hệ. |
 | `PUBLIC_CHAT_DAILY_LIMIT_REACHED` | `503` | Chatbot công khai đã chạm trần lượt gọi AI trong ngày (`PublicChat__DailyRequestLimit`). | Public chatbot reached its global daily request cap. | Hiển thị thông báo lịch sự và gợi ý Zalo/Form liên hệ. |
 | `PUBLIC_CHAT_UNAVAILABLE` | `503` | Nhà cung cấp AI tạm thời không phản hồi hoặc quá thời gian chờ. | Upstream AI provider temporarily failed or timed out. | Giữ khung chat hoạt động với FAQ tĩnh và nút Zalo/Form. |
+| `LAST_ADMIN_CANNOT_BE_MODIFIED` | `422` | Không thể đổi vai trò, khóa hoặc xóa Admin đang hoạt động duy nhất của trung tâm. | Cannot demote, suspend, or delete the only active Admin in the organization. | Yêu cầu chỉ định thêm một Admin khác trước khi thao tác. |
+| `USER_HAS_UNSETTLED_ACCOUNTING` | `422` | Không thể xóa người dùng còn hóa đơn chưa thanh toán hoặc yêu cầu hoàn tiền đang chờ xử lý. | Cannot delete user with unsettled invoices or pending refund requests. | Yêu cầu tất toán hóa đơn / xử lý hoàn tiền trước khi xóa mềm. |
 | `INTERNAL_SERVER_ERROR` | `500` | Lỗi ngoài dự kiến phía máy chủ (chi tiết ẩn, chỉ ghi Serilog theo `traceId`). | Unexpected server failure (stack trace redacted). | Hiện thông báo lỗi chung kèm mã **`X-Request-Id` / `traceId`** để người dùng gửi hỗ trợ. |
 
 ---

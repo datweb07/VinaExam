@@ -9,4 +9,11 @@ public sealed record UserDto(
     UserRole Role,
     bool IsActive,
     DateTimeOffset? LastLoginAt,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool TwoFactorEnabled = false);
+
+public sealed record UserActiveSessionDto(
+    Guid Id,
+    string? CreatedByIp,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt);

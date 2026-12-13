@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Copy,
+  Download,
   Eye,
   KeyRound,
   Lock,
@@ -26,7 +27,6 @@ import {
   ConfirmDialog,
   DataTable,
   Dialog,
-  Drawer,
   ErrorState,
   Input,
   Pagination,
@@ -38,8 +38,9 @@ import {
 import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage, extractFieldErrors } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import type { PagedResult, UserDto, UserRole } from '../lib/types';
+import type { ClassGroupDto, PagedResult, UserDto, UserRole } from '../lib/types';
 import { StudentProfileDrawer } from './admin/students/StudentProfileDrawer';
+import { UserDetailDrawer } from './admin/users/UserDetailDrawer';
 
 export function AdminUsersPage() {
   const { user: currentUser } = useAuth();
@@ -51,6 +52,10 @@ export function AdminUsersPage() {
 
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
+  const [classFilter, setClassFilter] = useState('__all__');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkEnrollClassId, setBulkEnrollClassId] = useState('');
   const [page, setPage] = useState(1);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -75,12 +80,6 @@ export function AdminUsersPage() {
   const [suspendTarget, setSuspendTarget] = useState<UserDto | null>(null);
   const [suspendReason, setSuspendReason] = useState('');
   const [unsuspendTarget, setUnsuspendTarget] = useState<UserDto | null>(null);
-
-  const userDetailQuery = useQuery({
-    queryKey: ['admin-user-detail', detailUserId],
-    queryFn: async () => (await api.get<UserDto>(`/users/${detailUserId}`)).data,
-    enabled: Boolean(detailUserId),
-  });
 
   const suspendMutation = useMutation({
     mutationFn: async () => {
@@ -171,11 +170,81 @@ export function AdminUsersPage() {
     }
   }
 
+  const classesQuery = useQuery({
+    queryKey: ['admin-users-classes'],
+    queryFn: async () => (await api.get<ClassGroupDto[]>('/classes')).data,
+  });
+  const classes = classesQuery.data ?? [];
+
+  const bulkActionMutation = useMutation({
+    mutationFn: async (payload: {
+      action: 'Suspend' | 'Unsuspend' | 'EnrollToClass';
+      reason?: string;
+      classGroupId?: string;
+    }) =>
+      (
+        await api.post<{ succeededCount: number; skippedCount: number; notes: string[] }>('/users/bulk-action', {
+          userIds: selectedIds,
+          action: payload.action,
+          reason: payload.reason ?? null,
+          classGroupId: payload.classGroupId ?? null,
+        })
+      ).data,
+    onSuccess: (res) => {
+      setSelectedIds([]);
+      toast({
+        tone: 'success',
+        title: t('users.ops.bulkDone', { succeeded: res.succeededCount, skipped: res.skippedCount }),
+        description: res.notes[0],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+    },
+    onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  function downloadCsvTemplate() {
+    const csv = 'Email,FullName,Password,Role\nstudent1@example.com,Nguyen Van A,Student@123,Student\nteacher1@example.com,Tran Thi B,Teacher@123,Teacher\n';
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'vinaexam-users-template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportCurrentUsersCsv() {
+    const rows = usersQuery.data?.items ?? [];
+    if (rows.length === 0) return;
+    const esc = (v: string | boolean | null | undefined) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const headers = ['Email', 'FullName', 'Role', 'IsActive', 'TwoFactorEnabled', 'LastLoginAt', 'CreatedAt'];
+    const csv =
+      '\uFEFF' +
+      [
+        headers.join(','),
+        ...rows.map((u) =>
+          [u.email, u.fullName, u.role, u.isActive, Boolean(u.twoFactorEnabled), u.lastLoginAt ?? '', u.createdAt]
+            .map(esc)
+            .join(',')
+        ),
+      ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `vinaexam-users-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   const usersQuery = useQuery({
-    queryKey: ['admin-users', page, roleFilter, search],
+    queryKey: ['admin-users', page, roleFilter, statusFilter, classFilter, search],
     queryFn: async () => {
       const params = new URLSearchParams({ page: String(page), pageSize: '15' });
       if (roleFilter) params.set('role', roleFilter);
+      if (statusFilter === 'active') params.set('isActive', 'true');
+      if (statusFilter === 'suspended') params.set('isActive', 'false');
+      if (classFilter !== '__all__') params.set('classGroupId', classFilter);
       if (search.trim()) params.set('search', search.trim());
       return (await api.get<PagedResult<UserDto>>(`/users?${params}`)).data;
     },
@@ -215,6 +284,21 @@ export function AdminUsersPage() {
   }
 
   const columns: ColumnDef<UserDto>[] = [
+    {
+      key: 'select',
+      header: '',
+      cell: (u) => (
+        <input
+          type="checkbox"
+          aria-label={`Select ${u.fullName}`}
+          checked={selectedIds.includes(u.id)}
+          onChange={(e) =>
+            setSelectedIds((prev) => (e.target.checked ? [...prev, u.id] : prev.filter((id) => id !== u.id)))
+          }
+          className="rounded border-border"
+        />
+      ),
+    },
     {
       key: 'fullName',
       header: t('users.fullName'),
@@ -332,6 +416,12 @@ export function AdminUsersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="text" size="sm" leftIcon={<Download className="h-3.5 w-3.5" />} onClick={downloadCsvTemplate}>
+            {t('users.ops.downloadCsvTemplate')}
+          </Button>
+          <Button variant="secondary" size="sm" leftIcon={<Download className="h-3.5 w-3.5" />} onClick={exportCurrentUsersCsv}>
+            {t('users.ops.exportCsv')}
+          </Button>
           <label className="inline-flex items-center gap-1.5 text-ds-xs text-fg-secondary cursor-pointer select-none">
             <input
               type="checkbox"
@@ -422,31 +512,117 @@ export function AdminUsersPage() {
       )}
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="w-full sm:max-w-xs">
-          <Input
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder={t('users.searchPlaceholder')}
-            leftIcon={<Search className="h-4 w-4" />}
-          />
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 flex-1">
+            <div className="w-full sm:max-w-xs">
+              <Input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder={t('users.searchPlaceholder')}
+                leftIcon={<Search className="h-4 w-4" />}
+              />
+            </div>
+            <div className="w-40">
+              <Select
+                value={statusFilter}
+                onValueChange={(v) => {
+                  setStatusFilter(v as 'all' | 'active' | 'suspended');
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'all', label: t('common.all') },
+                  { value: 'active', label: t('users.active') },
+                  { value: 'suspended', label: t('users.inactive') },
+                ]}
+              />
+            </div>
+            {classes.length > 0 && (
+              <div className="w-52">
+                <Select
+                  value={classFilter}
+                  onValueChange={(v) => {
+                    setClassFilter(v);
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: '__all__', label: `${t('lms.classLabel')}: ${t('common.all')}` },
+                    ...classes.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` })),
+                  ]}
+                />
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(['', 'Admin', 'Teacher', 'Student', 'Parent'] as const).map((r) => (
+              <Chip
+                key={r || 'all'}
+                label={r ? t(`roles.${r}`) : t('common.all')}
+                selected={roleFilter === r}
+                onClick={() => {
+                  setRoleFilter(r);
+                  setPage(1);
+                }}
+              />
+            ))}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {(['', 'Admin', 'Teacher', 'Student', 'Parent'] as const).map((r) => (
-            <Chip
-              key={r || 'all'}
-              label={r ? t(`roles.${r}`) : t('common.all')}
-              selected={roleFilter === r}
-              onClick={() => {
-                setRoleFilter(r);
-                setPage(1);
-              }}
-            />
-          ))}
-        </div>
+
+        {selectedIds.length > 0 && (
+          <Card padding="sm" className="bg-accent-bg/40 border-accent/30 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-ds-xs font-semibold text-fg">
+              {t('users.ops.selectedCount', { count: selectedIds.length })}
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {classes.length > 0 && (
+                <div className="flex items-center gap-1.5">
+                  <div className="w-44">
+                    <Select
+                      value={bulkEnrollClassId || classes[0]?.id || ''}
+                      onValueChange={setBulkEnrollClassId}
+                      options={classes.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))}
+                    />
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={bulkActionMutation.isPending}
+                    onClick={() =>
+                      bulkActionMutation.mutate({
+                        action: 'EnrollToClass',
+                        classGroupId: bulkEnrollClassId || classes[0]?.id,
+                      })
+                    }
+                  >
+                    {t('users.ops.bulkEnroll')}
+                  </Button>
+                </div>
+              )}
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={bulkActionMutation.isPending}
+                onClick={() => bulkActionMutation.mutate({ action: 'Unsuspend' })}
+              >
+                {t('users.ops.bulkUnsuspend')}
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                loading={bulkActionMutation.isPending}
+                onClick={() => bulkActionMutation.mutate({ action: 'Suspend', reason: 'Bulk suspended by Admin' })}
+              >
+                {t('users.ops.bulkSuspend')}
+              </Button>
+              <Button size="sm" variant="text" onClick={() => setSelectedIds([])}>
+                {t('common.cancel')}
+              </Button>
+            </div>
+          </Card>
+        )}
       </div>
 
       {usersQuery.isError ? (
@@ -583,96 +759,18 @@ export function AdminUsersPage() {
         </form>
       </Dialog>
 
-      {/* User Detail Drawer (GET /users/{id}) */}
-      <Drawer
-        open={Boolean(detailUserId)}
-        onOpenChange={(open) => !open && setDetailUserId(null)}
-        title={t('users.detailTitle')}
-        side="right"
-        className="w-full sm:w-[440px]"
-      >
-        {userDetailQuery.data ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 rounded-control border border-border bg-surface/50 p-3.5">
-              <Avatar name={userDetailQuery.data.fullName} size="md" />
-              <div className="min-w-0">
-                <div className="text-ds-base font-semibold text-fg truncate">{userDetailQuery.data.fullName}</div>
-                <div className="text-ds-xs text-fg-secondary truncate">{userDetailQuery.data.email}</div>
-              </div>
-            </div>
-
-            <div className="divide-y divide-border-subtle text-ds-sm">
-              <div className="flex justify-between py-2">
-                <span className="text-fg-secondary">{t('users.role')}</span>
-                <Badge tone="info">{t(`roles.${userDetailQuery.data.role}`)}</Badge>
-              </div>
-              <div className="flex justify-between py-2">
-                <span className="text-fg-secondary">{t('users.status')}</span>
-                <Badge tone={userDetailQuery.data.isActive ? 'success' : 'danger'}>
-                  {userDetailQuery.data.isActive ? t('users.active') : t('users.inactive')}
-                </Badge>
-              </div>
-              <div className="flex justify-between py-2">
-                <span className="text-fg-secondary">{t('users.lastLogin')}</span>
-                <span className="tabular-nums text-fg">
-                  {userDetailQuery.data.lastLoginAt
-                    ? new Date(userDetailQuery.data.lastLoginAt).toLocaleString(intlLocale)
-                    : t('users.never')}
-                </span>
-              </div>
-              <div className="flex justify-between py-2">
-                <span className="text-fg-secondary">{t('users.createdAt')}</span>
-                <span className="tabular-nums text-fg">
-                  {new Date(userDetailQuery.data.createdAt).toLocaleString(intlLocale)}
-                </span>
-              </div>
-              <div className="flex justify-between py-2">
-                <span className="text-fg-secondary">{t('profile.userId')}</span>
-                <span className="font-mono text-ds-xs text-fg-secondary">{userDetailQuery.data.id}</span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2 pt-2 border-t border-border-subtle">
-              {userDetailQuery.data.role === 'Student' && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => {
-                    const sid = userDetailQuery.data!.id;
-                    setDetailUserId(null);
-                    setProfileStudentId(sid);
-                  }}
-                >
-                  {t('lms.enrollment.viewProfile360')}
-                </Button>
-              )}
-              {userDetailQuery.data.id !== currentUser?.id &&
-                (userDetailQuery.data.isActive ? (
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    leftIcon={<Lock className="h-3.5 w-3.5" />}
-                    onClick={() => {
-                      setSuspendTarget(userDetailQuery.data!);
-                      setSuspendReason('');
-                    }}
-                  >
-                    {t('users.suspendBtn')}
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    leftIcon={<Unlock className="h-3.5 w-3.5" />}
-                    onClick={() => setUnsuspendTarget(userDetailQuery.data!)}
-                  >
-                    {t('users.unsuspendBtn')}
-                  </Button>
-                ))}
-            </div>
-          </div>
-        ) : null}
-      </Drawer>
+      {/* User Detail Drawer (Phase 2.1 full profile, role, 2FA, sessions, soft delete) */}
+      <UserDetailDrawer
+        userId={detailUserId}
+        currentUserId={currentUser?.id}
+        onClose={() => setDetailUserId(null)}
+        onOpenStudentProfile={(sid) => setProfileStudentId(sid)}
+        onRequestSuspend={(u) => {
+          setSuspendTarget(u);
+          setSuspendReason('');
+        }}
+        onRequestUnsuspend={(u) => setUnsuspendTarget(u)}
+      />
 
       {/* Suspend User Dialog */}
       <Dialog

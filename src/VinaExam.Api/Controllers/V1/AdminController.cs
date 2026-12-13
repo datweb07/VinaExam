@@ -38,4 +38,62 @@ public sealed class AdminController(ISender sender) : ControllerBase
         await sender.Send(new RestoreDeletedRecordCommand(entityType, id), cancellationToken);
         return NoContent();
     }
+
+    // --- Phase 2.3: Real Operational Dashboard & Reports ---
+
+    /// <summary>Returns real-time operational KPIs, action queues, today's sessions, and upcoming exams.</summary>
+    [HttpGet("dashboard")]
+    [ProducesResponseType<AdminDashboardDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AdminDashboardDto>> GetDashboard(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetAdminDashboardQuery(), cancellationToken));
+
+    /// <summary>Returns aggregated operational reports (class fill, attendance, high absence, exam performance, enrollment trend).</summary>
+    [HttpGet("reports/operations")]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
+    [ProducesResponseType<AdminOperationsReportDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AdminOperationsReportDto>> GetOperationsReport(
+        [FromQuery] DateOnly? fromDate,
+        [FromQuery] DateOnly? toDate,
+        [FromQuery] Guid? classGroupId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetAdminOperationsReportQuery(fromDate, toDate, classGroupId), cancellationToken));
+
+    // --- Phase 2.4: Center-wide Broadcast Announcements & Email Outbox ---
+
+    /// <summary>Broadcasts an in-app (and optional email) announcement to All, ByRole, ByClass, or OverdueDebtors.</summary>
+    [HttpPost("announcements/broadcast")]
+    [ProducesResponseType<object>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> BroadcastAnnouncement(
+        [FromBody] BroadcastAnnouncementCommand command,
+        CancellationToken cancellationToken)
+    {
+        var count = await sender.Send(command, cancellationToken);
+        return Ok(new { recipientCount = count });
+    }
+
+    /// <summary>Lists recent tenant outbox email delivery logs (Sent / Pending / Failed).</summary>
+    [HttpGet("emails/outbox")]
+    [ProducesResponseType<IReadOnlyList<OutboxEmailItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<OutboxEmailItemDto>>> GetEmailOutbox(
+        [FromQuery] string? status,
+        [FromQuery] int limit = 50,
+        CancellationToken cancellationToken = default) =>
+        Ok(await sender.Send(new GetEmailOutboxQuery(status, limit), cancellationToken));
+
+    /// <summary>Re-queues a failed outbox email for immediate retry.</summary>
+    [HttpPost("emails/outbox/{id:guid}/retry")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RetryOutboxEmail(Guid id, CancellationToken cancellationToken)
+    {
+        await sender.Send(new RetryOutboxEmailCommand(id), cancellationToken);
+        return NoContent();
+    }
+
+    // --- Phase 2.5: Admin Exam Monitoring Overview ---
+
+    /// <summary>Returns center-wide exam monitoring overview and moderation queue counts.</summary>
+    [HttpGet("exams/overview")]
+    [ProducesResponseType<AdminExamsOverviewDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AdminExamsOverviewDto>> GetExamsOverview(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetAdminExamsOverviewQuery(), cancellationToken));
 }

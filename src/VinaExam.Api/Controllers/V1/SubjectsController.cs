@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
+using VinaExam.Application.Features.Lms;
 using VinaExam.Application.Features.Subjects;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -54,5 +55,56 @@ public sealed class SubjectsController(ISender sender) : ControllerBase
     {
         var created = await sender.Send(new CreateTopicCommand(subjectId, request.Name, request.Description), cancellationToken);
         return Created($"/api/v1/subjects/{subjectId}/topics/{created.Id}", created);
+    }
+
+    public sealed record UpdateNameDescBody(string Name, string? Description);
+
+    /// <summary>Lists subjects &amp; topics with associated question bank counts (Admin only).</summary>
+    [HttpGet("catalog")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<IReadOnlyList<SubjectCatalogItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<SubjectCatalogItemDto>>> GetCatalog(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetSubjectCatalogQuery(), cancellationToken));
+
+    [HttpPut("{subjectId:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdateSubject(
+        Guid subjectId,
+        [FromBody] UpdateNameDescBody body,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new UpdateSubjectCommand(subjectId, body.Name, body.Description), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpDelete("{subjectId:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteSubject(Guid subjectId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteSubjectCommand(subjectId), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPut("topics/{topicId:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdateTopic(
+        Guid topicId,
+        [FromBody] UpdateNameDescBody body,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new UpdateTopicCommand(topicId, body.Name, body.Description), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpDelete("topics/{topicId:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteTopic(Guid topicId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteTopicCommand(topicId), cancellationToken);
+        return NoContent();
     }
 }

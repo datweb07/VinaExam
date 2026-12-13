@@ -111,4 +111,114 @@ public sealed class UsersController(
         await sender.Send(new UnsuspendUserCommand(id), cancellationToken);
         return NoContent();
     }
+
+    // --- Phase 2.1: Full Admin User Management ---
+
+    public sealed record UpdateUserBody(string FullName);
+
+    public sealed record ChangeRoleBody(Domain.Users.UserRole NewRole, string Reason);
+
+    public sealed record AdminResetPasswordBody(string? ResetBaseUrl = null);
+
+    public sealed record ReasonBody(string Reason);
+
+    /// <summary>Updates a user's profile fields (Admin only).</summary>
+    [HttpPut("{id:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<UserDto>> UpdateUser(
+        Guid id,
+        [FromBody] UpdateUserBody body,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new UpdateUserProfileByAdminCommand(id, body.FullName), cancellationToken));
+
+    /// <summary>Changes a user's role. Prevents demoting sole active Admin and revokes Google links when promoting to Admin.</summary>
+    [HttpPost("{id:guid}/role")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<UserDto>> ChangeRole(
+        Guid id,
+        [FromBody] ChangeRoleBody body,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new ChangeUserRoleCommand(id, body.NewRole, body.Reason), cancellationToken));
+
+    /// <summary>Sends a password reset email link to the user via Outbox (never exposes raw passwords).</summary>
+    [HttpPost("{id:guid}/reset-password")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SendPasswordReset(
+        Guid id,
+        [FromBody] AdminResetPasswordBody? body,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new AdminSendPasswordResetCommand(id, body?.ResetBaseUrl), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Forces a user to log out from all devices by revoking all active refresh tokens.</summary>
+    [HttpPost("{id:guid}/force-logout")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<object>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ForceLogout(Guid id, CancellationToken cancellationToken)
+    {
+        var revoked = await sender.Send(new ForceLogoutUserCommand(id), cancellationToken);
+        return Ok(new { userId = id, revokedSessions = revoked });
+    }
+
+    /// <summary>Disables 2FA on behalf of a user who lost their authenticator device (requires reason &amp; audit).</summary>
+    [HttpPost("{id:guid}/disable-2fa")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DisableTwoFactor(
+        Guid id,
+        [FromBody] ReasonBody body,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new AdminDisableUserTwoFactorCommand(id, body.Reason), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Soft-deletes a user (restorable via Recycle Bin). Blocks sole Admin or users with unsettled accounting data.</summary>
+    [HttpDelete("{id:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SoftDelete(
+        Guid id,
+        [FromBody] ReasonBody body,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new SoftDeleteUserCommand(id, body.Reason), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Lists active refresh sessions for a user (Admin only).</summary>
+    [HttpGet("{id:guid}/sessions")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<IReadOnlyList<UserActiveSessionDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<UserActiveSessionDto>>> GetUserSessions(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetUserActiveSessionsQuery(id), cancellationToken));
+
+    /// <summary>Revokes a specific active session for a user (Admin only).</summary>
+    [HttpDelete("{id:guid}/sessions/{sessionId:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RevokeUserSession(
+        Guid id,
+        Guid sessionId,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new AdminRevokeUserSessionCommand(id, sessionId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Executes bulk actions (Suspend, Unsuspend, EnrollToClass) on selected users (Admin only).</summary>
+    [HttpPost("bulk-action")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<BulkUserActionResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<BulkUserActionResultDto>> BulkAction(
+        [FromBody] BulkUserActionCommand command,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(command, cancellationToken));
 }

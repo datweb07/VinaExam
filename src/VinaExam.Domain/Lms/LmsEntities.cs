@@ -61,6 +61,25 @@ public sealed class Course : Entity, ITenantEntity, IAuditableEntity, ISoftDelet
             TotalSessions = totalSessions,
         };
     }
+
+    public void Update(string name, decimal tuitionFee, int totalSessions, string? description)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (tuitionFee < 0)
+        {
+            throw new DomainException("Tuition fee cannot be negative.");
+        }
+
+        if (totalSessions <= 0)
+        {
+            throw new DomainException("Total sessions must be greater than zero.");
+        }
+
+        Name = name.Trim();
+        TuitionFee = tuitionFee;
+        TotalSessions = totalSessions;
+        Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+    }
 }
 
 public sealed class Classroom : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable
@@ -107,6 +126,19 @@ public sealed class Classroom : Entity, ITenantEntity, IAuditableEntity, ISoftDe
             Capacity = capacity,
             Location = string.IsNullOrWhiteSpace(location) ? null : location.Trim(),
         };
+    }
+
+    public void Update(string name, int capacity, string? location)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (capacity <= 0)
+        {
+            throw new DomainException("Classroom capacity must be greater than zero.");
+        }
+
+        Name = name.Trim();
+        Capacity = capacity;
+        Location = string.IsNullOrWhiteSpace(location) ? null : location.Trim();
     }
 }
 

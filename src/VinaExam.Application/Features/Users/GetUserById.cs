@@ -22,7 +22,8 @@ internal sealed class GetUserByIdQueryHandler(IAppDbContext dbContext)
                 u.Role,
                 u.IsActive,
                 u.LastLoginAt,
-                u.CreatedAt))
+                u.CreatedAt,
+                u.TwoFactorEnabled))
             .SingleOrDefaultAsync(cancellationToken)
         ?? throw NotFoundException.For<User>(request.Id);
 }

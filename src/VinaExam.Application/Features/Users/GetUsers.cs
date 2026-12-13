@@ -11,6 +11,10 @@ public sealed record GetUsersQuery : PagedRequest, IRequest<PagedResult<UserDto>
     public UserRole? Role { get; init; }
 
     public bool? IsActive { get; init; }
+
+    public Guid? ClassGroupId { get; init; }
+
+    public bool? TwoFactorEnabled { get; init; }
 }
 
 internal sealed class GetUsersQueryHandler(IAppDbContext dbContext)
@@ -28,6 +32,18 @@ internal sealed class GetUsersQueryHandler(IAppDbContext dbContext)
         if (request.IsActive.HasValue)
         {
             query = query.Where(u => u.IsActive == request.IsActive.Value);
+        }
+
+        if (request.TwoFactorEnabled.HasValue)
+        {
+            query = query.Where(u => u.TwoFactorEnabled == request.TwoFactorEnabled.Value);
+        }
+
+        if (request.ClassGroupId.HasValue)
+        {
+            var classId = request.ClassGroupId.Value;
+            query = query.Where(u =>
+                dbContext.Enrollments.Any(e => e.ClassGroupId == classId && e.StudentId == u.Id));
         }
 
         if (!string.IsNullOrWhiteSpace(request.Search))
@@ -58,7 +74,8 @@ internal sealed class GetUsersQueryHandler(IAppDbContext dbContext)
                 u.Role,
                 u.IsActive,
                 u.LastLoginAt,
-                u.CreatedAt))
+                u.CreatedAt,
+                u.TwoFactorEnabled))
             .ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
     }
 }

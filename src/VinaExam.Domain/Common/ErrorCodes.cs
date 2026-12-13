@@ -32,5 +32,7 @@ public static class ErrorCodes
     public const string PublicChatDisabled = "PUBLIC_CHAT_DISABLED";
     public const string PublicChatDailyLimitReached = "PUBLIC_CHAT_DAILY_LIMIT_REACHED";
     public const string PublicChatUnavailable = "PUBLIC_CHAT_UNAVAILABLE";
+    public const string LastAdminCannotBeModified = "LAST_ADMIN_CANNOT_BE_MODIFIED";
+    public const string UserHasUnsettledAccounting = "USER_HAS_UNSETTLED_ACCOUNTING";
     public const string InternalServerError = "INTERNAL_SERVER_ERROR";
 }

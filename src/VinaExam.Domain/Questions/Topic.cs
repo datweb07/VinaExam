@@ -41,4 +41,11 @@ public sealed class Topic : Entity, ITenantEntity, IAuditableEntity, ISoftDeleta
             Description = description?.Trim(),
         };
     }
+
+    public void Update(string name, string? description)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Name = name.Trim();
+        Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+    }
 }
