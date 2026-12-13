@@ -14,6 +14,56 @@ namespace VinaExam.Application.Features.Lms;
 
 // --- DTOs ---
 
+public sealed record ClassEnrollmentDetailDto(
+    Guid Id,
+    Guid ClassGroupId,
+    Guid StudentId,
+    string StudentName,
+    string StudentEmail,
+    EnrollmentStatus Status,
+    DateOnly? HoldUntil,
+    string? StatusReason,
+    Guid? TransferredFromClassId,
+    DateTimeOffset EnrolledAt);
+
+public sealed record GetClassEnrollmentsQuery(Guid ClassGroupId) : IRequest<IReadOnlyList<ClassEnrollmentDetailDto>>;
+
+internal sealed class GetClassEnrollmentsQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext) : IRequestHandler<GetClassEnrollmentsQuery, IReadOnlyList<ClassEnrollmentDetailDto>>
+{
+    public async Task<IReadOnlyList<ClassEnrollmentDetailDto>> Handle(
+        GetClassEnrollmentsQuery request,
+        CancellationToken cancellationToken)
+    {
+        var classExists = await dbContext.ClassGroups
+            .AsNoTracking()
+            .AnyAsync(c => c.Id == request.ClassGroupId, cancellationToken);
+        if (!classExists)
+        {
+            throw NotFoundException.For<ClassGroup>(request.ClassGroupId);
+        }
+
+        return await (
+            from e in dbContext.Enrollments.AsNoTracking()
+            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on e.StudentId equals u.Id
+            where e.ClassGroupId == request.ClassGroupId
+            orderby e.Status, e.EnrolledAt descending
+            select new ClassEnrollmentDetailDto(
+                e.Id,
+                e.ClassGroupId,
+                e.StudentId,
+                u.FullName,
+                u.Email,
+                e.Status,
+                e.HoldUntil,
+                e.StatusReason,
+                e.TransferredFromClassId,
+                e.EnrolledAt))
+            .ToListAsync(cancellationToken);
+    }
+}
+
 public sealed record ClassSessionProgressDto(
     Guid ClassGroupId,
     string ClassName,

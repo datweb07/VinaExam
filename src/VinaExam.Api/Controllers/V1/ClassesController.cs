@@ -130,6 +130,15 @@ public sealed class ClassesController(ISender sender) : ControllerBase
         return Created($"/api/v1/sessions?classGroupId={classId}", created);
     }
 
+    /// <summary>Lists all enrollments (active, waitlisted, on-hold, dropped, completed) for a class.</summary>
+    [HttpGet("classes/{classId:guid}/enrollments")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<IReadOnlyList<ClassEnrollmentDetailDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ClassEnrollmentDetailDto>>> GetClassEnrollments(
+        Guid classId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetClassEnrollmentsQuery(classId), cancellationToken));
+
     /// <summary>Enrolls a student into a class after checking capacity and student schedule conflicts.</summary>
     [HttpPost("classes/{classId:guid}/enrollments")]
     [Authorize(Policy = Policies.AdminOnly)]

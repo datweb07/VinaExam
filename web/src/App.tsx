@@ -17,6 +17,33 @@ const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then(
 const AdminInvoicesPage = lazy(() => import('./pages/AdminInvoicesPage').then((m) => ({ default: m.AdminInvoicesPage })));
 const AdminTenantSettingsPage = lazy(() => import('./pages/AdminTenantSettingsPage').then((m) => ({ default: m.AdminTenantSettingsPage })));
 const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })));
+const AdminSectionPlaceholderPage = lazy(() =>
+  import('./pages/admin/AdminSectionPlaceholderPage').then((m) => ({ default: m.AdminSectionPlaceholderPage }))
+);
+const AdminSchedulePage = lazy(() =>
+  import('./pages/admin/classes/AdminSchedulePage').then((m) => ({ default: m.AdminSchedulePage }))
+);
+const AdminCatalogPage = lazy(() =>
+  import('./pages/admin/classes/AdminCatalogPage').then((m) => ({ default: m.AdminCatalogPage }))
+);
+const AdminCouponsPage = lazy(() =>
+  import('./pages/admin/finance/AdminCouponsPage').then((m) => ({ default: m.AdminCouponsPage }))
+);
+const AdminAgingPage = lazy(() =>
+  import('./pages/admin/finance/AdminAgingPage').then((m) => ({ default: m.AdminAgingPage }))
+);
+const AdminPayrollPage = lazy(() =>
+  import('./pages/admin/finance/AdminPayrollPage').then((m) => ({ default: m.AdminPayrollPage }))
+);
+const AdminLedgerPage = lazy(() =>
+  import('./pages/admin/finance/AdminLedgerPage').then((m) => ({ default: m.AdminLedgerPage }))
+);
+const AdminInvitationsPage = lazy(() =>
+  import('./pages/admin/users/AdminInvitationsPage').then((m) => ({ default: m.AdminInvitationsPage }))
+);
+const AdminDataExportPage = lazy(() =>
+  import('./pages/admin/system/AdminDataExportPage').then((m) => ({ default: m.AdminDataExportPage }))
+);
 const AiAssistantPage = lazy(() => import('./pages/AiAssistantPage').then((m) => ({ default: m.AiAssistantPage })));
 const AttemptResultPage = lazy(() => import('./pages/AttemptResultPage').then((m) => ({ default: m.AttemptResultPage })));
 const ClassWorkspacePage = lazy(() => import('./pages/ClassWorkspacePage').then((m) => ({ default: m.ClassWorkspacePage })));
@@ -259,6 +286,102 @@ export function App() {
               element={
                 <RoleGuard allowedRoles={['Admin']}>
                   <AdminBillingPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/recycle-bin"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminAuditLogsPage initialTab="recycle" />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/reports"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminSectionPlaceholderPage titleKey="nav.admin.reports" fallbackTo="/admin" />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/invitations"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminInvitationsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/catalog"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminCatalogPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/schedule"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminSchedulePage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/coupons"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminCouponsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/aging"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminAgingPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/payroll"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminPayrollPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/ledger"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminLedgerPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/announcements"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminSectionPlaceholderPage titleKey="nav.admin.announcements" fallbackTo="/admin" />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/security"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminTenantSettingsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/data-export"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminDataExportPage />
                 </RoleGuard>
               }
             />
