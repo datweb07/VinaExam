@@ -51,6 +51,13 @@ public sealed class Subject : Entity, ITenantEntity, IAuditableEntity, ISoftDele
         };
     }
 
+    public void Update(string name, string? description)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Name = name.Trim();
+        Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+    }
+
     public Topic AddTopic(string name, string? description = null)
     {
         var topic = Topic.Create(Id, name, description);

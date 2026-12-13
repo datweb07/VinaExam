@@ -19,6 +19,14 @@ export interface UserDto {
   isActive: boolean;
   lastLoginAt?: string | null;
   createdAt: string;
+  twoFactorEnabled?: boolean;
+}
+
+export interface UserActiveSessionDto {
+  id: string;
+  createdByIp?: string | null;
+  createdAt: string;
+  expiresAt: string;
 }
 
 export interface AuthResponse {

@@ -51,4 +51,56 @@ public sealed class CoursesController(ISender sender) : ControllerBase
         var created = await sender.Send(command, cancellationToken);
         return Created($"/api/v1/classrooms/{created.Id}", created);
     }
+
+    public sealed record UpdateCourseBody(string Name, decimal TuitionFee, int TotalSessions, string? Description);
+
+    public sealed record UpdateClassroomBody(string Name, int Capacity, string? Location);
+
+    [HttpPut("courses/{courseId:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<CourseDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<CourseDto>> UpdateCourse(
+        Guid courseId,
+        [FromBody] UpdateCourseBody body,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new UpdateCourseCommand(courseId, body.Name, body.TuitionFee, body.TotalSessions, body.Description),
+            cancellationToken));
+
+    [HttpDelete("courses/{courseId:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteCourse(Guid courseId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteCourseCommand(courseId), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPut("classrooms/{classroomId:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<ClassroomDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ClassroomDto>> UpdateClassroom(
+        Guid classroomId,
+        [FromBody] UpdateClassroomBody body,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new UpdateClassroomCommand(classroomId, body.Name, body.Capacity, body.Location),
+            cancellationToken));
+
+    [HttpDelete("classrooms/{classroomId:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteClassroom(Guid classroomId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteClassroomCommand(classroomId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Returns teaching workload summary per active teacher (Admin only).</summary>
+    [HttpGet("teachers/workload")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<IReadOnlyList<TeacherWorkloadItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TeacherWorkloadItemDto>>> GetTeacherWorkload(
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetTeacherWorkloadQuery(), cancellationToken));
 }

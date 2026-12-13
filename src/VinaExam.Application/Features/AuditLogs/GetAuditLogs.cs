@@ -26,6 +26,8 @@ public sealed record GetAuditLogsQuery : PagedRequest, IRequest<PagedResult<Audi
 
     public Guid? UserId { get; init; }
 
+    public string? ActorEmail { get; init; }
+
     public DateTimeOffset? FromUtc { get; init; }
 
     public DateTimeOffset? ToUtc { get; init; }
@@ -53,6 +55,14 @@ internal sealed class GetAuditLogsQueryHandler(IAppDbContext dbContext)
         if (request.UserId.HasValue)
         {
             query = query.Where(a => a.UserId == request.UserId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.ActorEmail))
+        {
+            var term = request.ActorEmail.Trim().ToLowerInvariant();
+#pragma warning disable CA1304, CA1311, CA1862
+            query = query.Where(a => a.UserEmail != null && a.UserEmail.ToLower().Contains(term));
+#pragma warning restore CA1304, CA1311, CA1862
         }
 
         if (request.FromUtc.HasValue)
