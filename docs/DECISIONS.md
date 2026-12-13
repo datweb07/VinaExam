@@ -38,6 +38,10 @@ Mục đích: người đọc (và chính mình khi đi phỏng vấn) hiểu *v
 | 031 | Khóa Phân tán PostgreSQL Advisory Locks cho Multi-Instance Workers & Ẩn danh PII Bảo toàn Sổ cái | 25 |
 | 032 | Hệ màu Thương hiệu Royal (`--accent` vs `--accent-solid`), Dark-Mode Royal Sáng hơn & Tenant Dual-Variant WCAG | 26 |
 | 033 | Google GIS ID Token, tenant-scoped `sub`, nonce một lần & loại trừ tài khoản quản trị | 27 |
+| 034 | Pipeline Tuyển sinh & Học thử (`AdmissionLead`) | Phase 3 |
+| 035 | Phân quyền Nhân sự bằng Permission Set (`StaffPermissionSet` + `UserPermissionGrant`) thay vì thêm Role cứng | Phase 3 |
+| 036 | Đa cơ sở / Chi nhánh (`Branch` + additive `BranchId?`) & Báo cáo So sánh | Phase 3 |
+| 037 | Thu phí Định kỳ (`RecurringBillingSchedule`) & Nhắc Thanh toán Tự động Idempotent | Phase 3 |
 
 ---
 
@@ -347,3 +351,48 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 Liên kết tự động với user cùng email đã xác minh giúp họ dùng tài khoản đã được trung tâm cấp, nhưng có rủi ro account-linking takeover nếu email provider không bảo đảm xác minh hoặc hệ thống dùng email do client gửi. Vì vậy backend chỉ tin claim từ ID token đã xác thực, yêu cầu `email_verified`, chặn user deleted/inactive/admin, và kiểm tra lại role mỗi lần login. Admin/SuperAdmin bị loại trừ để giữ đường quản trị bằng mật khẩu; khi role được nâng lên admin, interceptor gỡ liên kết Google và ghi audit. Không lưu ảnh Google để tránh lưu thêm dữ liệu nhạy cảm/không cần thiết.
 
 **Đánh đổi.** GIS + ID token giảm phạm vi OAuth và secret vận hành, đổi lại cần cấu hình Client ID ở cả frontend/backend và xác minh thật sau khi triển khai. Nonce cần thêm bảng để dùng an toàn khi có nhiều API instances. Nếu cấu hình nonce hoặc Google bị tắt, login fail-closed.
+
+## ADR-034: Pipeline Tuyển sinh & Học thử (`AdmissionLead`) (Phase 3)
+
+**Bối cảnh.** Trung tâm đào tạo cần quản lý luồng khách hàng tiềm năng từ lúc đăng ký tư vấn → liên hệ → xếp lịch học thử → hoàn thành học thử → chuyển đổi thành học viên chính thức (hoặc đánh dấu mất cơ hội), có ngày hẹn chăm sóc (`NextFollowUpAt`) và tránh nhập lại hồ sơ khi học viên ghi danh.
+
+**Quyết định.**
+- Thêm bảng tenant-scoped `AdmissionLeads` (`ITenantEntity`, `IAuditableEntity`, `ISoftDeletable`, `IAuditLogged`) với máy trạng thái `New → Contacted → TrialScheduled → TrialCompleted → Converted | Lost`, liên kết tùy chọn `InterestedCourseId`, `TrialClassGroupId`, `BranchId`, `AssignedStaffUserId`, `ConvertedStudentId`.
+- Thao tác chuyển đổi (`ConvertLeadToStudentCommand`) chạy nguyên tử trong 1 `SaveChangesAsync`: tạo tài khoản `User(Student)` (hoặc tái sử dụng nếu email đã tồn tại trong tenant), ghi danh vào lớp đích (tùy chọn), cập nhật `Status = Converted` + `ConvertedStudentId`, và đẩy email lời mời đặt mật khẩu qua `OutboxMessages`.
+
+**Đánh đổi.** Không xây CRM phức tạp nhiều bảng hoạt động (Activity/CallLog riêng); ghi chú tương tác & ngày hẹn tiếp theo nằm gọn trong `AdmissionLead` để giữ schema nhẹ và dễ truy vấn.
+
+## ADR-035: Phân quyền Nhân sự bằng Permission Set (`StaffPermissionSet` & `UserPermissionGrant`) thay vì Thêm Role Cứng (Phase 3)
+
+**Bối cảnh.** Trung tâm quy mô vừa cần tách nhiệm vụ giữa Kế toán, Giáo vụ, Quản lý cơ sở và Tư vấn tuyển sinh. Nếu thêm hàng loạt giá trị vào enum `UserRole` (`Accountant`, `AcademicStaff`, `BranchManager`, ...), hàng chục policy (`AdminOnly`, `TeacherOrAdmin`), JWT claims, switch-case frontend và bộ 211 test hiện có đều bị ảnh hưởng và khó mở rộng khi mỗi trung tâm định nghĩa bộ quyền khác nhau.
+
+**Quyết định.**
+- **Giữ nguyên 5 core `UserRole`** (`SuperAdmin`, `Admin`, `Teacher`, `Student`, `Parent`) — đảm bảo **0 breaking changes** cho toàn bộ policy và test hiện có.
+- Bổ sung 2 bảng tenant-scoped (`ITenantEntity`, `IAuditLogged`):
+  - `StaffPermissionSets`: tập quyền theo tính năng (lưu `PermissionsCsv`, ví dụ `finance.invoices.read,finance.payments.write,finance.payroll.manage`, `academic.classes.manage,academic.schedule.manage`, `leads.manage`, `branch.reports.read`), kèm cờ `IsSystemPreset` cho các mẫu chuẩn (Kế toán, Giáo vụ, Quản lý cơ sở, Tuyển sinh).
+  - `UserPermissionGrants`: gán `PermissionSetId` cho một `UserId` kèm phạm vi tùy chọn `BranchId?` (null = toàn trung tâm).
+- Mọi endpoint quản trị permission set yêu cầu `Policies.AdminOnly`; Admin gốc luôn có toàn quyền (bypass kiểm tra permission set), còn nhân sự được cấp quyền có thể tra cứu tập quyền hiệu lực qua `IStaffPermissionService` ở tầng Application.
+
+**Đánh đổi.** Cần thêm 1 lần đọc cache/DB khi kiểm tra quyền chi tiết theo tính năng; đổi lại không bao giờ phải sửa enum/migration mỗi khi trung tâm tạo nhóm nhân sự mới và tương thích ngược 100%.
+
+## ADR-036: Đa cơ sở / Chi nhánh (`Branch` + Additive `BranchId?`) & Báo cáo So sánh (Phase 3)
+
+**Bối cảnh.** Chuỗi trung tâm có nhiều cơ sở cần quản lý phòng học, lớp học, lead tuyển sinh và so sánh doanh thu / sĩ số / tỷ lệ lấp đầy giữa các cơ sở mà không phá vỡ dữ liệu của các trung tâm 1 cơ sở đang vận hành.
+
+**Quyết định.**
+- Thêm bảng tenant-scoped `Branches` (`ITenantEntity`, `IAuditableEntity`, `ISoftDeletable`, `IAuditLogged`) gồm `Code`, `Name`, `Address`, `Phone`, `ManagerUserId?`, `IsActive`.
+- Bổ sung cột nullable `BranchId (Guid?)` dạng **additive-only** trên `Classrooms`, `ClassGroups`, `AdmissionLeads` (kèm composite index `(TenantId, BranchId)`). Dữ liệu cũ có `BranchId = null` vẫn hoạt động bình thường dưới nhãn "Mặc định / Toàn trung tâm".
+- Báo cáo so sánh cơ sở (`GET /api/v1/branches/comparison`) tổng hợp phía server theo từng `Branch`: số phòng, số lớp mở, học viên đang học, sức chứa & tỷ lệ lấp đầy, doanh thu thực thu và công nợ tồn.
+
+**Đánh đổi.** Cô lập chi nhánh là phạm vi nghiệp vụ mềm trong cùng 1 tenant (không thay thế `TenantId` Global Query Filter), giúp Admin tổng vẫn xem được bức tranh toàn hệ thống trong 1 truy vấn.
+
+## ADR-037: Thu phí Định kỳ (`RecurringBillingSchedule`) & Nhắc Thanh toán Tự động Idempotent (Phase 3)
+
+**Bối cảnh.** Trung tâm thu học phí theo tháng/quý cần tự động sinh hóa đơn đúng hạn và gửi thông báo + email nhắc thanh toán mà không bao giờ tạo trùng hóa đơn khi worker chạy lặp hoặc chạy nhiều instance.
+
+**Quyết định.**
+- Thêm bảng tenant-scoped `RecurringBillingSchedules` (`ITenantEntity`, `IAuditableEntity`, `ISoftDeletable`, `IAuditLogged`) lưu cấu hình chu kỳ (`ClassGroupId`, `Title`, `AmountVnd`, `BillingDayOfMonth`, `DueDaysAfterIssue`, `NextRunDate`, `LastRunAt`, `IsActive`, `AutoSendReminder`).
+- Mỗi lần chạy (tự động qua `RecurringBillingWorker` bảo vệ bởi PostgreSQL advisory lock `IDistributedLockService`, hoặc Admin kích hoạt tay `POST /api/v1/recurring-billing/{id}/run-now`), hệ thống sinh khóa idempotency cố định `REC-{ScheduleId:N}-{YearMonth}-{StudentId:N}` trên `LedgerEntry` / kiểm tra hóa đơn đã phát hành cho kỳ đó, đảm bảo **100% idempotent**.
+- Khi sinh hóa đơn mới thành công, tự động đẩy `Notification(InvoiceIssued)` và `OutboxMessage` nhắc thanh toán nếu `AutoSendReminder = true`.
+
+**Đánh đổi.** Thu phí định kỳ theo chu kỳ tháng/ngày dựa trên lịch chạy hàng giờ của background worker (độ trễ tối đa 1 giờ so với 00:00 UTC) thay vì cron job ngoài; đổi lại không cần hạ tầng scheduler riêng và bảo đảm chống chạy trùng đa instance qua advisory lock.

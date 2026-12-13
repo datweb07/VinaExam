@@ -98,6 +98,8 @@ public sealed class Classroom : Entity, ITenantEntity, IAuditableEntity, ISoftDe
 
     public string? Location { get; private set; }
 
+    public Guid? BranchId { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public Guid? CreatedBy { get; private set; }
@@ -140,6 +142,8 @@ public sealed class Classroom : Entity, ITenantEntity, IAuditableEntity, ISoftDe
         Capacity = capacity;
         Location = string.IsNullOrWhiteSpace(location) ? null : location.Trim();
     }
+
+    public void SetBranch(Guid? branchId) => BranchId = branchId;
 }
 
 public sealed class ClassGroup : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable, IAuditLogged
@@ -163,6 +167,8 @@ public sealed class ClassGroup : Entity, ITenantEntity, IAuditableEntity, ISoftD
 
     public Guid TeacherId { get; private set; }
 
+    public Guid? BranchId { get; private set; }
+
     public int MaxStudents { get; private set; }
 
     public DateOnly StartDate { get; private set; }
@@ -176,6 +182,8 @@ public sealed class ClassGroup : Entity, ITenantEntity, IAuditableEntity, ISoftD
     public string? CancellationReason { get; private set; }
 
     public DateTimeOffset? CancelledAt { get; private set; }
+
+    public void SetBranch(Guid? branchId) => BranchId = branchId;
 
     public IReadOnlyCollection<ClassSession> Sessions => _sessions.AsReadOnly();
 

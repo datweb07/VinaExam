@@ -107,6 +107,7 @@ public static class DependencyInjection
         services.AddHostedService<ExpiredRegistrationCleanupWorker>();
         services.AddHostedService<TenantSignupLifecycleWorker>();
         services.AddHostedService<ExamReminderWorker>();
+        services.AddHostedService<RecurringBillingWorker>();
         services.AddSingleton<ICaptchaVerifier, FakeCaptchaVerifier>();
 
         // Persist ASP.NET Core Data Protection keys in PostgreSQL so encrypted tenant secrets

@@ -262,6 +262,18 @@ export function Layout() {
             to: to('/admin/invitations'),
             icon: <KeyRound className="h-4 w-4" />,
           },
+          {
+            id: 'admin-leads',
+            label: t('nav.admin.leads'),
+            to: to('/admin/leads'),
+            icon: <Users className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-staff-permissions',
+            label: t('nav.admin.staffPermissions'),
+            to: to('/admin/staff-permissions'),
+            icon: <Shield className="h-4 w-4" />,
+          },
         ],
       },
       {
@@ -353,6 +365,12 @@ export function Layout() {
             to: to('/admin/ledger'),
             icon: <BookText className="h-4 w-4" />,
           },
+          {
+            id: 'admin-recurring-billing',
+            label: t('nav.admin.recurringBilling'),
+            to: to('/admin/recurring-billing'),
+            icon: <CalendarClock className="h-4 w-4" />,
+          },
         ],
       },
       {
@@ -376,6 +394,12 @@ export function Layout() {
             label: t('nav.admin.settings'),
             to: to('/admin/settings'),
             icon: <Settings className="h-4 w-4" />,
+          },
+          {
+            id: 'admin-branches',
+            label: t('nav.admin.branches'),
+            to: to('/admin/branches'),
+            icon: <Building2 className="h-4 w-4" />,
           },
           {
             id: 'admin-security',
