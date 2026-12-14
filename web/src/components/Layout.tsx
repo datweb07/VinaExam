@@ -71,11 +71,11 @@ interface NavItem {
   end?: boolean;
 }
 
-const SIDEBAR_STORAGE_KEY = 'vinaexam_sidebar_collapsed';
+const SIDEBAR_PINNED_KEY = 'vinaexam_sidebar_pinned';
 
-function getInitialCollapsed(): boolean {
+function getInitialPinned(): boolean {
   try {
-    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
+    return localStorage.getItem(SIDEBAR_PINNED_KEY) === 'true';
   } catch {
     return false;
   }
@@ -90,10 +90,13 @@ export function Layout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [collapsed, setCollapsed] = useState<boolean>(getInitialCollapsed);
+  const [sidebarPinned, setSidebarPinned] = useState<boolean>(getInitialPinned);
+  const [sidebarHovered, setSidebarHovered] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const isSidebarCompact = !sidebarPinned && !sidebarHovered;
 
   const notifQuery = useQuery({
     queryKey: ['my-notifications'],
@@ -191,11 +194,11 @@ export function Layout() {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['my-notifications'] }),
   });
 
-  function toggleCollapsed() {
-    setCollapsed((prev) => {
+  function toggleSidebarPinned() {
+    setSidebarPinned((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+        localStorage.setItem(SIDEBAR_PINNED_KEY, String(next));
       } catch {
         // Ignore storage errors.
       }
@@ -795,7 +798,7 @@ export function Layout() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-bg text-fg">
+    <div className="h-screen overflow-hidden flex flex-col bg-bg text-fg">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-pill focus:bg-primary focus:px-4 focus:py-2 focus:text-ds-sm focus:text-primary-fg"
@@ -804,7 +807,7 @@ export function Layout() {
       </a>
 
       {/* Minimalist Top App Bar */}
-      <header className="sticky top-0 z-30 h-14 border-b border-border bg-bg/95 backdrop-blur-sm">
+      <header className="shrink-0 z-30 h-14 border-b border-border bg-bg/95 backdrop-blur-sm">
         <div className="flex h-full items-center justify-between gap-3 px-3 sm:px-5">
           {/* Left: Menu + Logo */}
           <div className="flex items-center gap-2">
@@ -972,28 +975,47 @@ export function Layout() {
         </div>
       </header>
 
-      {/* Body: Collapsible Desktop Sidebar + Main Content */}
-      <div className="flex flex-1 min-h-0">
-        <aside
+      {/* Body: Hover-to-Expand Desktop Sidebar + Independently Scrollable Main Content */}
+      <div className="relative flex flex-1 min-h-0 overflow-hidden">
+        {/* Desktop Sidebar Rail (icon-only by default, expands on hover without shifting content) */}
+        <div
           className={cn(
-            'hidden lg:flex flex-col justify-between border-r border-border bg-bg p-3 transition-[width] duration-200 shrink-0',
-            collapsed ? 'w-[68px]' : 'w-64'
+            'hidden lg:block shrink-0 transition-[width] duration-200',
+            sidebarPinned ? 'w-64' : 'w-[68px]'
           )}
         >
-          <div className="flex-1 overflow-y-auto pr-0.5">{renderNavList(collapsed)}</div>
+          <aside
+            onMouseEnter={() => setSidebarHovered(true)}
+            onMouseLeave={() => setSidebarHovered(false)}
+            className={cn(
+              'flex h-full flex-col justify-between border-r border-border bg-bg p-3 transition-[width,box-shadow] duration-200',
+              sidebarPinned
+                ? 'w-64'
+                : sidebarHovered
+                  ? 'fixed top-14 bottom-0 left-0 z-20 w-64 shadow-xl'
+                  : 'w-[68px]'
+            )}
+          >
+            <div className="flex-1 overflow-y-auto overscroll-contain pr-0.5">
+              {renderNavList(isSidebarCompact)}
+            </div>
 
-          <div className="pt-3 border-t border-border-subtle flex justify-end">
-            <Tooltip content={collapsed ? t('common.expandSidebar') : t('common.collapseSidebar')} side="right">
-              <IconButton
-                aria-label={collapsed ? t('common.expandSidebar') : t('common.collapseSidebar')}
-                size="sm"
-                onClick={toggleCollapsed}
+            <div className="pt-3 border-t border-border-subtle flex justify-end shrink-0">
+              <Tooltip
+                content={sidebarPinned ? t('common.collapseSidebar') : t('common.expandSidebar')}
+                side="right"
               >
-                {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-              </IconButton>
-            </Tooltip>
-          </div>
-        </aside>
+                <IconButton
+                  aria-label={sidebarPinned ? t('common.collapseSidebar') : t('common.expandSidebar')}
+                  size="sm"
+                  onClick={toggleSidebarPinned}
+                >
+                  {sidebarPinned ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                </IconButton>
+              </Tooltip>
+            </div>
+          </aside>
+        </div>
 
         {/* Mobile Drawer */}
         <Drawer
@@ -1005,8 +1027,8 @@ export function Layout() {
           {renderNavList(false, () => setMobileMenuOpen(false))}
         </Drawer>
 
-        {/* Main workspace */}
-        <main id="main-content" className="flex-1 min-w-0 bg-surface/40">
+        {/* Main workspace (independently scrollable) */}
+        <main id="main-content" className="flex-1 min-w-0 overflow-y-auto overscroll-contain bg-surface/40">
           {user?.role === 'Admin' && entitlements?.tenantStatus === 'Locked' && (
             <div className="border-b border-danger/30 bg-danger/10 px-4 py-3 text-ds-sm text-fg">
               <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 sm:px-2 lg:px-4">
