@@ -364,7 +364,7 @@ export function PlatformTenantDetailPage() {
             {overview.preventAutoPurge && <Badge tone="info">{isEn ? 'Purge Hold' : 'Giữ dữ liệu'}</Badge>}
           </div>
           <p className="text-ds-xs text-fg-secondary font-mono">
-            /t/{overview.slug} · {overview.timezone} · {overview.contactEmail ?? '—'}
+            /t/{overview.slug} · {overview.timezone} · {overview.contactEmail ?? '-'}
           </p>
         </div>
 
@@ -447,7 +447,7 @@ export function PlatformTenantDetailPage() {
                     ? isEn
                       ? 'Paused (Protected)'
                       : 'Tạm hoãn (Đang bảo vệ)'
-                    : '—'}
+                    : '-'}
               </div>
             </div>
           </div>
@@ -776,7 +776,7 @@ export function PlatformTenantDetailPage() {
       <PreventPurgeDialog tenant={purgeOpen ? tenantSummaryForDialogs : null} onClose={() => { setPurgeOpen(false); invalidateProfile(); }} />
 
       {/* Notify Admins Dialog */}
-      <Dialog open={notifyOpen} onOpenChange={setNotifyOpen} title={isEn ? `Notify Admins — ${overview.name}` : `Gửi thông báo Admin — ${overview.name}`}>
+      <Dialog open={notifyOpen} onOpenChange={setNotifyOpen} title={isEn ? `Notify Admins - ${overview.name}` : `Gửi thông báo Admin - ${overview.name}`}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -809,7 +809,7 @@ export function PlatformTenantDetailPage() {
       </Dialog>
 
       {/* Re-invite Admin Dialog */}
-      <Dialog open={reinviteOpen} onOpenChange={setReinviteOpen} title={isEn ? `Re-invite Admin — ${overview.name}` : `Mời lại Admin — ${overview.name}`}>
+      <Dialog open={reinviteOpen} onOpenChange={setReinviteOpen} title={isEn ? `Re-invite Admin - ${overview.name}` : `Mời lại Admin - ${overview.name}`}>
         <form
           onSubmit={(e) => {
             e.preventDefault();

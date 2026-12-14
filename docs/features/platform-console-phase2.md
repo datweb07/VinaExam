@@ -1,4 +1,4 @@
-# Tính năng: Bảng điều khiển Quản trị Nền tảng — Phase 2 (Dashboard nền tảng & Hồ sơ Tenant 360°)
+# Tính năng: Bảng điều khiển Quản trị Nền tảng - Phase 2 (Dashboard nền tảng & Hồ sơ Tenant 360°)
 
 > **English Summary:** Delivers the live SaaS Platform Dashboard (`GET /api/v1/platform/dashboard` with 60s cache and real revenue/funnel/usage/action-queue metrics), the metadata-only Tenant 360° Profile (`/platform/tenants/:id`), a transparent 4-factor Tenant Health Score, internal CRM tags/CS owner/notes (`AddPhase2PlatformTenantCrm` additive migration), bulk tenant actions, and privacy-preserving cross-tenant user email lookup.
 

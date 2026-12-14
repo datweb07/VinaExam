@@ -294,8 +294,8 @@ export function CrossTenantEmailLookupDialog({
           <ShieldCheck className="h-4 w-4 shrink-0 text-accent mt-0.5" aria-hidden="true" />
           <span>
             {isEn
-              ? 'Privacy by design: returns only the organization name, status, and role — never user profiles, grades, or personal data.'
-              : 'Riêng tư theo thiết kế: chỉ trả về tên trung tâm, trạng thái và vai trò — tuyệt đối không trả hồ sơ cá nhân hay dữ liệu học tập.'}
+              ? 'Privacy by design: returns only the organization name, status, and role - never user profiles, grades, or personal data.'
+              : 'Riêng tư theo thiết kế: chỉ trả về tên trung tâm, trạng thái và vai trò - tuyệt đối không trả hồ sơ cá nhân hay dữ liệu học tập.'}
           </span>
         </div>
 

@@ -118,7 +118,7 @@ public sealed record PlatformBulkOperationResultDto(
     IReadOnlyList<string> Warnings);
 
 /* ========================================================================== */
-/* 1. GET /platform/tenants/{id} — Tenant 360 Metadata Profile                */
+/* 1. GET /platform/tenants/{id} - Tenant 360 Metadata Profile                */
 /* ========================================================================== */
 
 public sealed record GetPlatformTenantProfileQuery(Guid TenantId) : IRequest<PlatformTenantProfileDto>;

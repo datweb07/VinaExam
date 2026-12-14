@@ -245,7 +245,7 @@ internal sealed class GetPlatformDashboardQueryHandler(
             var conversionPct = PlatformMetricsCalculator.ComputePercentage(paidTenantIds.Count, tenants.Count);
             var churnPct = PlatformMetricsCalculator.ComputePercentage(lockedCount + suspendedCount, tenants.Count);
 
-            // Usage aggregates (single GROUP BY queries — no N+1).
+            // Usage aggregates (single GROUP BY queries - no N+1).
             var userStatsByTenant = await dbContext.Users
                 .AsNoTracking()
                 .Where(u => u.TenantId != null)
