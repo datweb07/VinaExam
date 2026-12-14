@@ -56,6 +56,7 @@ Mọi phản hồi lỗi 4xx/5xx đều tuân theo chuẩn RFC 7807 kèm 2 trư�
 | `PUBLIC_CHAT_UNAVAILABLE` | `503` | Nhà cung cấp AI tạm thời không phản hồi hoặc quá thời gian chờ. | Upstream AI provider temporarily failed or timed out. | Giữ khung chat hoạt động với FAQ tĩnh và nút Zalo/Form. |
 | `LAST_ADMIN_CANNOT_BE_MODIFIED` | `422` | Không thể đổi vai trò, khóa hoặc xóa Admin đang hoạt động duy nhất của trung tâm. | Cannot demote, suspend, or delete the only active Admin in the organization. | Yêu cầu chỉ định thêm một Admin khác trước khi thao tác. |
 | `USER_HAS_UNSETTLED_ACCOUNTING` | `422` | Không thể xóa người dùng còn hóa đơn chưa thanh toán hoặc yêu cầu hoàn tiền đang chờ xử lý. | Cannot delete user with unsettled invoices or pending refund requests. | Yêu cầu tất toán hóa đơn / xử lý hoàn tiền trước khi xóa mềm. |
+| `PLATFORM_MAINTENANCE_ACTIVE` | `503` | Nền tảng hoặc trung tâm đang trong cửa sổ bảo trì (thao tác đọc và bài thi đang làm tại `/api/v1/attempts/*` vẫn được miễn trừ — ADR-038). | Platform or tenant maintenance window is active (read-only & active exam attempts remain exempt). | Hiển thị thông báo bảo trì kèm thời gian dự kiến hoàn tất (`estimatedEndsAtUtc`). |
 | `INTERNAL_SERVER_ERROR` | `500` | Lỗi ngoài dự kiến phía máy chủ (chi tiết ẩn, chỉ ghi Serilog theo `traceId`). | Unexpected server failure (stack trace redacted). | Hiện thông báo lỗi chung kèm mã **`X-Request-Id` / `traceId`** để người dùng gửi hỗ trợ. |
 
 ---

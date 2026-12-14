@@ -11,6 +11,10 @@ public static class CacheKeys
 {
     public const string PublicPlans = "g:plans:active";
 
+    public const string PlatformMaintenance = "g:platform:maintenance";
+
+    public const string PlatformSettings = "g:platform:settings";
+
     public static string PlatformDashboard(int rangeDays) =>
         $"g:platform:dashboard:{rangeDays}";
 

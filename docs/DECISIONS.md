@@ -396,3 +396,30 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 - Khi sinh hóa đơn mới thành công, tự động đẩy `Notification(InvoiceIssued)` và `OutboxMessage` nhắc thanh toán nếu `AutoSendReminder = true`.
 
 **Đánh đổi.** Thu phí định kỳ theo chu kỳ tháng/ngày dựa trên lịch chạy hàng giờ của background worker (độ trễ tối đa 1 giờ so với 00:00 UTC) thay vì cron job ngoài; đổi lại không cần hạ tầng scheduler riêng và bảo đảm chống chạy trùng đa instance qua advisory lock.
+
+## ADR-038: Chế độ Bảo trì Nền tảng Không gián đoạn Bài thi (`PlatformMaintenanceMiddleware`)
+
+**Bối cảnh.** Đội vận hành cần khả năng bật chế độ bảo trì toàn nền tảng hoặc theo từng trung tâm (ví dụ nâng cấp schema, bảo trì hạ tầng) với thông điệp và thời gian dự kiến rõ ràng, nhưng **tuyệt đối không được làm gián đoạn thí sinh đang làm bài thi**.
+
+**Quyết định.**
+- Thêm bảng global `PlatformMaintenanceWindows` (`Scope = Global | Tenant`, `TenantId?`, `Message`, `StartsAt`, `EstimatedEndsAt`, `IsActive`, `EndedAt`) và middleware `PlatformMaintenanceMiddleware` chạy ngay sau `TenantLockEnforcementMiddleware`.
+- Kết quả danh sách cửa sổ bảo trì đang hoạt động được cache 15 giây tại `g:platform:maintenance` (invalidate ngay khi SuperAdmin bật/tắt).
+- **Quy tắc miễn trừ bảo trì:**
+  1. `SuperAdmin` luôn được truy cập mọi endpoint để vận hành và tắt bảo trì.
+  2. Mọi request đọc (`GET`, `HEAD`, `OPTIONS`) vẫn hoạt động bình thường.
+  3. Các đường dẫn hạ tầng/đăng nhập/webhook (`/health/*`, `/api/v1/auth/*`, `/api/v1/system/*`, `/api/v1/webhooks/*`) được miễn trừ.
+  4. **Miễn trừ tuyệt đối bài thi đang diễn ra:** mọi thao tác trên `/api/v1/attempts/*` (lưu bài `autosave`, nộp bài `submit`, gửi `heartbeat` / log giám sát) không bị chặn trong suốt cửa sổ bảo trì.
+- Các thao tác ghi khác bị chặn trả về `503 Service Unavailable` theo RFC 7807 kèm `errorCode: "PLATFORM_MAINTENANCE_ACTIVE"`, thông điệp bảo trì và `estimatedEndsAtUtc`.
+
+**Đánh đổi.** Cho phép bài thi đang chạy hoàn tất đồng nghĩa DBA vẫn cần đợi ca thi hiện tại kết thúc trước khi chạy DDL lock bảng `ExamAttempts`/`AttemptAnswers`, nhưng loại bỏ hoàn toàn rủi ro mất bài thi của thí sinh.
+
+## ADR-039: Cài đặt Nền tảng Động (`PlatformSettings`) Tách biệt Bí mật (Phase 4)
+
+**Bối cảnh.** Nhiều tham số vận hành (số ngày trial, thời hạn lưu dữ liệu sau khóa, chính sách tự duyệt đăng ký, thông tin pháp nhân, đơn giá ước tính AI, công tắc chatbot công khai và trần ngày) đang nằm trong biến môi trường/appsettings, buộc phải redeploy khi cần điều chỉnh khẩn cấp.
+
+**Quyết định.**
+- Thêm bảng global `PlatformSettings` (`Key`, `Value`, `ValueType`, `UpdatedAt`, `UpdatedByEmail`) với whitelist cứng `PlatformSettingKeys.AllowedKeys` (16 khóa phi bí mật).
+- Tuyệt đối **không lưu bí mật** (JWT signing key, SePay API key, mật khẩu DB/SMTP, AI provider API key) trong `PlatformSettings`; mọi bí mật tiếp tục ở environment / secret store và không bao giờ trả ra API.
+- API `GET /api/v1/platform/operations/settings` luôn hiển thị rõ `effectiveValue`, `source` (`Database` vs `Environment`), `defaultValue`, và mọi thao tác `PUT` đều ghi audit log giá trị trước/sau.
+
+**Đánh đổi.** Chấp nhận thêm một lớp tra cứu cache nhẹ (`g:platform:settings`) cho các khóa vận hành động; đổi lại SuperAdmin có thể bật/tắt khẩn cấp chatbot công khai hoặc chỉnh thông số vận hành trong vài giây không cần deploy lại.

@@ -410,6 +410,66 @@ public sealed class PlatformAndOnboardingTests(ApiFactory factory)
         (await revCsvRes.Content.ReadAsStringAsync()).Should().Contain("Month,PlanCode,PlanName,BillingCycle");
     }
 
+    [Fact]
+    public async Task PlatformPhase4_SystemHealthAiAnnouncementsMaintenanceAndSettings_WorkAndEnforceSuperAdminOnly()
+    {
+        using var adminClient = factory.CreateClient();
+        var adminAuth = await LoginAsync(adminClient, "admin@vinaexam.vn", "Admin@123", "default");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        (await adminClient.GetAsync("/api/v1/platform/operations/system-health")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await adminClient.GetAsync("/api/v1/platform/operations/ai-monitoring")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await adminClient.GetAsync("/api/v1/platform/operations/settings")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var superClient = factory.CreateClient();
+        var superAuth = await LoginAsync(superClient, "superadmin@vinaexam.vn", "SuperAdmin@123", "platform");
+        superClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", superAuth.AccessToken);
+
+        // 1. System health & outbox
+        var healthRes = await superClient.GetAsync("/api/v1/platform/operations/system-health");
+        healthRes.StatusCode.Should().Be(HttpStatusCode.OK, await healthRes.Content.ReadAsStringAsync());
+        var health = (await healthRes.Content.ReadFromJsonAsync<PlatformSystemHealthDto>(JsonOptions))!;
+        health.DatabaseHealthy.Should().BeTrue();
+
+        (await superClient.GetAsync("/api/v1/platform/operations/outbox")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 2. AI monitoring
+        var aiRes = await superClient.GetAsync("/api/v1/platform/operations/ai-monitoring");
+        aiRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 3. Platform settings (non-secret runtime config)
+        var settingsRes = await superClient.GetAsync("/api/v1/platform/operations/settings");
+        settingsRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var updateRes = await superClient.PutAsJsonAsync("/api/v1/platform/operations/settings", new
+        {
+            settings = new Dictionary<string, string> { ["retention.pre_purge_warning_days"] = "7" },
+            reason = "Integration test verification",
+        });
+        updateRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 4. Maintenance window start & end
+        var maintRes = await superClient.PostAsJsonAsync("/api/v1/platform/operations/maintenance", new
+        {
+            scope = "Tenant",
+            tenantId = VinaExam.Domain.Tenancy.Tenant.DefaultTenantId,
+            message = "Scheduled DB index tuning",
+        });
+        maintRes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var window = (await maintRes.Content.ReadFromJsonAsync<PlatformMaintenanceWindowDto>(JsonOptions))!;
+        try
+        {
+            // Non-SuperAdmin write on default tenant gets 503 PLATFORM_MAINTENANCE_ACTIVE
+            var blockedWrite = await adminClient.PostAsJsonAsync("/api/v1/subjects", new { code = "MAINT1", name = "Blocked" });
+            blockedWrite.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+            (await blockedWrite.Content.ReadAsStringAsync()).Should().Contain("PLATFORM_MAINTENANCE_ACTIVE");
+        }
+        finally
+        {
+            (await superClient.PostAsync($"/api/v1/platform/operations/maintenance/{window.Id}/end", null))
+                .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+    }
+
     private static async Task<AuthResponse> LoginAsync(
         HttpClient client,
         string email,

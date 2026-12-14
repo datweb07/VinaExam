@@ -34,6 +34,12 @@ public interface IAppDbContext
 
     DbSet<PlatformWebhookEvent> PlatformWebhookEvents { get; }
 
+    DbSet<PlatformSetting> PlatformSettings { get; }
+
+    DbSet<PlatformAnnouncement> PlatformAnnouncements { get; }
+
+    DbSet<PlatformMaintenanceWindow> PlatformMaintenanceWindows { get; }
+
     DbSet<TenantAiUsage> TenantAiUsages { get; }
 
     DbSet<Tenant> Tenants { get; }
