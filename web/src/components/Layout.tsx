@@ -71,13 +71,23 @@ interface NavItem {
   end?: boolean;
 }
 
-const SIDEBAR_PINNED_KEY = 'vinaexam_sidebar_pinned';
+const SIDEBAR_WIDTH_SESSION_KEY = 'vinaexam_sidebar_width';
+const SIDEBAR_COLLAPSED_WIDTH = 68;
+const SIDEBAR_DEFAULT_WIDTH = 256;
+const SIDEBAR_MIN_EXPANDED_WIDTH = 176;
+const SIDEBAR_SNAP_COLLAPSE_THRESHOLD = 130;
+const SIDEBAR_MAX_WIDTH = 380;
 
-function getInitialPinned(): boolean {
+function getInitialSidebarWidth(): number {
   try {
-    return localStorage.getItem(SIDEBAR_PINNED_KEY) === 'true';
+    const raw = sessionStorage.getItem(SIDEBAR_WIDTH_SESSION_KEY);
+    if (!raw) return SIDEBAR_DEFAULT_WIDTH;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return SIDEBAR_DEFAULT_WIDTH;
+    if (parsed <= SIDEBAR_SNAP_COLLAPSE_THRESHOLD) return SIDEBAR_COLLAPSED_WIDTH;
+    return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_EXPANDED_WIDTH, Math.round(parsed)));
   } catch {
-    return false;
+    return SIDEBAR_DEFAULT_WIDTH;
   }
 }
 
@@ -90,13 +100,58 @@ export function Layout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [sidebarPinned, setSidebarPinned] = useState<boolean>(getInitialPinned);
-  const [sidebarHovered, setSidebarHovered] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState<number>(getInitialSidebarWidth);
+  const [lastExpandedWidth, setLastExpandedWidth] = useState<number>(() => {
+    const initial = getInitialSidebarWidth();
+    return initial > SIDEBAR_COLLAPSED_WIDTH ? initial : SIDEBAR_DEFAULT_WIDTH;
+  });
+  const [isResizing, setIsResizing] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const isSidebarCompact = !sidebarPinned && !sidebarHovered;
+  const isSidebarCompact = sidebarWidth <= SIDEBAR_COLLAPSED_WIDTH;
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(SIDEBAR_WIDTH_SESSION_KEY, String(sidebarWidth));
+    } catch {
+      // Ignore storage errors.
+    }
+    if (sidebarWidth > SIDEBAR_COLLAPSED_WIDTH) {
+      setLastExpandedWidth(sidebarWidth);
+    }
+  }, [sidebarWidth]);
+
+  useEffect(() => {
+    if (!isResizing) return;
+
+    function handleMouseMove(e: MouseEvent) {
+      const nextX = e.clientX;
+      if (nextX < SIDEBAR_SNAP_COLLAPSE_THRESHOLD) {
+        setSidebarWidth(SIDEBAR_COLLAPSED_WIDTH);
+      } else {
+        const clamped = Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_EXPANDED_WIDTH, Math.round(nextX)));
+        setSidebarWidth(clamped);
+      }
+    }
+
+    function handleMouseUp() {
+      setIsResizing(false);
+    }
+
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+
+    return () => {
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isResizing]);
 
   const notifQuery = useQuery({
     queryKey: ['my-notifications'],
@@ -194,16 +249,12 @@ export function Layout() {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['my-notifications'] }),
   });
 
-  function toggleSidebarPinned() {
-    setSidebarPinned((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(SIDEBAR_PINNED_KEY, String(next));
-      } catch {
-        // Ignore storage errors.
-      }
-      return next;
-    });
+  function toggleSidebarCompact() {
+    if (isSidebarCompact) {
+      setSidebarWidth(lastExpandedWidth || SIDEBAR_DEFAULT_WIDTH);
+    } else {
+      setSidebarWidth(SIDEBAR_COLLAPSED_WIDTH);
+    }
   }
 
   async function handleLogout() {
@@ -975,47 +1026,77 @@ export function Layout() {
         </div>
       </header>
 
-      {/* Body: Hover-to-Expand Desktop Sidebar + Independently Scrollable Main Content */}
+      {/* Body: Resizable Desktop Sidebar + Independently Scrollable Main Content */}
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
-        {/* Desktop Sidebar Rail (icon-only by default, expands on hover without shifting content) */}
-        <div
+        {/* Desktop Resizable Sidebar (expanded by default; drag right edge to resize or snap to icon-only) */}
+        <aside
+          style={{ width: `${sidebarWidth}px` }}
           className={cn(
-            'hidden lg:block shrink-0 transition-[width] duration-200',
-            sidebarPinned ? 'w-64' : 'w-[68px]'
+            'relative hidden lg:flex h-full flex-col justify-between border-r border-border bg-bg p-3 shrink-0',
+            !isResizing && 'transition-[width] duration-150'
           )}
         >
-          <aside
-            onMouseEnter={() => setSidebarHovered(true)}
-            onMouseLeave={() => setSidebarHovered(false)}
-            className={cn(
-              'flex h-full flex-col justify-between border-r border-border bg-bg p-3 transition-[width,box-shadow] duration-200',
-              sidebarPinned
-                ? 'w-64'
-                : sidebarHovered
-                  ? 'fixed top-14 bottom-0 left-0 z-20 w-64 shadow-xl'
-                  : 'w-[68px]'
-            )}
-          >
-            <div className="flex-1 overflow-y-auto overscroll-contain pr-0.5">
-              {renderNavList(isSidebarCompact)}
-            </div>
+          <div className="flex-1 overflow-y-auto overscroll-contain pr-0.5">
+            {renderNavList(isSidebarCompact)}
+          </div>
 
-            <div className="pt-3 border-t border-border-subtle flex justify-end shrink-0">
-              <Tooltip
-                content={sidebarPinned ? t('common.collapseSidebar') : t('common.expandSidebar')}
-                side="right"
+          <div className="pt-3 border-t border-border-subtle flex justify-end shrink-0">
+            <Tooltip
+              content={isSidebarCompact ? t('common.expandSidebar') : t('common.collapseSidebar')}
+              side="right"
+            >
+              <IconButton
+                aria-label={isSidebarCompact ? t('common.expandSidebar') : t('common.collapseSidebar')}
+                size="sm"
+                onClick={toggleSidebarCompact}
               >
-                <IconButton
-                  aria-label={sidebarPinned ? t('common.collapseSidebar') : t('common.expandSidebar')}
-                  size="sm"
-                  onClick={toggleSidebarPinned}
-                >
-                  {sidebarPinned ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                </IconButton>
-              </Tooltip>
-            </div>
-          </aside>
-        </div>
+                {isSidebarCompact ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+              </IconButton>
+            </Tooltip>
+          </div>
+
+          {/* Draggable resize handle on right border */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={locale === 'en' ? 'Resize navigation sidebar' : 'Kéo để thay đổi độ rộng thanh điều hướng'}
+            aria-valuemin={SIDEBAR_COLLAPSED_WIDTH}
+            aria-valuemax={SIDEBAR_MAX_WIDTH}
+            aria-valuenow={sidebarWidth}
+            tabIndex={0}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              setIsResizing(true);
+            }}
+            onDoubleClick={toggleSidebarCompact}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                setSidebarWidth((w) =>
+                  w - 24 < SIDEBAR_SNAP_COLLAPSE_THRESHOLD
+                    ? SIDEBAR_COLLAPSED_WIDTH
+                    : Math.max(SIDEBAR_MIN_EXPANDED_WIDTH, w - 24)
+                );
+              } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                setSidebarWidth((w) =>
+                  w <= SIDEBAR_COLLAPSED_WIDTH
+                    ? SIDEBAR_MIN_EXPANDED_WIDTH
+                    : Math.min(SIDEBAR_MAX_WIDTH, w + 24)
+                );
+              }
+            }}
+            title={
+              locale === 'en'
+                ? 'Drag to resize (pull left to collapse to icons, double-click to toggle)'
+                : 'Kéo để đổi độ rộng (kéo sâu sang trái để thu gọn chỉ còn icon, nhấp đúp để bật/tắt)'
+            }
+            className={cn(
+              'absolute top-0 right-0 bottom-0 w-1.5 cursor-col-resize z-20 transition-colors',
+              isResizing ? 'bg-accent/60' : 'hover:bg-accent/40'
+            )}
+          />
+        </aside>
 
         {/* Mobile Drawer */}
         <Drawer
