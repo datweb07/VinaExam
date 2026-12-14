@@ -13,12 +13,12 @@ Mọi số liệu đều tính trực tiếp từ dữ liệu thật (trạng th
 - **Chuyển đổi Trial → Trả phí (%):** Số trung tâm đã từng có hóa đơn `Paid` hoặc đang ở gói trả phí `Active` chia cho tổng số trung tâm.
 - **Churn (%):** `(LockedTenants + SuspendedTenants) ÷ TotalTenants`.
 - **Phễu đăng ký (trong khoảng 7/30/90 ngày):** `Submitted` → `EmailVerified` → `Approved` → `FirstLogin` (có ít nhất 1 user từng đăng nhập) → `FirstExamOrClass` (có ít nhất 1 kỳ thi hoặc lớp học).
-- **Điểm sức khỏe trung tâm (Health Score, 0–100, minh bạch 4 yếu tố):**
+- **Điểm sức khỏe trung tâm (Health Score, 0-100, minh bạch 4 yếu tố):**
   1. *Đăng nhập gần đây 30 ngày* (tối đa 30 điểm: ≥10 user = 30, ≥3 = 22, ≥1 = 14, 0 = 0).
   2. *Hoạt động kỳ thi & bài làm 30 ngày* (tối đa 30 điểm: tổng exams + attempts ≥20 = 30, ≥5 = 20, ≥1 = 12, 0 = 0).
   3. *Tỷ lệ kích hoạt user 30 ngày* (tối đa 20 điểm: ≥50% = 20, ≥25% = 14, >0% = 8, 0 = 0).
   4. *Trạng thái tài khoản & thanh toán* (tối đa 20 điểm: Active không nợ = 20, Active có hóa đơn chờ = 12, Locked = 5, Suspended = 0).
-  - Phân hạng: `Healthy` (≥70), `Watch` (45–69), `AtRisk` (<45). Danh sách cảnh báo trên Dashboard hiển thị các trung tâm điểm `< 60`.
+  - Phân hạng: `Healthy` (≥70), `Watch` (45-69), `AtRisk` (<45). Danh sách cảnh báo trên Dashboard hiển thị các trung tâm điểm `< 60`.
 
 ## 2. Ma trận phân quyền & Hợp đồng API
 
@@ -32,7 +32,7 @@ Tất cả endpoint dưới đây đều bắt buộc `Policies.SuperAdminOnly` 
 | `POST /api/v1/platform/tenants/{id}/notes` / `DELETE .../notes/{noteId}` | Thêm / xóa ghi chú nội bộ `TenantInternalNote` (bảng global, tenant không bao giờ truy cập được). |
 | `POST /api/v1/platform/tenants/{id}/notify-admins` | Gửi email thông báo vận hành tới các Admin đang hoạt động của trung tâm qua Outbox, ghi `AuditLog`. |
 | `POST /api/v1/platform/tenants/{id}/reinvite-admin` | Tạo lời mời Admin mới (7 ngày) + gửi Outbox email + trả link mời, ghi `AuditLog`. |
-| `POST /api/v1/platform/tenants/bulk/extend-trial` | Gia hạn trial hàng loạt (tối đa 50 trung tâm/lần, 1–90 ngày, bỏ qua tenant Suspended), ghi `AuditLog`. |
+| `POST /api/v1/platform/tenants/bulk/extend-trial` | Gia hạn trial hàng loạt (tối đa 50 trung tâm/lần, 1-90 ngày, bỏ qua tenant Suspended), ghi `AuditLog`. |
 | `POST /api/v1/platform/tenants/bulk/tag` | Gắn thẻ nội bộ hàng loạt (tối đa 50 trung tâm/lần), ghi `AuditLog`. |
 | `POST /api/v1/platform/tenants/bulk/notify` | Gửi thông báo hàng loạt tới Admin nhóm trung tâm (tối đa 50/lần), ghi `AuditLog`. |
 | `GET /api/v1/platform/users/lookup?email=...` | Tra cứu email xuyên trung tâm → **chỉ** trả về `{ tenantId, tenantName, tenantSlug, tenantStatus, role, isActive }`; tuyệt đối không trả hồ sơ cá nhân người dùng. |

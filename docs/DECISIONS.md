@@ -125,7 +125,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 
 ## ADR-012: Refresh Token Rotation + Family Reuse Detection
 
-**Bối cảnh.** JWT access token ngắn hạn (15–30 phút) nên cần refresh token lưu DB để duy trì phiên. Nếu refresh token bị đánh cắp, kẻ tấn công có thể dùng lại để lấy access token mới.
+**Bối cảnh.** JWT access token ngắn hạn (15-30 phút) nên cần refresh token lưu DB để duy trì phiên. Nếu refresh token bị đánh cắp, kẻ tấn công có thể dùng lại để lấy access token mới.
 
 **Quyết định.**
 - Chỉ lưu **SHA-256 hash** của refresh token trong DB (lộ DB cũng không tạo được request refresh).
@@ -210,7 +210,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 **Bối cảnh.** Một hệ thống LMS cần gộp nhiều nguồn điểm (chuyên cần, bài tập, bài thi, điểm quá trình) thành điểm tổng kết minh bạch theo trọng số từng lớp và cho phép người dùng đồng bộ lịch học vào Google/Apple Calendar.
 
 **Quyết định.**
-- **Gradebook On-Read Aggregation (`GradebookCalculator`):** Thay vì đồng bộ/nhân bản điểm tổng kết vào cột cache dễ lệch khi giáo viên sửa điểm thành phần, sổ điểm tổng hợp chuẩn hóa 4 thành phần về thang `0–10` và nhân trọng số cấu hình trong `GradebookWeightConfigs` (bắt buộc tổng bằng 100%).
+- **Gradebook On-Read Aggregation (`GradebookCalculator`):** Thay vì đồng bộ/nhân bản điểm tổng kết vào cột cache dễ lệch khi giáo viên sửa điểm thành phần, sổ điểm tổng hợp chuẩn hóa 4 thành phần về thang `0-10` và nhân trọng số cấu hình trong `GradebookWeightConfigs` (bắt buộc tổng bằng 100%).
 - **RFC 5545 iCalendar (`.ics`):** Sinh trực tiếp chuỗi chuẩn `VCALENDAR` / `VEVENT` (UTC `DTSTART`/`DTEND`) không cần thư viện ngoài, tương thích Google Calendar, Outlook và Apple Calendar.
 
 ## ADR-022: Kế hoạch Trả góp, Worker Quá hạn Idempotent & Quy trình Duyệt Hoàn tiền
@@ -260,7 +260,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 
 ## ADR-026: 11 Rate-Limit Policies, `UseForwardedHeaders`, Data Protection DB Key Ring & Lightweight Observability (GĐ 19)
 
-**Bối cảnh.** Ở mức vận hành thật sau reverse proxy (Render/Nginx) cho 50–100 người dùng: (1) thiếu `UseForwardedHeaders` khiến mọi request dùng chung 1 IP của proxy; (2) 144/154 endpoint chưa có rate limit và `UseRateLimiter()` chạy trước Auth nên không thể partition theo `userId`/`tenantId`; (3) `AddDataProtection()` mặc định lưu key trên ổ đĩa tạm của container khiến restart làm hỏng giải mã `SePayApiKeyEncrypted`; (4) cần chẩn đoán lỗi/request chậm/worker chết mà không dựng hạ tầng nặng (Prometheus/Grafana/Jaeger).
+**Bối cảnh.** Ở mức vận hành thật sau reverse proxy (Render/Nginx) cho 50-100 người dùng: (1) thiếu `UseForwardedHeaders` khiến mọi request dùng chung 1 IP của proxy; (2) 144/154 endpoint chưa có rate limit và `UseRateLimiter()` chạy trước Auth nên không thể partition theo `userId`/`tenantId`; (3) `AddDataProtection()` mặc định lưu key trên ổ đĩa tạm của container khiến restart làm hỏng giải mã `SePayApiKeyEncrypted`; (4) cần chẩn đoán lỗi/request chậm/worker chết mà không dựng hạ tầng nặng (Prometheus/Grafana/Jaeger).
 
 **Quyết định.**
 - **Trusted-Proxy `UseForwardedHeaders`:** Đặt đầu pipeline, chỉ tin `KnownProxies`/`KnownNetworks` đã validate lúc khởi động (mặc định loopback; cờ opt-in `TrustAllProxies` chỉ dành cho PaaS proxy như Render). Chặn hoàn toàn giả mạo `X-Forwarded-For` từ nguồn không tin cậy.
@@ -268,11 +268,11 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **PostgreSQL Data Protection Key Ring:** `AddDataProtection().SetApplicationName("VinaExam").PersistKeysToDbContext<AppDbContext>()` (bảng `DataProtectionKeys`, migration additive) đảm bảo bí mật mã hóa sống sót qua container restart và chạy nhiều instance.
 - **Quan sát nhẹ & Nén phản hồi:** `CorrelationIdMiddleware` chuẩn hóa `X-Request-Id` nối thẳng vào Serilog `LogContext` + `ProblemDetails.traceId` + `AuditLogs`; `SlowQueryLoggingInterceptor` cảnh báo SQL chậm không lộ tham số; `WorkerHeartbeatHealthCheck` kiểm tra 5 worker trên `/health/ready` (ẩn chi tiết nếu thiếu `X-Diagnostics-Key`); `System.Diagnostics.Metrics` + `GET /api/v1/system/metrics`; Response Compression Brotli/Gzip (`EnableForHttps = false` mặc định chống BREACH); bảng mã lỗi ổn định `ErrorCodes` (`docs/ERROR-CODES.md`).
 
-**Đánh đổi.** Rate limiter in-memory (`System.Threading.RateLimiting`) hoạt động tối ưu cho mô hình 1 instance API (50–100 người dùng); khi scale lên nhiều instance sau này có thể đổi store sang Redis/distributed limiter mà giữ nguyên hoàn toàn 11 policy và attribute trên controller. Tương tự, `System.Diagnostics.Metrics` dễ gắn OpenTelemetry exporter sau này mà không sửa code nghiệp vụ.
+**Đánh đổi.** Rate limiter in-memory (`System.Threading.RateLimiting`) hoạt động tối ưu cho mô hình 1 instance API (50-100 người dùng); khi scale lên nhiều instance sau này có thể đổi store sang Redis/distributed limiter mà giữ nguyên hoàn toàn 11 policy và attribute trên controller. Tương tự, `System.Diagnostics.Metrics` dễ gắn OpenTelemetry exporter sau này mà không sửa code nghiệp vụ.
 
 ## ADR-027: Multi-Tenant `IMemoryCache` (`ICacheService`) + Post-Commit Interceptor & HTTP `ETag`/`304` (GĐ 20 - B2)
 
-**Bối cảnh.** Trước GĐ 20, mọi HTTP request đã đăng nhập đều bắn tối thiểu 1 truy vấn `SELECT ... FROM "Tenants"` trong `TenantLockEnforcementMiddleware`; các endpoint công khai (`GET /plans`, `GET /tenants/public/{slug}`), danh mục (`GET /subjects`), `EntitlementService` và báo cáo tài chính/thống kê thi bị gọi lặp liên tục dưới tải 100 VU mà không có cache hoặc conditional GET (`304`). Tuy nhiên dự án mục tiêu 50–100 người dùng chạy 1 instance API trên Render (512 MB RAM) và không dựng cụm Redis (theo Nguyên tắc 4).
+**Bối cảnh.** Trước GĐ 20, mọi HTTP request đã đăng nhập đều bắn tối thiểu 1 truy vấn `SELECT ... FROM "Tenants"` trong `TenantLockEnforcementMiddleware`; các endpoint công khai (`GET /plans`, `GET /tenants/public/{slug}`), danh mục (`GET /subjects`), `EntitlementService` và báo cáo tài chính/thống kê thi bị gọi lặp liên tục dưới tải 100 VU mà không có cache hoặc conditional GET (`304`). Tuy nhiên dự án mục tiêu 50-100 người dùng chạy 1 instance API trên Render (512 MB RAM) và không dựng cụm Redis (theo Nguyên tắc 4).
 
 **Quyết định.**
 - **Interface mỏng `ICacheService` + Dedicated Bounded `MemoryCacheService`:** Tạo instance `MemoryCache` riêng có `SizeLimit` (mặc định `10.000` entry, mỗi entry `Size = 1`) để tuyệt đối không đụng với cache nội bộ của EF Core/ASP.NET Core (vốn không đặt `Size`) và tránh OOM trên RAM 512 MB. Interface mỏng cho phép thay bằng Redis / `HybridCache` về sau nếu chạy nhiều instance mà không sửa handler.
@@ -280,7 +280,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Vô hiệu hóa hai lớp (Explicit + `CacheInvalidationSaveChangesInterceptor`):** Ngoài gọi rõ trong handler, interceptor EF Core chỉ xóa cache trong `SavedChangesAsync` (sau khi transaction commit thành công, tránh xóa nhầm nếu rollback) cho mọi thay đổi trên `Tenant`, `Plan`, `Subject`, `Topic`, `Invoice`, `LedgerEntry`.
 - **Weak HTTP `ETag` + `If-None-Match` (`304 Not Modified`):** Filter `[ConditionalETag]` sinh weak ETag `W/"<sha256-16bytes>"` theo RFC 9110 trên các endpoint GET lớn/thống kê/danh mục - dùng weak validator để tương thích hoàn toàn với nén Brotli/Gzip (`UseResponseCompression`).
 
-**Đánh đổi.** Khi chạy 2 instance API mà chưa thay `ICacheService` bằng Redis, cache mỗi instance có độ trễ nhất quán tối đa bằng TTL (30–60s cho trạng thái khóa/entitlements, 5 phút cho danh mục). Với quy mô hiện tại 1 instance Render, đánh đổi này đổi lại độ trễ gần bằng 0 ms và chi phí hạ tầng \$0.
+**Đánh đổi.** Khi chạy 2 instance API mà chưa thay `ICacheService` bằng Redis, cache mỗi instance có độ trễ nhất quán tối đa bằng TTL (30-60s cho trạng thái khóa/entitlements, 5 phút cho danh mục). Với quy mô hiện tại 1 instance Render, đánh đổi này đổi lại độ trễ gần bằng 0 ms và chi phí hạ tầng \$0.
 
 ## ADR-028: 39 Composite/Partial Indexes, Tách Truy vấn Chống Cartesian Explosion, Keyset Pagination, Bulk `ExecuteUpdateAsync` & Giới hạn Pool Npgsql (GĐ 20 - B3)
 
@@ -292,7 +292,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Keyset Pagination + `SortBy` Whitelist + `ExecuteUpdateAsync`:** Bổ sung con trỏ `KeysetCursor` (`(TimestampUtcTicks, Id)` Base64Url) dạng additive cho `AuditLogs`, `PlatformAuditLogs`, `Notifications`, `Invoices`, và endpoint stream mới `GET /api/v1/invoices/ledger` (bỏ `OFFSET` & `COUNT(*)`); dùng `Microsoft.EntityFrameworkCore.Relational` ở tầng `Application` (vẫn tách biệt nhà cung cấp DB) cho `ExecuteUpdateAsync` (đánh dấu đã đọc tất cả, tăng `UsageCount`, thu hồi `RefreshTokens`, dọn đăng ký quá hạn); giới hạn `DatabaseOptions.MaxPoolSize = 25`, `ConnectionIdleLifetimeSeconds = 60` và cờ `UseTransactionPooler` cho Supabase cổng 6543.
 - **Kiểm soát hồi quy tự động:** Thêm `SqlCommandCounterInterceptor` trong `IntegrationTests` (bật `TestServer.PreserveExecutionContext = true`) để fail CI ngay nếu bất kỳ endpoint nóng nào phát sinh N+1.
 
-**Đánh đổi.** 39 index mới làm tăng nhẹ chi phí ghi (`INSERT`/`UPDATE`) và dung lượng đĩa ~10–15%; tuy nhiên phần lớn là partial index rất nhỏ (chỉ chứa 0.5–1% số dòng) và hệ thống mang đặc thù đọc/lọc nặng nên lợi ích đọc & ổn định p95 vượt xa chi phí ghi.
+**Đánh đổi.** 39 index mới làm tăng nhẹ chi phí ghi (`INSERT`/`UPDATE`) và dung lượng đĩa ~10-15%; tuy nhiên phần lớn là partial index rất nhỏ (chỉ chứa 0.5-1% số dòng) và hệ thống mang đặc thù đọc/lọc nặng nên lợi ích đọc & ổn định p95 vượt xa chi phí ghi.
 
 ## ADR-029: Bất biến Phiên bản Câu hỏi (`QuestionVersion`), Chấm lại Theo lô Idempotent (`RegradeRun`) & Nhắc lịch Thi Idempotent (`ExamReminderDispatch`) (GĐ 21 - A1 + A2)
 
@@ -303,7 +303,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 - **Batch Idempotent `RegradeRun` với `xmin` Retry:** `RegradeExamCommandHandler` kiểm tra `IdempotencyKey` (unique index theo tenant) trước khi xử lý; duyệt bài đã nộp theo lô 50 bản ghi, cập nhật điểm câu + tổng điểm dưới cơ chế optimistic concurrency `xmin` (retry tối đa 3 lần khi gặp `DbUpdateConcurrencyException`), ghi nhật ký bất biến `RegradeRun` (có delta điểm trước/sau), gửi `Notification(GradePublished)` chỉ cho học sinh đổi điểm, và invalidate cache thống kê kỳ thi.
 - **Idempotent `ExamReminderWorker`:** Bảng `ExamReminderDispatches` đặt unique index `(TenantId, ExamId, StudentId, ReminderKind)` giúp worker an toàn khi chạy lặp và cả khi chạy 2 instance song song.
 
-**Đánh đổi.** Lưu thêm bảng `QuestionVersions` tăng nhẹ dung lượng JSON theo số lần sửa câu hỏi, nhưng mỗi snapshot rất nhỏ (~0.5–1 KB) và tách biệt hoàn toàn lịch sử bài thi khỏi ngân hàng câu hỏi đang biên tập - đơn giản hơn nhiều so với Event Sourcing mà vẫn đảm bảo tính kiểm toán tuyệt đối.
+**Đánh đổi.** Lưu thêm bảng `QuestionVersions` tăng nhẹ dung lượng JSON theo số lần sửa câu hỏi, nhưng mỗi snapshot rất nhỏ (~0.5-1 KB) và tách biệt hoàn toàn lịch sử bài thi khỏi ngân hàng câu hỏi đang biên tập - đơn giản hơn nhiều so với Event Sourcing mà vẫn đảm bảo tính kiểm toán tuyệt đối.
 
 ## ADR-030: Sinh Phiếu điểm / Chứng chỉ PDF bằng QuestPDF sau Interface `IPdfDocumentGenerator` (GĐ 22 - A3)
 
@@ -319,7 +319,7 @@ Thư viện bị pin vì license: **MediatR 12.x**, **FluentAssertions 7.x** (v8
 
 **Phương án dự phòng (Fallback).** Nếu tổ chức thương mại hóa vượt ngưỡng doanh thu Community License hoặc triển khai cho đơn vị công không đủ điều kiện và không muốn mua giấy phép trả phí, chỉ cần thay duy nhất 1 class implement `IPdfDocumentGenerator` sang **MigraDoc/PDFsharp (MIT)** hoặc dịch vụ HTML-to-PDF ngoài mà không sửa bất kỳ handler hay endpoint nào.
 
-**Đánh đổi.** QuestPDF mang theo native SkiaSharp library làm kích thước image tăng nhẹ (~25–35 MB), nhưng đổi lại tốc độ sinh PDF dưới 30 ms trong tiến trình, tiêu tốn rất ít RAM (phù hợp Render 512 MB) và bố cục đẹp, nhất quán trên cả Windows lẫn Linux.
+**Đánh đổi.** QuestPDF mang theo native SkiaSharp library làm kích thước image tăng nhẹ (~25-35 MB), nhưng đổi lại tốc độ sinh PDF dưới 30 ms trong tiến trình, tiêu tốn rất ít RAM (phù hợp Render 512 MB) và bố cục đẹp, nhất quán trên cả Windows lẫn Linux.
 
 ## ADR-031: Khóa Phân tán PostgreSQL Advisory Locks cho Multi-Instance Workers & Ẩn danh PII Bảo toàn Sổ cái (GĐ 25 - A8 + B4)
 

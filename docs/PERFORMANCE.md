@@ -1,6 +1,6 @@
 # Hiệu năng - Giai đoạn 20 (Caching B2 + Tối ưu truy vấn/Index/Worker B3)
 
-> **English Summary:** Phase 20 added a tenant-scoped in-process cache (`ICacheService` over a bounded, isolated `MemoryCache` with single-flight stampede protection and post-commit invalidation), weak ETag/`304 Not Modified`, removed 5 Cartesian-explosion queries, introduced bulk `ExecuteUpdateAsync`, keyset pagination, 39 composite/partial indexes (18 groups) and a bounded Npgsql pool (`MaxPoolSize=25`). Measured on the same laptop, same Docker Compose stack and same k6 scripts: 200-VU exam flow p95 **7.16 s → 2.37 s**, read-heavy 100-VU throughput **506 → 1,249 req/s**, hot dashboard endpoints p95 **5–7.6× faster**, and the hottest PostgreSQL queries **3–98× faster** with far fewer buffers read. All numbers below come from raw k6 JSON / `EXPLAIN (ANALYZE, BUFFERS)` output - nothing is estimated.
+> **English Summary:** Phase 20 added a tenant-scoped in-process cache (`ICacheService` over a bounded, isolated `MemoryCache` with single-flight stampede protection and post-commit invalidation), weak ETag/`304 Not Modified`, removed 5 Cartesian-explosion queries, introduced bulk `ExecuteUpdateAsync`, keyset pagination, 39 composite/partial indexes (18 groups) and a bounded Npgsql pool (`MaxPoolSize=25`). Measured on the same laptop, same Docker Compose stack and same k6 scripts: 200-VU exam flow p95 **7.16 s → 2.37 s**, read-heavy 100-VU throughput **506 → 1,249 req/s**, hot dashboard endpoints p95 **5-7.6× faster**, and the hottest PostgreSQL queries **3-98× faster** with far fewer buffers read. All numbers below come from raw k6 JSON / `EXPLAIN (ANALYZE, BUFFERS)` output - nothing is estimated.
 
 ## 1. Môi trường đo (giống hệt TRƯỚC và SAU)
 
@@ -71,11 +71,11 @@ TTL cụ thể cấu hình trong [`CacheOptions`](../src/VinaExam.Application/Co
 | Endpoint | Ngân sách SQL được test khẳng định |
 | --- | --- |
 | `GET /plans`, `/tenants/entitlements`, `/subjects` (cache nóng) | **0** |
-| `GET /exams`, `GET /questions` (trang 20 dòng) | 1–3 (không phụ thuộc số dòng) |
-| `GET /invoices/financial-summary` | 1–4 lần đầu, **0** khi cache |
+| `GET /exams`, `GET /questions` (trang 20 dòng) | 1-3 (không phụ thuộc số dòng) |
+| `GET /invoices/financial-summary` | 1-4 lần đầu, **0** khi cache |
 | `GET /invoices/ledger`, `GET /audit-logs?cursor=` | **đúng 1** (không `COUNT(*)`) |
 | `POST /notifications/read-all` (6 thông báo) | **đúng 1** `UPDATE` |
-| `PUT /attempts/{id}/answers` (autosave) | 1–4 |
+| `PUT /attempts/{id}/answers` (autosave) | 1-4 |
 
 ## 5. Index (B3b) - `EXPLAIN (ANALYZE, BUFFERS)` TRƯỚC/SAU
 
@@ -117,7 +117,7 @@ docker run --rm --network vinaexam_default -v d:/VinaExam/loadtests:/scripts gra
 # 3. Kiểm tra pool sau tải
 docker exec vinaexam-postgres-1 psql -U vinaexam -d vinaexam -c "SELECT count(*) FROM pg_stat_activity WHERE datname='vinaexam';"
 
-# 4. EXPLAIN (ANALYZE, BUFFERS) cho Q1–Q8 (seed dữ liệu tổng hợp vào tenant mặc định - CHỈ chạy trên DB local)
+# 4. EXPLAIN (ANALYZE, BUFFERS) cho Q1-Q8 (seed dữ liệu tổng hợp vào tenant mặc định - CHỈ chạy trên DB local)
 Get-Content loadtests/benchmark-explain.sql -Raw | docker exec -i vinaexam-postgres-1 psql -U vinaexam -d vinaexam -v ON_ERROR_STOP=1
 
 # 5. Dọn dẹp

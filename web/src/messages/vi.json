@@ -480,7 +480,7 @@
     "recurring": {
       "subtitle": "Tự động tạo hóa đơn học phí định kỳ hàng tháng (idempotent) kèm thông báo & email nhắc thanh toán.",
       "createSchedule": "Tạo lịch thu phí định kỳ",
-      "billingDay": "Ngày phát hành (1–28)",
+      "billingDay": "Ngày phát hành (1-28)",
       "dueDays": "Hạn đóng (ngày)",
       "nextRun": "Kỳ chạy tiếp theo",
       "autoReminder": "Tự động gửi thông báo & email nhắc thanh toán",

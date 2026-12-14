@@ -1,5 +1,5 @@
 > [!NOTE]
-> **[Archived / Historical Snapshot]** Đây là báo cáo khảo sát tiền triển khai Multi-Tenant trước GĐ 17a. Kiến trúc Multi-Tenant & SaaS đã hoàn tất ở GĐ 17–18; để xem hiện trạng cập nhật nhất, vui lòng đọc [`docs/AUDIT-V2.md`](AUDIT-V2.md).
+> **[Archived / Historical Snapshot]** Đây là báo cáo khảo sát tiền triển khai Multi-Tenant trước GĐ 17a. Kiến trúc Multi-Tenant & SaaS đã hoàn tất ở GĐ 17-18; để xem hiện trạng cập nhật nhất, vui lòng đọc [`docs/AUDIT-V2.md`](AUDIT-V2.md).
 
 # Khảo Sát Chuyển Đổi Multi-Tenant & Onboarding (Bước 0)
 
@@ -50,7 +50,7 @@ Do đó, báo cáo phân loại theo **bản chất nghiệp vụ** (Thuộc ten
 | 24 | `Enrollments` (`Enrollment`) | LMS | **Gián tiếp (con của `ClassGroup`)** | `Guid TenantId` | `IAuditable`, `IAuditLogged` | Gồm cả `Waitlist` / chuyển lớp / học bù. |
 | 25 | `AttendanceRecords` (`AttendanceRecord`) | LMS | **Gián tiếp (con của `ClassSession`)** | `Guid TenantId` | `IAuditable` | Truy vấn trực tiếp theo `StudentId` và `ClassSessionId`. |
 | 26 | `ProgressGrades` (`ProgressGrade`) | LMS | **Gián tiếp (con của `ClassGroup`)** | `Guid TenantId` | `IAuditable`, `IAuditLogged` | Truy vấn trực tiếp trong Gradebook & Parent Portal. |
-| 27 | `ParentStudentLinks` (`ParentStudentLink`) | LMS / Parent | **Thuộc tenant** | `Guid TenantId` | `IAuditable` | Liên kết phụ huynh–học viên chỉ hợp lệ trong cùng tenant. |
+| 27 | `ParentStudentLinks` (`ParentStudentLink`) | LMS / Parent | **Thuộc tenant** | `Guid TenantId` | `IAuditable` | Liên kết phụ huynh-học viên chỉ hợp lệ trong cùng tenant. |
 | 28 | `ClassAnnouncements` (`ClassAnnouncement`) | LMS Learning | **Gián tiếp (con của `ClassGroup`)** | `Guid TenantId` | `IAuditable`, `ISoftDeletable` | Thông báo lớp học. |
 | 29 | `LearningMaterials` (`LearningMaterial`) | LMS Learning | **Gián tiếp (con của `ClassGroup`)** | `Guid TenantId` | `IAuditable`, `ISoftDeletable` | File upload tài liệu phải nằm dưới thư mục theo tenant. |
 | 30 | `Assignments` (`Assignment`) | LMS Learning | **Gián tiếp (con của `ClassGroup`)** | `Guid TenantId` | `IAuditable`, `ISoftDeletable` | Bài tập lớp học. |
@@ -61,11 +61,11 @@ Do đó, báo cáo phân loại theo **bản chất nghiệp vụ** (Thuộc ten
 | 35 | `InvoiceInstallments` (`InvoiceInstallment`) | Billing | **Gián tiếp (con của `Invoice`)** | `Guid TenantId` | `IAuditable` | Worker `OverdueInvoiceReminderWorker` quét theo từng tenant `Active`. |
 | 36 | `RefundApprovalRequests` (`RefundApprovalRequest`) | Billing | **Thuộc tenant** | `Guid TenantId` | `IAuditable`, `IAuditLogged` | Quy trình duyệt hoàn tiền cô lập theo tenant. |
 
-### 1.3. Các Entity mới sẽ bổ sung ở GĐ 17a–17d
+### 1.3. Các Entity mới sẽ bổ sung ở GĐ 17a-17d
 - **`Tenants`** (**Toàn cục** - không có `TenantId`, có `Id`, `Name`, `Slug` unique, `Status` (`Active`/`Suspended`), branding `LogoUrl`/`AccentColor`/`Timezone`/`DefaultLocale`/`ContactEmail`/`ContactPhone`, `FromName`, giới hạn gói `MaxUsers`/`MaxStorageBytes`, cấu hình tự đăng ký `AllowSelfRegistration`/`RequireApproval`/`AllowedSelfRegRoles`/`AllowedEmailDomains`, cấu hình thanh toán riêng `VietQrBankCode`/`VietQrAccountNumber`/`VietQrAccountName`/`VietQrTemplate`/`SePayApiKeyEncrypted` lưu mã hóa bằng `IDataProtectionProvider` hoặc AES-GCM).
 - **`TenantInvitations`** (**Thuộc tenant** - GĐ 17b): thư mời qua email (token hash SHA-256 dùng 1 lần, hạn dùng, vai trò, danh sách `ClassGroupId` gán sẵn).
 - **`ClassJoinCodes`** (**Thuộc tenant** - GĐ 17b): mã/link tham gia lớp do giáo viên tạo (có hạn, giới hạn lượt `MaxUses`/`UsedCount`, cờ thu hồi `IsRevoked`).
-- **`ParentLinkCodes`** (**Thuộc tenant** - GĐ 17b): mã liên kết phụ huynh–học viên do trung tâm cấp (có hạn, dùng 1 lần).
+- **`ParentLinkCodes`** (**Thuộc tenant** - GĐ 17b): mã liên kết phụ huynh-học viên do trung tâm cấp (có hạn, dùng 1 lần).
 - **`AccountStatusHistory`** (**Thuộc tenant** - GĐ 17c): lịch sử chuyển trạng thái tài khoản (`PendingEmailVerification` → `PendingApproval` → `Active` / `Rejected` / `Suspended` + lý do bắt buộc khi từ chối/khóa).
 
 ---

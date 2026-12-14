@@ -10,9 +10,9 @@ VinaExam sử dụng **Real AI Wrapper** (`ConfigurableAiProvider` triển khai 
 | `Ai__BaseUrl` | `https://openrouter.ai/api/v1` | Endpoint gốc (không có dấu `/` cuối) |
 | `Ai__ApiKey` | *(trống)* | API Key bí mật lấy từ nhà cung cấp AI (bắt buộc để gọi AI thật) |
 | `Ai__Model` | `meta-llama/llama-3.3-70b-instruct:free` | Mã model cần gọi |
-| `Ai__TimeoutSeconds` | `45` | Thời gian chờ tối đa (5–180 giây) |
+| `Ai__TimeoutSeconds` | `45` | Thời gian chờ tối đa (5-180 giây) |
 | `Ai__MaxTokens` | `2048` | Số token đầu ra tối đa |
-| `Ai__Temperature` | `0.4` | Độ sáng tạo (0.0 – 1.0) |
+| `Ai__Temperature` | `0.4` | Độ sáng tạo (0.0 - 1.0) |
 | `Ai__SiteUrl` | *(trống)* | Gửi header `HTTP-Referer` (khuyến nghị cho OpenRouter) |
 | `Ai__SiteName` | `VinaExam` | Gửi header `X-Title` (khuyến nghị cho OpenRouter) |
 
@@ -90,5 +90,5 @@ Endpoint công khai (`[AllowAnonymous]`) dành cho khách vãng lai hỏi về t
 - **Tắt ngay lập tức:** đặt `PublicChat__Enabled=false` (hoặc xóa `Ai__ApiKey`). Khung chat trên Landing Page không bị lỗi mà vẫn hoạt động với các câu hỏi gợi ý FAQ + nút Zalo và Form liên hệ.
 - **Kiểm soát chi phí:** Với trần mặc định `500 lượt/ngày`, `max_tokens <= 380` và lịch sử tối đa 8 tin nhắn (~1.500 token đầu vào + ~300 token đầu ra mỗi lượt):
   - Nếu dùng model miễn phí trên OpenRouter (`:free`): **\$0/tháng**.
-  - Nếu dùng `gemini-2.5-flash` hoặc `gpt-4o-mini` (~0,15 USD / 1M input token, ~0,60 USD / 1M output token): ngay cả khi chạm trần 500 lượt/ngày suốt 30 ngày, chi phí tối đa chỉ khoảng **\$5–\$7/tháng**.
+  - Nếu dùng `gemini-2.5-flash` hoặc `gpt-4o-mini` (~0,15 USD / 1M input token, ~0,60 USD / 1M output token): ngay cả khi chạm trần 500 lượt/ngày suốt 30 ngày, chi phí tối đa chỉ khoảng **\$5-\$7/tháng**.
 - **Quyền riêng tư:** Backend **không** ghi nội dung hội thoại vào log hay `AuditLog` (chỉ ghi `Status`, `Locale`, `MessageCount`, `TotalChars` và `traceId`).

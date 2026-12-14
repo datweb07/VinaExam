@@ -5,7 +5,7 @@
 ## 1. User Stories
 
 - **US-PLAT-101:** Là `SuperAdmin`, khi tạm khóa một trung tâm, tôi phải nhập lý do cụ thể, thấy trước số người dùng sẽ bị thu hồi phiên, nhập lại slug xác nhận, và chọn có gửi email thông báo tới Admin trung tâm hay không.
-- **US-PLAT-102:** Là `SuperAdmin`, tôi muốn gia hạn dùng thử linh hoạt từ `1–90` ngày kèm lý do (thay vì gán cứng 7 ngày).
+- **US-PLAT-102:** Là `SuperAdmin`, tôi muốn gia hạn dùng thử linh hoạt từ `1-90` ngày kèm lý do (thay vì gán cứng 7 ngày).
 - **US-PLAT-103:** Là `SuperAdmin`, tôi muốn chỉnh giới hạn `MaxUsers` và `MaxStorage` trực tiếp (`PUT /limits`), xem % đang dùng và nhận cảnh báo rõ ràng nếu giới hạn mới thấp hơn mức đang dùng.
 - **US-PLAT-104:** Là `SuperAdmin`, tôi muốn phân biệt rõ giữa *Chuyển gói theo danh mục* (`POST /switch-plan`) và *Cấp gói trực tiếp / Khuyến mãi* (`PUT /plan`) kèm ngày hết hạn gói cụ thể.
 - **US-PLAT-105:** Là `SuperAdmin`, tôi muốn bật/tắt công tắc *Không tự động xóa dữ liệu* (`POST /prevent-purge`) kèm lý do và ngày xem xét lại, đồng thời thấy ngày dự kiến purge (30 ngày sau khi `Locked`).
@@ -34,7 +34,7 @@ Tất cả endpoint dưới đây đều yêu cầu `Policies.SuperAdminOnly` (`
 - **Given** `SuperAdmin` mở hộp thoại tạm khóa trung tâm
   **When** chưa nhập lý do hoặc chưa gõ đúng slug trung tâm
   **Then** nút *Xác nhận tạm khóa* bị vô hiệu hóa; khi xác nhận hợp lệ, phiên của toàn bộ người dùng bị thu hồi, audit log lưu lý do và email thông báo được gửi nếu bật tùy chọn.
-- **Given** `SuperAdmin` gia hạn dùng thử với số ngày ngoài khoảng `1–90`
+- **Given** `SuperAdmin` gia hạn dùng thử với số ngày ngoài khoảng `1-90`
   **When** gọi `POST /api/v1/platform/tenants/{id}/extend-trial`
   **Then** API trả về `400 VALIDATION_FAILED`.
 - **Given** `Admin` trung tâm gọi `GET /api/v1/platform/tenants/export.csv` hoặc `GET /api/v1/platform/audit-logs/export.csv`

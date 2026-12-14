@@ -242,7 +242,7 @@ export function ExtendTrialDialog({
               ))}
             </div>
             <Input
-              label={isEn ? 'Additional trial days (1–90)' : 'Số ngày gia hạn thêm (1–90)'}
+              label={isEn ? 'Additional trial days (1-90)' : 'Số ngày gia hạn thêm (1-90)'}
               type="number"
               min={1}
               max={90}
@@ -588,8 +588,8 @@ export function TenantPlanDialog({
             type="button"
             onClick={() => setMode('switch')}
             className={`rounded-card border p-3 text-left transition-colors ${mode === 'switch'
-                ? 'border-accent bg-accent-bg/60'
-                : 'border-border bg-bg hover:bg-surface'
+              ? 'border-accent bg-accent-bg/60'
+              : 'border-border bg-bg hover:bg-surface'
               }`}
           >
             <div className="text-ds-sm font-semibold text-fg">
@@ -605,8 +605,8 @@ export function TenantPlanDialog({
             type="button"
             onClick={() => setMode('direct')}
             className={`rounded-card border p-3 text-left transition-colors ${mode === 'direct'
-                ? 'border-accent bg-accent-bg/60'
-                : 'border-border bg-bg hover:bg-surface'
+              ? 'border-accent bg-accent-bg/60'
+              : 'border-border bg-bg hover:bg-surface'
               }`}
           >
             <div className="text-ds-sm font-semibold text-fg">
@@ -641,8 +641,8 @@ export function TenantPlanDialog({
                       setDurationDays(plan.code === 'free' ? String(plan.trialDays || 7) : '30');
                     }}
                     className={`rounded-card border p-3 text-left transition-colors space-y-1 ${isSelected
-                        ? 'border-accent bg-accent-bg/50 ring-1 ring-accent'
-                        : 'border-border bg-bg hover:bg-surface'
+                      ? 'border-accent bg-accent-bg/50 ring-1 ring-accent'
+                      : 'border-border bg-bg hover:bg-surface'
                       }`}
                   >
                     <div className="flex items-center justify-between gap-1">

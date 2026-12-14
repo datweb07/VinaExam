@@ -13,7 +13,7 @@
   - Tài khoản PostgreSQL riêng cho ứng dụng với quyền tối thiểu (`SELECT, INSERT, UPDATE, DELETE`, không cấp quyền `SUPERUSER`/DDL ở runtime).
 - [ ] **Tắt auto-migration & dev seed khi app khởi động:** `Database__ApplyMigrationsOnStartup=false`, `Database__SeedDevData=false`, `Database__EnableSensitiveDataLogging=false`.
 - [ ] **Chạy EF Core Migration Bundle như một bước deploy riêng** qua kết nối **Direct / Session (cổng 5432)** (xem Mục 3 & 4). Khi khởi động với `ApplyMigrationsOnStartup=false`, `DatabaseInitializer` sẽ tự ghi cảnh báo `Warning` liệt kê các migration đang chờ nếu DB chưa được cập nhật.
-- [ ] **Tham khảo sổ tay vận hành:** xem thêm [`docs/RUNBOOK-OPERATIONS.md`](RUNBOOK-OPERATIONS.md) cho quy trình Backup/Restore drill, Capacity Plan (50–100 users) và Checklist Ngày thi.
+- [ ] **Tham khảo sổ tay vận hành:** xem thêm [`docs/RUNBOOK-OPERATIONS.md`](RUNBOOK-OPERATIONS.md) cho quy trình Backup/Restore drill, Capacity Plan (50-100 users) và Checklist Ngày thi.
 - [ ] **Bật HTTPS / TLS** ở Reverse Proxy (Render / Cloudflare / Nginx) và đặt `SSL Mode=Require` trong `ConnectionStrings__Database`.
 - [ ] **Cấu hình `ForwardedHeaders__*` đúng với hạ tầng proxy:** đặt `ForwardedHeaders__KnownProxies` / `KnownNetworks` cho Nginx/VPS, hoặc `ForwardedHeaders__TrustAllProxies=true` + `ForwardLimit=1` trên Render (xem [`docs/RATE-LIMITING.md`](RATE-LIMITING.md)).
 - [ ] **Tắt Swagger ở Production** (`Swagger__Enabled=false`) và giới hạn `Cors__AllowedOrigins__0` đúng domain frontend Vercel/custom domain.
@@ -81,7 +81,7 @@ VinaExam chạy hoàn toàn trên **PostgreSQL 16 (Npgsql 8.0.11)**. Khi triển
 
 | Mục đích | Cổng Supabase | Chế độ Supavisor | Lưu ý cấu hình Npgsql |
 | --- | :---: | --- | --- |
-| **Runtime API (`ConnectionStrings__Database`)** | **`6543`** | **Transaction Pooling** | Bắt buộc bật `Database__UseTransactionPooler=true` (code tự áp `No Reset On Close=true;Max Auto Prepare=0`) kết hợp `Database__MaxPoolSize=25` và `Database__ConnectionIdleLifetimeSeconds=60` (hoặc ghi trực tiếp trong connection string; giữ pool ở mức 15–25 cho 1 instance Render để 5 background worker + HTTP request không làm cạn kết nối như mặc định 100 của Npgsql). |
+| **Runtime API (`ConnectionStrings__Database`)** | **`6543`** | **Transaction Pooling** | Bắt buộc bật `Database__UseTransactionPooler=true` (code tự áp `No Reset On Close=true;Max Auto Prepare=0`) kết hợp `Database__MaxPoolSize=25` và `Database__ConnectionIdleLifetimeSeconds=60` (hoặc ghi trực tiếp trong connection string; giữ pool ở mức 15-25 cho 1 instance Render để 5 background worker + HTTP request không làm cạn kết nối như mặc định 100 của Npgsql). |
 | **Migration (`efbundle` / `dotnet ef`)** | **`5432`** | **Direct hoặc Session Pooling** | EF Core migration sử dụng `pg_advisory_lock` ở mức **session**, sẽ lỗi nếu chạy qua cổng Transaction Pooler `6543`. Luôn dùng cổng `5432` khi chạy `efbundle` hoặc `pg_dump`. |
 
 **Mẫu connection string runtime cho Supabase Transaction Pooler (Render):**
@@ -91,7 +91,7 @@ Host=aws-0-ap-southeast-1.pooler.supabase.com;Port=6543;Database=postgres;Userna
 
 ---
 
-## 5. Kiến trúc Hosting Miễn phí / Chi phí thấp (50–100 người dùng)
+## 5. Kiến trúc Hosting Miễn phí / Chi phí thấp (50-100 người dùng)
 
 | Thành phần | Nền tảng đề xuất | Chi phí | Ghi chú triển khai |
 | --- | --- | --- | --- |
@@ -100,7 +100,7 @@ Host=aws-0-ap-southeast-1.pooler.supabase.com;Port=6543;Database=postgres;Userna
 | **Frontend (React SPA)** | **Vercel** (`web/`) | Miễn phí | Đặt `VITE_API_BASE_URL=https://<api>.onrender.com/api/v1` và các biến `VITE_LEGAL_ENTITY_*`. Security headers + CSP + cache `/assets/*` đã cấu hình sẵn trong `web/vercel.json`. |
 | **Google login** | **Render + Vercel** | | Render: `Google__Enabled=true`, `Google__ClientId=<web client id>`; Vercel: `VITE_GOOGLE_CLIENT_ID=<same client id>`. Bật theo từng tenant trong Cài đặt. Xem [Google Login Setup](GOOGLE-LOGIN-SETUP.md). |
 | **Ảnh & Email** | **Cloudinary** + **Resend / Brevo** | Free tier | Bật qua env `Storage__Provider=Cloudinary`, `Email__Provider=Smtp`. |
-| **All-in-one VPS** | Docker Compose (`docker-compose.prod.yml`) | ~\$4–6/tháng | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env up -d` (đã chạy PostgreSQL 16 + API read-only hardened + Nginx có CSP/gzip). |
+| **All-in-one VPS** | Docker Compose (`docker-compose.prod.yml`) | ~\$4-6/tháng | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env up -d` (đã chạy PostgreSQL 16 + API read-only hardened + Nginx có CSP/gzip). |
 
 ---
 

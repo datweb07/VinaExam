@@ -1,6 +1,6 @@
 # Sổ tay Vận hành Thực chiến (Backup/Restore, Capacity Plan & Checklist Ngày thi)
 
-> **English Summary:** Operational runbook for running VinaExam in production for 50–100 active users on Render (512 MB RAM) + Supabase PostgreSQL 16 + Vercel. Covers Backup & Restore drills, Data Protection key ring preservation, Capacity Planning & scaling triggers, and a step-by-step Exam Day Operations Checklist.
+> **English Summary:** Operational runbook for running VinaExam in production for 50-100 active users on Render (512 MB RAM) + Supabase PostgreSQL 16 + Vercel. Covers Backup & Restore drills, Data Protection key ring preservation, Capacity Planning & scaling triggers, and a step-by-step Exam Day Operations Checklist.
 
 ---
 
@@ -36,13 +36,13 @@ pg_dump "postgresql://postgres:<PASSWORD>@db.<PROJECT_REF>.supabase.co:5432/post
 
 ---
 
-## 2. Capacity Plan (Quy mô 50–100 người dùng thực tế)
+## 2. Capacity Plan (Quy mô 50-100 người dùng thực tế)
 
 ### 2.1. Cấu hình khuyến nghị (Render Starter/Free 512 MB + Supabase)
 - **API Container (1 instance, 512 MB RAM):**
   - `Database__MaxPoolSize=25` (tránh cạn connection limit của Supabase Free/Starter).
   - `Database__UseTransactionPooler=true` nếu dùng cổng `6543` của Supabase (`NoResetOnClose=true`, `MaxAutoPrepare=0`).
-  - `Cache__SizeLimit=10000` (giới hạn `IMemoryCache` an toàn trong ~30–50 MB RAM).
+  - `Cache__SizeLimit=10000` (giới hạn `IMemoryCache` an toàn trong ~30-50 MB RAM).
   - `RateLimiting__Enabled=true` (11 policies bảo vệ auth, autosave, heavy-export, live-monitor).
 - **Thông lượng đã đo thực tế bằng k6 (Giai đoạn 20 - `docs/PERFORMANCE.md`):**
   - **200 VU nộp bài đồng thời:** p95 latency giảm từ Baseline xuống mức an toàn với 0% lỗi 5xx.

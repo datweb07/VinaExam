@@ -480,7 +480,7 @@
     "recurring": {
       "subtitle": "Automated monthly recurring tuition billing (idempotent) with automatic reminder notifications & emails.",
       "createSchedule": "Create recurring schedule",
-      "billingDay": "Billing day (1–28)",
+      "billingDay": "Billing day (1-28)",
       "dueDays": "Due after (days)",
       "nextRun": "Next run date",
       "autoReminder": "Auto-send payment reminder notification & email",

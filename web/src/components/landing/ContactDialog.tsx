@@ -116,8 +116,8 @@ export default function ContactDialog({
 
     if (trimmedName.length < 2 || trimmedName.length > 80) {
       next.name = isEn
-        ? 'Please enter your name (2–80 characters).'
-        : 'Vui lòng nhập họ và tên (2–80 ký tự).';
+        ? 'Please enter your name (2-80 characters).'
+        : 'Vui lòng nhập họ và tên (2-80 ký tự).';
     }
 
     if (!trimmedEmail && !trimmedPhone) {

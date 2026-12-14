@@ -61,5 +61,5 @@ Mọi phản hồi lỗi 4xx/5xx đều tuân theo chuẩn RFC 7807 kèm 2 trư�
 ---
 
 ## 3. Quy ước Mở Rộng
-- Khi thêm lỗi nghiệp vụ chuyên biệt ở GĐ 21–26, khai báo hằng số mới trong [`src/VinaExam.Domain/Common/ErrorCodes.cs`](../src/VinaExam.Domain/Common/ErrorCodes.cs), truyền vào `DomainException(message, ErrorCodes.X)` / `ForbiddenException(message, ErrorCodes.X)` / `ConflictException(message, ErrorCodes.X)`, và bổ sung 1 dòng vào bảng trên.
+- Khi thêm lỗi nghiệp vụ chuyên biệt ở GĐ 21-26, khai báo hằng số mới trong [`src/VinaExam.Domain/Common/ErrorCodes.cs`](../src/VinaExam.Domain/Common/ErrorCodes.cs), truyền vào `DomainException(message, ErrorCodes.X)` / `ForbiddenException(message, ErrorCodes.X)` / `ConflictException(message, ErrorCodes.X)`, và bổ sung 1 dòng vào bảng trên.
 - Tuyệt đối không thay đổi chuỗi mã lỗi đã công bố (chỉ thêm mới để giữ tương thích ngược).

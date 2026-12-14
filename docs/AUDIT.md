@@ -1,9 +1,9 @@
 > [!NOTE]
-> **[Archived / Historical Snapshot]** Đây là báo cáo khảo sát sau Giai đoạn 8 (thời điểm hệ thống còn chạy SQL Server, 13 controller, 9 trang). Để xem hiện trạng chính xác sau GĐ 18–19 (PostgreSQL 16, Multi-Tenant, 25 controller, 32 trang), vui lòng đọc [`docs/AUDIT-V2.md`](AUDIT-V2.md).
+> **[Archived / Historical Snapshot]** Đây là báo cáo khảo sát sau Giai đoạn 8 (thời điểm hệ thống còn chạy SQL Server, 13 controller, 9 trang). Để xem hiện trạng chính xác sau GĐ 18-19 (PostgreSQL 16, Multi-Tenant, 25 controller, 32 trang), vui lòng đọc [`docs/AUDIT-V2.md`](AUDIT-V2.md).
 
 # Báo cáo Khảo sát Hiện trạng Hệ thống (Audit Report)
 
-> **English Summary:** Full baseline audit of the **VinaExam / EduFlow** codebase (ASP.NET Core 8 Clean Architecture + SQL Server + React/Vite/TS/Tailwind) after Phases 1–8. Covers existing frontend screens, backend API endpoints, domain entities, production-blocking mock UI to remove, i18n (`/vi/...`, `/en/...`) readiness, UI/UX gaps, half-implemented features (backend-only vs UI), and the proposed Phase 9–16 execution order.
+> **English Summary:** Full baseline audit of the **VinaExam / EduFlow** codebase (ASP.NET Core 8 Clean Architecture + SQL Server + React/Vite/TS/Tailwind) after Phases 1-8. Covers existing frontend screens, backend API endpoints, domain entities, production-blocking mock UI to remove, i18n (`/vi/...`, `/en/...`) readiness, UI/UX gaps, half-implemented features (backend-only vs UI), and the proposed Phase 9-16 execution order.
 
 ---
 
@@ -58,15 +58,15 @@
 ## 2. Danh sách vấn đề phát hiện
 
 ### 2.1. Thành phần Mock UI / Demo cần LOẠI BỎ khỏi Production
-1. **`LoginPage.tsx` (dòng 7–12, 30–31, 90–108):**
+1. **`LoginPage.tsx` (dòng 7-12, 30-31, 90-108):**
    - Khối `DEMO_ACCOUNTS` ("Điền nhanh tài khoản demo" với 4 nút `Học sinh`, `Giáo viên`, `Admin`, `Phụ huynh`).
    - State khởi tạo hardcode sẵn `student@vinaexam.vn` / `Student@123`.
    - **Yêu cầu:** Xóa hoàn toàn khối nút demo và để trống ô email/mật khẩu trên production.
-2. **`AdminInvoicesPage.tsx` (dòng 29–54, 102–111):**
+2. **`AdminInvoicesPage.tsx` (dòng 29-54, 102-111):**
    - Nút `"Mô phỏng SePay (+1tr)"` gọi thẳng `POST /webhooks/sepay` kèm **API key bí mật hardcode trong bundle client** (`Apikey VinaExam-Local-Dev-SePay-Key`) - lỗ hổng bảo mật nghiêm trọng trên production.
    - Thông báo thành công nhắc `Mailpit http://localhost:8025` và mô tả trang có chữ `"mô phỏng webhook SePay"`.
    - **Yêu cầu:** Xóa hoàn toàn `mockSePayMutation` và nút mô phỏng; thay bằng các thao tác nghiệp vụ thật (`Tạo hóa đơn`, `Áp dụng giảm giá`, `Ghi nhận thanh toán thủ công`, `Hoàn tiền`) đã có sẵn API backend.
-3. **`AdminClassesPage.tsx` (dòng 10–11, 65):**
+3. **`AdminClassesPage.tsx` (dòng 10-11, 65):**
    - Dòng mô tả mang tính hướng dẫn demo kỹ thuật (`"Thử xếp một buổi học trùng giờ... (HTTP 409)"`) và ngày mặc định hardcode `2026-12-10T19:00`.
    - **Yêu cầu:** Thay bằng giao diện quản lý lịch học production thực tế (mặc định ngày hiện tại, mô tả hướng người dùng cuối).
 
@@ -110,7 +110,7 @@
 | **Exams** | `GET /exams/{id}`, `GET /exams/{id}/preview`, `leaderboard` trong `statistics` | Chưa có chi tiết/xem trước đề, chưa cấu hình ma trận đầy đủ, chưa hiện leaderboard |
 | **Courses & Classrooms** | `GET/POST /courses`, `POST /classrooms` | Chưa có UI quản lý khóa học & phòng học |
 | **Classes & Schedule** | `POST /classes`, `POST /classes/{id}/sessions/recurring`, `POST /classes/{id}/enrollments`, `PUT /sessions/{id}/attendance`, `POST /classes/{id}/grades` | Chưa có UI tạo lớp, xếp lịch định kỳ, ghi danh, điểm danh buổi học, nhập điểm quá trình |
-| **Parent Portal** | `POST /parents/links`, `progressGrades` trong `GET /parents/me/children`, `GET /invoices` (đã hỗ trợ Parent) | Chưa có UI liên kết phụ huynh–học sinh; trang phụ huynh chưa hiển thị `progressGrades` và hóa đơn học phí của con |
+| **Parent Portal** | `POST /parents/links`, `progressGrades` trong `GET /parents/me/children`, `GET /invoices` (đã hỗ trợ Parent) | Chưa có UI liên kết phụ huynh-học sinh; trang phụ huynh chưa hiển thị `progressGrades` và hóa đơn học phí của con |
 | **Invoices & Billing** | `POST /invoices`, `POST /invoices/{id}/discount`, `POST /invoices/{id}/payments`, `POST /invoices/{id}/refunds`, `GET /invoices` cho Student/Parent | Admin chưa có UI tạo hóa đơn / giảm giá / thu tiền mặt / hoàn tiền; Student & Parent chưa có trang xem hóa đơn của mình |
 | **Dashboards** | Dữ liệu từ các endpoint hiện có | Chưa có trang Dashboard tổng quan riêng cho từng role (`Admin`, `Teacher`, `Student`, `Parent`) |
 

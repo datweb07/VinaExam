@@ -482,7 +482,7 @@ export function PlatformTenantsSection() {
                             onSelect: () => setLimitsTarget(tenant),
                           },
                           {
-                            label: isEn ? 'Extend Trial (1–90d)' : 'Gia hạn dùng thử (1–90 ngày)',
+                            label: isEn ? 'Extend Trial (1-90d)' : 'Gia hạn dùng thử (1-90 ngày)',
                             icon: <Clock className="h-4 w-4" />,
                             onSelect: () => setExtendTarget(tenant),
                           },
@@ -493,31 +493,31 @@ export function PlatformTenantsSection() {
                           },
                           ...(tenant.status === 'Active'
                             ? [
-                                {
-                                  label: isEn ? 'Suspend Organization' : 'Tạm khóa trung tâm',
-                                  icon: <PauseCircle className="h-4 w-4" />,
-                                  destructive: true,
-                                  separatorBefore: true,
-                                  onSelect: () => setSuspendTarget(tenant),
-                                },
-                              ]
+                              {
+                                label: isEn ? 'Suspend Organization' : 'Tạm khóa trung tâm',
+                                icon: <PauseCircle className="h-4 w-4" />,
+                                destructive: true,
+                                separatorBefore: true,
+                                onSelect: () => setSuspendTarget(tenant),
+                              },
+                            ]
                             : tenant.status === 'Locked'
                               ? [
-                                  {
-                                    label: isEn ? 'Unlock Organization' : 'Mở khóa trung tâm',
-                                    icon: <LockOpen className="h-4 w-4" />,
-                                    separatorBefore: true,
-                                    onSelect: () => unlockMutation.mutate(tenant.id),
-                                  },
-                                ]
+                                {
+                                  label: isEn ? 'Unlock Organization' : 'Mở khóa trung tâm',
+                                  icon: <LockOpen className="h-4 w-4" />,
+                                  separatorBefore: true,
+                                  onSelect: () => unlockMutation.mutate(tenant.id),
+                                },
+                              ]
                               : [
-                                  {
-                                    label: isEn ? 'Reactivate Organization' : 'Kích hoạt lại trung tâm',
-                                    icon: <PlayCircle className="h-4 w-4" />,
-                                    separatorBefore: true,
-                                    onSelect: () => activateMutation.mutate(tenant.id),
-                                  },
-                                ]),
+                                {
+                                  label: isEn ? 'Reactivate Organization' : 'Kích hoạt lại trung tâm',
+                                  icon: <PlayCircle className="h-4 w-4" />,
+                                  separatorBefore: true,
+                                  onSelect: () => activateMutation.mutate(tenant.id),
+                                },
+                              ]),
                         ]}
                       />
                     </td>

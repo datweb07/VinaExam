@@ -184,11 +184,11 @@ export function ScheduleCalendar({
                       onKeyDown={
                         onSessionClick
                           ? (e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                onSessionClick(s);
-                              }
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onSessionClick(s);
                             }
+                          }
                           : undefined
                       }
                       className={cn(
@@ -199,7 +199,7 @@ export function ScheduleCalendar({
                       <div className="font-semibold text-fg truncate">{s.className}</div>
                       <div className="text-[11px] text-fg-secondary tabular-nums">
                         {new Date(s.startsAt).toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' })}
-                        {' – '}
+                        {' - '}
                         {new Date(s.endsAt).toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' })}
                       </div>
                       <div className="text-[11px] text-fg-secondary truncate">{s.classroomName}</div>
@@ -264,11 +264,11 @@ export function ScheduleCalendar({
                         onKeyDown={
                           onSessionClick
                             ? (e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  onSessionClick(s);
-                                }
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                onSessionClick(s);
                               }
+                            }
                             : undefined
                         }
                         className={cn(
@@ -315,11 +315,11 @@ export function ScheduleCalendar({
                     onKeyDown={
                       onSessionClick
                         ? (e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              onSessionClick(s);
-                            }
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onSessionClick(s);
                           }
+                        }
                         : undefined
                     }
                     className={cn(
@@ -343,7 +343,7 @@ export function ScheduleCalendar({
                       <Clock className="h-3.5 w-3.5 ml-1" aria-hidden="true" />
                       <span>
                         {new Date(s.startsAt).toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' })}
-                        {' – '}
+                        {' - '}
                         {new Date(s.endsAt).toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>

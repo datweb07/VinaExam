@@ -39,19 +39,19 @@ UseForwardedHeaders()          <-- 1. Giải mã X-Forwarded-For / X-Forwarded-P
 
 Toàn bộ cấu hình nằm trong section `RateLimiting` ([RateLimitSettings.cs](../src/VinaExam.Api/Common/RateLimitSettings.cs)), validate khi khởi động và có thể tắt toàn bộ khi chạy benchmark k6 bằng **`RateLimiting__Enabled=false`**.
 
-| # | Policy | Thuật toán | Partition Key | Mặc định Production | Mặc định Development | Lý do chọn thuật toán & ngưỡng (quy mô 50–100 người dùng thật) |
+| # | Policy | Thuật toán | Partition Key | Mặc định Production | Mặc định Development | Lý do chọn thuật toán & ngưỡng (quy mô 50-100 người dùng thật) |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `auth` | **Fixed Window** | `ip` | 15 req / 60s | 60 req / 60s | Chặn brute-force đăng nhập / refresh / reset mật khẩu; 15 req/phút đủ cho vài người gõ sai hoặc cùng mạng NAT trường học mà không chặn nhầm. |
 | 2 | `registration` | **Fixed Window** | `tenantSlug:ip` | 10 req / 60s | 50 req / 60s | Cô lập spam tự đăng ký / tạo trung tâm / chấp nhận lời mời theo từng trung tâm + IP. |
 | 3 | `public-form` | **Sliding Window** (4 đoạn) | `ip:tenantSlug` | 20 req / 60s | 100 req / 60s | Làm mượt burst ở ranh giới cửa sổ cho xác thực email, gửi lại email, tra thương hiệu/gói công khai và form tư vấn `/t/{slug}/consult`. |
-| 4 | `api-default` | **Token Bucket** | `userId` (fallback `ip`) | Bucket 120, nạp 60 / 30s | Bucket 300, nạp 150 / 30s | Mặc định cho mọi API nghiệp vụ: cho phép burst ngắn khi tải trang (5–10 query song song) nhưng ghìm mức bền vững ở 120 req/phút/người. |
+| 4 | `api-default` | **Token Bucket** | `userId` (fallback `ip`) | Bucket 120, nạp 60 / 30s | Bucket 300, nạp 150 / 30s | Mặc định cho mọi API nghiệp vụ: cho phép burst ngắn khi tải trang (5-10 query song song) nhưng ghìm mức bền vững ở 120 req/phút/người. |
 | 5 | `exam-autosave` | **Token Bucket** (rộng) | `attemptId:userId` | Bucket 30, nạp 10 / 30s | Bucket 60, nạp 20 / 30s | Phòng thi autosave mỗi 15s (2 req/30s) + lưu tay + log chống gian lận + đồng bộ sau khi có mạng lại → 30 token burst + 20 req/phút đảm bảo **không bao giờ chặn nhầm thí sinh thật**. |
 | 6 | `exam-start-submit` | **Fixed Window** | `userId` (fallback `ip`) | 10 req / 60s | 30 req / 60s | Chống spam nút Bắt đầu / Nộp bài nhưng vẫn đủ rộng cho double-click idempotent hoặc mạng chập chờn retry. |
 | 7 | `heavy-export` | **Concurrency Limiter** | `tenantId` (fallback `ip`) | 3 đồng thời / tenant (`QueueLimit=0`) | 5 đồng thời / tenant | Bảo vệ CPU, RAM (512MB) và connection pool Supabase khi xuất CSV/iCal, tính báo cáo tài chính, hoặc import hàng loạt Excel/CSV. |
 | 8 | `ai` | **Sliding Window** (4 đoạn) | `tenantId` (fallback `userId`) | 20 req / 60s / tenant | 40 req / 60s / tenant | Bổ sung lớp bảo vệ chống burst chi phí LLM & lỗi 429 từ nhà cung cấp ngoài, song song với hạn mức tháng của gói Max. |
 | 9 | `upload` | **Fixed Window** | `userId` (fallback `ip`) | 15 req / 60s | 40 req / 60s | Ngăn spam upload ảnh câu hỏi/avatar tiêu tốn băng thông & dung lượng Cloudinary. |
 | 10 | `webhook` | **Fixed Window** (rộng) | `source(slug/platform):ip` | 120 req / 60s | 240 req / 60s | Đủ rộng để đợt đóng học phí cao điểm từ SePay không bao giờ bị từ chối nhầm (2 giao dịch/giây liên tục cho mỗi trung tâm), vẫn chặn được flood. |
-| 11 | `live-monitor` | **Token Bucket** | `userId` (fallback `ip`) | Bucket 20, nạp 12 / 60s | Bucket 60, nạp 30 / 60s | Khớp chu kỳ polling 5–10 giây (6–12 req/phút) + làm mới thủ công cho màn hình Giám sát thi trực tiếp (GĐ 22). |
+| 11 | `live-monitor` | **Token Bucket** | `userId` (fallback `ip`) | Bucket 20, nạp 12 / 60s | Bucket 60, nạp 30 / 60s | Khớp chu kỳ polling 5-10 giây (6-12 req/phút) + làm mới thủ công cho màn hình Giám sát thi trực tiếp (GĐ 22). |
 | 12 | `public-chat` | **Sliding Window** (4 đoạn) + trần ngày theo IP | `ip` | 8 req / 60s & 60 req / ngày / IP | 8 req / 60s & 60 req / ngày / IP | Bảo vệ endpoint chatbot công khai `POST /api/v1/public/assistant/chat` khỏi spam & lạm dụng khóa AI; kết hợp trần toàn cục `PublicChat__DailyRequestLimit`. |
 
 ---
@@ -87,7 +87,7 @@ Mọi endpoint mới thêm trong tương lai **bắt buộc** có `[EnableRateLi
 | `TenantSignupController` (`/api/v1/signup`) | 3 | *(per-action)* | `POST /` → **`registration`**; `POST verify-email`, `POST resend-verification` → **`public-form`** |
 | `UsersController` (`/api/v1/users`) | 6 | `api-default` | `POST import` → **`heavy-export`** (5 endpoint còn lại giữ `api-default`) |
 | `WebhooksController` (`/api/v1/webhooks`) | 3 | **`webhook`** | `POST sepay`, `POST sepay/platform`, `POST sepay/{tenantSlug}` → **`webhook`** |
-| **Tổng cộng (GĐ 19 baseline)** | **156** | | **Đến GĐ 25: 227 / 227 endpoint trên 29 controller** *(bổ sung `PassagesController`, `VerifyController`, `PayrollController`, `PrivacyController`, và các endpoint GĐ 21–25: `live-monitor`, `heavy-export` cho PDF/ZIP/GDPR, `auth` cho 2FA & anonymize - 100% kiểm tra tự động bởi `RateLimitingArchitectureTests`)* |
+| **Tổng cộng (GĐ 19 baseline)** | **156** | | **Đến GĐ 25: 227 / 227 endpoint trên 29 controller** *(bổ sung `PassagesController`, `VerifyController`, `PayrollController`, `PrivacyController`, và các endpoint GĐ 21-25: `live-monitor`, `heavy-export` cho PDF/ZIP/GDPR, `auth` cho 2FA & anonymize - 100% kiểm tra tự động bởi `RateLimitingArchitectureTests`)* |
 
 > **Phân bổ tổng theo policy hiện tại:** `api-default`: **125**, `heavy-export`: **6**, `auth`: **5**, `public-form`: **5**, `registration`: **3**, `ai`: **3**, `webhook`: **3**, `exam-start-submit`: **2**, `exam-autosave`: **2**, `upload`: **2**, `live-monitor`: **đã đăng ký & test, sẵn sàng gắn vào GĐ 22** *(tổng = **156** action trên 25 controllers)*.
 

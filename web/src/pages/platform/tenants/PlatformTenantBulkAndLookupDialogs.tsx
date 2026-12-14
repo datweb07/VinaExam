@@ -70,7 +70,7 @@ export function BulkExtendTrialDialog({
         className="space-y-4"
       >
         <Input
-          label={isEn ? 'Additional days (1–90)' : 'Số ngày gia hạn thêm (1–90)'}
+          label={isEn ? 'Additional days (1-90)' : 'Số ngày gia hạn thêm (1-90)'}
           type="number"
           min={1}
           max={90}

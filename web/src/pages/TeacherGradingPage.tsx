@@ -350,7 +350,7 @@ export function TeacherGradingPage() {
               {gradingItem.studentTextAnswer || '-'}
             </div>
             <Input
-              label={`${t('grading.enterScore')} (0 – ${gradingItem.maxPoints})`}
+              label={`${t('grading.enterScore')} (0 - ${gradingItem.maxPoints})`}
               type="number"
               min={0}
               max={gradingItem.maxPoints}

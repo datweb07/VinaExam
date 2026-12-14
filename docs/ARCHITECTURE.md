@@ -206,7 +206,7 @@ sequenceDiagram
 
 ---
 
-## 6. Mở rộng Nghiệp vụ (GĐ 9–16)
+## 6. Mở rộng Nghiệp vụ (GĐ 9-16)
 
 - **Frontend Production (`web/`):** Design System CSS variables (Light/Dark) + Radix UI primitives + `react-i18next` (`/:lang/...` và `/t/:tenantSlug/:lang/...`) + `React.lazy` code-splitting + `ErrorBoundary` + hiển thị `X-Request-Id` và xử lý 429/409/412 thân thiện + Focus Mode cho phòng thi.
 - **Strategy Grading & Psychometrics:** 7 loại câu hỏi (`IQuestionGradingStrategy`), chấm tay tự luận + phúc khảo có `AuditLog`, điểm nghi ngờ có trọng số (`SuspicionScore`), và `ItemAnalysisCalculator` (độ khó $p$, độ phân biệt $D$ theo nhóm 27%).
@@ -215,7 +215,7 @@ sequenceDiagram
 
 ---
 
-## 7. Kiến trúc Multi-Tenant & Luồng Xác định Tenant (GĐ 17a–17d)
+## 7. Kiến trúc Multi-Tenant & Luồng Xác định Tenant (GĐ 17a-17d)
 
 ```mermaid
 flowchart TD
@@ -264,7 +264,7 @@ stateDiagram-v2
 
 ---
 
-## 9. SaaS Thương mại hóa, Platform Billing, AI Wrapper & Nền tảng Vận hành (GĐ 18–19)
+## 9. SaaS Thương mại hóa, Platform Billing, AI Wrapper & Nền tảng Vận hành (GĐ 18-19)
 
 - **Entitlements & Narrow-Zone Locking:** `IEntitlementService` giải mã hạn mức và cờ tính năng từ bảng `Plans` + `Tenants`. `TenantLockEnforcementMiddleware` chặn tenant `Suspended` (`TENANT_SUSPENDED`) và giới hạn tenant `Locked` chỉ cho phép Admin trung tâm truy cập narrow zone (`/api/v1/auth/`, `/api/v1/tenants/entitlements`, `/api/v1/tenants/public/`, `/api/v1/tenants/settings`, `/api/v1/plans`, `/api/v1/platform-billing`, cùng `GET` export `/report/csv`, `/gradebook/csv`, `/ical`).
 - **Platform SaaS Billing (`PlatformSubscriptionInvoices`):** Tách biệt khỏi học phí (`VEX...`), dùng mã `SUB...`, sinh VietQR từ `PlatformBillingOptions`, đối soát idempotent tại `POST /api/v1/webhooks/sepay/platform`, tự động mở khóa và gia hạn gói.

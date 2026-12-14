@@ -327,7 +327,7 @@ public sealed class GradebookWeightConfig : Entity, ITenantEntity, IAuditableEnt
     }
 }
 
-/// <summary>Pure domain service computing normalized 0–10 weighted final scores for the Gradebook.</summary>
+/// <summary>Pure domain service computing normalized 0-10 weighted final scores for the Gradebook.</summary>
 public static class GradebookCalculator
 {
     public static decimal ComputeFinalScore(

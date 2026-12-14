@@ -1,6 +1,6 @@
-# Bộ Câu hỏi Phỏng vấn Kiến trúc & Kinh nghiệm Thực chiến (VinaExam - GĐ 19–26)
+# Bộ Câu hỏi Phỏng vấn Kiến trúc & Kinh nghiệm Thực chiến (VinaExam - GĐ 19-26)
 
-> **English Summary:** Battle-tested backend & system design interview Q&A distilled from real architectural trade-offs, benchmarks, and production bugs solved across VinaExam Phases 19–26.
+> **English Summary:** Battle-tested backend & system design interview Q&A distilled from real architectural trade-offs, benchmarks, and production bugs solved across VinaExam Phases 19-26.
 
 ---
 
@@ -28,7 +28,7 @@
 ## 2. Hiệu năng, Caching & Cơ sở dữ liệu (GĐ 20)
 
 **Q3: Tại sao chọn `IMemoryCache` nội bộ thay vì dựng Redis ngay từ đầu?**
-- Với quy mô thực tế 50–100 users chạy trên 1 container 512 MB RAM (Render), Redis thêm độ trễ mạng, chi phí vận hành và điểm lỗi mới. VinaExam dùng `ICacheService` (interface trừu tượng hóa) cài đặt bằng `MemoryCacheService` có giới hạn `SizeLimit`, prefix invalidation theo tenant (`t:{tenantId}:`), **striped single-flight lock chống cache stampede**, và tự động xóa cache trong `CacheInvalidationSaveChangesInterceptor`. Khi cần scale ngang nhiều node, chỉ cần thay implementation sang Redis mà không đổi handler.
+- Với quy mô thực tế 50-100 users chạy trên 1 container 512 MB RAM (Render), Redis thêm độ trễ mạng, chi phí vận hành và điểm lỗi mới. VinaExam dùng `ICacheService` (interface trừu tượng hóa) cài đặt bằng `MemoryCacheService` có giới hạn `SizeLimit`, prefix invalidation theo tenant (`t:{tenantId}:`), **striped single-flight lock chống cache stampede**, và tự động xóa cache trong `CacheInvalidationSaveChangesInterceptor`. Khi cần scale ngang nhiều node, chỉ cần thay implementation sang Redis mà không đổi handler.
 
 **Q4: Bạn đã gặp và xử lý những nút cổ chai SQL nào khi đo benchmark k6?**
 1. **Cartesian explosion** trên 5 truy vấn `Include` nhiều collection → tách bằng `AsSplitQuery()` hoặc projection DTO.
@@ -38,7 +38,7 @@
 
 ---
 
-## 3. Độ tin cậy Ngày thi & Xử lý Đồng thời (GĐ 21–22 & B4)
+## 3. Độ tin cậy Ngày thi & Xử lý Đồng thời (GĐ 21-22 & B4)
 
 **Q5: Làm sao đảm bảo bài thi không bị mất dữ liệu khi thí sinh rớt mạng hoặc bấm nộp bài 2 lần?**
 - **Phía Client (React):** Hàng đợi `offlineAnswerQueue` lưu câu trả lời vào **IndexedDB**, tự đồng bộ lại khi có mạng (`useExamAutosave`), tách khỏi timer đếm ngược để tránh race condition.

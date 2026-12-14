@@ -95,7 +95,7 @@ export function ClassCard({ cls, onEdit, onCancel, onCreateMakeup, onManageClass
           </span>
           <span>
             {t('lms.startDate')}: {cls.startDate}
-            {cls.endDate ? ` – ${cls.endDate}` : ''}
+            {cls.endDate ? ` - ${cls.endDate}` : ''}
           </span>
         </div>
       </div>

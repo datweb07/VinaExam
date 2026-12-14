@@ -5,7 +5,7 @@ VinaExam tách bạch hoàn toàn **2 luồng thanh toán chuyển khoản VietQ
 | Luồng | Mục đích | Mã tham chiếu (Transfer Content) | Webhook Endpoint | Khóa xác thực (`Authorization: Apikey <key>`) |
 | --- | --- | --- | --- | --- |
 | **1. Nền tảng (Platform SaaS)** | Trung tâm thanh toán nâng cấp / gia hạn gói **Pro / Max** cho nền tảng VinaExam | `SUB` + 12 ký tự (VD: `SUB2026A1B2C3D4`) | `POST /api/v1/webhooks/sepay/platform` | `PlatformBilling__SePayApiKey` (fallback về `Billing__SePayApiKey`) |
-| **2. Học phí từng Trung tâm (Multi-Tenant)** | Học viên / phụ huynh đóng học phí trực tiếp vào tài khoản ngân hàng riêng của trung tâm | `VEX` + 6–16 ký tự (VD: `VEXSUN202601`) | `POST /api/v1/webhooks/sepay/{tenantSlug}` | Khóa SePay mã hóa riêng của từng trung tâm (cấu hình tại `/admin/settings`) |
+| **2. Học phí từng Trung tâm (Multi-Tenant)** | Học viên / phụ huynh đóng học phí trực tiếp vào tài khoản ngân hàng riêng của trung tâm | `VEX` + 6-16 ký tự (VD: `VEXSUN202601`) | `POST /api/v1/webhooks/sepay/{tenantSlug}` | Khóa SePay mã hóa riêng của từng trung tâm (cấu hình tại `/admin/settings`) |
 
 > Nhờ 2 tiền tố `SUB...` và `VEX...` không bao giờ giao nhau, ngay cả trong môi trường dev/staging dùng chung 1 tài khoản ngân hàng cũng không thể đối soát nhầm giữa hóa đơn gói SaaS và hóa đơn học phí.
 
