@@ -156,7 +156,7 @@ public sealed class PlatformAndOnboardingTests(ApiFactory factory)
         {
             ("admin@vinaexam.vn", "Admin@123"),
             ("teacher@vinaexam.vn", "Teacher@123"),
-            ("student1@vinaexam.vn", "Student@123"),
+            ("student@vinaexam.vn", "Student@123"),
             ("parent@vinaexam.vn", "Parent@123"),
         };
 
