@@ -546,27 +546,41 @@ internal sealed class CreatePlatformAnnouncementCommandHandler(
         var now = timeProvider.GetUtcNow();
         var recipientsNotified = 0;
 
-        if (request.SendEmail)
+        PlatformAnnouncement ann;
+        using (tenantContext.BeginBypassScope("SuperAdmin broadcasting platform announcement to Center Admin bell notifications and outbox email"))
         {
-            using (tenantContext.BeginBypassScope("SuperAdmin resolving target tenant admin emails for platform broadcast"))
-            {
-                var tenants = await dbContext.Tenants.AsNoTracking().ToListAsync(cancellationToken);
-                var plansById = await dbContext.Plans.AsNoTracking().ToDictionaryAsync(p => p.Id, cancellationToken);
+            var tenants = await dbContext.Tenants.AsNoTracking().ToListAsync(cancellationToken);
+            var plansById = await dbContext.Plans.AsNoTracking().ToDictionaryAsync(p => p.Id, cancellationToken);
 
-                var matchedTenantIds = tenants
-                    .Where(t => MatchesTarget(t, plansById, request.TargetScope, request.TargetValue))
-                    .Select(t => t.Id)
-                    .ToHashSet();
+            var matchedTenantIds = tenants
+                .Where(t => MatchesTarget(t, plansById, request.TargetScope, request.TargetValue))
+                .Select(t => t.Id)
+                .ToHashSet();
 
-                var adminEmails = await dbContext.Users
+            var adminUsers = matchedTenantIds.Count == 0
+                ? []
+                : await dbContext.Users
                     .AsNoTracking()
                     .Where(u => u.TenantId != null && matchedTenantIds.Contains(u.TenantId.Value) && u.Role == UserRole.Admin && u.IsActive)
-                    .Select(u => u.Email)
-                    .Distinct()
+                    .Select(u => new { TenantId = u.TenantId!.Value, u.Id, u.Email })
                     .ToListAsync(cancellationToken);
 
+            foreach (var admin in adminUsers)
+            {
+                dbContext.Notifications.Add(Notification.CreateForTenant(
+                    admin.TenantId,
+                    admin.Id,
+                    NotificationType.System,
+                    request.Title.Trim(),
+                    request.Body.Trim(),
+                    now,
+                    linkUrl: "/admin"));
+            }
+
+            if (request.SendEmail)
+            {
                 var safeBody = System.Net.WebUtility.HtmlEncode(request.Body.Trim()).Replace("\n", "<br/>", StringComparison.Ordinal);
-                foreach (var email in adminEmails)
+                foreach (var email in adminUsers.Select(a => a.Email).Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     var payload = new EmailOutboxPayload(
                         email,
@@ -577,40 +591,40 @@ internal sealed class CreatePlatformAnnouncementCommandHandler(
                         JsonSerializer.Serialize(payload),
                         now));
                 }
-
-                recipientsNotified = adminEmails.Count;
             }
+
+            recipientsNotified = adminUsers.Count;
+
+            ann = PlatformAnnouncement.Create(
+                request.Title,
+                request.Body,
+                request.Severity,
+                request.TargetScope,
+                request.TargetValue,
+                request.SendEmail,
+                request.IsDismissible,
+                request.StartsAt ?? now,
+                request.ExpiresAt,
+                recipientsNotified,
+                currentUser.Email ?? "superadmin",
+                now);
+
+            dbContext.PlatformAnnouncements.Add(ann);
+            dbContext.AuditLogs.Add(AuditLog.Create(
+                currentUser.UserId,
+                currentUser.Email,
+                "PlatformAnnouncementCreated",
+                nameof(PlatformAnnouncement),
+                ann.Id.ToString(),
+                oldValues: null,
+                newValues: JsonSerializer.Serialize(new { ann.Title, ann.Severity, ann.TargetScope, ann.TargetValue, ann.RecipientsNotifiedCount }),
+                currentUser.IpAddress,
+                currentUser.UserAgent,
+                currentUser.TraceId,
+                now));
+
+            await dbContext.SaveChangesAsync(cancellationToken);
         }
-
-        var ann = PlatformAnnouncement.Create(
-            request.Title,
-            request.Body,
-            request.Severity,
-            request.TargetScope,
-            request.TargetValue,
-            request.SendEmail,
-            request.IsDismissible,
-            request.StartsAt ?? now,
-            request.ExpiresAt,
-            recipientsNotified,
-            currentUser.Email ?? "superadmin",
-            now);
-
-        dbContext.PlatformAnnouncements.Add(ann);
-        dbContext.AuditLogs.Add(AuditLog.Create(
-            currentUser.UserId,
-            currentUser.Email,
-            "PlatformAnnouncementCreated",
-            nameof(PlatformAnnouncement),
-            ann.Id.ToString(),
-            oldValues: null,
-            newValues: JsonSerializer.Serialize(new { ann.Title, ann.Severity, ann.TargetScope, ann.TargetValue, ann.RecipientsNotifiedCount }),
-            currentUser.IpAddress,
-            currentUser.UserAgent,
-            currentUser.TraceId,
-            now));
-
-        await dbContext.SaveChangesAsync(cancellationToken);
 
         return new PlatformAnnouncementDto(
             ann.Id,

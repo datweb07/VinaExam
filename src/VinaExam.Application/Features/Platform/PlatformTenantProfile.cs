@@ -531,55 +531,76 @@ internal sealed class NotifyTenantAdminsCommandHandler(
             ?? throw NotFoundException.For<Tenant>(request.TenantId);
 
         var now = timeProvider.GetUtcNow();
-        List<string> recipients;
-        using (tenantContext.BeginBypassScope("SuperAdmin resolving active Center Admin emails to deliver platform notice"))
+        var safeSubject = request.Subject.Trim();
+        var plainMessage = request.Message.Trim();
+        var safeBody = System.Net.WebUtility.HtmlEncode(plainMessage).Replace("\n", "<br/>", StringComparison.Ordinal);
+
+        int recipientCount;
+        using (tenantContext.BeginBypassScope("SuperAdmin delivering in-app bell notification and email notice to Center Admins"))
         {
-            recipients = await dbContext.Users
+            var adminUsers = await dbContext.Users
                 .AsNoTracking()
                 .Where(u => u.TenantId == tenant.Id && u.Role == UserRole.Admin && u.IsActive)
-                .Select(u => u.Email)
-                .Distinct()
+                .Select(u => new { u.Id, u.Email })
                 .ToListAsync(cancellationToken);
-        }
 
-        if (recipients.Count == 0 && !string.IsNullOrWhiteSpace(tenant.ContactEmail))
-        {
-            recipients.Add(tenant.ContactEmail);
-        }
+            foreach (var admin in adminUsers)
+            {
+                dbContext.Notifications.Add(Notification.CreateForTenant(
+                    tenant.Id,
+                    admin.Id,
+                    NotificationType.System,
+                    safeSubject,
+                    plainMessage,
+                    now,
+                    linkUrl: "/admin"));
+            }
 
-        var safeSubject = request.Subject.Trim();
-        var safeBody = System.Net.WebUtility.HtmlEncode(request.Message.Trim()).Replace("\n", "<br/>", StringComparison.Ordinal);
+            var recipients = adminUsers.Select(a => a.Email).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (recipients.Count == 0 && !string.IsNullOrWhiteSpace(tenant.ContactEmail))
+            {
+                recipients.Add(tenant.ContactEmail);
+            }
 
-        foreach (var email in recipients)
-        {
-            var payload = new EmailOutboxPayload(
-                email,
-                $"[{tenant.Name}] {safeSubject}",
-                $"<p>Xin chào Quản trị viên trung tâm <strong>{System.Net.WebUtility.HtmlEncode(tenant.Name)}</strong>,</p>" +
-                $"<p>{safeBody}</p>" +
-                "<p><em>Thông báo này được gửi từ bộ phận Vận hành Nền tảng VinaExam.</em></p>");
+            foreach (var email in recipients)
+            {
+                var payload = new EmailOutboxPayload(
+                    email,
+                    $"[{tenant.Name}] {safeSubject}",
+                    $"<p>Xin chào Quản trị viên trung tâm <strong>{System.Net.WebUtility.HtmlEncode(tenant.Name)}</strong>,</p>" +
+                    $"<p>{safeBody}</p>" +
+                    "<p><em>Thông báo này được gửi từ bộ phận Vận hành Nền tảng VinaExam.</em></p>");
 
-            dbContext.OutboxMessages.Add(OutboxMessage.Create(
-                EmailOutboxPayload.OutboxType,
-                JsonSerializer.Serialize(payload),
+                dbContext.OutboxMessages.Add(OutboxMessage.Create(
+                    EmailOutboxPayload.OutboxType,
+                    JsonSerializer.Serialize(payload),
+                    now));
+            }
+
+            recipientCount = Math.Max(adminUsers.Count, recipients.Count);
+
+            dbContext.AuditLogs.Add(AuditLog.Create(
+                currentUser.UserId,
+                currentUser.Email,
+                "TenantAdminsNotified",
+                nameof(Tenant),
+                tenant.Id.ToString(),
+                oldValues: null,
+                newValues: JsonSerializer.Serialize(new
+                {
+                    Subject = safeSubject,
+                    InAppCount = adminUsers.Count,
+                    EmailCount = recipients.Count,
+                }),
+                currentUser.IpAddress,
+                currentUser.UserAgent,
+                currentUser.TraceId,
                 now));
+
+            await dbContext.SaveChangesAsync(cancellationToken);
         }
 
-        dbContext.AuditLogs.Add(AuditLog.Create(
-            currentUser.UserId,
-            currentUser.Email,
-            "TenantAdminsNotified",
-            nameof(Tenant),
-            tenant.Id.ToString(),
-            oldValues: null,
-            newValues: JsonSerializer.Serialize(new { Subject = safeSubject, RecipientCount = recipients.Count }),
-            currentUser.IpAddress,
-            currentUser.UserAgent,
-            currentUser.TraceId,
-            now));
-
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return recipients.Count;
+        return recipientCount;
     }
 }
 
@@ -828,70 +849,84 @@ internal sealed class BulkNotifyTenantsCommandHandler(
             .Select(t => new { t.Id, t.Name, t.Slug, t.ContactEmail })
             .ToListAsync(cancellationToken);
 
-        Dictionary<Guid, List<string>> adminsByTenant;
-        using (tenantContext.BeginBypassScope("SuperAdmin resolving admin emails for bulk tenant notice"))
+        var now = timeProvider.GetUtcNow();
+        var safeSubject = request.Subject.Trim();
+        var plainMessage = request.Message.Trim();
+        var safeBody = System.Net.WebUtility.HtmlEncode(plainMessage).Replace("\n", "<br/>", StringComparison.Ordinal);
+        var notifiedTenants = 0;
+        var warnings = new List<string>();
+
+        using (tenantContext.BeginBypassScope("SuperAdmin delivering bulk in-app bell notifications and emails to Center Admins"))
         {
             var adminRows = await dbContext.Users
                 .AsNoTracking()
                 .Where(u => u.TenantId != null && ids.Contains(u.TenantId.Value) && u.Role == UserRole.Admin && u.IsActive)
-                .Select(u => new { TenantId = u.TenantId!.Value, u.Email })
+                .Select(u => new { TenantId = u.TenantId!.Value, u.Id, u.Email })
                 .ToListAsync(cancellationToken);
 
-            adminsByTenant = adminRows
+            var adminsByTenant = adminRows
                 .GroupBy(x => x.TenantId)
-                .ToDictionary(g => g.Key, g => g.Select(x => x.Email).Distinct().ToList());
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            foreach (var tenant in tenants)
+            {
+                var admins = adminsByTenant.GetValueOrDefault(tenant.Id) ?? [];
+                foreach (var admin in admins)
+                {
+                    dbContext.Notifications.Add(Notification.CreateForTenant(
+                        tenant.Id,
+                        admin.Id,
+                        NotificationType.System,
+                        safeSubject,
+                        plainMessage,
+                        now,
+                        linkUrl: "/admin"));
+                }
+
+                var emails = admins.Select(a => a.Email).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (emails.Count == 0 && !string.IsNullOrWhiteSpace(tenant.ContactEmail))
+                {
+                    emails = [tenant.ContactEmail];
+                }
+
+                if (emails.Count == 0 && admins.Count == 0)
+                {
+                    warnings.Add($"{tenant.Slug}: no admin or contact email");
+                    continue;
+                }
+
+                foreach (var email in emails)
+                {
+                    var payload = new EmailOutboxPayload(
+                        email,
+                        $"[{tenant.Name}] {safeSubject}",
+                        $"<p>Xin chào Quản trị viên trung tâm <strong>{System.Net.WebUtility.HtmlEncode(tenant.Name)}</strong>,</p>" +
+                        $"<p>{safeBody}</p>");
+                    dbContext.OutboxMessages.Add(OutboxMessage.Create(
+                        EmailOutboxPayload.OutboxType,
+                        JsonSerializer.Serialize(payload),
+                        now));
+                }
+
+                notifiedTenants++;
+            }
+
+            dbContext.AuditLogs.Add(AuditLog.Create(
+                currentUser.UserId,
+                currentUser.Email,
+                "TenantsBulkNotified",
+                nameof(Tenant),
+                "bulk",
+                oldValues: null,
+                newValues: JsonSerializer.Serialize(new { RequestedCount = ids.Count, NotifiedTenants = notifiedTenants, Subject = safeSubject }),
+                currentUser.IpAddress,
+                currentUser.UserAgent,
+                currentUser.TraceId,
+                now));
+
+            await dbContext.SaveChangesAsync(cancellationToken);
         }
 
-        var now = timeProvider.GetUtcNow();
-        var safeSubject = request.Subject.Trim();
-        var safeBody = System.Net.WebUtility.HtmlEncode(request.Message.Trim()).Replace("\n", "<br/>", StringComparison.Ordinal);
-        var notifiedTenants = 0;
-        var warnings = new List<string>();
-
-        foreach (var tenant in tenants)
-        {
-            var emails = adminsByTenant.GetValueOrDefault(tenant.Id) ?? [];
-            if (emails.Count == 0 && !string.IsNullOrWhiteSpace(tenant.ContactEmail))
-            {
-                emails = [tenant.ContactEmail];
-            }
-
-            if (emails.Count == 0)
-            {
-                warnings.Add($"{tenant.Slug}: no admin or contact email");
-                continue;
-            }
-
-            foreach (var email in emails)
-            {
-                var payload = new EmailOutboxPayload(
-                    email,
-                    $"[{tenant.Name}] {safeSubject}",
-                    $"<p>Xin chào Quản trị viên trung tâm <strong>{System.Net.WebUtility.HtmlEncode(tenant.Name)}</strong>,</p>" +
-                    $"<p>{safeBody}</p>");
-                dbContext.OutboxMessages.Add(OutboxMessage.Create(
-                    EmailOutboxPayload.OutboxType,
-                    JsonSerializer.Serialize(payload),
-                    now));
-            }
-
-            notifiedTenants++;
-        }
-
-        dbContext.AuditLogs.Add(AuditLog.Create(
-            currentUser.UserId,
-            currentUser.Email,
-            "TenantsBulkNotified",
-            nameof(Tenant),
-            "bulk",
-            oldValues: null,
-            newValues: JsonSerializer.Serialize(new { RequestedCount = ids.Count, NotifiedTenants = notifiedTenants, Subject = safeSubject }),
-            currentUser.IpAddress,
-            currentUser.UserAgent,
-            currentUser.TraceId,
-            now));
-
-        await dbContext.SaveChangesAsync(cancellationToken);
         return new PlatformBulkOperationResultDto(ids.Count, notifiedTenants, warnings);
     }
 }

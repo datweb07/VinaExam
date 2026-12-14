@@ -62,6 +62,23 @@ public sealed class Notification : Entity, ITenantEntity
         };
     }
 
+    /// <summary>
+    /// Creates an in-app notification explicitly scoped to a target tenant (used by SuperAdmin cross-tenant notices).
+    /// </summary>
+    public static Notification CreateForTenant(
+        Guid tenantId,
+        Guid userId,
+        NotificationType type,
+        string title,
+        string message,
+        DateTimeOffset createdAt,
+        string? linkUrl = null)
+    {
+        var n = Create(userId, type, title, message, createdAt, linkUrl);
+        n.TenantId = tenantId;
+        return n;
+    }
+
     public void MarkRead(DateTimeOffset now)
     {
         if (IsRead)
