@@ -9,7 +9,6 @@ import {
   Building2,
   CalendarClock,
   CalendarDays,
-  CheckCheck,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -61,6 +60,7 @@ import type { NotificationFeedResponse, UserRole } from '../lib/types';
 import { AdminSidebarNav, type AdminNavGroup } from './admin/AdminSidebarNav';
 import { PlatformGlobalSearch } from './platform/PlatformGlobalSearch';
 import { PlatformSidebarNav, type PlatformNavGroup } from './platform/PlatformSidebarNav';
+import { NotificationDrawer } from './NotificationDrawer';
 import { Avatar, Drawer, DropdownMenu, IconButton, Tooltip, useToast } from './ui';
 import { defaultRouteForRole } from './RoleGuard';
 
@@ -92,12 +92,13 @@ export function Layout() {
 
   const [collapsed, setCollapsed] = useState<boolean>(getInitialCollapsed);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const notifQuery = useQuery({
     queryKey: ['my-notifications'],
-    queryFn: async () => (await api.get<NotificationFeedResponse>('/notifications?page=1&pageSize=8')).data,
-    enabled: Boolean(user) && user?.role !== 'SuperAdmin',
+    queryFn: async () => (await api.get<NotificationFeedResponse>('/notifications?page=1&pageSize=30')).data,
+    enabled: Boolean(user),
     refetchInterval: 30000,
   });
 
@@ -887,46 +888,44 @@ export function Layout() {
               </IconButton>
             </Tooltip>
 
-            {/* Live Notifications Bell */}
-            <DropdownMenu
-              trigger={
-                <div className="relative">
-                  <IconButton aria-label={t('common.notifications')}>
-                    <Bell className="h-4 w-4" aria-hidden="true" />
-                  </IconButton>
-                  {(notifQuery.data?.unreadCount ?? 0) > 0 && (
-                    <span className="pointer-events-none absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-danger-fg">
-                      {notifQuery.data!.unreadCount > 9 ? '9+' : notifQuery.data!.unreadCount}
-                    </span>
-                  )}
-                </div>
-              }
-              header={
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-ds-sm font-semibold text-fg">{t('common.notifications')}</span>
-                  {(notifQuery.data?.unreadCount ?? 0) > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => markAllReadMutation.mutate()}
-                      className="inline-flex items-center gap-1 text-ds-xs font-medium text-accent hover:text-accent-hover hover:underline"
-                    >
-                      <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                      {t('notifications.markAllRead')}
-                    </button>
-                  )}
-                </div>
-              }
-              items={
-                (notifQuery.data?.page.items.length ?? 0) === 0
-                  ? [{ label: t('common.noNotifications'), disabled: true, onSelect: () => {} }]
-                  : notifQuery.data!.page.items.map((n) => ({
-                      label: `${n.isRead ? '' : '• '}${n.title}`,
-                      onSelect: () => {
-                        if (!n.isRead) markReadMutation.mutate(n.id);
-                        if (n.linkUrl) navigate(n.linkUrl);
-                      },
-                    }))
-              }
+            {/* Live Notifications Bell -> Opens Right-side Drawer (all roles) */}
+            <div className="relative">
+              <Tooltip content={t('common.notifications')}>
+                <IconButton
+                  aria-label={t('common.notifications')}
+                  onClick={() => setNotifDrawerOpen(true)}
+                >
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                </IconButton>
+              </Tooltip>
+              {(() => {
+                const personalUnread = notifQuery.data?.unreadCount ?? 0;
+                const superAlerts =
+                  user?.role === 'SuperAdmin' && platformBadges
+                    ? platformBadges.pendingSignupsCount +
+                      platformBadges.pendingInvoicesCount +
+                      platformBadges.systemAlertsCount
+                    : 0;
+                const totalBadge = personalUnread + superAlerts;
+                if (totalBadge <= 0) return null;
+                return (
+                  <span className="pointer-events-none absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-danger-fg">
+                    {totalBadge > 9 ? '9+' : totalBadge}
+                  </span>
+                );
+              })()}
+            </div>
+
+            <NotificationDrawer
+              open={notifDrawerOpen}
+              onOpenChange={setNotifDrawerOpen}
+              items={notifQuery.data?.page.items ?? []}
+              unreadCount={notifQuery.data?.unreadCount ?? 0}
+              onMarkRead={(id) => markReadMutation.mutate(id)}
+              onMarkAllRead={() => markAllReadMutation.mutate()}
+              markingAllRead={markAllReadMutation.isPending}
+              isSuperAdmin={user?.role === 'SuperAdmin'}
+              platformBadges={platformBadges}
             />
 
             {/* User Avatar Menu */}
