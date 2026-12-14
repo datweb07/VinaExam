@@ -83,10 +83,35 @@ internal sealed partial class TenantSignupLifecycleWorker(
     internal async Task RunSweepAsync(CancellationToken cancellationToken)
     {
         using var scope = scopeFactory.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
-        var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
-        var settings = options.Value;
-        var now = timeProvider.GetUtcNow();
+        var distributedLock = scope.ServiceProvider.GetService<IDistributedLockService>();
+        IAsyncDisposable? lockHandle = null;
+        if (distributedLock is not null)
+        {
+            lockHandle = await distributedLock.TryAcquireAsync("worker:tenant-signup-lifecycle", cancellationToken);
+            if (lockHandle is null)
+            {
+                return;
+            }
+        }
+
+        await using (lockHandle)
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
+            var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            var settings = options.Value;
+            var now = timeProvider.GetUtcNow();
+
+            await RunSweepCoreAsync(dbContext, tenantContext, settings, now, cancellationToken);
+        }
+    }
+
+    private async Task RunSweepCoreAsync(
+        IAppDbContext dbContext,
+        ITenantContext tenantContext,
+        TenantSignupOptions settings,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
 
         var invalidatedTenants = new List<(Guid Id, string Slug)>();
         await ExpireStaleSignupsAsync(dbContext, settings, now, cancellationToken);

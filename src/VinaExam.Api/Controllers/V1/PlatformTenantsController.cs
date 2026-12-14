@@ -54,6 +54,13 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
 
     public sealed record RejectSignupBody(string Reason, string? PublicBaseUrl = null);
 
+    public sealed record CreateOverrideBody(
+        EntitlementOverrideType OverrideType,
+        string? FeatureKey,
+        long? NumericValue,
+        string Reason,
+        DateTimeOffset? ExpiresAt = null);
+
     public sealed record UpdateCrmBody(IReadOnlyList<string>? Tags, string? CustomerSuccessOwner);
 
     public sealed record AddNoteBody(string Content);
@@ -128,6 +135,44 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
         Guid id,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetPlatformTenantProfileQuery(id), cancellationToken));
+
+    [HttpGet("tenants/{id:guid}/overrides")]
+    [ProducesResponseType<IReadOnlyList<TenantEntitlementOverrideDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TenantEntitlementOverrideDto>>> GetTenantOverrides(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetTenantEntitlementOverridesQuery(id), cancellationToken));
+
+    [HttpPost("tenants/{id:guid}/overrides")]
+    [ProducesResponseType<TenantEntitlementOverrideDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<TenantEntitlementOverrideDto>> CreateTenantOverride(
+        Guid id,
+        [FromBody] CreateOverrideBody body,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new CreateTenantEntitlementOverrideCommand(
+                id,
+                body.OverrideType,
+                body.FeatureKey,
+                body.NumericValue,
+                body.Reason,
+                body.ExpiresAt),
+            cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, created);
+    }
+
+    [HttpDelete("tenants/{id:guid}/overrides/{overrideId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RevokeTenantOverride(
+        Guid id,
+        Guid overrideId,
+        [FromQuery] string? reason = null,
+        CancellationToken cancellationToken = default)
+    {
+        await sender.Send(new RevokeTenantEntitlementOverrideCommand(id, overrideId, reason), cancellationToken);
+        return NoContent();
+    }
 
     [HttpPut("tenants/{id:guid}/crm")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

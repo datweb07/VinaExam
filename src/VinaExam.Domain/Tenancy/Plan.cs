@@ -109,4 +109,44 @@ public sealed class Plan : Entity, IAuditableEntity
 
         return plan;
     }
+
+    public void Update(
+        string name,
+        TenantPlanType planType,
+        decimal monthlyPriceVnd,
+        decimal yearlyPriceVnd,
+        decimal monthlyPriceUsd,
+        decimal yearlyPriceUsd,
+        int trialDays,
+        int maxUsers,
+        long maxStorageBytes,
+        int aiMonthlyRequests,
+        string featuresCsv,
+        bool isPopular,
+        bool isActive,
+        int displayOrder)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (monthlyPriceVnd < 0m || yearlyPriceVnd < 0m || monthlyPriceUsd < 0m || yearlyPriceUsd < 0m)
+        {
+            throw new DomainException("Plan prices cannot be negative.");
+        }
+
+        Name = name.Trim();
+        PlanType = planType;
+        MonthlyPriceVnd = monthlyPriceVnd;
+        YearlyPriceVnd = yearlyPriceVnd;
+        MonthlyPriceUsd = monthlyPriceUsd;
+        YearlyPriceUsd = yearlyPriceUsd;
+        TrialDays = Math.Max(0, trialDays);
+        MaxUsers = Math.Max(1, maxUsers);
+        MaxStorageBytes = Math.Max(1, maxStorageBytes);
+        AiMonthlyRequests = Math.Max(0, aiMonthlyRequests);
+        FeaturesCsv = featuresCsv.Trim();
+        IsPopular = isPopular;
+        IsActive = isActive;
+        DisplayOrder = displayOrder;
+    }
+
+    public void SetActive(bool isActive) => IsActive = isActive;
 }

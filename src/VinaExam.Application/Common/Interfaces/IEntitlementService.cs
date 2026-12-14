@@ -2,6 +2,14 @@ using VinaExam.Domain.Tenancy;
 
 namespace VinaExam.Application.Common.Interfaces;
 
+public sealed record ActiveEntitlementOverrideDto(
+    Guid Id,
+    EntitlementOverrideType OverrideType,
+    string? FeatureKey,
+    long? NumericValue,
+    string Reason,
+    DateTimeOffset? ExpiresAt);
+
 public sealed record TenantEntitlementSnapshot(
     Guid TenantId,
     string TenantSlug,
@@ -18,7 +26,8 @@ public sealed record TenantEntitlementSnapshot(
     int MaxUsers,
     long MaxStorageBytes,
     int AiMonthlyRequests,
-    IReadOnlyCollection<string> Features);
+    IReadOnlyCollection<string> Features,
+    IReadOnlyList<ActiveEntitlementOverrideDto>? ActiveOverrides = null);
 
 /// <summary>
 /// Backend source of truth for subscription plan entitlements and quotas.

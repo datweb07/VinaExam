@@ -97,7 +97,8 @@ public sealed class WebhooksController(
                 payload.TransferAmount,
                 payload.Content,
                 payload.Gateway,
-                payload.TransactionDate),
+                payload.TransactionDate,
+                payload.AccountNumber),
             cancellationToken);
 
         metrics.RecordWebhookResult("platform", succeeded: true);

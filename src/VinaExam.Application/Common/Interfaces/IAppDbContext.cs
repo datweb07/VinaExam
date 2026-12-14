@@ -22,7 +22,17 @@ public interface IAppDbContext
 {
     DbSet<Plan> Plans { get; }
 
+    DbSet<TenantEntitlementOverride> TenantEntitlementOverrides { get; }
+
+    DbSet<PlatformCoupon> PlatformCoupons { get; }
+
+    DbSet<PlatformCouponRedemption> PlatformCouponRedemptions { get; }
+
     DbSet<PlatformSubscriptionInvoice> PlatformSubscriptionInvoices { get; }
+
+    DbSet<PlatformInvoiceAdjustment> PlatformInvoiceAdjustments { get; }
+
+    DbSet<PlatformWebhookEvent> PlatformWebhookEvents { get; }
 
     DbSet<TenantAiUsage> TenantAiUsages { get; }
 

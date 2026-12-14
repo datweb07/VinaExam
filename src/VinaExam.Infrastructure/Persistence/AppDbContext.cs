@@ -39,7 +39,17 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<Plan> Plans => Set<Plan>();
 
+    public DbSet<TenantEntitlementOverride> TenantEntitlementOverrides => Set<TenantEntitlementOverride>();
+
+    public DbSet<PlatformCoupon> PlatformCoupons => Set<PlatformCoupon>();
+
+    public DbSet<PlatformCouponRedemption> PlatformCouponRedemptions => Set<PlatformCouponRedemption>();
+
     public DbSet<PlatformSubscriptionInvoice> PlatformSubscriptionInvoices => Set<PlatformSubscriptionInvoice>();
+
+    public DbSet<PlatformInvoiceAdjustment> PlatformInvoiceAdjustments => Set<PlatformInvoiceAdjustment>();
+
+    public DbSet<PlatformWebhookEvent> PlatformWebhookEvents => Set<PlatformWebhookEvent>();
 
     public DbSet<TenantAiUsage> TenantAiUsages => Set<TenantAiUsage>();
 
