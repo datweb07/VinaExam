@@ -62,11 +62,17 @@ public sealed record PlatformSePayWebhookResult(
     string Message);
 
 public sealed record GetPlatformSubscriptionInvoicesQuery(
-    PlatformInvoiceStatus? Status = null) : IRequest<IReadOnlyList<PlatformSubscriptionInvoiceDto>>;
+    PlatformInvoiceStatus? Status = null,
+    Guid? TenantId = null,
+    string? Search = null,
+    DateTimeOffset? FromUtc = null,
+    DateTimeOffset? ToUtc = null) : IRequest<IReadOnlyList<PlatformSubscriptionInvoiceDto>>;
 
 public sealed record ManualConfirmPlatformInvoiceCommand(
     Guid InvoiceId,
-    string? Note = null) : IRequest<PlatformSubscriptionInvoiceDto>;
+    string? Note = null,
+    string? BankTransactionRef = null,
+    string? IdempotencyKey = null) : IRequest<PlatformSubscriptionInvoiceDto>;
 
 internal sealed class CreateSubscriptionCheckoutCommandValidator : AbstractValidator<CreateSubscriptionCheckoutCommand>
 {
@@ -311,9 +317,24 @@ internal sealed class GetPlatformSubscriptionInvoicesQueryHandler(IAppDbContext 
             query = query.Where(i => i.Status == request.Status.Value);
         }
 
+        if (request.TenantId.HasValue)
+        {
+            query = query.Where(i => i.TenantId == request.TenantId.Value);
+        }
+
+        if (request.FromUtc.HasValue)
+        {
+            query = query.Where(i => i.CreatedAt >= request.FromUtc.Value);
+        }
+
+        if (request.ToUtc.HasValue)
+        {
+            query = query.Where(i => i.CreatedAt <= request.ToUtc.Value);
+        }
+
         var invoices = await query
             .OrderByDescending(i => i.CreatedAt)
-            .Take(100)
+            .Take(200)
             .ToListAsync(cancellationToken);
 
         var tenantIds = invoices.Select(i => i.TenantId).Distinct().ToList();
@@ -323,13 +344,23 @@ internal sealed class GetPlatformSubscriptionInvoicesQueryHandler(IAppDbContext 
             .Select(t => new { t.Id, t.Name, t.Slug })
             .ToDictionaryAsync(t => t.Id, cancellationToken);
 
-        return invoices
-            .Select(i =>
-            {
-                tenants.TryGetValue(i.TenantId, out var t);
-                return PlatformBillingMapping.ToDto(i, t?.Name, t?.Slug);
-            })
-            .ToList();
+        var mapped = invoices.Select(i =>
+        {
+            tenants.TryGetValue(i.TenantId, out var t);
+            return PlatformBillingMapping.ToDto(i, t?.Name, t?.Slug);
+        });
+
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var needle = request.Search.Trim();
+            mapped = mapped.Where(i =>
+                i.InvoiceCode.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                || (i.TenantName?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (i.TenantSlug?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (i.ExternalTransactionId?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        return mapped.ToList();
     }
 }
 
@@ -347,13 +378,29 @@ internal sealed class ManualConfirmPlatformInvoiceCommandHandler(
             .SingleOrDefaultAsync(i => i.Id == request.InvoiceId, cancellationToken)
             ?? throw new NotFoundException("Subscription invoice not found.");
 
-        var now = timeProvider.GetUtcNow();
-        var superAdminId = currentUser.UserId ?? Guid.Empty;
-        var becamePaid = invoice.MarkManualPaid(superAdminId, request.Note, now);
-
         var tenant = await dbContext.Tenants
             .SingleOrDefaultAsync(t => t.Id == invoice.TenantId, cancellationToken)
             ?? throw new NotFoundException("Tenant not found.");
+
+        var normalizedKey = string.IsNullOrWhiteSpace(request.IdempotencyKey)
+            ? null
+            : $"PLAT-MANUAL-{request.IdempotencyKey.Trim()}";
+
+        if (invoice.Status == PlatformInvoiceStatus.Paid
+            && (normalizedKey is null || string.Equals(invoice.IdempotencyKey, normalizedKey, StringComparison.Ordinal)))
+        {
+            return PlatformBillingMapping.ToDto(invoice, tenant.Name, tenant.Slug);
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var superAdminId = currentUser.UserId ?? Guid.Empty;
+        var previousStatus = invoice.Status.ToString();
+        var becamePaid = invoice.MarkManualPaid(
+            superAdminId,
+            request.Note,
+            now,
+            request.BankTransactionRef,
+            normalizedKey);
 
         if (becamePaid)
         {
@@ -364,6 +411,25 @@ internal sealed class ManualConfirmPlatformInvoiceCommandHandler(
                 currentUser.Email ?? "superadmin",
                 now,
                 cancellationToken);
+
+            dbContext.AuditLogs.Add(AuditLog.Create(
+                currentUser.UserId,
+                currentUser.Email ?? "superadmin",
+                "PlatformInvoiceManualConfirmed",
+                nameof(PlatformSubscriptionInvoice),
+                invoice.Id.ToString(),
+                oldValues: JsonSerializer.Serialize(new { Status = previousStatus }),
+                newValues: JsonSerializer.Serialize(new
+                {
+                    Status = invoice.Status.ToString(),
+                    invoice.InvoiceCode,
+                    invoice.ExternalTransactionId,
+                    Note = invoice.Notes,
+                }),
+                currentUser.IpAddress,
+                currentUser.UserAgent,
+                currentUser.TraceId,
+                now));
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

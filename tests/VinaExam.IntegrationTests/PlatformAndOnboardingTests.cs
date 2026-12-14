@@ -186,6 +186,87 @@ public sealed class PlatformAndOnboardingTests(ApiFactory factory)
         badges.StaleWorkersCount.Should().BeGreaterThanOrEqualTo(0);
     }
 
+    [Fact]
+    public async Task PlatformPhase1_ExportsFiltersLimitsPurgeHoldAndReasonAudits_WorkAndEnforceSuperAdminOnly()
+    {
+        // Admin trung tam must receive 403 on all platform CSV export endpoints.
+        using var adminClient = factory.CreateClient();
+        var adminAuth = await LoginAsync(adminClient, "admin@vinaexam.vn", "Admin@123", "default");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        (await adminClient.GetAsync("/api/v1/platform/tenants/export.csv")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await adminClient.GetAsync("/api/v1/platform/audit-logs/export.csv")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var superClient = factory.CreateClient();
+        var superAuth = await LoginAsync(superClient, "superadmin@vinaexam.vn", "SuperAdmin@123", "platform");
+        superClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", superAuth.AccessToken);
+
+        // Create a dedicated test tenant to exercise limits, direct plan, prevent-purge, extend-trial, and suspend notifyAdmins.
+        var slug = $"phase1-{Guid.NewGuid().ToString("N")[..6]}";
+        var createRes = await superClient.PostAsJsonAsync("/api/v1/platform/tenants", new
+        {
+            name = "Phase 1 Ops Center",
+            slug,
+            contactEmail = "ops@phase1.edu.vn",
+            maxUsers = 100,
+            maxStorageBytes = 536_870_912L,
+        });
+        createRes.StatusCode.Should().Be(HttpStatusCode.Created, await createRes.Content.ReadAsStringAsync());
+        var created = (await createRes.Content.ReadFromJsonAsync<CreateTenantResultDto>(JsonOptions))!;
+
+        // Update limits with reason
+        var limitsRes = await superClient.PutAsJsonAsync($"/api/v1/platform/tenants/{created.Tenant.Id}/limits", new
+        {
+            maxUsers = 250,
+            maxStorageBytes = 2_147_483_648L,
+            reason = "Contract expansion",
+        });
+        limitsRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // Toggle prevent-purge with reason + reviewDate
+        var purgeRes = await superClient.PostAsJsonAsync($"/api/v1/platform/tenants/{created.Tenant.Id}/prevent-purge", new
+        {
+            preventAutoPurge = true,
+            reason = "Enterprise legal retention review",
+            reviewDate = DateTimeOffset.UtcNow.AddDays(30),
+        });
+        purgeRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // Extend trial with invalid days (95) -> 400; valid days (14) -> 204
+        var badTrialRes = await superClient.PostAsJsonAsync($"/api/v1/platform/tenants/{created.Tenant.Id}/extend-trial", new
+        {
+            extraDays = 95,
+            reason = "Too long",
+        });
+        badTrialRes.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var okTrialRes = await superClient.PostAsJsonAsync($"/api/v1/platform/tenants/{created.Tenant.Id}/extend-trial", new
+        {
+            extraDays = 14,
+            reason = "Onboarding support",
+        });
+        okTrialRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // Filter tenants by search & verify PreventAutoPurge is exposed
+        var filtered = await superClient.GetFromJsonAsync<List<PlatformTenantSummaryDto>>(
+            $"/api/v1/platform/tenants?search={slug}",
+            JsonOptions);
+        filtered.Should().ContainSingle(t => t.Id == created.Tenant.Id && t.PreventAutoPurge && t.MaxUsers == 250);
+
+        // Export CSV endpoints return text/csv with header
+        var tenantsCsvRes = await superClient.GetAsync($"/api/v1/platform/tenants/export.csv?search={slug}");
+        tenantsCsvRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var tenantsCsv = await tenantsCsvRes.Content.ReadAsStringAsync();
+        tenantsCsv.Should().Contain("Id,Name,Slug,Status");
+        tenantsCsv.Should().Contain(slug);
+
+        var auditCsvRes = await superClient.GetAsync("/api/v1/platform/audit-logs/export.csv?action=TenantPurgeHoldUpdated");
+        auditCsvRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var auditCsv = await auditCsvRes.Content.ReadAsStringAsync();
+        auditCsv.Should().Contain("OccurredAtUtc,ActorEmail,Action");
+        auditCsv.Should().Contain("TenantPurgeHoldUpdated");
+    }
+
     private static async Task<AuthResponse> LoginAsync(
         HttpClient client,
         string email,

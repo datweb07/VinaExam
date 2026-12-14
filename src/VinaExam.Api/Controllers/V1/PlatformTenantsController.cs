@@ -22,15 +22,21 @@ namespace VinaExam.Api.Controllers.V1;
 [EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class PlatformTenantsController(ISender sender) : ControllerBase
 {
-    public sealed record SuspendTenantBody(string? Reason);
+    public sealed record SuspendTenantBody(string? Reason, bool NotifyAdmins = false);
 
-    public sealed record UpdateLimitsBody(int MaxUsers, long MaxStorageBytes);
+    public sealed record UpdateLimitsBody(int MaxUsers, long MaxStorageBytes, string? Reason = null);
 
-    public sealed record UpdatePlanBody(TenantPlanType PlanType, DateTimeOffset? TrialEndsAt, int MaxUsers, long MaxStorageBytes);
+    public sealed record UpdatePlanBody(
+        TenantPlanType PlanType,
+        DateTimeOffset? TrialEndsAt,
+        int MaxUsers,
+        long MaxStorageBytes,
+        DateTimeOffset? PlanExpiresAt = null,
+        string? Reason = null);
 
-    public sealed record ExtendTrialBody(int ExtraDays = 7);
+    public sealed record ExtendTrialBody(int ExtraDays = 7, string? Reason = null);
 
-    public sealed record PreventPurgeBody(bool PreventAutoPurge);
+    public sealed record PreventPurgeBody(bool PreventAutoPurge, string? Reason = null, DateTimeOffset? ReviewDate = null);
 
     public sealed record SwitchPlanBody(
         string PlanCode,
@@ -55,8 +61,38 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
 
     [HttpGet("tenants")]
     [ProducesResponseType<IReadOnlyList<PlatformTenantSummaryDto>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<PlatformTenantSummaryDto>>> GetTenants(CancellationToken cancellationToken) =>
-        Ok(await sender.Send(new GetPlatformTenantsQuery(), cancellationToken));
+    public async Task<ActionResult<IReadOnlyList<PlatformTenantSummaryDto>>> GetTenants(
+        [FromQuery] string? search = null,
+        [FromQuery] TenantStatus? status = null,
+        [FromQuery] string? planCode = null,
+        [FromQuery] bool expiringSoon = false,
+        [FromQuery] bool nearLimit = false,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] bool sortDesc = false,
+        CancellationToken cancellationToken = default) =>
+        Ok(await sender.Send(
+            new GetPlatformTenantsQuery(search, status, planCode, expiringSoon, nearLimit, sortBy, sortDesc),
+            cancellationToken));
+
+    [HttpGet("tenants/export.csv")]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
+    [Produces("text/csv")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExportTenantsCsv(
+        [FromQuery] string? search = null,
+        [FromQuery] TenantStatus? status = null,
+        [FromQuery] string? planCode = null,
+        [FromQuery] bool expiringSoon = false,
+        [FromQuery] bool nearLimit = false,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] bool sortDesc = false,
+        CancellationToken cancellationToken = default)
+    {
+        var bytes = await sender.Send(
+            new ExportPlatformTenantsCsvQuery(search, status, planCode, expiringSoon, nearLimit, sortBy, sortDesc),
+            cancellationToken);
+        return File(bytes, "text/csv; charset=utf-8", $"vinaexam-tenants-{DateTimeOffset.UtcNow:yyyyMMdd}.csv");
+    }
 
     [HttpPost("tenants")]
     [ProducesResponseType<CreateTenantResultDto>(StatusCodes.Status201Created)]
@@ -76,7 +112,7 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
         [FromBody] SuspendTenantBody? body,
         CancellationToken cancellationToken)
     {
-        await sender.Send(new SuspendTenantCommand(id, body?.Reason), cancellationToken);
+        await sender.Send(new SuspendTenantCommand(id, body?.Reason, body?.NotifyAdmins ?? false), cancellationToken);
         return NoContent();
     }
 
@@ -95,7 +131,7 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
         [FromBody] UpdateLimitsBody body,
         CancellationToken cancellationToken)
     {
-        await sender.Send(new UpdateTenantLimitsCommand(id, body.MaxUsers, body.MaxStorageBytes), cancellationToken);
+        await sender.Send(new UpdateTenantLimitsCommand(id, body.MaxUsers, body.MaxStorageBytes, body.Reason), cancellationToken);
         return NoContent();
     }
 
@@ -106,7 +142,16 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
         [FromBody] UpdatePlanBody body,
         CancellationToken cancellationToken)
     {
-        await sender.Send(new UpdateTenantPlanCommand(id, body.PlanType, body.TrialEndsAt, body.MaxUsers, body.MaxStorageBytes), cancellationToken);
+        await sender.Send(
+            new UpdateTenantPlanCommand(
+                id,
+                body.PlanType,
+                body.TrialEndsAt,
+                body.MaxUsers,
+                body.MaxStorageBytes,
+                body.PlanExpiresAt,
+                body.Reason),
+            cancellationToken);
         return NoContent();
     }
 
@@ -117,7 +162,7 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
         [FromBody] ExtendTrialBody? body,
         CancellationToken cancellationToken)
     {
-        await sender.Send(new ExtendTenantTrialCommand(id, body?.ExtraDays ?? 7), cancellationToken);
+        await sender.Send(new ExtendTenantTrialCommand(id, body?.ExtraDays ?? 7, body?.Reason), cancellationToken);
         return NoContent();
     }
 
@@ -136,7 +181,9 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
         [FromBody] PreventPurgeBody body,
         CancellationToken cancellationToken)
     {
-        await sender.Send(new SetTenantPreventAutoPurgeCommand(id, body.PreventAutoPurge), cancellationToken);
+        await sender.Send(
+            new SetTenantPreventAutoPurgeCommand(id, body.PreventAutoPurge, body.Reason, body.ReviewDate),
+            cancellationToken);
         return NoContent();
     }
 
@@ -205,4 +252,23 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
         [FromQuery] GetPlatformAuditLogsQuery query,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(query, cancellationToken));
+
+    [HttpGet("audit-logs/export.csv")]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
+    [Produces("text/csv")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExportPlatformAuditLogsCsv(
+        [FromQuery] Guid? tenantId = null,
+        [FromQuery] string? action = null,
+        [FromQuery] string? entityName = null,
+        [FromQuery] string? actorEmail = null,
+        [FromQuery] DateTimeOffset? fromUtc = null,
+        [FromQuery] DateTimeOffset? toUtc = null,
+        CancellationToken cancellationToken = default)
+    {
+        var bytes = await sender.Send(
+            new ExportPlatformAuditLogsCsvQuery(tenantId, action, entityName, actorEmail, fromUtc, toUtc),
+            cancellationToken);
+        return File(bytes, "text/csv; charset=utf-8", $"vinaexam-platform-audit-{DateTimeOffset.UtcNow:yyyyMMdd}.csv");
+    }
 }

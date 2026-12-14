@@ -169,7 +169,12 @@ public sealed class PlatformSubscriptionInvoice : Entity, IAuditableEntity
         return false;
     }
 
-    public bool MarkManualPaid(Guid superAdminUserId, string? note, DateTimeOffset now)
+    public bool MarkManualPaid(
+        Guid superAdminUserId,
+        string? note,
+        DateTimeOffset now,
+        string? bankTransactionRef = null,
+        string? idempotencyKey = null)
     {
         if (Status == PlatformInvoiceStatus.Paid)
         {
@@ -179,8 +184,15 @@ public sealed class PlatformSubscriptionInvoice : Entity, IAuditableEntity
         PaidAmountVnd = AmountVnd;
         Status = PlatformInvoiceStatus.Paid;
         PaidAt = now;
-        ExternalTransactionId ??= $"MANUAL-{superAdminUserId.ToString("N")[..8].ToUpperInvariant()}";
+        ExternalTransactionId = !string.IsNullOrWhiteSpace(bankTransactionRef)
+            ? bankTransactionRef.Trim()
+            : ExternalTransactionId ?? $"MANUAL-{superAdminUserId.ToString("N")[..8].ToUpperInvariant()}";
         PaymentGateway = "ManualReconciliation";
+        if (!string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            IdempotencyKey = idempotencyKey.Trim();
+        }
+
         Notes = string.IsNullOrWhiteSpace(note) ? "Confirmed manually by SuperAdmin." : note.Trim();
         return true;
     }

@@ -845,11 +845,14 @@ public sealed record UpdateTenantPlanCommand(
     TenantPlanType PlanType,
     DateTimeOffset? TrialEndsAt,
     int MaxUsers,
-    long MaxStorageBytes) : IRequest;
+    long MaxStorageBytes,
+    DateTimeOffset? PlanExpiresAt = null,
+    string? Reason = null) : IRequest;
 
 internal sealed class UpdateTenantPlanCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<UpdateTenantPlanCommand>
 {
     public async Task Handle(UpdateTenantPlanCommand request, CancellationToken cancellationToken)
@@ -858,8 +861,20 @@ internal sealed class UpdateTenantPlanCommandHandler(
             .SingleOrDefaultAsync(t => t.Id == request.TenantId, cancellationToken)
             ?? throw NotFoundException.For<Tenant>(request.TenantId);
 
-        var oldPlan = new { tenant.PlanType, tenant.TrialEndsAt, tenant.MaxUsers, tenant.MaxStorageBytes };
-        tenant.ApplyPlan(request.PlanType, request.TrialEndsAt, request.MaxUsers, request.MaxStorageBytes);
+        var oldPlan = new
+        {
+            tenant.PlanType,
+            tenant.TrialEndsAt,
+            tenant.PlanExpiresAt,
+            tenant.MaxUsers,
+            tenant.MaxStorageBytes,
+        };
+        tenant.ApplyPlan(
+            request.PlanType,
+            request.TrialEndsAt,
+            request.MaxUsers,
+            request.MaxStorageBytes,
+            request.PlanExpiresAt);
 
         dbContext.AuditLogs.Add(AuditLog.Create(
             currentUser.UserId,
@@ -868,12 +883,21 @@ internal sealed class UpdateTenantPlanCommandHandler(
             nameof(Tenant),
             tenant.Id.ToString(),
             oldValues: JsonSerializer.Serialize(oldPlan),
-            newValues: JsonSerializer.Serialize(new { tenant.PlanType, tenant.TrialEndsAt, tenant.MaxUsers, tenant.MaxStorageBytes }),
+            newValues: JsonSerializer.Serialize(new
+            {
+                tenant.PlanType,
+                tenant.TrialEndsAt,
+                tenant.PlanExpiresAt,
+                tenant.MaxUsers,
+                tenant.MaxStorageBytes,
+                Reason = request.Reason?.Trim(),
+            }),
             currentUser.IpAddress,
             currentUser.UserAgent,
             currentUser.TraceId,
             timeProvider.GetUtcNow()));
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        cache.InvalidateTenantMetadata(tenant.Id, tenant.Slug);
     }
 }
