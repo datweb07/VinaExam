@@ -41,18 +41,22 @@ public sealed record PlatformSubscriptionInvoiceDto(
 
 public sealed record CreateSubscriptionCheckoutCommand(
     string PlanCode,
-    PlatformBillingCycle BillingCycle) : IRequest<PlatformSubscriptionInvoiceDto>;
+    PlatformBillingCycle BillingCycle,
+    string? CouponCode = null) : IRequest<PlatformSubscriptionInvoiceDto>;
 
 public sealed record GetTenantSubscriptionInvoicesQuery : IRequest<IReadOnlyList<PlatformSubscriptionInvoiceDto>>;
 
 public sealed record GetSubscriptionReceiptQuery(Guid InvoiceId) : IRequest<string>;
+
+public sealed record GetSubscriptionReceiptPdfQuery(Guid InvoiceId) : IRequest<byte[]>;
 
 public sealed record ProcessPlatformSePayWebhookCommand(
     string ExternalTransactionId,
     decimal TransferAmount,
     string Content,
     string? Gateway,
-    DateTimeOffset? TransactionDate) : IRequest<PlatformSePayWebhookResult>;
+    DateTimeOffset? TransactionDate,
+    string? AccountNumber = null) : IRequest<PlatformSePayWebhookResult>;
 
 public sealed record PlatformSePayWebhookResult(
     bool Processed,
@@ -118,6 +122,28 @@ internal sealed class CreateSubscriptionCheckoutCommandHandler(
             ?? throw new NotFoundException("Tenant not found.");
 
         var now = timeProvider.GetUtcNow();
+        PlatformCoupon? appliedCoupon = null;
+        decimal discountVnd = 0m;
+        if (!string.IsNullOrWhiteSpace(request.CouponCode))
+        {
+            var normalizedCoupon = request.CouponCode.Trim().ToUpperInvariant();
+            appliedCoupon = await dbContext.PlatformCoupons
+                .SingleOrDefaultAsync(c => c.Code == normalizedCoupon, cancellationToken)
+                ?? throw new NotFoundException($"Promo code '{request.CouponCode}' was not found.");
+
+            var tenantRedemptions = await dbContext.PlatformCouponRedemptions
+                .AsNoTracking()
+                .CountAsync(r => r.CouponId == appliedCoupon.Id && r.TenantId == tenant.Id, cancellationToken);
+
+            discountVnd = appliedCoupon.CalculateDiscountVnd(
+                amountVnd,
+                plan.Code,
+                request.BillingCycle,
+                tenantRedemptions,
+                now);
+            amountVnd -= discountVnd;
+        }
+
         var invoiceCode = PlatformSubscriptionCodeParser.GenerateCode(now);
         var qr = vietQrService.GeneratePlatformQr(invoiceCode, amountVnd);
 
@@ -135,6 +161,17 @@ internal sealed class CreateSubscriptionCheckoutCommandHandler(
             requestedByUserId: currentUser.UserId);
 
         dbContext.PlatformSubscriptionInvoices.Add(invoice);
+        if (appliedCoupon is not null)
+        {
+            appliedCoupon.IncrementRedemption();
+            dbContext.PlatformCouponRedemptions.Add(PlatformCouponRedemption.Create(
+                appliedCoupon.Id,
+                tenant.Id,
+                invoice.Id,
+                discountVnd,
+                now));
+        }
+
         dbContext.AuditLogs.Add(AuditLog.Create(
             currentUser.UserId,
             currentUser.Email ?? "admin",
@@ -142,7 +179,15 @@ internal sealed class CreateSubscriptionCheckoutCommandHandler(
             nameof(PlatformSubscriptionInvoice),
             invoice.Id.ToString(),
             oldValues: null,
-            newValues: JsonSerializer.Serialize(new { invoice.InvoiceCode, invoice.PlanCode, invoice.BillingCycle, invoice.AmountVnd }),
+            newValues: JsonSerializer.Serialize(new
+            {
+                invoice.InvoiceCode,
+                invoice.PlanCode,
+                invoice.BillingCycle,
+                invoice.AmountVnd,
+                CouponCode = appliedCoupon?.Code,
+                DiscountVnd = discountVnd,
+            }),
             currentUser.IpAddress,
             currentUser.UserAgent,
             currentUser.TraceId,
@@ -219,6 +264,58 @@ internal sealed class GetSubscriptionReceiptQueryHandler(
     }
 }
 
+internal sealed class GetSubscriptionReceiptPdfQueryHandler(
+    IAppDbContext dbContext,
+    ITenantContext tenantContext,
+    ICurrentUser currentUser,
+    IPdfDocumentGenerator pdfGenerator) : IRequestHandler<GetSubscriptionReceiptPdfQuery, byte[]>
+{
+    public async Task<byte[]> Handle(GetSubscriptionReceiptPdfQuery request, CancellationToken cancellationToken)
+    {
+        var invoice = await dbContext.PlatformSubscriptionInvoices
+            .AsNoTracking()
+            .SingleOrDefaultAsync(i => i.Id == request.InvoiceId, cancellationToken)
+            ?? throw new NotFoundException("Subscription invoice not found.");
+
+        var isSuperAdmin = currentUser.Role == UserRole.SuperAdmin && !currentUser.TenantId.HasValue;
+        if (!isSuperAdmin)
+        {
+            if (currentUser.Role != UserRole.Admin || !tenantContext.CurrentTenantId.HasValue || invoice.TenantId != tenantContext.CurrentTenantId.Value)
+            {
+                throw new ForbiddenException("You do not have permission to download this subscription receipt.");
+            }
+        }
+
+        if (invoice.Status != PlatformInvoiceStatus.Paid)
+        {
+            throw new DomainException("PDF receipt is available only after the subscription invoice is paid.");
+        }
+
+        var tenant = await dbContext.Tenants
+            .AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Id == invoice.TenantId, cancellationToken)
+            ?? throw new NotFoundException("Tenant not found.");
+
+        var model = new SubscriptionReceiptDocumentModel(
+            LegalEntityName: "VinaExam Education Technology JSC",
+            LegalEntityTaxCode: "0109999999",
+            LegalEntityAddress: "Ho Chi Minh City, Vietnam",
+            SupportEmail: "billing@vinaexam.vn",
+            InvoiceCode: invoice.InvoiceCode,
+            TenantName: tenant.Name,
+            TenantSlug: tenant.Slug,
+            PlanName: invoice.PlanName,
+            BillingCycle: invoice.BillingCycle.ToString(),
+            AmountVnd: invoice.AmountVnd,
+            PaidAmountVnd: invoice.PaidAmountVnd,
+            PaidAtUtc: invoice.PaidAt ?? invoice.CreatedAt,
+            ExternalTransactionId: invoice.ExternalTransactionId,
+            PaymentGateway: invoice.PaymentGateway);
+
+        return pdfGenerator.GenerateSubscriptionReceiptPdf(model);
+    }
+}
+
 internal sealed class ProcessPlatformSePayWebhookCommandHandler(
     IAppDbContext dbContext,
     ICacheService cache,
@@ -228,20 +325,60 @@ internal sealed class ProcessPlatformSePayWebhookCommandHandler(
         ProcessPlatformSePayWebhookCommand request,
         CancellationToken cancellationToken)
     {
+        var receivedAt = timeProvider.GetUtcNow();
         if (string.IsNullOrWhiteSpace(request.ExternalTransactionId) || request.TransferAmount <= 0m)
         {
+            dbContext.PlatformWebhookEvents.Add(PlatformWebhookEvent.Record(
+                request.ExternalTransactionId ?? string.Empty,
+                request.TransferAmount,
+                request.AccountNumber,
+                request.Content ?? string.Empty,
+                request.Gateway,
+                request.TransactionDate,
+                PlatformWebhookOutcome.Invalid,
+                matchedInvoiceId: null,
+                matchedInvoiceCode: null,
+                message: "Ignored: invalid transaction ID or amount.",
+                receivedAt));
+            await dbContext.SaveChangesAsync(cancellationToken);
             return new PlatformSePayWebhookResult(false, false, null, false, "Ignored: invalid transaction ID or amount.");
         }
 
         var idempotencyKey = $"PLAT-SEPAY-{request.ExternalTransactionId.Trim()}";
         if (await dbContext.PlatformSubscriptionInvoices.AnyAsync(i => i.IdempotencyKey == idempotencyKey, cancellationToken))
         {
+            dbContext.PlatformWebhookEvents.Add(PlatformWebhookEvent.Record(
+                request.ExternalTransactionId,
+                request.TransferAmount,
+                request.AccountNumber,
+                request.Content ?? string.Empty,
+                request.Gateway,
+                request.TransactionDate,
+                PlatformWebhookOutcome.Duplicate,
+                matchedInvoiceId: null,
+                matchedInvoiceCode: PlatformSubscriptionCodeParser.Extract(request.Content),
+                message: "Transaction already processed (idempotent).",
+                receivedAt));
+            await dbContext.SaveChangesAsync(cancellationToken);
             return new PlatformSePayWebhookResult(false, true, null, false, "Transaction already processed (idempotent).");
         }
 
         var invoiceCode = PlatformSubscriptionCodeParser.Extract(request.Content);
         if (invoiceCode is null)
         {
+            dbContext.PlatformWebhookEvents.Add(PlatformWebhookEvent.Record(
+                request.ExternalTransactionId,
+                request.TransferAmount,
+                request.AccountNumber,
+                request.Content ?? string.Empty,
+                request.Gateway,
+                request.TransactionDate,
+                PlatformWebhookOutcome.Unmatched,
+                matchedInvoiceId: null,
+                matchedInvoiceCode: null,
+                message: "No platform subscription code (SUB...) found in transfer content.",
+                receivedAt));
+            await dbContext.SaveChangesAsync(cancellationToken);
             return new PlatformSePayWebhookResult(false, false, null, false, "No platform subscription code (SUB...) found in transfer content.");
         }
 
@@ -250,10 +387,23 @@ internal sealed class ProcessPlatformSePayWebhookCommandHandler(
 
         if (invoice is null)
         {
+            dbContext.PlatformWebhookEvents.Add(PlatformWebhookEvent.Record(
+                request.ExternalTransactionId,
+                request.TransferAmount,
+                request.AccountNumber,
+                request.Content ?? string.Empty,
+                request.Gateway,
+                request.TransactionDate,
+                PlatformWebhookOutcome.Unmatched,
+                matchedInvoiceId: null,
+                matchedInvoiceCode: invoiceCode,
+                message: $"Subscription invoice '{invoiceCode}' not found.",
+                receivedAt));
+            await dbContext.SaveChangesAsync(cancellationToken);
             return new PlatformSePayWebhookResult(false, false, invoiceCode, false, $"Subscription invoice '{invoiceCode}' not found.");
         }
 
-        var now = request.TransactionDate ?? timeProvider.GetUtcNow();
+        var now = request.TransactionDate ?? receivedAt;
         var becamePaid = invoice.RecordPayment(
             request.TransferAmount,
             request.ExternalTransactionId,
@@ -261,6 +411,24 @@ internal sealed class ProcessPlatformSePayWebhookCommandHandler(
             idempotencyKey,
             now,
             note: $"SePay webhook ({request.Gateway ?? "Bank"}): {request.Content}");
+
+        var outcome = becamePaid ? PlatformWebhookOutcome.Matched : PlatformWebhookOutcome.AmountMismatch;
+        var msg = becamePaid
+            ? $"Payment of {request.TransferAmount:N0} VND confirmed; plan {invoice.PlanName} activated."
+            : $"Partial payment of {request.TransferAmount:N0} VND recorded; remaining {invoice.RemainingAmountVnd:N0} VND.";
+
+        dbContext.PlatformWebhookEvents.Add(PlatformWebhookEvent.Record(
+            request.ExternalTransactionId,
+            request.TransferAmount,
+            request.AccountNumber,
+            request.Content ?? string.Empty,
+            request.Gateway,
+            request.TransactionDate,
+            outcome,
+            invoice.Id,
+            invoice.InvoiceCode,
+            msg,
+            receivedAt));
 
         string? activatedTenantSlug = null;
         if (becamePaid)

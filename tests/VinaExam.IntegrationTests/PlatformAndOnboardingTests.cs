@@ -20,6 +20,7 @@ namespace VinaExam.IntegrationTests;
 public sealed class PlatformAndOnboardingTests(ApiFactory factory)
 {
     private static readonly string[] SampleCrmTags = ["vip", "flagship"];
+    private static readonly string[] InvalidFeatureKeys = ["unknown.invalid.key"];
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -329,6 +330,84 @@ public sealed class PlatformAndOnboardingTests(ApiFactory factory)
         matches.Should().HaveCountGreaterThanOrEqualTo(2);
         matches.Select(m => m.TenantSlug).Should().Contain(["default", "sunshine"]);
         matches.Should().OnlyContain(m => m.Role == UserRole.Student);
+    }
+
+    [Fact]
+    public async Task PlatformPhase3_PlansOverridesCouponsWebhooksAndRevenue_WorkAndEnforceSuperAdminOnly()
+    {
+        using var adminClient = factory.CreateClient();
+        var adminAuth = await LoginAsync(adminClient, "admin@vinaexam.vn", "Admin@123", "default");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        (await adminClient.GetAsync("/api/v1/platform/plans")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await adminClient.GetAsync("/api/v1/platform-billing/admin/coupons")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await adminClient.GetAsync("/api/v1/platform-billing/admin/webhooks")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await adminClient.GetAsync("/api/v1/platform-billing/admin/revenue-report/export.csv")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var superClient = factory.CreateClient();
+        var superAuth = await LoginAsync(superClient, "superadmin@vinaexam.vn", "SuperAdmin@123", "platform");
+        superClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", superAuth.AccessToken);
+
+        // 1. Feature catalog & plans list
+        var catalogRes = await superClient.GetAsync("/api/v1/platform/plans/feature-catalog");
+        catalogRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var catalogText = await catalogRes.Content.ReadAsStringAsync();
+        catalogText.Should().Contain("exam.core").And.Contain("ai.question_gen");
+
+        // 2. Reject unknown feature key on plan creation
+        var badPlanRes = await superClient.PostAsJsonAsync("/api/v1/platform/plans", new
+        {
+            code = $"bad-{Guid.NewGuid().ToString("N")[..4]}",
+            name = "Invalid Plan",
+            planType = "Standard",
+            monthlyPriceVnd = 100000,
+            yearlyPriceVnd = 1000000,
+            monthlyPriceUsd = 5,
+            yearlyPriceUsd = 50,
+            trialDays = 7,
+            maxUsers = 100,
+            maxStorageBytes = 1073741824L,
+            aiMonthlyRequests = 0,
+            features = InvalidFeatureKeys,
+            isPopular = false,
+            displayOrder = 99,
+        });
+        badPlanRes.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // 3. Create & revoke tenant entitlement override
+        var ovRes = await superClient.PostAsJsonAsync(
+            $"/api/v1/platform/tenants/{VinaExam.Domain.Tenancy.Tenant.DefaultTenantId}/overrides",
+            new
+            {
+                overrideType = "FeatureEnable",
+                featureKey = "ai.question_gen",
+                reason = "Phase 3 pilot verification",
+                expiresAt = DateTimeOffset.UtcNow.AddDays(7),
+            });
+        ovRes.StatusCode.Should().Be(HttpStatusCode.Created, await ovRes.Content.ReadAsStringAsync());
+        var createdOv = (await ovRes.Content.ReadFromJsonAsync<TenantEntitlementOverrideDto>(JsonOptions))!;
+
+        var delOvRes = await superClient.DeleteAsync(
+            $"/api/v1/platform/tenants/{VinaExam.Domain.Tenancy.Tenant.DefaultTenantId}/overrides/{createdOv.Id}?reason=Cleanup");
+        delOvRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // 4. Create promo coupon & toggle active
+        var couponCode = $"PROMO{Guid.NewGuid().ToString("N")[..5].ToUpperInvariant()}";
+        var couponRes = await superClient.PostAsJsonAsync("/api/v1/platform-billing/admin/coupons", new
+        {
+            code = couponCode,
+            name = "Launch Promo",
+            discountType = "Percent",
+            discountValue = 15,
+            maxRedemptionsPerTenant = 1,
+        });
+        couponRes.StatusCode.Should().Be(HttpStatusCode.Created, await couponRes.Content.ReadAsStringAsync());
+
+        // 5. Dunning queue & Revenue report CSV
+        (await superClient.GetAsync("/api/v1/platform-billing/admin/dunning")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var revCsvRes = await superClient.GetAsync("/api/v1/platform-billing/admin/revenue-report/export.csv");
+        revCsvRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await revCsvRes.Content.ReadAsStringAsync()).Should().Contain("Month,PlanCode,PlanName,BillingCycle");
     }
 
     private static async Task<AuthResponse> LoginAsync(

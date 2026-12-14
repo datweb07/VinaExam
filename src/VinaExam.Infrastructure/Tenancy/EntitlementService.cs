@@ -56,6 +56,48 @@ internal sealed class EntitlementService(
             ? plan.GetFeatureSet()
             : new HashSet<string>(["exam.core", "lms.core", "billing.core"], StringComparer.OrdinalIgnoreCase);
 
+        var effectiveMaxUsers = tenant.MaxUsers;
+        var effectiveMaxStorage = tenant.MaxStorageBytes;
+        var effectiveAiLimit = plan?.AiMonthlyRequests ?? 0;
+
+        var activeOverrides = await dbContext.TenantEntitlementOverrides
+            .AsNoTracking()
+            .Where(o => o.TenantId == tenant.Id && o.IsActive && (o.ExpiresAt == null || o.ExpiresAt > now))
+            .OrderBy(o => o.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        foreach (var ov in activeOverrides)
+        {
+            switch (ov.OverrideType)
+            {
+                case EntitlementOverrideType.FeatureEnable when !string.IsNullOrWhiteSpace(ov.FeatureKey):
+                    features.Add(ov.FeatureKey);
+                    break;
+                case EntitlementOverrideType.FeatureDisable when !string.IsNullOrWhiteSpace(ov.FeatureKey):
+                    features.Remove(ov.FeatureKey);
+                    break;
+                case EntitlementOverrideType.MaxUsers when ov.NumericValue is > 0:
+                    effectiveMaxUsers = (int)Math.Min(int.MaxValue, ov.NumericValue.Value);
+                    break;
+                case EntitlementOverrideType.MaxStorageBytes when ov.NumericValue is > 0:
+                    effectiveMaxStorage = ov.NumericValue.Value;
+                    break;
+                case EntitlementOverrideType.AiMonthlyRequests when ov.NumericValue is > 0:
+                    effectiveAiLimit = (int)Math.Min(int.MaxValue, ov.NumericValue.Value);
+                    break;
+            }
+        }
+
+        var overrideDtos = activeOverrides
+            .Select(o => new ActiveEntitlementOverrideDto(
+                o.Id,
+                o.OverrideType,
+                o.FeatureKey,
+                o.NumericValue,
+                o.Reason,
+                o.ExpiresAt))
+            .ToList();
+
         return new TenantEntitlementSnapshot(
             tenant.Id,
             tenant.Slug,
@@ -69,10 +111,11 @@ internal sealed class EntitlementService(
             tenant.TrialEndsAt,
             tenant.PlanExpiresAt,
             daysRemaining,
-            tenant.MaxUsers,
-            tenant.MaxStorageBytes,
-            plan?.AiMonthlyRequests ?? 0,
-            features);
+            effectiveMaxUsers,
+            effectiveMaxStorage,
+            effectiveAiLimit,
+            features,
+            overrideDtos);
     }
 
     public async Task<bool> HasFeatureAsync(string featureKey, CancellationToken cancellationToken = default)

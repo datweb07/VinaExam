@@ -75,6 +75,12 @@ const PlatformDashboardPage = lazy(() =>
 const PlatformTenantDetailPage = lazy(() =>
   import('./pages/platform/tenants/PlatformTenantDetailPage').then((m) => ({ default: m.PlatformTenantDetailPage }))
 );
+const PlatformPlansPage = lazy(() =>
+  import('./pages/platform/plans/PlatformPlansPage').then((m) => ({ default: m.PlatformPlansPage }))
+);
+const PlatformCouponsPage = lazy(() =>
+  import('./pages/platform/billing/PlatformCouponsPage').then((m) => ({ default: m.PlatformCouponsPage }))
+);
 const PlatformModulePlaceholder = lazy(() =>
   import('./pages/platform/PlatformModulePlaceholder').then((m) => ({ default: m.PlatformModulePlaceholder }))
 );
@@ -283,11 +289,7 @@ export function App() {
               path="platform/plans"
               element={
                 <RoleGuard allowedRoles={['SuperAdmin']}>
-                  <PlatformModulePlaceholder
-                    titleKey="platform.modules.plans.title"
-                    descriptionKey="platform.modules.plans.description"
-                    phaseLabel="Phase 3"
-                  />
+                  <PlatformPlansPage />
                 </RoleGuard>
               }
             />
@@ -295,11 +297,7 @@ export function App() {
               path="platform/coupons"
               element={
                 <RoleGuard allowedRoles={['SuperAdmin']}>
-                  <PlatformModulePlaceholder
-                    titleKey="platform.modules.coupons.title"
-                    descriptionKey="platform.modules.coupons.description"
-                    phaseLabel="Phase 3"
-                  />
+                  <PlatformCouponsPage />
                 </RoleGuard>
               }
             />

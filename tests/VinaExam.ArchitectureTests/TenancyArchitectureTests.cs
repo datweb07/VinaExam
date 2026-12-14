@@ -18,7 +18,12 @@ public sealed class TenancyArchitectureTests
         typeof(Tenant),
         typeof(TenantInternalNote), // Platform-internal CRM notes authored by SuperAdmin (never exposed to tenant users)
         typeof(Plan),
+        typeof(TenantEntitlementOverride), // Per-tenant platform feature/quota overrides managed by SuperAdmin
+        typeof(PlatformCoupon),
+        typeof(PlatformCouponRedemption),
         typeof(PlatformSubscriptionInvoice),
+        typeof(PlatformInvoiceAdjustment), // Immutable append-only refund / credit note entries
+        typeof(PlatformWebhookEvent), // Inbound platform SePay webhook audit & reconciliation log
         typeof(TenantSignupRequest),
         typeof(TenantSignupStatusHistory),
         typeof(DataProtectionKey), // Platform-wide ASP.NET Core Data Protection key ring persisted across restarts

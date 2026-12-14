@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Eye, ExternalLink, Receipt, Search } from 'lucide-react';
+import { Check, Download, Eye, ExternalLink, Plus, Receipt, RotateCcw, Search, XCircle } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -12,15 +12,18 @@ import {
   Pagination,
   Select,
   Skeleton,
+  Tabs,
   useToast,
 } from '../../../components/ui';
 import { api, extractErrorMessage } from '../../../lib/api';
 import {
   formatDateTime,
   formatVnd,
+  type CatalogPlan,
   type PlatformSubscriptionInvoiceItem,
   type PlatformTenantSummary,
 } from '../shared/types';
+import { PlatformDunningTab, PlatformRevenueReportTab, PlatformWebhooksTab } from './PlatformBillingOperationsTabs';
 
 const PAGE_SIZE = 15;
 
@@ -42,6 +45,111 @@ export function PlatformBillingSection() {
   const [bankTransactionRef, setBankTransactionRef] = useState('');
   const [confirmNote, setConfirmNote] = useState('');
   const [confirmIdempotencyKey, setConfirmIdempotencyKey] = useState('');
+
+  // Phase 3.3: Create manual invoice, cancel pending invoice, refund/credit note
+  const [createManualOpen, setCreateManualOpen] = useState(false);
+  const [manualTenantId, setManualTenantId] = useState('');
+  const [manualPlanCode, setManualPlanCode] = useState('pro');
+  const [manualCycle, setManualCycle] = useState('Monthly');
+  const [manualCustomAmount, setManualCustomAmount] = useState('');
+  const [manualNote, setManualNote] = useState('');
+
+  const [cancelTarget, setCancelTarget] = useState<PlatformSubscriptionInvoiceItem | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+
+  const [adjustTarget, setAdjustTarget] = useState<PlatformSubscriptionInvoiceItem | null>(null);
+  const [adjustType, setAdjustType] = useState<'Refund' | 'CreditNote'>('CreditNote');
+  const [adjustAmount, setAdjustAmount] = useState('');
+  const [adjustReason, setAdjustReason] = useState('');
+  const [adjustRef, setAdjustRef] = useState('');
+
+  const plansQuery = useQuery({
+    queryKey: ['public-plans'],
+    queryFn: async () => (await api.get<CatalogPlan[]>('/plans')).data,
+    staleTime: 300_000,
+  });
+
+  const createManualMutation = useMutation({
+    mutationFn: async () => {
+      await api.post('/platform-billing/admin/invoices', {
+        tenantId: manualTenantId,
+        planCode: manualPlanCode,
+        billingCycle: manualCycle,
+        customAmountVnd: manualCustomAmount ? Number(manualCustomAmount) : null,
+        expiresInHours: 72,
+        note: manualNote.trim() || null,
+      });
+    },
+    onSuccess: () => {
+      setCreateManualOpen(false);
+      setManualCustomAmount('');
+      setManualNote('');
+      void queryClient.invalidateQueries({ queryKey: ['platform-subscription-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['platform-nav-badges'] });
+      toast({ tone: 'success', title: isEn ? 'Manual invoice created.' : 'Đã tạo hóa đơn thủ công.' });
+    },
+    onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: async () => {
+      if (!cancelTarget) return;
+      await api.post(`/platform-billing/admin/invoices/${cancelTarget.id}/cancel`, {
+        reason: cancelReason.trim(),
+        notifyTenant: true,
+      });
+    },
+    onSuccess: () => {
+      setCancelTarget(null);
+      setCancelReason('');
+      void queryClient.invalidateQueries({ queryKey: ['platform-subscription-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['platform-nav-badges'] });
+      toast({ tone: 'info', title: isEn ? 'Invoice cancelled.' : 'Đã hủy hóa đơn.' });
+    },
+    onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
+  });
+
+  const adjustMutation = useMutation({
+    mutationFn: async () => {
+      if (!adjustTarget) return;
+      await api.post(`/platform-billing/admin/invoices/${adjustTarget.id}/adjustments`, {
+        adjustmentType: adjustType,
+        amountVnd: Number(adjustAmount),
+        reason: adjustReason.trim(),
+        referenceCode: adjustRef.trim() || null,
+      });
+    },
+    onSuccess: () => {
+      setAdjustTarget(null);
+      setAdjustAmount('');
+      setAdjustReason('');
+      setAdjustRef('');
+      void queryClient.invalidateQueries({ queryKey: ['platform-revenue-report'] });
+      toast({
+        tone: 'success',
+        title: isEn ? 'Accounting adjustment recorded.' : 'Đã ghi nhận bút toán hoàn tiền / ghi có.',
+      });
+    },
+    onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
+  });
+
+  async function downloadReceiptPdf(invoiceId: string, invoiceCode: string) {
+    try {
+      const res = await api.get<Blob>(`/platform-billing/invoices/${invoiceId}/receipt.pdf`, {
+        responseType: 'blob',
+      });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `vinaexam-receipt-${invoiceCode}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast({ tone: 'danger', title: extractErrorMessage(err) });
+    }
+  }
 
   const tenantsQuery = useQuery({
     queryKey: ['platform-tenants'],
@@ -135,8 +243,13 @@ export function PlatformBillingSection() {
     confirmNote.trim().length >= 3 &&
     !confirmMutation.isPending;
 
-  return (
+  const invoicesContent = (
     <div className="space-y-4">
+      <div className="flex justify-end">
+        <Button size="sm" leftIcon={<Plus className="h-3.5 w-3.5" />} onClick={() => setCreateManualOpen(true)}>
+          {isEn ? 'Create Manual Invoice' : 'Tạo hóa đơn thủ công'}
+        </Button>
+      </div>
       <Card className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Input
           value={search}
@@ -266,12 +379,35 @@ export function PlatformBillingSection() {
                         {isEn ? 'Details' : 'Chi tiết'}
                       </Button>
                       {(inv.status === 'Pending' || inv.status === 'PartiallyPaid') && (
+                        <>
+                          <Button
+                            size="sm"
+                            leftIcon={<Check className="h-3.5 w-3.5" />}
+                            onClick={() => openConfirmDialog(inv)}
+                          >
+                            {isEn ? 'Confirm Paid' : 'Xác nhận thu'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            leftIcon={<XCircle className="h-3.5 w-3.5" />}
+                            onClick={() => setCancelTarget(inv)}
+                          >
+                            {isEn ? 'Cancel' : 'Hủy'}
+                          </Button>
+                        </>
+                      )}
+                      {inv.status === 'Paid' && (
                         <Button
                           size="sm"
-                          leftIcon={<Check className="h-3.5 w-3.5" />}
-                          onClick={() => openConfirmDialog(inv)}
+                          variant="secondary"
+                          leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                          onClick={() => {
+                            setAdjustTarget(inv);
+                            setAdjustAmount(String(inv.paidAmountVnd));
+                          }}
                         >
-                          {isEn ? 'Confirm Paid' : 'Xác nhận thu'}
+                          {isEn ? 'Refund / Credit' : 'Hoàn / Ghi có'}
                         </Button>
                       )}
                     </div>
@@ -345,14 +481,24 @@ export function PlatformBillingSection() {
 
             <div className="flex justify-end gap-2 pt-2">
               {detailTarget.status === 'Paid' && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  leftIcon={<ExternalLink className="h-3.5 w-3.5" />}
-                  onClick={() => void openReceipt(detailTarget.id)}
-                >
-                  {isEn ? 'Open Printable Receipt' : 'Mở biên nhận in'}
-                </Button>
+                <>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    leftIcon={<Download className="h-3.5 w-3.5" />}
+                    onClick={() => void downloadReceiptPdf(detailTarget.id, detailTarget.invoiceCode)}
+                  >
+                    {isEn ? 'Download PDF' : 'Tải biên nhận PDF'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    leftIcon={<ExternalLink className="h-3.5 w-3.5" />}
+                    onClick={() => void openReceipt(detailTarget.id)}
+                  >
+                    {isEn ? 'Printable HTML' : 'Bản in HTML'}
+                  </Button>
+                </>
               )}
               <Button size="sm" onClick={() => setDetailTarget(null)}>
                 {isEn ? 'Close' : 'Đóng'}
@@ -424,6 +570,155 @@ export function PlatformBillingSection() {
           </form>
         )}
       </Dialog>
+
+      {/* Create Manual Invoice Dialog */}
+      <Dialog open={createManualOpen} onOpenChange={setCreateManualOpen} title={isEn ? 'Create Manual SaaS Invoice' : 'Tạo hóa đơn SaaS thủ công'}>
+        <form
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            createManualMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          <Select
+            label={isEn ? 'Organization' : 'Trung tâm'}
+            value={manualTenantId}
+            onValueChange={setManualTenantId}
+            options={(tenantsQuery.data ?? []).map((t) => ({ value: t.id, label: `${t.name} (/t/${t.slug})` }))}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Select
+              label={isEn ? 'Plan' : 'Gói dịch vụ'}
+              value={manualPlanCode}
+              onValueChange={setManualPlanCode}
+              options={(plansQuery.data ?? []).map((p) => ({ value: p.code, label: p.name }))}
+            />
+            <Select
+              label={isEn ? 'Billing Cycle' : 'Chu kỳ'}
+              value={manualCycle}
+              onValueChange={setManualCycle}
+              options={[
+                { value: 'Monthly', label: 'Monthly' },
+                { value: 'Yearly', label: 'Yearly' },
+              ]}
+            />
+          </div>
+          <Input
+            label={isEn ? 'Custom Amount VND (optional, blank = plan price)' : 'Số tiền tùy chỉnh VND (trống = theo giá gói)'}
+            type="number"
+            min={1000}
+            value={manualCustomAmount}
+            onChange={(e) => setManualCustomAmount(e.target.value)}
+          />
+          <Input
+            label={isEn ? 'Note (optional)' : 'Ghi chú (tùy chọn)'}
+            value={manualNote}
+            onChange={(e) => setManualNote(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setCreateManualOpen(false)}>
+              {isEn ? 'Cancel' : 'Hủy'}
+            </Button>
+            <Button type="submit" loading={createManualMutation.isPending} disabled={!manualTenantId}>
+              {isEn ? 'Create Invoice' : 'Tạo hóa đơn'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Cancel Pending Invoice Dialog */}
+      <Dialog open={Boolean(cancelTarget)} onOpenChange={(v) => !v && setCancelTarget(null)} title={isEn ? `Cancel Invoice — ${cancelTarget?.invoiceCode ?? ''}` : `Hủy hóa đơn — ${cancelTarget?.invoiceCode ?? ''}`}>
+        <form
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            cancelMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          <Input
+            label={isEn ? 'Reason for cancellation (required)' : 'Lý do hủy hóa đơn (bắt buộc)'}
+            required
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+            placeholder={isEn ? 'E.g. Duplicate checkout request' : 'VD: Trung tâm tạo nhầm 2 hóa đơn'}
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setCancelTarget(null)}>
+              {isEn ? 'Close' : 'Đóng'}
+            </Button>
+            <Button type="submit" variant="danger" loading={cancelMutation.isPending} disabled={cancelReason.trim().length < 3}>
+              {isEn ? 'Confirm Cancel' : 'Xác nhận hủy'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Refund / Credit Note Dialog (Append-Only) */}
+      <Dialog open={Boolean(adjustTarget)} onOpenChange={(v) => !v && setAdjustTarget(null)} title={isEn ? `Refund / Credit Note — ${adjustTarget?.invoiceCode ?? ''}` : `Hoàn tiền / Ghi có — ${adjustTarget?.invoiceCode ?? ''}`}>
+        <form
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            adjustMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          <p className="text-ds-xs text-fg-secondary">
+            {isEn
+              ? 'Paid invoices are immutable. This records an append-only accounting entry.'
+              : 'Hóa đơn đã thu không thể sửa/xóa. Thao tác này ghi nhận bút toán kế toán bổ sung (append-only).'}
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <Select
+              label={isEn ? 'Adjustment Type' : 'Loại bút toán'}
+              value={adjustType}
+              onValueChange={(v) => setAdjustType(v as 'Refund' | 'CreditNote')}
+              options={[
+                { value: 'CreditNote', label: 'Credit Note (Ghi có)' },
+                { value: 'Refund', label: 'Refund (Hoàn tiền)' },
+              ]}
+            />
+            <Input
+              label={isEn ? 'Amount (VND)' : 'Số tiền (VND)'}
+              type="number"
+              min={1000}
+              required
+              value={adjustAmount}
+              onChange={(e) => setAdjustAmount(e.target.value)}
+            />
+          </div>
+          <Input
+            label={isEn ? 'Bank / Accounting Reference (optional)' : 'Mã tham chiếu kế toán / ngân hàng'}
+            value={adjustRef}
+            onChange={(e) => setAdjustRef(e.target.value)}
+          />
+          <Input
+            label={isEn ? 'Reason (required)' : 'Lý do hoàn tiền / ghi có (bắt buộc)'}
+            required
+            value={adjustReason}
+            onChange={(e) => setAdjustReason(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setAdjustTarget(null)}>
+              {isEn ? 'Cancel' : 'Hủy'}
+            </Button>
+            <Button type="submit" loading={adjustMutation.isPending} disabled={Number(adjustAmount) <= 0 || adjustReason.trim().length < 3}>
+              {isEn ? 'Record Entry' : 'Ghi nhận bút toán'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
+  );
+
+  return (
+    <Tabs
+      defaultValue="invoices"
+      items={[
+        { value: 'invoices', label: isEn ? 'Invoices' : 'Hóa đơn SaaS', content: invoicesContent },
+        { value: 'webhooks', label: isEn ? 'SePay Webhooks' : 'Nhật ký Webhook SePay', content: <PlatformWebhooksTab /> },
+        { value: 'dunning', label: isEn ? 'Dunning Queue' : 'Hàng đợi Nhắc nợ', content: <PlatformDunningTab /> },
+        { value: 'revenue', label: isEn ? 'Revenue Report' : 'Báo cáo Doanh thu', content: <PlatformRevenueReportTab /> },
+      ]}
+    />
   );
 }

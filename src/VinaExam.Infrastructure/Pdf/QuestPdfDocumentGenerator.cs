@@ -106,4 +106,87 @@ internal sealed class QuestPdfDocumentGenerator : IPdfDocumentGenerator
             });
         }).GeneratePdf();
     }
+
+    public byte[] GenerateSubscriptionReceiptPdf(SubscriptionReceiptDocumentModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+
+        const string brandRoyal = "#134BCE";
+        const string brandInk = "#0A070A";
+        const string brandSecondary = "#5B5560";
+        const string brandBorder = "#DAD6DC";
+        const string brandSurface = "#F5F3F6";
+
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(40);
+                page.PageColor(Colors.White);
+                page.DefaultTextStyle(x => x.FontSize(10.5f).FontColor(brandInk));
+
+                page.Header().Column(col =>
+                {
+                    col.Item().Text(model.LegalEntityName.ToUpperInvariant())
+                        .FontSize(16).Bold().FontColor(brandRoyal);
+                    col.Item().Text($"MST / Tax ID: {model.LegalEntityTaxCode} · {model.LegalEntityAddress}")
+                        .FontSize(9).FontColor(brandSecondary);
+                    col.Item().PaddingTop(4).Text("BIEN NHAN THANH TOAN GOI DICH VU SAAS / SAAS SUBSCRIPTION RECEIPT")
+                        .FontSize(11).SemiBold().FontColor(brandInk);
+                    col.Item().PaddingTop(8).LineHorizontal(1.5f).LineColor(brandRoyal);
+                });
+
+                page.Content().PaddingVertical(20).Column(col =>
+                {
+                    col.Spacing(12);
+
+                    col.Item().Table(table =>
+                    {
+                        table.ColumnsDefinition(columns =>
+                        {
+                            columns.RelativeColumn(1);
+                            columns.RelativeColumn(2);
+                        });
+
+                        void AddRow(string label, string value, bool bold = false)
+                        {
+                            table.Cell().BorderBottom(0.5f).BorderColor(brandBorder).PaddingVertical(7)
+                                .Text(label).SemiBold().FontColor(brandSecondary);
+                            var cell = table.Cell().BorderBottom(0.5f).BorderColor(brandBorder).PaddingVertical(7)
+                                .Text(value);
+                            if (bold)
+                            {
+                                cell.Bold();
+                            }
+                        }
+
+                        AddRow("Invoice Code", model.InvoiceCode, bold: true);
+                        AddRow("Organization", $"{model.TenantName} (/t/{model.TenantSlug})");
+                        AddRow("Subscription Plan", $"{model.PlanName} ({model.BillingCycle})");
+                        AddRow("Invoice Amount", $"{model.AmountVnd:N0} VND");
+                        AddRow("Paid Amount", $"{model.PaidAmountVnd:N0} VND", bold: true);
+                        AddRow("Paid At (UTC)", $"{model.PaidAtUtc:yyyy-MM-dd HH:mm:ss} UTC");
+                        AddRow("Payment Gateway", model.PaymentGateway ?? "Bank Transfer");
+                        AddRow("Transaction Ref", model.ExternalTransactionId ?? "-");
+                    });
+
+                    col.Item().PaddingTop(12).Background(brandSurface).Border(1).BorderColor(brandBorder)
+                        .Padding(12).Column(box =>
+                        {
+                            box.Item().Text("Electronic Payment Confirmation").SemiBold().FontSize(9.5f);
+                            box.Item().PaddingTop(4).Text(
+                                $"Issued automatically by VinaExam. Billing support: {model.SupportEmail}")
+                                .FontSize(9).FontColor(brandSecondary);
+                        });
+                });
+
+                page.Footer().AlignCenter().Text(text =>
+                {
+                    text.Span($"{model.LegalEntityName} · ").FontSize(8.5f).FontColor(brandSecondary);
+                    text.Span(model.InvoiceCode).FontSize(8.5f).SemiBold().FontColor(brandRoyal);
+                });
+            });
+        }).GeneratePdf();
+    }
 }

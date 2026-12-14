@@ -41,6 +41,7 @@ import {
   TenantLimitsDialog,
   TenantPlanDialog,
 } from './TenantActionDialogs';
+import { TenantEntitlementOverridesCard } from './TenantEntitlementOverridesCard';
 
 interface TenantProfileResponse {
   overview: {
@@ -734,6 +735,9 @@ export function PlatformTenantDetailPage() {
           </div>
         </Card>
       </div>
+
+      {/* Row 3.5: Per-Tenant Entitlement Overrides */}
+      <TenantEntitlementOverridesCard tenantId={overview.id} />
 
       {/* Row 4: Recent SuperAdmin Audit Logs for this Tenant */}
       <Card className="space-y-3">
