@@ -1,4 +1,5 @@
 using System.Text.Json;
+using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -79,7 +80,20 @@ internal sealed class GetCurrentEntitlementsQueryHandler(IEntitlementService ent
         entitlementService.GetCurrentEntitlementsAsync(cancellationToken);
 }
 
-public sealed record ExtendTenantTrialCommand(Guid TenantId, int AdditionalDays) : IRequest;
+public sealed record ExtendTenantTrialCommand(
+    Guid TenantId,
+    int AdditionalDays,
+    string? Reason = null) : IRequest;
+
+internal sealed class ExtendTenantTrialCommandValidator : AbstractValidator<ExtendTenantTrialCommand>
+{
+    public ExtendTenantTrialCommandValidator()
+    {
+        RuleFor(x => x.TenantId).NotEmpty();
+        RuleFor(x => x.AdditionalDays).InclusiveBetween(1, 90);
+        RuleFor(x => x.Reason).MaximumLength(500);
+    }
+}
 
 internal sealed class ExtendTenantTrialCommandHandler(
     IAppDbContext dbContext,
@@ -104,7 +118,13 @@ internal sealed class ExtendTenantTrialCommandHandler(
             nameof(Tenant),
             tenant.Id.ToString(),
             oldValues: JsonSerializer.Serialize(new { TrialEndsAt = oldTrialEnd }),
-            newValues: JsonSerializer.Serialize(new { tenant.TrialEndsAt, tenant.Status, request.AdditionalDays }),
+            newValues: JsonSerializer.Serialize(new
+            {
+                tenant.TrialEndsAt,
+                tenant.Status,
+                request.AdditionalDays,
+                Reason = request.Reason?.Trim(),
+            }),
             currentUser.IpAddress,
             currentUser.UserAgent,
             currentUser.TraceId,
@@ -150,7 +170,20 @@ internal sealed class UnlockTenantCommandHandler(
     }
 }
 
-public sealed record SetTenantPreventAutoPurgeCommand(Guid TenantId, bool PreventAutoPurge) : IRequest;
+public sealed record SetTenantPreventAutoPurgeCommand(
+    Guid TenantId,
+    bool PreventAutoPurge,
+    string? Reason = null,
+    DateTimeOffset? ReviewDate = null) : IRequest;
+
+internal sealed class SetTenantPreventAutoPurgeCommandValidator : AbstractValidator<SetTenantPreventAutoPurgeCommand>
+{
+    public SetTenantPreventAutoPurgeCommandValidator()
+    {
+        RuleFor(x => x.TenantId).NotEmpty();
+        RuleFor(x => x.Reason).MaximumLength(500);
+    }
+}
 
 internal sealed class SetTenantPreventAutoPurgeCommandHandler(
     IAppDbContext dbContext,
@@ -163,6 +196,7 @@ internal sealed class SetTenantPreventAutoPurgeCommandHandler(
             .SingleOrDefaultAsync(t => t.Id == request.TenantId, cancellationToken)
             ?? throw NotFoundException.For<Tenant>(request.TenantId);
 
+        var previousPreventAutoPurge = tenant.PreventAutoPurge;
         tenant.SetPreventAutoPurge(request.PreventAutoPurge);
 
         dbContext.AuditLogs.Add(AuditLog.Create(
@@ -171,8 +205,13 @@ internal sealed class SetTenantPreventAutoPurgeCommandHandler(
             "TenantPurgeHoldUpdated",
             nameof(Tenant),
             tenant.Id.ToString(),
-            oldValues: null,
-            newValues: JsonSerializer.Serialize(new { tenant.PreventAutoPurge }),
+            oldValues: JsonSerializer.Serialize(new { PreventAutoPurge = previousPreventAutoPurge }),
+            newValues: JsonSerializer.Serialize(new
+            {
+                tenant.PreventAutoPurge,
+                Reason = request.Reason?.Trim(),
+                request.ReviewDate,
+            }),
             currentUser.IpAddress,
             currentUser.UserAgent,
             currentUser.TraceId,

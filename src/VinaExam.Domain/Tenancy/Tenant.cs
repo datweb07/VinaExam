@@ -245,14 +245,23 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
         TenantPlanType planType,
         DateTimeOffset? trialEndsAt,
         int maxUsers,
-        long maxStorageBytes)
+        long maxStorageBytes,
+        DateTimeOffset? planExpiresAt = null)
     {
         UpdateLimits(maxUsers, maxStorageBytes);
         PlanType = planType;
         TrialEndsAt = planType == TenantPlanType.Trial ? trialEndsAt : null;
-        if (planType != TenantPlanType.Trial)
+        if (planType == TenantPlanType.Trial)
+        {
+            PlanExpiresAt = null;
+        }
+        else
         {
             TrialReminderSentAt = null;
+            if (planExpiresAt.HasValue)
+            {
+                PlanExpiresAt = planExpiresAt;
+            }
         }
     }
 

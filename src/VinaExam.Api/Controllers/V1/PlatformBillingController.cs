@@ -21,7 +21,10 @@ namespace VinaExam.Api.Controllers.V1;
 [EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class PlatformBillingController(ISender sender) : ControllerBase
 {
-    public sealed record ManualConfirmBody(string? Note);
+    public sealed record ManualConfirmBody(
+        string? Note,
+        string? BankTransactionRef = null,
+        string? IdempotencyKey = null);
 
     [HttpPost("checkout")]
     [Authorize(Policy = Policies.AdminOnly)]
@@ -56,8 +59,14 @@ public sealed class PlatformBillingController(ISender sender) : ControllerBase
     [ProducesResponseType<IReadOnlyList<PlatformSubscriptionInvoiceDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<PlatformSubscriptionInvoiceDto>>> GetAllPlatformInvoices(
         [FromQuery] PlatformInvoiceStatus? status = null,
+        [FromQuery] Guid? tenantId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] DateTimeOffset? fromUtc = null,
+        [FromQuery] DateTimeOffset? toUtc = null,
         CancellationToken cancellationToken = default) =>
-        Ok(await sender.Send(new GetPlatformSubscriptionInvoicesQuery(status), cancellationToken));
+        Ok(await sender.Send(
+            new GetPlatformSubscriptionInvoicesQuery(status, tenantId, search, fromUtc, toUtc),
+            cancellationToken));
 
     [HttpPost("admin/invoices/{id:guid}/confirm")]
     [Authorize(Policy = Policies.SuperAdminOnly)]
@@ -66,5 +75,11 @@ public sealed class PlatformBillingController(ISender sender) : ControllerBase
         Guid id,
         [FromBody] ManualConfirmBody? body,
         CancellationToken cancellationToken) =>
-        Ok(await sender.Send(new ManualConfirmPlatformInvoiceCommand(id, body?.Note), cancellationToken));
+        Ok(await sender.Send(
+            new ManualConfirmPlatformInvoiceCommand(
+                id,
+                body?.Note,
+                body?.BankTransactionRef,
+                Request.ResolveIdempotencyKey(body?.IdempotencyKey)),
+            cancellationToken));
 }

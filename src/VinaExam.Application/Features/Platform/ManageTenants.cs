@@ -36,35 +36,53 @@ public sealed record PlatformTenantSummaryDto(
     DateTimeOffset? TrialEndsAt = null,
     string PlanCode = "pro",
     string PlanName = "Pro",
-    DateTimeOffset? PlanExpiresAt = null);
+    DateTimeOffset? PlanExpiresAt = null,
+    bool PreventAutoPurge = false,
+    DateTimeOffset? LockedAt = null,
+    string? LockReason = null,
+    DateTimeOffset? LastActivityAt = null);
 
 public sealed record CreateTenantResultDto(
     PlatformTenantSummaryDto Tenant,
     string? InitialAdminInviteLink);
 
-public sealed record GetPlatformTenantsQuery : IRequest<IReadOnlyList<PlatformTenantSummaryDto>>;
+public sealed record GetPlatformTenantsQuery(
+    string? Search = null,
+    TenantStatus? Status = null,
+    string? PlanCode = null,
+    bool ExpiringSoon = false,
+    bool NearLimit = false,
+    string? SortBy = null,
+    bool SortDesc = false) : IRequest<IReadOnlyList<PlatformTenantSummaryDto>>;
 
 internal sealed class GetPlatformTenantsQueryHandler(
     IAppDbContext dbContext,
-    ITenantContext tenantContext) : IRequestHandler<GetPlatformTenantsQuery, IReadOnlyList<PlatformTenantSummaryDto>>
+    ITenantContext tenantContext,
+    TimeProvider timeProvider) : IRequestHandler<GetPlatformTenantsQuery, IReadOnlyList<PlatformTenantSummaryDto>>
 {
     public async Task<IReadOnlyList<PlatformTenantSummaryDto>> Handle(
         GetPlatformTenantsQuery request,
         CancellationToken cancellationToken)
     {
-        using (tenantContext.BeginBypassScope("SuperAdmin listing all tenants with usage counts"))
+        var now = timeProvider.GetUtcNow();
+        using (tenantContext.BeginBypassScope("SuperAdmin listing all tenants with aggregate metadata counts"))
         {
             var tenants = await dbContext.Tenants
                 .AsNoTracking()
                 .OrderBy(t => t.CreatedAt)
                 .ToListAsync(cancellationToken);
 
-            var userCounts = await dbContext.Users
+            var userStats = await dbContext.Users
                 .AsNoTracking()
                 .Where(u => u.TenantId != null)
                 .GroupBy(u => u.TenantId!.Value)
-                .Select(g => new { TenantId = g.Key, Count = g.Count() })
-                .ToDictionaryAsync(x => x.TenantId, x => x.Count, cancellationToken);
+                .Select(g => new
+                {
+                    TenantId = g.Key,
+                    Count = g.Count(),
+                    LastLoginAt = g.Max(u => u.LastLoginAt),
+                })
+                .ToDictionaryAsync(x => x.TenantId, cancellationToken);
 
             var examCounts = await dbContext.Exams
                 .AsNoTracking()
@@ -76,7 +94,7 @@ internal sealed class GetPlatformTenantsQueryHandler(
                 .AsNoTracking()
                 .ToDictionaryAsync(p => p.Id, cancellationToken);
 
-            return tenants.Select(t =>
+            IEnumerable<PlatformTenantSummaryDto> items = tenants.Select(t =>
             {
                 Plan? matchedPlan = null;
                 if (t.PlanId.HasValue)
@@ -97,6 +115,8 @@ internal sealed class GetPlatformTenantsQueryHandler(
                     _ => "Pro",
                 });
 
+                userStats.TryGetValue(t.Id, out var stat);
+
                 return new PlatformTenantSummaryDto(
                     t.Id,
                     t.Name,
@@ -109,15 +129,76 @@ internal sealed class GetPlatformTenantsQueryHandler(
                     t.MaxUsers,
                     t.MaxStorageBytes,
                     t.StorageUsedBytes,
-                    userCounts.GetValueOrDefault(t.Id),
+                    stat?.Count ?? 0,
                     examCounts.GetValueOrDefault(t.Id),
                     t.CreatedAt,
                     t.PlanType,
                     t.TrialEndsAt,
                     planCode,
                     planName,
-                    t.PlanExpiresAt);
-            }).ToList();
+                    t.PlanExpiresAt,
+                    t.PreventAutoPurge,
+                    t.LockedAt,
+                    t.LockReason,
+                    stat?.LastLoginAt);
+            });
+
+            if (!string.IsNullOrWhiteSpace(request.Search))
+            {
+                var needle = request.Search.Trim();
+                items = items.Where(t =>
+                    t.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                    || t.Slug.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                    || (t.ContactEmail?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+
+            if (request.Status.HasValue)
+            {
+                items = items.Where(t => t.Status == request.Status.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.PlanCode))
+            {
+                var code = request.PlanCode.Trim();
+                items = items.Where(t => string.Equals(t.PlanCode, code, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (request.ExpiringSoon)
+            {
+                var horizon = now.AddDays(7);
+                items = items.Where(t =>
+                {
+                    var expiry = t.PlanType == TenantPlanType.Trial ? t.TrialEndsAt : t.PlanExpiresAt;
+                    return expiry.HasValue && expiry.Value <= horizon;
+                });
+            }
+
+            if (request.NearLimit)
+            {
+                items = items.Where(t =>
+                    (t.MaxUsers > 0 && (double)t.UserCount / t.MaxUsers >= 0.8d)
+                    || (t.MaxStorageBytes > 0 && (double)t.StorageUsedBytes / t.MaxStorageBytes >= 0.8d));
+            }
+
+            items = (request.SortBy?.ToUpperInvariant(), request.SortDesc) switch
+            {
+                ("NAME", false) => items.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase),
+                ("NAME", true) => items.OrderByDescending(t => t.Name, StringComparer.OrdinalIgnoreCase),
+                ("STATUS", false) => items.OrderBy(t => t.Status).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase),
+                ("STATUS", true) => items.OrderByDescending(t => t.Status).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase),
+                ("USERS", false) => items.OrderBy(t => t.UserCount),
+                ("USERS", true) => items.OrderByDescending(t => t.UserCount),
+                ("STORAGE", false) => items.OrderBy(t => t.StorageUsedBytes),
+                ("STORAGE", true) => items.OrderByDescending(t => t.StorageUsedBytes),
+                ("EXPIRESAT", false) => items.OrderBy(t => (t.PlanType == TenantPlanType.Trial ? t.TrialEndsAt : t.PlanExpiresAt) ?? DateTimeOffset.MaxValue),
+                ("EXPIRESAT", true) => items.OrderByDescending(t => (t.PlanType == TenantPlanType.Trial ? t.TrialEndsAt : t.PlanExpiresAt) ?? DateTimeOffset.MinValue),
+                ("LASTACTIVITYAT", false) => items.OrderBy(t => t.LastActivityAt ?? DateTimeOffset.MinValue),
+                ("LASTACTIVITYAT", true) => items.OrderByDescending(t => t.LastActivityAt ?? DateTimeOffset.MinValue),
+                ("CREATEDAT", true) => items.OrderByDescending(t => t.CreatedAt),
+                _ => items.OrderBy(t => t.CreatedAt),
+            };
+
+            return items.ToList();
         }
     }
 }
@@ -262,7 +343,10 @@ internal sealed class CreateTenantCommandHandler(
     }
 }
 
-public sealed record SuspendTenantCommand(Guid TenantId, string? Reason = null) : IRequest;
+public sealed record SuspendTenantCommand(
+    Guid TenantId,
+    string? Reason = null,
+    bool NotifyAdmins = false) : IRequest;
 
 internal sealed class SuspendTenantCommandHandler(
     IAppDbContext dbContext,
@@ -283,11 +367,16 @@ internal sealed class SuspendTenantCommandHandler(
         }
 
         var now = timeProvider.GetUtcNow();
+        var oldStatus = tenant.Status.ToString();
+        var normalizedReason = string.IsNullOrWhiteSpace(request.Reason)
+            ? "Platform action"
+            : request.Reason.Trim();
         tenant.Suspend();
 
         // Revoke all active refresh tokens belonging to this tenant immediately in a single SQL UPDATE.
-        var revokeReason = $"Tenant suspended: {request.Reason ?? "Platform action"}";
-        using (tenantContext.BeginBypassScope("Revoke all active refresh tokens on tenant suspension"))
+        var revokeReason = $"Tenant suspended: {normalizedReason}";
+        List<string> adminEmails = [];
+        using (tenantContext.BeginBypassScope("Revoke all active refresh tokens and resolve admin contacts on tenant suspension"))
         {
             await dbContext.RefreshTokens
                 .Where(rt => rt.TenantId == tenant.Id && rt.RevokedAt == null)
@@ -297,6 +386,40 @@ internal sealed class SuspendTenantCommandHandler(
                         .SetProperty(rt => rt.RevokedByIp, currentUser.IpAddress)
                         .SetProperty(rt => rt.RevokedReason, revokeReason),
                     cancellationToken);
+
+            if (request.NotifyAdmins)
+            {
+                adminEmails = await dbContext.Users
+                    .AsNoTracking()
+                    .Where(u => u.TenantId == tenant.Id && u.Role == UserRole.Admin && u.IsActive)
+                    .Select(u => u.Email)
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
+            }
+        }
+
+        if (request.NotifyAdmins)
+        {
+            if (adminEmails.Count == 0 && !string.IsNullOrWhiteSpace(tenant.ContactEmail))
+            {
+                adminEmails.Add(tenant.ContactEmail);
+            }
+
+            foreach (var email in adminEmails)
+            {
+                var payload = new EmailOutboxPayload(
+                    email,
+                    $"[{tenant.Name}] Thông báo tạm khóa không gian trung tâm / Workspace Suspended",
+                    $"<p>Xin chào Quản trị viên trung tâm <strong>{System.Net.WebUtility.HtmlEncode(tenant.Name)}</strong>,</p>" +
+                    $"<p>Không gian trung tâm của bạn trên VinaExam đã bị tạm khóa bởi Quản trị nền tảng.</p>" +
+                    $"<p><strong>Lý do:</strong> {System.Net.WebUtility.HtmlEncode(normalizedReason)}</p>" +
+                    "<p>Vui lòng liên hệ bộ phận hỗ trợ VinaExam để biết thêm chi tiết hoặc khôi phục dịch vụ.</p>");
+
+                dbContext.OutboxMessages.Add(OutboxMessage.Create(
+                    EmailOutboxPayload.OutboxType,
+                    JsonSerializer.Serialize(payload),
+                    now));
+            }
         }
 
         dbContext.AuditLogs.Add(AuditLog.Create(
@@ -305,8 +428,8 @@ internal sealed class SuspendTenantCommandHandler(
             "TenantSuspended",
             nameof(Tenant),
             tenant.Id.ToString(),
-            oldValues: "{\"Status\":\"Active\"}",
-            newValues: JsonSerializer.Serialize(new { Status = "Suspended", request.Reason }),
+            oldValues: JsonSerializer.Serialize(new { Status = oldStatus }),
+            newValues: JsonSerializer.Serialize(new { Status = "Suspended", Reason = normalizedReason, request.NotifyAdmins, NotifiedAdminCount = adminEmails.Count }),
             currentUser.IpAddress,
             currentUser.UserAgent,
             currentUser.TraceId,
@@ -357,7 +480,11 @@ internal sealed class ActivateTenantCommandHandler(
     }
 }
 
-public sealed record UpdateTenantLimitsCommand(Guid TenantId, int MaxUsers, long MaxStorageBytes) : IRequest;
+public sealed record UpdateTenantLimitsCommand(
+    Guid TenantId,
+    int MaxUsers,
+    long MaxStorageBytes,
+    string? Reason = null) : IRequest;
 
 internal sealed class UpdateTenantLimitsCommandValidator : AbstractValidator<UpdateTenantLimitsCommand>
 {
@@ -366,6 +493,7 @@ internal sealed class UpdateTenantLimitsCommandValidator : AbstractValidator<Upd
         RuleFor(x => x.TenantId).NotEmpty();
         RuleFor(x => x.MaxUsers).GreaterThan(0);
         RuleFor(x => x.MaxStorageBytes).GreaterThan(0);
+        RuleFor(x => x.Reason).MaximumLength(500);
     }
 }
 
@@ -391,7 +519,7 @@ internal sealed class UpdateTenantLimitsCommandHandler(
             nameof(Tenant),
             tenant.Id.ToString(),
             oldValues: JsonSerializer.Serialize(oldLimits),
-            newValues: JsonSerializer.Serialize(new { tenant.MaxUsers, tenant.MaxStorageBytes }),
+            newValues: JsonSerializer.Serialize(new { tenant.MaxUsers, tenant.MaxStorageBytes, Reason = request.Reason?.Trim() }),
             currentUser.IpAddress,
             currentUser.UserAgent,
             currentUser.TraceId,
@@ -409,6 +537,12 @@ public sealed record GetPlatformAuditLogsQuery : PagedRequest, IRequest<PagedRes
     public string? Action { get; init; }
 
     public string? EntityName { get; init; }
+
+    public string? ActorEmail { get; init; }
+
+    public DateTimeOffset? FromUtc { get; init; }
+
+    public DateTimeOffset? ToUtc { get; init; }
 }
 
 internal sealed class GetPlatformAuditLogsQueryHandler(
@@ -438,6 +572,24 @@ internal sealed class GetPlatformAuditLogsQueryHandler(
             {
                 var entityName = request.EntityName.Trim();
                 query = query.Where(a => a.EntityName == entityName);
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.ActorEmail))
+            {
+                var actorEmail = request.ActorEmail.Trim().ToLowerInvariant();
+#pragma warning disable CA1304, CA1311, CA1862
+                query = query.Where(a => a.UserEmail != null && a.UserEmail.ToLower().Contains(actorEmail));
+#pragma warning restore CA1304, CA1311, CA1862
+            }
+
+            if (request.FromUtc.HasValue)
+            {
+                query = query.Where(a => a.OccurredAt >= request.FromUtc.Value);
+            }
+
+            if (request.ToUtc.HasValue)
+            {
+                query = query.Where(a => a.OccurredAt <= request.ToUtc.Value);
             }
 
             if (string.IsNullOrWhiteSpace(request.SortBy)
