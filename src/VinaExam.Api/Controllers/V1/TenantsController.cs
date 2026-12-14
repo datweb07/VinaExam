@@ -105,4 +105,18 @@ public sealed class TenantsController(ISender sender) : ControllerBase
         var export = await sender.Send(new ExportTenantDataQuery(), cancellationToken);
         return File(export.ZipBytes, "application/zip", export.FileName);
     }
+
+    /// <summary>
+    /// Allows a Center Admin to open a lightweight support ticket routed to the Platform Admin inbox (ADR-044).
+    /// </summary>
+    [HttpPost("support-tickets")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<PlatformSupportTicketDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<PlatformSupportTicketDto>> CreateSupportTicket(
+        [FromBody] CreateTenantSupportTicketCommand command,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(command, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, created);
+    }
 }

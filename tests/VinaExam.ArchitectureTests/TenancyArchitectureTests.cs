@@ -32,6 +32,14 @@ public sealed class TenancyArchitectureTests
         typeof(LegalDocumentVersion), // Versioned platform legal documents (Terms/Privacy/DPA)
         typeof(TenantLegalConsent), // Tenant legal acceptance records
         typeof(PlatformAuditChainEntry), // Tamper-evident append-only SHA-256 audit chain (ADR-042)
+        typeof(PlatformPartner), // Platform referral/partner registry (ADR-043)
+        typeof(PartnerReferralCommission), // Partner referral commission ledger (ADR-043)
+        typeof(PlatformSupportTicket), // Platform-level support ticket inbox (ADR-044)
+        typeof(PlatformSupportTicketMessage), // Platform support ticket thread messages (ADR-044)
+        typeof(TenantCustomDomain), // Verified tenant custom domain routing & DNS verification (ADR-045)
+        typeof(PlatformBackupRecord), // Infrastructure backup run telemetry (ADR-047)
+        typeof(PlatformRestoreDrillLog), // Periodic restore drill verification logs (ADR-047)
+        typeof(PlatformStatusIncident), // Public status page incidents (ADR-048)
         typeof(TenantSignupRequest),
         typeof(TenantSignupStatusHistory),
         typeof(DataProtectionKey), // Platform-wide ASP.NET Core Data Protection key ring persisted across restarts

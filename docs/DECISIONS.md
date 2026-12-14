@@ -475,3 +475,51 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 - Cung cấp endpoint `GET /api/v1/platform/security/audit-chain/verify` kiểm tra tính toàn vẹn liên kết từng bản ghi từ đầu đến cuối và báo chính xác `BrokenAtSequenceNumber` nếu có bất kỳ sai lệch nào.
 
 **Đánh đổi.** Ghi chuỗi băm yêu cầu đọc bản ghi cuối trước khi chèn (chi phí nhỏ vì tần suất thao tác SuperAdmin thấp); đổi lại có bằng chứng mật mã (tamper-evident) rõ ràng phục vụ kiểm toán bảo mật và tuân thủ.
+
+---
+
+## ADR-043: Chương trình Đại lý / Mã giới thiệu & Sổ hoa hồng (Zero-Cost)
+
+**Trạng thái:** Đã chấp thuận (2026-12-14 — Platform Console Phase 6.1)
+
+**Quyết định.** Lưu danh mục đối tác (`PlatformPartners`) và sổ bút toán hoa hồng (`PartnerReferralCommissions`) trực tiếp trong PostgreSQL (chi phí \$0). Hoa hồng tính theo `CommissionPercent` (0–50%) trên giá trị hóa đơn SaaS, đi qua trạng thái `Pending → Approved → Paid / Void` và ghi vào `PlatformAuditChainEntries`.
+
+---
+
+## ADR-044: Hộp thư Hỗ trợ Khách hàng nhẹ nội bộ (Zero-Cost Support Inbox)
+
+**Trạng thái:** Đã chấp thuận (2026-12-14 — Platform Console Phase 6.2)
+
+**Quyết định.** Xây dựng hệ thống ticket nội bộ (`PlatformSupportTickets`, `PlatformSupportTicketMessages`) thay vì tích hợp dịch vụ bên thứ ba trả phí. Mã ticket sinh dạng `SUP-yyyy-XXXXXX` liên kết trực tiếp với mã ticket khi mở phiên Impersonation (ADR-040). Phản hồi công khai tự động gửi email qua `OutboxMessages` miễn phí; ghi chú nội bộ (`IsInternalNote=true`) chỉ hiển thị với SuperAdmin.
+
+---
+
+## ADR-045: Tên miền riêng cho Tenant (Custom Domain + Free TLS)
+
+**Trạng thái:** Đã chấp thuận (2026-12-14 — Platform Console Phase 6.3)
+
+**Quyết định.** Quản lý tên miền riêng trong bảng `TenantCustomDomains` kèm mã xác minh `TXT _vinaexam-verify.<hostname>` và chặn đăng ký domain hạ tầng (`.vercel.app`, `.onrender.com`, `localhost`). `TenantResolutionMiddleware` tra cứu cache `g:custom-domain:{host}` cho các domain trạng thái `Verified` trước khi fallback sang path/subdomain. Về chứng chỉ TLS miễn phí trên production: khuyến nghị **Cloudflare for SaaS** (miễn phí tối đa 100 custom hostnames kèm TLS tự động) hoặc **Caddy** (Let's Encrypt tự động trên VPS).
+
+---
+
+## ADR-046: Phân tích Cohort giữ chân theo tháng
+
+**Trạng thái:** Đã chấp thuận (2026-12-14 — Platform Console Phase 6.4)
+
+**Quyết định.** Tính ma trận giữ chân theo tháng đăng ký (3–12 tháng) trực tiếp từ dữ liệu thật (`Tenants`, `PlatformSubscriptionInvoices`) phía server và cache 120 giây (`g:platform:cohorts:{months}`), không cần kho dữ liệu (data warehouse) trả phí.
+
+---
+
+## ADR-047: Giám sát Sao lưu & Nhật ký Thử khôi phục (Free Tier Telemetry)
+
+**Trạng thái:** Đã chấp thuận (2026-12-14 — Platform Console Phase 6.5)
+
+**Quyết định.** Vì Supabase Free không mở Backup Management API, hệ thống cung cấp bảng `PlatformBackupRecords` + endpoint `POST /api/v1/public/status/backup-report` xác thực bằng `X-Diagnostics-Key` (so sánh thời gian hằng) để job `pg_dump` miễn phí trên GitHub Actions tự báo cáo trạng thái/dung lượng/checksum mỗi ngày, kết hợp `PlatformRestoreDrillLogs` ghi nhận kết quả diễn tập khôi phục (RTO thực tế, Pass/Fail).
+
+---
+
+## ADR-048: Trang Trạng thái Công khai Tự Host (`/status`)
+
+**Trạng thái:** Đã chấp thuận (2026-12-14 — Platform Console Phase 6.6)
+
+**Quyết định.** Cung cấp trang trạng thái công khai miễn phí tại `/:lang/status` đọc từ `GET /api/v1/public/status` (AllowAnonymous, cache 30 giây, tenant-exempt). Dữ liệu trả về được lọc sạch, chỉ gồm trạng thái tổng hợp các thành phần (API, Database, BackgroundWorkers, Email, Storage, AiAssistant), cửa sổ bảo trì toàn nền tảng và sự cố công khai (`PlatformStatusIncidents` với `IsPublic=true`), tuyệt đối không lộ thông tin nội bộ hoặc dữ liệu tenant.

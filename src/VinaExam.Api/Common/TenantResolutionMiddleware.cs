@@ -27,6 +27,7 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next)
     private static readonly string[] TenantExemptPathPrefixes =
     [
         "/api/v1/public/assistant",
+        "/api/v1/public/status",
     ];
 
     private sealed record TenantSlugLookup(Guid Id, string Slug, TenantStatus Status);
@@ -87,7 +88,36 @@ internal sealed class TenantResolutionMiddleware(RequestDelegate next)
             }
         }
 
-        // Anonymous request: resolve tenant slug from route -> header -> subdomain -> default.
+        // Anonymous request: first check verified custom domain (ADR-045), then route -> header -> subdomain -> default.
+        var host = context.Request.Host.Host.Trim().ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(host)
+            && host != "localhost"
+            && !host.EndsWith(".localhost", StringComparison.Ordinal)
+            && !host.EndsWith(".vercel.app", StringComparison.Ordinal)
+            && !host.EndsWith(".onrender.com", StringComparison.Ordinal))
+        {
+            var customTenant = await cache.GetOrCreateAsync(
+                $"g:custom-domain:{host}",
+                ct => dbContext.TenantCustomDomains
+                    .AsNoTracking()
+                    .Where(d => d.Hostname == host && d.Status == CustomDomainStatus.Verified)
+                    .Join(
+                        dbContext.Tenants.AsNoTracking(),
+                        d => d.TenantId,
+                        t => t.Id,
+                        (_, t) => new TenantSlugLookup(t.Id, t.Slug, t.Status))
+                    .FirstOrDefaultAsync(ct),
+                TimeSpan.FromSeconds(cacheOptions.Value.TenantResolutionTtlSeconds),
+                context.RequestAborted);
+
+            if (customTenant is not null && customTenant.Status == TenantStatus.Active)
+            {
+                tenantContext.SetTenant(customTenant.Id, customTenant.Slug);
+                await next(context);
+                return;
+            }
+        }
+
         var slug = ResolveSlugFromRequest(context);
         if (!string.IsNullOrWhiteSpace(slug)
             && !string.Equals(slug, "platform", StringComparison.OrdinalIgnoreCase))
