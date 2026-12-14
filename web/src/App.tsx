@@ -81,6 +81,20 @@ const PlatformPlansPage = lazy(() =>
 const PlatformCouponsPage = lazy(() =>
   import('./pages/platform/billing/PlatformCouponsPage').then((m) => ({ default: m.PlatformCouponsPage }))
 );
+const PlatformSystemHealthPage = lazy(() =>
+  import('./pages/platform/operations/PlatformSystemHealthPage').then((m) => ({ default: m.PlatformSystemHealthPage }))
+);
+const PlatformAiMonitoringPage = lazy(() =>
+  import('./pages/platform/operations/PlatformAiMonitoringPage').then((m) => ({ default: m.PlatformAiMonitoringPage }))
+);
+const PlatformAnnouncementsMaintenancePage = lazy(() =>
+  import('./pages/platform/operations/PlatformAnnouncementsMaintenancePage').then((m) => ({
+    default: m.PlatformAnnouncementsMaintenancePage,
+  }))
+);
+const PlatformSettingsPage = lazy(() =>
+  import('./pages/platform/operations/PlatformSettingsPage').then((m) => ({ default: m.PlatformSettingsPage }))
+);
 const PlatformModulePlaceholder = lazy(() =>
   import('./pages/platform/PlatformModulePlaceholder').then((m) => ({ default: m.PlatformModulePlaceholder }))
 );
@@ -305,11 +319,7 @@ export function App() {
               path="platform/system"
               element={
                 <RoleGuard allowedRoles={['SuperAdmin']}>
-                  <PlatformModulePlaceholder
-                    titleKey="platform.modules.system.title"
-                    descriptionKey="platform.modules.system.description"
-                    phaseLabel="Phase 4"
-                  />
+                  <PlatformSystemHealthPage />
                 </RoleGuard>
               }
             />
@@ -317,11 +327,7 @@ export function App() {
               path="platform/ai"
               element={
                 <RoleGuard allowedRoles={['SuperAdmin']}>
-                  <PlatformModulePlaceholder
-                    titleKey="platform.modules.ai.title"
-                    descriptionKey="platform.modules.ai.description"
-                    phaseLabel="Phase 4"
-                  />
+                  <PlatformAiMonitoringPage />
                 </RoleGuard>
               }
             />
@@ -329,11 +335,7 @@ export function App() {
               path="platform/announcements"
               element={
                 <RoleGuard allowedRoles={['SuperAdmin']}>
-                  <PlatformModulePlaceholder
-                    titleKey="platform.modules.announcements.title"
-                    descriptionKey="platform.modules.announcements.description"
-                    phaseLabel="Phase 4"
-                  />
+                  <PlatformAnnouncementsMaintenancePage />
                 </RoleGuard>
               }
             />
@@ -397,11 +399,7 @@ export function App() {
               path="platform/settings"
               element={
                 <RoleGuard allowedRoles={['SuperAdmin']}>
-                  <PlatformModulePlaceholder
-                    titleKey="platform.modules.settings.title"
-                    descriptionKey="platform.modules.settings.description"
-                    phaseLabel="Phase 4"
-                  />
+                  <PlatformSettingsPage />
                 </RoleGuard>
               }
             />

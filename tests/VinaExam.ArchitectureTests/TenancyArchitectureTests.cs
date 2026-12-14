@@ -24,6 +24,9 @@ public sealed class TenancyArchitectureTests
         typeof(PlatformSubscriptionInvoice),
         typeof(PlatformInvoiceAdjustment), // Immutable append-only refund / credit note entries
         typeof(PlatformWebhookEvent), // Inbound platform SePay webhook audit & reconciliation log
+        typeof(PlatformSetting), // Global non-secret runtime settings managed by SuperAdmin (ADR-039)
+        typeof(PlatformAnnouncement), // Platform-wide broadcast notices to Center Admins
+        typeof(PlatformMaintenanceWindow), // Platform or tenant-scoped maintenance windows (ADR-038)
         typeof(TenantSignupRequest),
         typeof(TenantSignupStatusHistory),
         typeof(DataProtectionKey), // Platform-wide ASP.NET Core Data Protection key ring persisted across restarts

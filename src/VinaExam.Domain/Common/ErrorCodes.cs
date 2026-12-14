@@ -34,5 +34,6 @@ public static class ErrorCodes
     public const string PublicChatUnavailable = "PUBLIC_CHAT_UNAVAILABLE";
     public const string LastAdminCannotBeModified = "LAST_ADMIN_CANNOT_BE_MODIFIED";
     public const string UserHasUnsettledAccounting = "USER_HAS_UNSETTLED_ACCOUNTING";
+    public const string PlatformMaintenanceActive = "PLATFORM_MAINTENANCE_ACTIVE";
     public const string InternalServerError = "INTERNAL_SERVER_ERROR";
 }
