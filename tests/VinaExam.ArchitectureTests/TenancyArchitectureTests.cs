@@ -27,6 +27,11 @@ public sealed class TenancyArchitectureTests
         typeof(PlatformSetting), // Global non-secret runtime settings managed by SuperAdmin (ADR-039)
         typeof(PlatformAnnouncement), // Platform-wide broadcast notices to Center Admins
         typeof(PlatformMaintenanceWindow), // Platform or tenant-scoped maintenance windows (ADR-038)
+        typeof(SupportAccessSession), // Audited time-boxed impersonation sessions (ADR-040)
+        typeof(PlatformSecurityResolution), // Platform security center alert resolutions
+        typeof(LegalDocumentVersion), // Versioned platform legal documents (Terms/Privacy/DPA)
+        typeof(TenantLegalConsent), // Tenant legal acceptance records
+        typeof(PlatformAuditChainEntry), // Tamper-evident append-only SHA-256 audit chain (ADR-042)
         typeof(TenantSignupRequest),
         typeof(TenantSignupStatusHistory),
         typeof(DataProtectionKey), // Platform-wide ASP.NET Core Data Protection key ring persisted across restarts

@@ -148,6 +148,7 @@ internal static class DependencyInjection
         // endpoints can partition by userId / tenantId while anonymous endpoints partition by IP / slug.
         app.UseRateLimiter();
         app.UseMiddleware<TenantLockEnforcementMiddleware>();
+        app.UseMiddleware<SupportAccessEnforcementMiddleware>();
         app.UseMiddleware<PlatformMaintenanceMiddleware>();
         app.UseAuthorization();
 

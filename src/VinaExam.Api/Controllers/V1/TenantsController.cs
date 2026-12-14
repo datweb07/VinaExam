@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Features.Platform;
 using VinaExam.Application.Features.Privacy;
 using VinaExam.Application.Features.Tenancy;
 
@@ -70,6 +71,25 @@ public sealed class TenantsController(ISender sender) : ControllerBase
         [FromBody] UpdateTenantPaymentConfigCommand command,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(command, cancellationToken));
+
+    [HttpPut("settings/support-access")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<bool>> SetSupportAccessOptIn(
+        [FromBody] SetTenantSupportAccessOptInCommand command,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(command, cancellationToken));
+
+    [HttpPost("legal/accept")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> AcceptLegalDocument(
+        [FromBody] AcceptLegalDocumentCommand command,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(command, cancellationToken);
+        return NoContent();
+    }
 
     /// <summary>
     /// Exports all core organization records as a ZIP archive of UTF-8 JSON datasets.

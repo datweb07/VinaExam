@@ -58,6 +58,19 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
 
     public bool PreventAutoPurge { get; private set; }
 
+    // Phase 5: Support Access Consent (opt-in by Center Admin; defaults to false) & Legal Hold / Offboarding.
+    public bool AllowPlatformSupportAccess { get; private set; }
+
+    public bool LegalHold { get; private set; }
+
+    public string? LegalHoldReason { get; private set; }
+
+    public string? LegalHoldApprovedBy { get; private set; }
+
+    public DateTimeOffset? LegalHoldSetAt { get; private set; }
+
+    public DateTimeOffset? DataExportedBeforePurgeAt { get; private set; }
+
     // Platform CRM metadata (internal to SuperAdmin operations; never shown to tenant users).
     public string? InternalTagsCsv { get; private set; }
 
@@ -382,6 +395,29 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
     }
 
     public void SetPreventAutoPurge(bool prevent) => PreventAutoPurge = prevent;
+
+    public void SetAllowPlatformSupportAccess(bool allow) => AllowPlatformSupportAccess = allow;
+
+    public void SetLegalHold(bool enabled, string? reason, string? approvedBy, DateTimeOffset now)
+    {
+        LegalHold = enabled;
+        if (enabled)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+            LegalHoldReason = reason.Trim();
+            LegalHoldApprovedBy = string.IsNullOrWhiteSpace(approvedBy) ? "superadmin" : approvedBy.Trim();
+            LegalHoldSetAt = now;
+            PreventAutoPurge = true;
+        }
+        else
+        {
+            LegalHoldReason = null;
+            LegalHoldApprovedBy = null;
+            LegalHoldSetAt = null;
+        }
+    }
+
+    public void MarkDataExportedBeforePurge(DateTimeOffset exportedAt) => DataExportedBeforePurgeAt = exportedAt;
 
     public IReadOnlyList<string> GetInternalTags() =>
         string.IsNullOrWhiteSpace(InternalTagsCsv)

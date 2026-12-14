@@ -470,6 +470,104 @@ public sealed class PlatformAndOnboardingTests(ApiFactory factory)
         }
     }
 
+    [Fact]
+    public async Task PlatformPhase5_ImpersonationAdminsSecurityDataQueueLegalAndAuditChain_Work()
+    {
+        using var adminClient = factory.CreateClient();
+        var adminAuth = await LoginAsync(adminClient, "admin@vinaexam.vn", "Admin@123", "default");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        (await adminClient.GetAsync("/api/v1/platform/security/admins")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await adminClient.GetAsync("/api/v1/platform/security/data-queue")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await adminClient.GetAsync("/api/v1/platform/security/audit-chain/verify")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var superClient = factory.CreateClient();
+        var superAuth = await LoginAsync(superClient, "superadmin@vinaexam.vn", "SuperAdmin@123", "platform");
+        superClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", superAuth.AccessToken);
+
+        // 1. Impersonation blocked when tenant has not opted in (default false)
+        var deniedImp = await superClient.PostAsJsonAsync("/api/v1/platform/security/support-sessions", new
+        {
+            tenantId = VinaExam.Domain.Tenancy.Tenant.DefaultTenantId,
+            reason = "Support check",
+            ticketCode = "SUP-101",
+            durationMinutes = 15,
+        });
+        deniedImp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await deniedImp.Content.ReadAsStringAsync()).Should().Contain("SUPPORT_ACCESS_NOT_ENABLED");
+
+        // Enable opt-in as Center Admin, start read-only support session, verify write blocked & sensitive endpoint blocked
+        (await adminClient.PutAsJsonAsync("/api/v1/tenants/settings/support-access", new { allowPlatformSupportAccess = true }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        try
+        {
+            var startRes = await superClient.PostAsJsonAsync("/api/v1/platform/security/support-sessions", new
+            {
+                tenantId = VinaExam.Domain.Tenancy.Tenant.DefaultTenantId,
+                reason = "Troubleshooting exam config",
+                ticketCode = "SUP-102",
+                durationMinutes = 15,
+            });
+            startRes.StatusCode.Should().Be(HttpStatusCode.Created, await startRes.Content.ReadAsStringAsync());
+            var started = (await startRes.Content.ReadFromJsonAsync<StartSupportAccessResultDto>(JsonOptions))!;
+
+            using var impClient = factory.CreateClient();
+            impClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", started.AccessToken);
+
+            // Read succeeds
+            (await impClient.GetAsync("/api/v1/classes")).StatusCode.Should().Be(HttpStatusCode.OK);
+            // Write blocked in read-only mode
+            var roWrite = await impClient.PostAsJsonAsync("/api/v1/subjects", new { code = "IMP1", name = "Blocked" });
+            roWrite.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await roWrite.Content.ReadAsStringAsync()).Should().Contain("SUPPORT_ACCESS_READONLY_VIOLATION");
+            // Sensitive data export permanently forbidden
+            var forbiddenExport = await impClient.GetAsync("/api/v1/tenants/export-data");
+            forbiddenExport.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await forbiddenExport.Content.ReadAsStringAsync()).Should().Contain("SUPPORT_ACCESS_FORBIDDEN_ACTION");
+
+            // Revoke session
+            (await superClient.PostAsJsonAsync($"/api/v1/platform/security/support-sessions/{started.Session.Id}/revoke", new { reason = "Done" }))
+                .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+        finally
+        {
+            await adminClient.PutAsJsonAsync("/api/v1/tenants/settings/support-access", new { allowPlatformSupportAccess = false });
+        }
+
+        // 2. Last SuperAdmin cannot be deactivated
+        var admins = await superClient.GetFromJsonAsync<List<PlatformAdminAccountDto>>("/api/v1/platform/security/admins", JsonOptions);
+        admins.Should().NotBeNullOrEmpty();
+        var adminList = admins!;
+        if (adminList.Count(a => a.IsActive) == 1)
+        {
+            var lastRes = await superClient.PostAsJsonAsync($"/api/v1/platform/security/admins/{adminList[0].Id}/status", new { isActive = false, reason = "Test" });
+            lastRes.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+            (await lastRes.Content.ReadAsStringAsync()).Should().Contain("LAST_SUPERADMIN_CANNOT_BE_MODIFIED");
+        }
+
+        // 3. Data queue, Legal versioning + consent, and Audit chain SHA-256 verification
+        (await superClient.GetAsync("/api/v1/platform/security/data-queue")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var ver = $"v{Guid.NewGuid().ToString("N")[..5]}";
+        var legalRes = await superClient.PostAsJsonAsync("/api/v1/platform/security/legal/versions", new
+        {
+            docType = "Terms",
+            version = ver,
+            summary = "Updated terms of service",
+            effectiveAt = DateTimeOffset.UtcNow,
+            requiresReconsent = true,
+        });
+        legalRes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var createdDoc = (await legalRes.Content.ReadFromJsonAsync<LegalDocumentVersionDto>(JsonOptions))!;
+        (await adminClient.PostAsJsonAsync("/api/v1/tenants/legal/accept", new { documentVersionId = createdDoc.Id }))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var verifyRes = await superClient.GetAsync("/api/v1/platform/security/audit-chain/verify");
+        verifyRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var verification = (await verifyRes.Content.ReadFromJsonAsync<PlatformAuditChainVerificationDto>(JsonOptions))!;
+        verification.IsValid.Should().BeTrue();
+        verification.TotalEntriesChecked.Should().BeGreaterThan(0);
+    }
+
     private static async Task<AuthResponse> LoginAsync(
         HttpClient client,
         string email,

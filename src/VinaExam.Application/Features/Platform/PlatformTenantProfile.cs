@@ -54,7 +54,9 @@ public sealed record PlatformTenantOverviewDto(
     bool PreventAutoPurge,
     IReadOnlyList<string> Tags,
     string? CustomerSuccessOwner,
-    IReadOnlyList<PlatformTenantAdminContactDto> PrimaryAdmins);
+    IReadOnlyList<PlatformTenantAdminContactDto> PrimaryAdmins,
+    bool AllowPlatformSupportAccess = false,
+    bool LegalHold = false);
 
 public sealed record PlatformTenantAdminContactDto(
     Guid UserId,
@@ -334,7 +336,9 @@ internal sealed class GetPlatformTenantProfileQueryHandler(
                     tenant.PreventAutoPurge,
                     tenant.GetInternalTags(),
                     tenant.CustomerSuccessOwner,
-                    primaryAdmins),
+                    primaryAdmins,
+                    tenant.AllowPlatformSupportAccess,
+                    tenant.LegalHold),
                 new PlatformTenantUsageDto(
                     totalUsers,
                     tenant.MaxUsers,

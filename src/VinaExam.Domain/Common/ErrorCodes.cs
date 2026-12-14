@@ -35,5 +35,10 @@ public static class ErrorCodes
     public const string LastAdminCannotBeModified = "LAST_ADMIN_CANNOT_BE_MODIFIED";
     public const string UserHasUnsettledAccounting = "USER_HAS_UNSETTLED_ACCOUNTING";
     public const string PlatformMaintenanceActive = "PLATFORM_MAINTENANCE_ACTIVE";
+    public const string SupportAccessNotEnabled = "SUPPORT_ACCESS_NOT_ENABLED";
+    public const string SupportAccessReadOnlyViolation = "SUPPORT_ACCESS_READONLY_VIOLATION";
+    public const string SupportAccessForbiddenAction = "SUPPORT_ACCESS_FORBIDDEN_ACTION";
+    public const string SuperAdminTwoFactorRequired = "SUPERADMIN_2FA_REQUIRED";
+    public const string LastSuperAdminCannotBeModified = "LAST_SUPERADMIN_CANNOT_BE_MODIFIED";
     public const string InternalServerError = "INTERNAL_SERVER_ERROR";
 }

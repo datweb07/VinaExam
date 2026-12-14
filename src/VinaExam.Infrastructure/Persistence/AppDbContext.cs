@@ -57,6 +57,16 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<PlatformMaintenanceWindow> PlatformMaintenanceWindows => Set<PlatformMaintenanceWindow>();
 
+    public DbSet<SupportAccessSession> SupportAccessSessions => Set<SupportAccessSession>();
+
+    public DbSet<PlatformSecurityResolution> PlatformSecurityResolutions => Set<PlatformSecurityResolution>();
+
+    public DbSet<LegalDocumentVersion> LegalDocumentVersions => Set<LegalDocumentVersion>();
+
+    public DbSet<TenantLegalConsent> TenantLegalConsents => Set<TenantLegalConsent>();
+
+    public DbSet<PlatformAuditChainEntry> PlatformAuditChainEntries => Set<PlatformAuditChainEntry>();
+
     public DbSet<TenantAiUsage> TenantAiUsages => Set<TenantAiUsage>();
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
