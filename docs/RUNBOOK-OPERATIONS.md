@@ -83,3 +83,12 @@ pg_dump "postgresql://postgres:<PASSWORD>@db.<PROJECT_REF>.supabase.co:5432/post
 - [ ] Chấm xong câu tự luận (nếu có) và giải quyết phúc khảo (`GradeAppeal`).
 - [ ] Bấm **Công bố kết quả** (`POST /api/v1/exams/{id}/publish-results`) để mở điểm hàng loạt cho thí sinh.
 - [ ] Thí sinh tải **Phiếu điểm / Chứng chỉ PDF** (`GET /api/v1/attempts/{id}/certificate.pdf`); bên thứ ba tra cứu mã xác minh công khai tại `/verify/{code}`.
+
+---
+
+## 5. Vận hành khẩn cấp Platform Admin (SuperAdmin)
+- **Bật chế độ bảo trì khẩn cấp:** Vào `/platform/announcements` → tạo cửa sổ bảo trì (toàn nền tảng hoặc theo trung tâm). `PlatformMaintenanceMiddleware` (ADR-038) chặn thao tác ghi nhưng vẫn giữ SuperAdmin, thao tác đọc và toàn bộ bài thi đang làm (`/api/v1/attempts/*`) hoạt động bình thường.
+- **Thu hồi toàn bộ phiên Hỗ trợ truy cập (Impersonation):** Vào `/platform/security` → nhấn **Thu hồi tất cả phiên hỗ trợ** (`POST /api/v1/platform/security/support-sessions/revoke-all`).
+- **Khóa khẩn cấp một trung tâm bị xâm nhập:** Vào `/platform/security` → **Khóa khẩn cấp trung tâm** (`POST /api/v1/platform/security/emergency-lock-tenant`) để đình chỉ tenant, thu hồi toàn bộ refresh token và tự động đóng mọi phiên hỗ trợ.
+- **Kiểm toán chuỗi nhật ký chống chỉnh sửa:** Vào `/platform/security` → tab **Chuỗi nhật ký SHA-256** → nhấn **Kiểm tra toàn vẹn** (`GET /api/v1/platform/security/audit-chain/verify`).
+- **Xử lý hàng đợi xóa dữ liệu (Offboarding Purge):** Vào `/platform/data-queue` → xác nhận không có `LegalHold` / `PreventAutoPurge`, xác nhận đã có bản xuất dữ liệu (`Verify Export`), sau đó thực hiện xác nhận 2 bước nhập `slug` và lưu lại mã chứng từ `PURGE-...`.

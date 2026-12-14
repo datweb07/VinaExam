@@ -5,12 +5,14 @@ import {
   Clock,
   Copy,
   Gauge,
+  Headphones,
   LockOpen,
   Mail,
   PauseCircle,
   PlayCircle,
   Plus,
   Send,
+  ShieldAlert,
   ShieldCheck,
   Sliders,
   Sparkles,
@@ -66,6 +68,8 @@ interface TenantProfileResponse {
     lockReason?: string | null;
     estimatedPurgeAt?: string | null;
     preventAutoPurge: boolean;
+    allowPlatformSupportAccess?: boolean;
+    legalHold?: boolean;
     tags: string[];
     customerSuccessOwner?: string | null;
     primaryAdmins: Array<{
@@ -154,6 +158,20 @@ export function PlatformTenantDetailPage() {
   const [reinviteEmail, setReinviteEmail] = useState('');
   const [reinviteName, setReinviteName] = useState('');
   const [generatedInviteLink, setGeneratedInviteLink] = useState<string | null>(null);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportReason, setSupportReason] = useState('');
+  const [supportTicket, setSupportTicket] = useState('');
+  const [supportMinutes, setSupportMinutes] = useState('30');
+  const [activeSupportSession, setActiveSupportSession] = useState<{
+    session: {
+      id: string;
+      targetAdminEmail: string;
+      ticketCode: string;
+      isReadOnly: boolean;
+      expiresAt: string;
+    };
+    accessToken: string;
+  } | null>(null);
 
   const profileQuery = useQuery({
     queryKey: ['platform-tenant-profile', id],
@@ -284,6 +302,55 @@ export function PlatformTenantDetailPage() {
     onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
   });
 
+  const startSupportMutation = useMutation({
+    mutationFn: async () =>
+      (
+        await api.post<{
+          session: {
+            id: string;
+            targetAdminEmail: string;
+            ticketCode: string;
+            isReadOnly: boolean;
+            expiresAt: string;
+          };
+          accessToken: string;
+        }>('/platform/security/support-sessions', {
+          tenantId: id,
+          reason: supportReason.trim(),
+          ticketCode: supportTicket.trim(),
+          durationMinutes: Number(supportMinutes) || 30,
+        })
+      ).data,
+    onSuccess: (res) => {
+      setSupportOpen(false);
+      setSupportReason('');
+      setSupportTicket('');
+      setActiveSupportSession(res);
+      invalidateProfile();
+      toast({
+        tone: 'success',
+        title: isEn
+          ? 'Read-only support access session started & audited.'
+          : 'Đã bắt đầu phiên hỗ trợ truy cập (chỉ đọc) và ghi nhật ký 2 phía.',
+      });
+    },
+    onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
+  });
+
+  const revokeSupportMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      await api.post(`/platform/security/support-sessions/${sessionId}/revoke`, {
+        reason: 'Ended by SuperAdmin from tenant profile',
+      });
+    },
+    onSuccess: () => {
+      setActiveSupportSession(null);
+      invalidateProfile();
+      toast({ tone: 'info', title: isEn ? 'Support session ended.' : 'Đã thoát phiên hỗ trợ truy cập.' });
+    },
+    onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
+  });
+
   if (profileQuery.isLoading) {
     return (
       <div className="space-y-4">
@@ -363,6 +430,10 @@ export function PlatformTenantDetailPage() {
             </Badge>
             <Badge tone="neutral">{overview.planName}</Badge>
             {overview.preventAutoPurge && <Badge tone="info">{isEn ? 'Purge Hold' : 'Giữ dữ liệu'}</Badge>}
+            {overview.legalHold && <Badge tone="danger">{isEn ? 'Legal Hold' : 'Giữ pháp lý'}</Badge>}
+            {overview.allowPlatformSupportAccess && (
+              <Badge tone="info">{isEn ? 'Support Opt-in ON' : 'Đã bật cho phép hỗ trợ'}</Badge>
+            )}
           </div>
           <p className="text-ds-xs text-fg-secondary font-mono">
             /t/{overview.slug} · {overview.timezone} · {overview.contactEmail ?? '-'}
@@ -388,6 +459,9 @@ export function PlatformTenantDetailPage() {
           <Button size="sm" variant="secondary" leftIcon={<UserPlus className="h-3.5 w-3.5" />} onClick={() => setReinviteOpen(true)}>
             {isEn ? 'Re-invite Admin' : 'Mời lại Admin'}
           </Button>
+          <Button size="sm" variant="secondary" leftIcon={<Headphones className="h-3.5 w-3.5" />} onClick={() => setSupportOpen(true)}>
+            {isEn ? 'Support Access' : 'Hỗ trợ truy cập'}
+          </Button>
           {overview.status === 'Active' ? (
             <Button size="sm" variant="danger" leftIcon={<PauseCircle className="h-3.5 w-3.5" />} onClick={() => setSuspendOpen(true)}>
               {isEn ? 'Suspend' : 'Tạm khóa'}
@@ -403,6 +477,52 @@ export function PlatformTenantDetailPage() {
           )}
         </div>
       </div>
+
+      {activeSupportSession && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-ds-lg border-2 border-warning bg-warning-bg/40 p-4 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <ShieldAlert className="h-4 w-4 text-warning shrink-0" aria-hidden="true" />
+              <span className="text-ds-sm font-semibold text-fg">
+                {isEn ? 'Active Support Access Session (Audited)' : 'Đang trong phiên Hỗ trợ truy cập (Có ghi nhật ký)'}
+              </span>
+              <Badge tone={activeSupportSession.session.isReadOnly ? 'info' : 'warning'}>
+                {activeSupportSession.session.isReadOnly ? (isEn ? 'Read-Only' : 'Chỉ đọc') : isEn ? 'Elevated' : 'Đã nâng quyền ghi'}
+              </Badge>
+            </div>
+            <p className="text-ds-xs text-fg-secondary">
+              {isEn ? 'Target Admin:' : 'Admin mục tiêu:'} <strong>{activeSupportSession.session.targetAdminEmail}</strong> ·{' '}
+              {isEn ? 'Ticket:' : 'Mã ticket:'} <code>{activeSupportSession.session.ticketCode}</code> ·{' '}
+              {isEn ? 'Expires:' : 'Hết hạn:'} {formatDateTime(activeSupportSession.session.expiresAt, i18n.language)}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              leftIcon={<Copy className="h-3.5 w-3.5" />}
+              onClick={() => {
+                void navigator.clipboard.writeText(activeSupportSession.accessToken);
+                toast({ tone: 'success', title: isEn ? 'Scoped support token copied.' : 'Đã sao chép token hỗ trợ ngắn hạn.' });
+              }}
+            >
+              {isEn ? 'Copy Scoped Token' : 'Sao chép Token'}
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              loading={revokeSupportMutation.isPending}
+              onClick={() => revokeSupportMutation.mutate(activeSupportSession.session.id)}
+            >
+              {isEn ? 'Exit & Revoke' : 'Thoát phiên hỗ trợ'}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {generatedInviteLink && (
         <Card className="border-success/40 bg-success-bg/30 flex flex-wrap items-center justify-between gap-3">
@@ -807,6 +927,69 @@ export function PlatformTenantDetailPage() {
             </Button>
             <Button type="submit" leftIcon={<Mail className="h-3.5 w-3.5" />} loading={notifyMutation.isPending} disabled={!notifySubject.trim() || !notifyMessage.trim()}>
               {isEn ? 'Send Email Notice' : 'Gửi email thông báo'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Support Access (Impersonation) Dialog (ADR-040) */}
+      <Dialog
+        open={supportOpen}
+        onOpenChange={setSupportOpen}
+        title={isEn ? `Support Access - ${overview.name}` : `Hỗ trợ truy cập - ${overview.name}`}
+        description={
+          isEn
+            ? 'Time-boxed, read-only by default, non-refreshable session audited on both Platform and Tenant logs.'
+            : 'Phiên giới hạn thời gian (tối đa 30 phút), mặc định chỉ đọc, không refresh được và ghi nhật ký cả 2 phía.'
+        }
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            startSupportMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          {!overview.allowPlatformSupportAccess && (
+            <div className="rounded-ds-md border border-warning/40 bg-warning-bg/30 p-3 text-ds-xs text-fg">
+              {isEn
+                ? 'This tenant has NOT enabled "Allow VinaExam Support Access". Starting a session will be blocked (SUPPORT_ACCESS_NOT_ENABLED) until their Center Admin opts in.'
+                : 'Trung tâm này CHƯA bật tùy chọn "Cho phép nhân viên VinaExam hỗ trợ". Hệ thống sẽ từ chối (SUPPORT_ACCESS_NOT_ENABLED) cho tới khi Admin trung tâm bật.'}
+            </div>
+          )}
+          <Input
+            label={isEn ? 'Support Ticket Code (required)' : 'Mã Ticket hỗ trợ (bắt buộc)'}
+            required
+            value={supportTicket}
+            onChange={(e) => setSupportTicket(e.target.value)}
+            placeholder="SUP-2026-0042"
+          />
+          <Textarea
+            label={isEn ? 'Audit Reason (required)' : 'Lý do hỗ trợ (bắt buộc)'}
+            required
+            rows={3}
+            value={supportReason}
+            onChange={(e) => setSupportReason(e.target.value)}
+            placeholder={isEn ? 'Investigating exam publish error per customer ticket...' : 'Kiểm tra lỗi xuất bản đề thi theo yêu cầu khách hàng...'}
+          />
+          <Input
+            label={isEn ? 'Duration (minutes, 5–30)' : 'Thời lượng tối đa (phút, 5–30)'}
+            type="number"
+            min={5}
+            max={30}
+            value={supportMinutes}
+            onChange={(e) => setSupportMinutes(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setSupportOpen(false)}>
+              {isEn ? 'Cancel' : 'Hủy'}
+            </Button>
+            <Button
+              type="submit"
+              loading={startSupportMutation.isPending}
+              disabled={!supportTicket.trim() || !supportReason.trim()}
+            >
+              {isEn ? 'Start Read-Only Support Session' : 'Bắt đầu phiên hỗ trợ (Chỉ đọc)'}
             </Button>
           </div>
         </form>

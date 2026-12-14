@@ -10,6 +10,15 @@ public interface ITokenService
 {
     AccessTokenResult GenerateAccessToken(User user, string? tenantSlug = null);
 
+    AccessTokenResult GenerateSupportAccessToken(
+        User targetAdmin,
+        string tenantSlug,
+        Guid sessionId,
+        Guid impersonatorUserId,
+        string impersonatorEmail,
+        DateTimeOffset expiresAt,
+        bool isReadOnly = true);
+
     GeneratedRefreshToken GenerateRefreshToken();
 
     string HashToken(string rawToken);

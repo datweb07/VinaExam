@@ -423,3 +423,55 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 - API `GET /api/v1/platform/operations/settings` luôn hiển thị rõ `effectiveValue`, `source` (`Database` vs `Environment`), `defaultValue`, và mọi thao tác `PUT` đều ghi audit log giá trị trước/sau.
 
 **Đánh đổi.** Chấp nhận thêm một lớp tra cứu cache nhẹ (`g:platform:settings`) cho các khóa vận hành động; đổi lại SuperAdmin có thể bật/tắt khẩn cấp chatbot công khai hoặc chỉnh thông số vận hành trong vài giây không cần deploy lại.
+
+---
+
+## ADR-040: Hỗ trợ truy cập (Impersonation / Support Access) có đồng ý và ghi nhật ký 2 phía
+
+**Trạng thái:** Đã chấp thuận (2026-12-14 — Platform Console Phase 5.1)
+
+**Bối cảnh.** Trong vận hành SaaS, đội ngũ hỗ trợ đôi khi cần kiểm tra lỗi cấu hình hoặc tình trạng thực tế trong workspace của một trung tâm. Tuy nhiên nguyên tắc *Riêng tư theo thiết kế* nghiêm cấm SuperAdmin tự ý xem nội dung nghiệp vụ (đề thi, bài làm, điểm, hồ sơ học viên) mà không có sự đồng ý và dấu vết minh bạch.
+
+**Quyết định.**
+1. **Opt-in mặc định TẮT:** `Tenant.AllowPlatformSupportAccess` mặc định là `false`. Chỉ Admin của trung tâm (`PUT /api/v1/tenants/settings/support-access`) mới được bật/tắt. Khi Admin trung tâm tắt tùy chọn này hoặc khi tenant bị khóa khẩn cấp, mọi phiên hỗ trợ đang mở bị tự động thu hồi ngay lập tức.
+2. **Phiên ngắn hạn, không refresh, mặc định chỉ đọc:** Khởi tạo phiên (`POST /api/v1/platform/security/support-sessions`) bắt buộc `reason` + `ticketCode`, thời lượng tối đa 30 phút (5–30 phút), phát hành JWT chuyên biệt mang claims `impersonator_id`, `impersonator_email`, `support_session_id`, `impersonation_readonly=true` và **không** cấp refresh token.
+3. **Cưỡng chế qua `SupportAccessEnforcementMiddleware`:**
+   - Chặn mọi request ghi (`POST`/`PUT`/`PATCH`/`DELETE`) khi phiên còn ở chế độ `IsReadOnly = true` (trả `403 SUPPORT_ACCESS_READONLY_VIOLATION`) cho tới khi SuperAdmin thực hiện nâng quyền ghi có lý do (`POST .../elevate`).
+   - Chặn tuyệt đối các đường dẫn nhạy cảm dù đã nâng quyền: đổi/đặt lại mật khẩu, 2FA, bí mật thanh toán/API key, đổi vai trò/quyền, xóa dữ liệu, xuất dữ liệu (`403 SUPPORT_ACCESS_FORBIDDEN_ACTION`).
+   - Không cho phép giả danh SuperAdmin khác.
+4. **Nhật ký & thông báo 2 phía:** Mọi sự kiện bắt đầu/nâng quyền/thu hồi đều ghi vào cả `PlatformAuditChainEntries` (nền tảng) và `AuditLogs` của tenant (Admin trung tâm nhìn thấy rõ ai từ VinaExam đã vào, lúc nào, vì sao, mã ticket gì) đồng thời tạo thông báo in-app cho Admin trung tâm. Có nút thu hồi toàn bộ (`POST .../revoke-all`).
+
+**Đánh đổi.** Trung tâm cần chủ động bật cờ hỗ trợ trước khi VinaExam vào kiểm tra (thêm 1 bước cho khách); đổi lại đạt chuẩn bảo mật cao nhất, minh bạch hoàn toàn với khách hàng và chống lạm quyền nội bộ.
+
+---
+
+## ADR-041: Vòng đời dữ liệu, Legal Hold & Xác nhận 2 bước trước Offboarding Purge
+
+**Trạng thái:** Đã chấp thuận (2026-12-14 — Platform Console Phase 5.4)
+
+**Bối cảnh.** Trung tâm bị `Locked` quá 30 ngày bước vào diện xóa dữ liệu (purge). Việc xóa nhầm dữ liệu khách hàng đang tranh chấp pháp lý hoặc chưa kịp tải bản sao lưu gây rủi ro pháp lý nghiêm trọng theo Nghị định 13/2023/NĐ-CP.
+
+**Quyết định.**
+1. Bổ sung các thuộc tính giữ dữ liệu trên `Tenant`: `LegalHold` (kèm `LegalHoldReason`, `LegalHoldApprovedBy`, `LegalHoldSetAt`) và `DataExportedBeforePurgeAt`.
+2. `ExecuteTenantOffboardingPurgeCommand` cưỡng chế 4 rào chắn bắt buộc trước khi thực thi:
+   - `ConfirmSlug` phải khớp chính xác `Tenant.Slug` (xác nhận 2 bước).
+   - `LegalHold` phải là `false`.
+   - `PreventAutoPurge` phải là `false`.
+   - `DataExportedBeforePurgeAt` phải đã được xác nhận có bản xuất dữ liệu trước xóa.
+3. Khi thực thi thành công: đình chỉ tenant, thu hồi toàn bộ refresh token, vô hiệu hóa tài khoản thuộc tenant, cấp mã chứng từ `PURGE-yyyyMMdd-<8hex>` và ghi vào chuỗi nhật ký chống chỉnh sửa `PlatformAuditChainEntries`.
+
+**Đánh đổi.** Quy trình offboarding có thêm bước xác minh bản xuất dữ liệu; đổi lại loại bỏ hoàn toàn nguy cơ xóa mất dữ liệu không thể khôi phục khi khách chưa lấy bản sao lưu.
+
+---
+
+## ADR-042: Nhật ký nền tảng v2 chống chỉnh sửa (Append-Only SHA-256 Hash Chain)
+
+**Trạng thái:** Đã chấp thuận (2026-12-14 — Platform Console Phase 5.6)
+
+**Bối cảnh.** Nhật ký nền tảng ghi lại các thao tác nhạy cảm nhất của hệ thống SaaS (impersonation, khóa khẩn cấp, quản lý SuperAdmin, Legal Hold, offboarding purge, phát hành điều khoản). Cần có cơ chế phát hiện nếu bản ghi nhật ký bị sửa hoặc xóa trái phép ở tầng cơ sở dữ liệu.
+
+**Quyết định.**
+- Tạo bảng toàn cục `PlatformAuditChainEntries` (append-only, không cung cấp API sửa/xóa) với khóa tuần tự `SequenceNumber` (unique), `PreviousHash`, và `EntryHash = SHA-256(SequenceNumber | Action | ActorEmail | EntityName | EntityId | PayloadSummary | OccurredAtUnixMs | PreviousHash)`. Bản ghi đầu tiên neo từ `GenesisHash` (`000...000`).
+- Cung cấp endpoint `GET /api/v1/platform/security/audit-chain/verify` kiểm tra tính toàn vẹn liên kết từng bản ghi từ đầu đến cuối và báo chính xác `BrokenAtSequenceNumber` nếu có bất kỳ sai lệch nào.
+
+**Đánh đổi.** Ghi chuỗi băm yêu cầu đọc bản ghi cuối trước khi chèn (chi phí nhỏ vì tần suất thao tác SuperAdmin thấp); đổi lại có bằng chứng mật mã (tamper-evident) rõ ràng phục vụ kiểm toán bảo mật và tuân thủ.

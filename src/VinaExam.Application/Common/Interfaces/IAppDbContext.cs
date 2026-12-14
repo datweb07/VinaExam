@@ -40,6 +40,16 @@ public interface IAppDbContext
 
     DbSet<PlatformMaintenanceWindow> PlatformMaintenanceWindows { get; }
 
+    DbSet<SupportAccessSession> SupportAccessSessions { get; }
+
+    DbSet<PlatformSecurityResolution> PlatformSecurityResolutions { get; }
+
+    DbSet<LegalDocumentVersion> LegalDocumentVersions { get; }
+
+    DbSet<TenantLegalConsent> TenantLegalConsents { get; }
+
+    DbSet<PlatformAuditChainEntry> PlatformAuditChainEntries { get; }
+
     DbSet<TenantAiUsage> TenantAiUsages { get; }
 
     DbSet<Tenant> Tenants { get; }
