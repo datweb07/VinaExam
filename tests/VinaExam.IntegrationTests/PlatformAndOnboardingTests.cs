@@ -145,6 +145,47 @@ public sealed class PlatformAndOnboardingTests(ApiFactory factory)
         linked.StudentId.Should().Be(studentAuth.User.Id);
     }
 
+    [Fact]
+    public async Task PlatformNavBadges_EnforcesSuperAdminOnly_AndReturnsCountsForSuperAdmin()
+    {
+        using var anonClient = factory.CreateClient();
+        var anonRes = await anonClient.GetAsync("/api/v1/platform/nav-badges");
+        anonRes.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var nonSuperAccounts = new[]
+        {
+            ("admin@vinaexam.vn", "Admin@123"),
+            ("teacher@vinaexam.vn", "Teacher@123"),
+            ("student1@vinaexam.vn", "Student@123"),
+            ("parent@vinaexam.vn", "Parent@123"),
+        };
+
+        foreach (var (email, password) in nonSuperAccounts)
+        {
+            using var client = factory.CreateClient();
+            var auth = await LoginAsync(client, email, password, "default");
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+
+            var forbiddenRes = await client.GetAsync("/api/v1/platform/nav-badges");
+            forbiddenRes.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"role {auth.User.Role} must not access platform nav-badges");
+        }
+
+        using var superClient = factory.CreateClient();
+        var superAuth = await LoginAsync(superClient, "superadmin@vinaexam.vn", "SuperAdmin@123", "platform");
+        superClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", superAuth.AccessToken);
+
+        var okRes = await superClient.GetAsync("/api/v1/platform/nav-badges");
+        okRes.StatusCode.Should().Be(HttpStatusCode.OK, await okRes.Content.ReadAsStringAsync());
+
+        var badges = (await okRes.Content.ReadFromJsonAsync<PlatformNavBadgesDto>(JsonOptions))!;
+        badges.PendingSignupsCount.Should().BeGreaterThanOrEqualTo(0);
+        badges.PendingInvoicesCount.Should().BeGreaterThanOrEqualTo(0);
+        badges.PurgeQueueCount.Should().BeGreaterThanOrEqualTo(0);
+        badges.SystemAlertsCount.Should().BeGreaterThanOrEqualTo(0);
+        badges.FailedEmailsCount.Should().BeGreaterThanOrEqualTo(0);
+        badges.StaleWorkersCount.Should().BeGreaterThanOrEqualTo(0);
+    }
+
     private static async Task<AuthResponse> LoginAsync(
         HttpClient client,
         string email,

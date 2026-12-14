@@ -48,6 +48,11 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
 
     public sealed record RejectSignupBody(string Reason, string? PublicBaseUrl = null);
 
+    [HttpGet("nav-badges")]
+    [ProducesResponseType<PlatformNavBadgesDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PlatformNavBadgesDto>> GetNavBadges(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetPlatformNavBadgesQuery(), cancellationToken));
+
     [HttpGet("tenants")]
     [ProducesResponseType<IReadOnlyList<PlatformTenantSummaryDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<PlatformTenantSummaryDto>>> GetTenants(CancellationToken cancellationToken) =>

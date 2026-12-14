@@ -69,6 +69,9 @@ const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default:
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const ParentDashboardPage = lazy(() => import('./pages/ParentDashboardPage').then((m) => ({ default: m.ParentDashboardPage })));
 const PlatformTenantsPage = lazy(() => import('./pages/PlatformTenantsPage').then((m) => ({ default: m.PlatformTenantsPage })));
+const PlatformModulePlaceholder = lazy(() =>
+  import('./pages/platform/PlatformModulePlaceholder').then((m) => ({ default: m.PlatformModulePlaceholder }))
+);
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
 const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
@@ -231,10 +234,178 @@ export function App() {
 
             {/* SuperAdmin Platform */}
             <Route
+              path="platform"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformModulePlaceholder
+                    titleKey="platform.modules.dashboard.title"
+                    descriptionKey="platform.modules.dashboard.description"
+                    phaseLabel="Phase 2"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
               path="platform/tenants"
               element={
                 <RoleGuard allowedRoles={['SuperAdmin']}>
-                  <PlatformTenantsPage />
+                  <PlatformTenantsPage initialTab="tenants" />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/tenants/:id"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformModulePlaceholder
+                    titleKey="platform.modules.tenantDetail.title"
+                    descriptionKey="platform.modules.tenantDetail.description"
+                    phaseLabel="Phase 2"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/signups"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformTenantsPage initialTab="signups" />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/billing"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformTenantsPage initialTab="billing" />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/plans"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformModulePlaceholder
+                    titleKey="platform.modules.plans.title"
+                    descriptionKey="platform.modules.plans.description"
+                    phaseLabel="Phase 3"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/coupons"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformModulePlaceholder
+                    titleKey="platform.modules.coupons.title"
+                    descriptionKey="platform.modules.coupons.description"
+                    phaseLabel="Phase 3"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/system"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformModulePlaceholder
+                    titleKey="platform.modules.system.title"
+                    descriptionKey="platform.modules.system.description"
+                    phaseLabel="Phase 4"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/ai"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformModulePlaceholder
+                    titleKey="platform.modules.ai.title"
+                    descriptionKey="platform.modules.ai.description"
+                    phaseLabel="Phase 4"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/announcements"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformModulePlaceholder
+                    titleKey="platform.modules.announcements.title"
+                    descriptionKey="platform.modules.announcements.description"
+                    phaseLabel="Phase 4"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/data-queue"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformModulePlaceholder
+                    titleKey="platform.modules.dataQueue.title"
+                    descriptionKey="platform.modules.dataQueue.description"
+                    phaseLabel="Phase 5"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/admins"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformModulePlaceholder
+                    titleKey="platform.modules.admins.title"
+                    descriptionKey="platform.modules.admins.description"
+                    phaseLabel="Phase 5"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/security"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformModulePlaceholder
+                    titleKey="platform.modules.security.title"
+                    descriptionKey="platform.modules.security.description"
+                    phaseLabel="Phase 5"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/legal"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformModulePlaceholder
+                    titleKey="platform.modules.legal.title"
+                    descriptionKey="platform.modules.legal.description"
+                    phaseLabel="Phase 5"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/audit-logs"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformTenantsPage initialTab="audit" />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/settings"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformModulePlaceholder
+                    titleKey="platform.modules.settings.title"
+                    descriptionKey="platform.modules.settings.description"
+                    phaseLabel="Phase 4"
+                  />
                 </RoleGuard>
               }
             />

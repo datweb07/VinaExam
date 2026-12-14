@@ -80,11 +80,43 @@
     "designSystem": "Design System (Dev)",
     "signOut": "Đăng xuất",
     "adminNavigation": "Điều hướng quản trị",
+    "platformNavigation": "Điều hướng quản trị nền tảng",
     "upgradeRequired": "Cần nâng cấp gói",
     "upgradeToUnlock": "Tính năng thuộc gói cao hơn. Bấm để xem gói dịch vụ.",
     "pendingApprovalsBadge": "{{count}} đăng ký chờ duyệt",
     "pendingRefundsBadge": "{{count}} yêu cầu hoàn tiền chờ duyệt",
     "overdueInvoicesBadge": "{{count}} hóa đơn quá hạn",
+    "platformBadges": {
+      "pendingSignups": "{{count}} yêu cầu đăng ký chờ duyệt",
+      "pendingInvoices": "{{count}} hóa đơn SaaS chờ xác nhận",
+      "purgeQueue": "{{count}} trung tâm sắp bị xóa dữ liệu",
+      "systemAlerts": "{{count}} cảnh báo hệ thống"
+    },
+    "platformGroups": {
+      "overview": "Tổng quan",
+      "customers": "Khách hàng",
+      "revenue": "Doanh thu",
+      "operations": "Vận hành",
+      "security": "Bảo mật & Tuân thủ",
+      "config": "Cấu hình"
+    },
+    "platform": {
+      "dashboard": "Dashboard nền tảng",
+      "tenants": "Trung tâm",
+      "signups": "Yêu cầu đăng ký",
+      "billing": "Hóa đơn SaaS",
+      "plans": "Gói & bảng giá",
+      "coupons": "Mã khuyến mãi",
+      "system": "Sức khỏe hệ thống",
+      "ai": "Giám sát AI",
+      "announcements": "Thông báo & Bảo trì",
+      "dataQueue": "Hàng đợi dữ liệu",
+      "admins": "Tài khoản quản trị",
+      "security": "Trung tâm bảo mật",
+      "legal": "Điều khoản & đồng ý",
+      "auditLogs": "Nhật ký nền tảng",
+      "settings": "Cài đặt nền tảng"
+    },
     "groups": {
       "overview": "Tổng quan",
       "users": "Người dùng",
@@ -127,6 +159,66 @@
   },
   "admin": {
     "sectionInProgress": "Phân hệ quản trị này đang được kết nối giao diện trong lộ trình hoàn thiện."
+  },
+  "platform": {
+    "nav": {
+      "globalSearchPlaceholder": "Tìm nhanh trung tâm theo tên, slug hoặc email...",
+      "globalSearchResults": "Kết quả tìm kiếm trung tâm",
+      "noTenantMatches": "Không tìm thấy trung tâm phù hợp.",
+      "backToTenants": "Quay lại danh sách trung tâm",
+      "moduleScheduledTitle": "Phân hệ đang được triển khai theo lộ trình",
+      "moduleScheduledDesc": "Khung điều hướng và phân quyền SuperAdmin đã sẵn sàng. Dữ liệu thật và thao tác nghiệp vụ của phân hệ này sẽ được kích hoạt ở giai đoạn tương ứng."
+    },
+    "modules": {
+      "dashboard": {
+        "title": "Dashboard nền tảng",
+        "description": "Theo dõi doanh thu MRR/ARR, tăng trưởng khách hàng, phễu đăng ký và danh sách việc cần xử lý."
+      },
+      "tenantDetail": {
+        "title": "Hồ sơ trung tâm 360°",
+        "description": "Xem siêu dữ liệu tổ chức, mức sử dụng giới hạn, hóa đơn SaaS, điểm sức khỏe và lịch sử vận hành."
+      },
+      "plans": {
+        "title": "Gói dịch vụ & bảng giá",
+        "description": "Quản lý danh mục gói, giá tháng/năm, danh mục tính năng chuẩn hóa và ghi đè theo trung tâm."
+      },
+      "coupons": {
+        "title": "Mã khuyến mãi nền tảng",
+        "description": "Tạo và quản lý mã giảm giá áp dụng khi trung tâm thanh toán gói SaaS."
+      },
+      "system": {
+        "title": "Sức khỏe hệ thống",
+        "description": "Giám sát trạng thái API, DB, heartbeat các worker nền, hàng đợi email và cảnh báo vận hành."
+      },
+      "ai": {
+        "title": "Giám sát AI",
+        "description": "Theo dõi mức sử dụng token, ước tính chi phí theo model và điều chỉnh trần chatbot công khai."
+      },
+      "announcements": {
+        "title": "Thông báo & Bảo trì",
+        "description": "Gửi thông báo tới Admin các trung tâm và quản lý lịch bảo trì nền tảng."
+      },
+      "dataQueue": {
+        "title": "Hàng đợi vòng đời dữ liệu",
+        "description": "Theo dõi các trung tâm đang khóa, lịch purge 30 ngày, giữ pháp lý (legal hold) và quy trình offboarding."
+      },
+      "admins": {
+        "title": "Tài khoản quản trị nền tảng",
+        "description": "Quản lý đội ngũ SuperAdmin, bắt buộc 2FA, phiên đăng nhập và danh sách IP cho phép."
+      },
+      "security": {
+        "title": "Trung tâm bảo mật",
+        "description": "Giám sát sự kiện bất thường toàn nền tảng, vượt rate limit và công cụ ứng phó khẩn cấp."
+      },
+      "legal": {
+        "title": "Điều khoản & đồng ý",
+        "description": "Phiên bản hóa tài liệu pháp lý và theo dõi trạng thái đồng ý của từng trung tâm."
+      },
+      "settings": {
+        "title": "Cài đặt nền tảng",
+        "description": "Cấu hình thời gian dùng thử, lưu giữ dữ liệu, chính sách đăng ký, thông tin pháp nhân và đơn giá AI."
+      }
+    }
   },
   "finance": {
     "couponsSubtitle": "Quản lý mã giảm giá và học bổng áp dụng cho hóa đơn học phí.",
