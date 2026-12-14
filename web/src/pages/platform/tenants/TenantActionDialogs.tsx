@@ -77,7 +77,7 @@ export function SuspendTenantDialog({
     <Dialog
       open={Boolean(tenant)}
       onOpenChange={(open) => !open && onClose()}
-      title={isEn ? `Suspend Organization — ${tenant?.name ?? ''}` : `Tạm khóa trung tâm — ${tenant?.name ?? ''}`}
+      title={isEn ? `Suspend Organization - ${tenant?.name ?? ''}` : `Tạm khóa trung tâm - ${tenant?.name ?? ''}`}
     >
       {tenant && (
         <form
@@ -212,7 +212,7 @@ export function ExtendTrialDialog({
     <Dialog
       open={Boolean(tenant)}
       onOpenChange={(open) => !open && onClose()}
-      title={isEn ? `Extend Trial — ${tenant?.name ?? ''}` : `Gia hạn dùng thử — ${tenant?.name ?? ''}`}
+      title={isEn ? `Extend Trial - ${tenant?.name ?? ''}` : `Gia hạn dùng thử - ${tenant?.name ?? ''}`}
     >
       {tenant && (
         <form
@@ -345,7 +345,7 @@ export function TenantLimitsDialog({
     <Dialog
       open={Boolean(tenant)}
       onOpenChange={(open) => !open && onClose()}
-      title={isEn ? `Quota Limits — ${tenant?.name ?? ''}` : `Giới hạn tài nguyên — ${tenant?.name ?? ''}`}
+      title={isEn ? `Quota Limits - ${tenant?.name ?? ''}` : `Giới hạn tài nguyên - ${tenant?.name ?? ''}`}
     >
       {tenant && (
         <form
@@ -579,7 +579,7 @@ export function TenantPlanDialog({
       open={Boolean(tenant)}
       onOpenChange={(open) => !open && onClose()}
       size="lg"
-      title={isEn ? `Plan Management — ${tenant.name}` : `Quản lý gói dịch vụ — ${tenant.name}`}
+      title={isEn ? `Plan Management - ${tenant.name}` : `Quản lý gói dịch vụ - ${tenant.name}`}
     >
       <div className="space-y-4">
         {/* Mode Switcher with Clear Explanation */}
@@ -587,11 +587,10 @@ export function TenantPlanDialog({
           <button
             type="button"
             onClick={() => setMode('switch')}
-            className={`rounded-card border p-3 text-left transition-colors ${
-              mode === 'switch'
+            className={`rounded-card border p-3 text-left transition-colors ${mode === 'switch'
                 ? 'border-accent bg-accent-bg/60'
                 : 'border-border bg-bg hover:bg-surface'
-            }`}
+              }`}
           >
             <div className="text-ds-sm font-semibold text-fg">
               {isEn ? 'Catalog Plan Switch (Standard)' : 'Chuyển gói theo danh mục (Chuẩn)'}
@@ -605,11 +604,10 @@ export function TenantPlanDialog({
           <button
             type="button"
             onClick={() => setMode('direct')}
-            className={`rounded-card border p-3 text-left transition-colors ${
-              mode === 'direct'
+            className={`rounded-card border p-3 text-left transition-colors ${mode === 'direct'
                 ? 'border-accent bg-accent-bg/60'
                 : 'border-border bg-bg hover:bg-surface'
-            }`}
+              }`}
           >
             <div className="text-ds-sm font-semibold text-fg">
               {isEn ? 'Direct Plan Grant / Custom' : 'Cấp gói trực tiếp / Khuyến mãi'}
@@ -642,11 +640,10 @@ export function TenantPlanDialog({
                       setSelectedPlanCode(plan.code);
                       setDurationDays(plan.code === 'free' ? String(plan.trialDays || 7) : '30');
                     }}
-                    className={`rounded-card border p-3 text-left transition-colors space-y-1 ${
-                      isSelected
+                    className={`rounded-card border p-3 text-left transition-colors space-y-1 ${isSelected
                         ? 'border-accent bg-accent-bg/50 ring-1 ring-accent'
                         : 'border-border bg-bg hover:bg-surface'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-ds-sm font-semibold text-fg">{plan.name}</span>
@@ -698,15 +695,15 @@ export function TenantPlanDialog({
                 options={
                   selectedPlanCode === 'free'
                     ? [
-                        { value: '7', label: isEn ? '7 days' : '7 ngày' },
-                        { value: '14', label: isEn ? '14 days' : '14 ngày' },
-                        { value: '30', label: isEn ? '30 days' : '30 ngày' },
-                      ]
+                      { value: '7', label: isEn ? '7 days' : '7 ngày' },
+                      { value: '14', label: isEn ? '14 days' : '14 ngày' },
+                      { value: '30', label: isEn ? '30 days' : '30 ngày' },
+                    ]
                     : [
-                        { value: '30', label: isEn ? '30 days (1 month)' : '30 ngày (1 tháng)' },
-                        { value: '90', label: isEn ? '90 days (3 months)' : '90 ngày (3 tháng)' },
-                        { value: '365', label: isEn ? '365 days (1 year)' : '365 ngày (1 năm)' },
-                      ]
+                      { value: '30', label: isEn ? '30 days (1 month)' : '30 ngày (1 tháng)' },
+                      { value: '90', label: isEn ? '90 days (3 months)' : '90 ngày (3 tháng)' },
+                      { value: '365', label: isEn ? '365 days (1 year)' : '365 ngày (1 năm)' },
+                    ]
                 }
               />
               <Input
@@ -878,7 +875,7 @@ export function PreventPurgeDialog({
     <Dialog
       open={Boolean(tenant)}
       onOpenChange={(open) => !open && onClose()}
-      title={isEn ? `Data Retention Hold — ${tenant.name}` : `Bảo vệ xóa dữ liệu — ${tenant.name}`}
+      title={isEn ? `Data Retention Hold - ${tenant.name}` : `Bảo vệ xóa dữ liệu - ${tenant.name}`}
     >
       <form
         onSubmit={(e: FormEvent) => {
@@ -937,7 +934,7 @@ export function PreventPurgeDialog({
         </div>
 
         <Input
-          label={isEn ? 'Reason (required — recorded in audit log)' : 'Lý do (bắt buộc — lưu vào nhật ký nền tảng)'}
+          label={isEn ? 'Reason (required - recorded in audit log)' : 'Lý do (bắt buộc - lưu vào nhật ký nền tảng)'}
           required
           value={reason}
           onChange={(e) => setReason(e.target.value)}

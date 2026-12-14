@@ -56,7 +56,7 @@ function saveMessages(messages: ChatMessage[]): void {
 
 /**
  * Lightweight, safe markdown renderer (paragraphs, bullet lists, **bold**, and [text](url) links).
- * Renders pure React elements — never uses dangerouslySetInnerHTML.
+ * Renders pure React elements - never uses dangerouslySetInnerHTML.
  */
 function renderInline(text: string): ReactNode[] {
   const tokens: ReactNode[] = [];
@@ -159,41 +159,41 @@ export default function ChatWidget({ isEn, locale, onClose, onOpenContact }: Cha
 
   const quickPrompts = isEn
     ? [
-        {
-          label: `How does the ${LANDING_FACTS.trialDays}-day free trial work?`,
-          staticAnswer: `Every approved center gets ${LANDING_FACTS.trialDays} days of full access to Exams, Classes, and Tuition tools with no credit card required.`,
-        },
-        {
-          label: 'Plans and pricing',
-          staticAnswer: 'VinaExam offers 3 tiers: Free (7-day trial, up to 50 users), Pro (up to 500 users), and Max (up to 5,000 users with AI teaching tools). Yearly billing saves 20%.',
-        },
-        {
-          label: 'How does VietQR payment work?',
-          staticAnswer: 'Select a plan in Admin billing to get a VietQR code and transfer reference. Bank transfers in VND are matched automatically with no stored card.',
-        },
-        {
-          label: 'Speak with a consultant',
-          staticAnswer: 'You can reach our team directly via Zalo or the Contact Form below during business hours.',
-        },
-      ]
+      {
+        label: `How does the ${LANDING_FACTS.trialDays}-day free trial work?`,
+        staticAnswer: `Every approved center gets ${LANDING_FACTS.trialDays} days of full access to Exams, Classes, and Tuition tools with no credit card required.`,
+      },
+      {
+        label: 'Plans and pricing',
+        staticAnswer: 'VinaExam offers 3 tiers: Free (7-day trial, up to 50 users), Pro (up to 500 users), and Max (up to 5,000 users with AI teaching tools). Yearly billing saves 20%.',
+      },
+      {
+        label: 'How does VietQR payment work?',
+        staticAnswer: 'Select a plan in Admin billing to get a VietQR code and transfer reference. Bank transfers in VND are matched automatically with no stored card.',
+      },
+      {
+        label: 'Speak with a consultant',
+        staticAnswer: 'You can reach our team directly via Zalo or the Contact Form below during business hours.',
+      },
+    ]
     : [
-        {
-          label: `Dùng thử ${LANDING_FACTS.trialDays} ngày hoạt động thế nào?`,
-          staticAnswer: `Mỗi trung tâm được duyệt sẽ nhận ${LANDING_FACTS.trialDays} ngày dùng đầy đủ tính năng thi trực tuyến, quản lý lớp học và học phí mà không cần thẻ thanh toán.`,
-        },
-        {
-          label: 'Các gói và giá',
-          staticAnswer: 'VinaExam có 3 gói: Free (dùng thử 7 ngày, tối đa 50 tài khoản), Pro (tối đa 500 tài khoản) và Max (tối đa 5.000 tài khoản kèm trợ lý AI). Thanh toán năm tiết kiệm 20%.',
-        },
-        {
-          label: 'Thanh toán VietQR ra sao?',
-          staticAnswer: 'Quản trị viên chọn gói trong mục Thanh toán để nhận mã VietQR và nội dung chuyển khoản riêng. Giao dịch VND được đối soát tự động, không lưu thẻ.',
-        },
-        {
-          label: 'Gặp người tư vấn',
-          staticAnswer: 'Bạn có thể nhắn trực tiếp qua Zalo hoặc gửi Form liên hệ bên dưới để đội ngũ tư vấn phản hồi trong giờ làm việc.',
-        },
-      ];
+      {
+        label: `Dùng thử ${LANDING_FACTS.trialDays} ngày hoạt động thế nào?`,
+        staticAnswer: `Mỗi trung tâm được duyệt sẽ nhận ${LANDING_FACTS.trialDays} ngày dùng đầy đủ tính năng thi trực tuyến, quản lý lớp học và học phí mà không cần thẻ thanh toán.`,
+      },
+      {
+        label: 'Các gói và giá',
+        staticAnswer: 'VinaExam có 3 gói: Free (dùng thử 7 ngày, tối đa 50 tài khoản), Pro (tối đa 500 tài khoản) và Max (tối đa 5.000 tài khoản kèm trợ lý AI). Thanh toán năm tiết kiệm 20%.',
+      },
+      {
+        label: 'Thanh toán VietQR ra sao?',
+        staticAnswer: 'Quản trị viên chọn gói trong mục Thanh toán để nhận mã VietQR và nội dung chuyển khoản riêng. Giao dịch VND được đối soát tự động, không lưu thẻ.',
+      },
+      {
+        label: 'Gặp người tư vấn',
+        staticAnswer: 'Bạn có thể nhắn trực tiếp qua Zalo hoặc gửi Form liên hệ bên dưới để đội ngũ tư vấn phản hồi trong giờ làm việc.',
+      },
+    ];
 
   const handleReset = () => {
     setMessages([]);

@@ -1,4 +1,4 @@
-# Tính năng: Bảng điều khiển Quản trị Nền tảng — Phase 1 (Nối UI Backend đã có & Bỏ giá trị gán cứng)
+# Tính năng: Bảng điều khiển Quản trị Nền tảng - Phase 1 (Nối UI Backend đã có & Bỏ giá trị gán cứng)
 
 > **English Summary:** Wires UI workflows for all previously backend-only platform endpoints (`PUT /limits`, `PUT /plan`, `POST /prevent-purge`), removes hardcoded suspend reasons and 7-day trial extensions, upgrades the organization list, SaaS invoice reconciliation, and platform audit logs with server-side filters and `heavy-export` CSV downloads, and refactors `PlatformTenantsPage.tsx` (1076 lines) into modular components under `web/src/pages/platform/`.
 

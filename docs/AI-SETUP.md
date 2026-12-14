@@ -74,7 +74,7 @@ Ai__Model=qwen2.5:7b
 
 ## 4. Chatbot công khai trên Landing Page (`POST /api/v1/public/assistant/chat`)
 
-Endpoint công khai (`[AllowAnonymous]`) dành cho khách vãng lai hỏi về tính năng, bảng giá (đọc động từ `/plans`), dùng thử 7 ngày và thanh toán VietQR — hoàn toàn tách biệt khỏi tenant và không yêu cầu đăng nhập.
+Endpoint công khai (`[AllowAnonymous]`) dành cho khách vãng lai hỏi về tính năng, bảng giá (đọc động từ `/plans`), dùng thử 7 ngày và thanh toán VietQR - hoàn toàn tách biệt khỏi tenant và không yêu cầu đăng nhập.
 
 ### Biến môi trường cấu hình
 
@@ -84,7 +84,7 @@ Endpoint công khai (`[AllowAnonymous]`) dành cho khách vãng lai hỏi về t
 | `PublicChat__DailyRequestLimit` | `500` | Trần tổng số lượt gọi AI toàn hệ thống mỗi ngày UTC để khóa trần chi phí. Vượt trần trả HTTP `503` (`PUBLIC_CHAT_DAILY_LIMIT_REACHED`). |
 | `PublicChat__MaxTokens` | `380` | Giới hạn token đầu ra mỗi lượt (tối đa `400`). |
 | `PublicChat__TimeoutSeconds` | `20` | Thời gian chờ tối đa cho nhà cung cấp AI (tối đa `20` giây). |
-| `Ai__PublicModel` | *(trống — dùng `Ai__Model`)* | Cho phép chỉ định riêng model rẻ hoặc miễn phí (ví dụ `meta-llama/llama-3.3-70b-instruct:free` hoặc `gemini-2.5-flash`) cho chatbot công khai mà không ảnh hưởng model của gói Max. |
+| `Ai__PublicModel` | *(trống - dùng `Ai__Model`)* | Cho phép chỉ định riêng model rẻ hoặc miễn phí (ví dụ `meta-llama/llama-3.3-70b-instruct:free` hoặc `gemini-2.5-flash`) cho chatbot công khai mà không ảnh hưởng model của gói Max. |
 
 ### Cách tắt khẩn cấp & Ước tính chi phí
 - **Tắt ngay lập tức:** đặt `PublicChat__Enabled=false` (hoặc xóa `Ai__ApiKey`). Khung chat trên Landing Page không bị lỗi mà vẫn hoạt động với các câu hỏi gợi ý FAQ + nút Zalo và Form liên hệ.

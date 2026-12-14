@@ -1,4 +1,4 @@
-# Tính năng Admin Console — Điều hướng phân nhóm & Phase 1 (Nối UI cho Backend sẵn có)
+# Tính năng Admin Console - Điều hướng phân nhóm & Phase 1 (Nối UI cho Backend sẵn có)
 
 > **English Summary:** Collapsible grouped Admin sidebar navigation with live operational badges (pending approvals, pending refund requests, overdue invoices) and plan-entitlement lock indicators, plus full Admin UI wiring for all Phase 1 backend capabilities (class & session lifecycle, enrollment lifecycle/waitlist/360° profile/contact book, coupons/batch invoicing/counter cash payments/aging/ledger/payroll, user suspend/detail/invitations/join codes, and full tenant ZIP export) and modularization of `AdminClassesPage` and `AdminInvoicesPage`.
 

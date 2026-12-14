@@ -257,7 +257,7 @@ export function ClassRosterDrawer({
       <Drawer
         open={Boolean(targetClass)}
         onOpenChange={(open) => !open && onClose()}
-        title={targetClass ? `${targetClass.code} — ${targetClass.name} (${activeEnrollments.length}/${targetClass.maxStudents})` : ''}
+        title={targetClass ? `${targetClass.code} - ${targetClass.name} (${activeEnrollments.length}/${targetClass.maxStudents})` : ''}
         side="right"
         className="w-full sm:w-[600px] sm:max-w-[90vw]"
       >

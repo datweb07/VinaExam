@@ -1,4 +1,4 @@
-# Tính năng Admin Console — Phase 3 (Mở rộng Doanh nghiệp: Tuyển sinh, Phân quyền Nhân sự, Đa cơ sở & Thu phí Định kỳ)
+# Tính năng Admin Console - Phase 3 (Mở rộng Doanh nghiệp: Tuyển sinh, Phân quyền Nhân sự, Đa cơ sở & Thu phí Định kỳ)
 
 > **English Summary:** Phase 3 enterprise admin modules backed by ADRs 034–037: Admission Leads & Trial Pipeline (`AdmissionLead`), Granular Staff Permission Sets (`StaffPermissionSet` + `UserPermissionGrant` preserving all 5 core roles with zero breaking changes), Multi-Branch management & comparison (`Branch` + additive `BranchId?`), and idempotent Recurring Billing (`RecurringBillingSchedule` + `RecurringBillingWorker` with PostgreSQL advisory lock).
 

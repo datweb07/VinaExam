@@ -183,7 +183,7 @@ export function AdminLedgerPage() {
                       {item.externalTransactionId || item.idempotencyKey}
                     </td>
                     <td className="px-4 py-2.5 text-ds-xs text-fg-secondary max-w-xs truncate">
-                      {item.note || '—'}
+                      {item.note || '-'}
                     </td>
                   </tr>
                 ))}

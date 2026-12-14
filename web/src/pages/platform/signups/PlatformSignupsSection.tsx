@@ -216,7 +216,7 @@ export function PlatformSignupsSection({ onInviteGenerated }: PlatformSignupsSec
       <Dialog
         open={Boolean(approveTarget)}
         onOpenChange={(open) => !open && setApproveTarget(null)}
-        title={isEn ? `Approve — ${approveTarget?.centerName ?? ''}` : `Duyệt trung tâm — ${approveTarget?.centerName ?? ''}`}
+        title={isEn ? `Approve - ${approveTarget?.centerName ?? ''}` : `Duyệt trung tâm - ${approveTarget?.centerName ?? ''}`}
       >
         <form
           onSubmit={(e) => {
@@ -266,7 +266,7 @@ export function PlatformSignupsSection({ onInviteGenerated }: PlatformSignupsSec
       <Dialog
         open={Boolean(rejectTarget)}
         onOpenChange={(open) => !open && setRejectTarget(null)}
-        title={isEn ? `Reject — ${rejectTarget?.centerName ?? ''}` : `Từ chối — ${rejectTarget?.centerName ?? ''}`}
+        title={isEn ? `Reject - ${rejectTarget?.centerName ?? ''}` : `Từ chối - ${rejectTarget?.centerName ?? ''}`}
       >
         <form
           onSubmit={(e) => {

@@ -293,7 +293,7 @@ export default function ContactDialog({
         status === 'success'
           ? undefined
           : isEn
-            ? `Send us a question — we reply during business hours (${legalEntity.supportHours}).`
+            ? `Send us a question - we reply during business hours (${legalEntity.supportHours}).`
             : `Để lại thông tin, đội ngũ VinaExam phản hồi trong giờ làm việc (${legalEntity.supportHours}).`
       }
     >

@@ -195,7 +195,7 @@ export function PlatformAuditLogsSection() {
                     {log.entityName} ({log.entityId.slice(0, 8)})
                   </td>
                   <td className="px-4 py-2.5 text-ds-xs font-mono text-fg-secondary whitespace-nowrap">
-                    {log.ipAddress ?? '—'}
+                    {log.ipAddress ?? '-'}
                   </td>
                   <td className="px-4 py-2.5 text-right whitespace-nowrap">
                     <Button
@@ -225,7 +225,7 @@ export function PlatformAuditLogsSection() {
         open={Boolean(detailLog)}
         onOpenChange={(open) => !open && setDetailLog(null)}
         size="lg"
-        title={isEn ? `Audit Detail — ${detailLog?.action ?? ''}` : `Chi tiết nhật ký — ${detailLog?.action ?? ''}`}
+        title={isEn ? `Audit Detail - ${detailLog?.action ?? ''}` : `Chi tiết nhật ký - ${detailLog?.action ?? ''}`}
       >
         {detailLog && (
           <div className="space-y-4 text-ds-xs">
@@ -247,7 +247,7 @@ export function PlatformAuditLogsSection() {
               <div>
                 <span className="text-fg-secondary">Trace ID / IP</span>
                 <p className="font-mono text-fg truncate">
-                  {detailLog.traceId ?? '—'} · {detailLog.ipAddress ?? '—'}
+                  {detailLog.traceId ?? '-'} · {detailLog.ipAddress ?? '-'}
                 </p>
               </div>
             </div>

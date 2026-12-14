@@ -17,6 +17,6 @@ describe('platform shared helpers', () => {
   it('pretty-prints valid JSON and falls back cleanly for plain text', () => {
     expect(formatJsonPretty('{"Status":"Suspended"}')).toBe('{\n  "Status": "Suspended"\n}');
     expect(formatJsonPretty('not-json')).toBe('not-json');
-    expect(formatJsonPretty(null)).toBe('—');
+    expect(formatJsonPretty(null)).toBe('-');
   });
 });

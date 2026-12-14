@@ -367,7 +367,7 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 **Bối cảnh.** Trung tâm quy mô vừa cần tách nhiệm vụ giữa Kế toán, Giáo vụ, Quản lý cơ sở và Tư vấn tuyển sinh. Nếu thêm hàng loạt giá trị vào enum `UserRole` (`Accountant`, `AcademicStaff`, `BranchManager`, ...), hàng chục policy (`AdminOnly`, `TeacherOrAdmin`), JWT claims, switch-case frontend và bộ 211 test hiện có đều bị ảnh hưởng và khó mở rộng khi mỗi trung tâm định nghĩa bộ quyền khác nhau.
 
 **Quyết định.**
-- **Giữ nguyên 5 core `UserRole`** (`SuperAdmin`, `Admin`, `Teacher`, `Student`, `Parent`) — đảm bảo **0 breaking changes** cho toàn bộ policy và test hiện có.
+- **Giữ nguyên 5 core `UserRole`** (`SuperAdmin`, `Admin`, `Teacher`, `Student`, `Parent`) - đảm bảo **0 breaking changes** cho toàn bộ policy và test hiện có.
 - Bổ sung 2 bảng tenant-scoped (`ITenantEntity`, `IAuditLogged`):
   - `StaffPermissionSets`: tập quyền theo tính năng (lưu `PermissionsCsv`, ví dụ `finance.invoices.read,finance.payments.write,finance.payroll.manage`, `academic.classes.manage,academic.schedule.manage`, `leads.manage`, `branch.reports.read`), kèm cờ `IsSystemPreset` cho các mẫu chuẩn (Kế toán, Giáo vụ, Quản lý cơ sở, Tuyển sinh).
   - `UserPermissionGrants`: gán `PermissionSetId` cho một `UserId` kèm phạm vi tùy chọn `BranchId?` (null = toàn trung tâm).

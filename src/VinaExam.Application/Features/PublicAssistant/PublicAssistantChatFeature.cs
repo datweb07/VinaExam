@@ -115,7 +115,7 @@ internal sealed partial class PublicAssistantChatCommandHandler(
 
         var systemPrompt = PublicAssistantKnowledge.BuildSystemPrompt(plans, locale);
 
-        // Strictly normalize roles to user/assistant — never trust client-supplied system prompts.
+        // Strictly normalize roles to user/assistant - never trust client-supplied system prompts.
         var normalizedMessages = request.Messages
             .Select(m => new AiChatMessage(
                 string.Equals(m.Role, "assistant", StringComparison.OrdinalIgnoreCase) ? "assistant" : "user",
@@ -160,7 +160,7 @@ internal sealed partial class PublicAssistantChatCommandHandler(
         var reply = completion.Content.Trim();
         var suggestHumanContact = ShouldSuggestHumanContact(reply, lastUserPrompt);
 
-        // Privacy: log only metadata (status, locale, message count, char length) — never conversation content.
+        // Privacy: log only metadata (status, locale, message count, char length) - never conversation content.
         LogPublicChatStatus(logger, "ok", locale, request.Messages.Count, totalChars);
 
         return new PublicAssistantChatResultDto(reply, suggestHumanContact);

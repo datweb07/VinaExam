@@ -266,7 +266,7 @@ internal sealed class ConvertLeadToStudentCommandHandler(
                 EmailOutboxPayload.OutboxType,
                 JsonSerializer.Serialize(new EmailOutboxPayload(
                     student.Email,
-                    "Chào mừng đến với VinaExam — Thiết lập mật khẩu học viên",
+                    "Chào mừng đến với VinaExam - Thiết lập mật khẩu học viên",
                     $"<p>Xin chào <strong>{System.Net.WebUtility.HtmlEncode(student.FullName)}</strong>,</p>" +
                     $"<p>Hồ sơ học viên của bạn đã được kích hoạt. Vui lòng bấm vào liên kết sau để đặt mật khẩu (hiệu lực 24 giờ):</p>" +
                     $"<p><a href=\"{link}\">Thiết lập mật khẩu</a></p>")),

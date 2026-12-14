@@ -390,7 +390,7 @@ export function UserDetailDrawer({
                       {sessionsQuery.data!.map((s) => (
                         <Card key={s.id} padding="sm" className="flex items-center justify-between gap-2">
                           <div className="text-ds-xs space-y-0.5">
-                            <div className="font-mono font-medium text-fg">IP: {s.createdByIp || '—'}</div>
+                            <div className="font-mono font-medium text-fg">IP: {s.createdByIp || '-'}</div>
                             <div className="text-fg-secondary">
                               {new Date(s.createdAt).toLocaleString(intlLocale)} →{' '}
                               {new Date(s.expiresAt).toLocaleDateString(intlLocale)}

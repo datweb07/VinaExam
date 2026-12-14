@@ -153,9 +153,9 @@ export function AdminCouponsPage() {
                     {c.maxRedemptions ? ` / ${c.maxRedemptions}` : ' / ∞'}
                   </td>
                   <td className="px-4 py-3 text-ds-xs text-fg-secondary">
-                    {c.validFrom ? new Date(c.validFrom).toLocaleDateString(intlLocale) : '—'}
+                    {c.validFrom ? new Date(c.validFrom).toLocaleDateString(intlLocale) : '-'}
                     {' → '}
-                    {c.validTo ? new Date(c.validTo).toLocaleDateString(intlLocale) : '—'}
+                    {c.validTo ? new Date(c.validTo).toLocaleDateString(intlLocale) : '-'}
                   </td>
                   <td className="px-4 py-3">
                     <Badge tone={c.isActive ? 'success' : 'neutral'}>

@@ -105,16 +105,16 @@ export function formatVnd(amount: number): string {
 }
 
 export function formatShortDate(iso?: string | null, locale = 'vi'): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return '-';
   return d.toLocaleDateString(locale === 'en' ? 'en-US' : 'vi-VN');
 }
 
 export function formatDateTime(iso?: string | null, locale = 'vi'): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return '-';
   return d.toLocaleString(locale === 'en' ? 'en-US' : 'vi-VN');
 }
 
@@ -126,7 +126,7 @@ export function computeScheduledPurgeDate(lockedAt?: string | null, retentionDay
 }
 
 export function formatJsonPretty(raw?: string | null): string {
-  if (!raw) return '—';
+  if (!raw) return '-';
   try {
     return JSON.stringify(JSON.parse(raw), null, 2);
   } catch {

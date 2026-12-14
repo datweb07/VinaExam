@@ -185,7 +185,7 @@ internal sealed class AdminSendPasswordResetCommandHandler(
 
         var payload = new EmailOutboxPayload(
             user.Email,
-            "VinaExam — Đặt lại mật khẩu theo yêu cầu quản trị viên",
+            "VinaExam - Đặt lại mật khẩu theo yêu cầu quản trị viên",
             $"<p>Xin chào <strong>{System.Net.WebUtility.HtmlEncode(user.FullName)}</strong>,</p>" +
             $"<p>Quản trị viên trung tâm đã gửi liên kết đặt lại mật khẩu cho tài khoản của bạn (hiệu lực 30 phút):</p>" +
             $"<p><a href=\"{resetLink}\">Đặt lại mật khẩu</a></p>");

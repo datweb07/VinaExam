@@ -225,7 +225,7 @@ export function PlatformBillingSection() {
                     {inv.invoiceCode}
                   </td>
                   <td className="px-4 py-2.5 text-ds-xs">
-                    <div className="font-medium text-fg">{inv.tenantName ?? '—'}</div>
+                    <div className="font-medium text-fg">{inv.tenantName ?? '-'}</div>
                     {inv.tenantSlug && <div className="font-mono text-fg-secondary">/t/{inv.tenantSlug}</div>}
                   </td>
                   <td className="px-4 py-2.5 text-ds-xs whitespace-nowrap">
@@ -300,7 +300,7 @@ export function PlatformBillingSection() {
             <div className="grid grid-cols-2 gap-2 rounded-control bg-surface p-3">
               <div>
                 <span className="text-fg-secondary">{isEn ? 'Organization' : 'Trung tâm'}</span>
-                <p className="font-semibold text-fg">{detailTarget.tenantName ?? '—'}</p>
+                <p className="font-semibold text-fg">{detailTarget.tenantName ?? '-'}</p>
               </div>
               <div>
                 <span className="text-fg-secondary">{isEn ? 'Status' : 'Trạng thái'}</span>
@@ -320,11 +320,11 @@ export function PlatformBillingSection() {
               </div>
               <div>
                 <span className="text-fg-secondary">{isEn ? 'Bank Transaction Ref' : 'Mã giao dịch ngân hàng'}</span>
-                <p className="font-mono text-fg">{detailTarget.externalTransactionId ?? '—'}</p>
+                <p className="font-mono text-fg">{detailTarget.externalTransactionId ?? '-'}</p>
               </div>
               <div>
                 <span className="text-fg-secondary">{isEn ? 'Gateway' : 'Kênh thanh toán'}</span>
-                <p className="text-fg">{detailTarget.paymentGateway ?? '—'}</p>
+                <p className="text-fg">{detailTarget.paymentGateway ?? '-'}</p>
               </div>
               <div>
                 <span className="text-fg-secondary">{isEn ? 'Created at' : 'Ngày tạo'}</span>
@@ -368,8 +368,8 @@ export function PlatformBillingSection() {
         onOpenChange={(open) => !open && setConfirmTarget(null)}
         title={
           isEn
-            ? `Manual Confirm — ${confirmTarget?.invoiceCode ?? ''}`
-            : `Xác nhận thu thủ công — ${confirmTarget?.invoiceCode ?? ''}`
+            ? `Manual Confirm - ${confirmTarget?.invoiceCode ?? ''}`
+            : `Xác nhận thu thủ công - ${confirmTarget?.invoiceCode ?? ''}`
         }
       >
         {confirmTarget && (

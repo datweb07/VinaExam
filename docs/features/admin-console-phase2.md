@@ -1,4 +1,4 @@
-# Tính năng Admin Console — Phase 2 (Quản trị đầy đủ 2.1 → 2.7)
+# Tính năng Admin Console - Phase 2 (Quản trị đầy đủ 2.1 → 2.7)
 
 > **English Summary:** Full Admin Console Phase 2 implementation covering complete user lifecycle management (profile edit, role change with sole-Admin guard & Google unlink, password reset link, force logout, 2FA recovery disable, soft delete with accounting guard, active session viewer/revoker, bulk actions), academic catalog CRUD & teacher workload, real operational dashboard & server-aggregated reports, center-wide broadcast announcements & email outbox monitor/retry, exam monitoring overview, and enhanced audit log filtering & CSV export.
 

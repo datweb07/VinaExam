@@ -1,4 +1,4 @@
-# Tính năng: Bảng điều khiển Quản trị Nền tảng — Phase 0 (Khung điều hướng SuperAdmin)
+# Tính năng: Bảng điều khiển Quản trị Nền tảng - Phase 0 (Khung điều hướng SuperAdmin)
 
 > **English Summary:** Replaces the single-link SuperAdmin sidebar with a 6-group collapsible Platform Operations navigation shell (`Overview`, `Customers`, `Revenue`, `Operations`, `Security & Compliance`, `Configuration`), live operational badges (`GET /api/v1/platform/nav-badges`), and a global organization quick-jump search bar, while keeping `/platform/tenants` 100% backward-compatible and leaving Tenant Admin/Teacher/Student/Parent/Landing UIs untouched.
 

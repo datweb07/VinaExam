@@ -390,7 +390,7 @@ export function AdminLeadsPage() {
               value={courseId}
               onValueChange={setCourseId}
               options={[
-                { value: '__none__', label: '—' },
+                { value: '__none__', label: '-' },
                 ...(coursesQuery.data ?? []).map((c) => ({ value: c.id, label: c.name })),
               ]}
             />
@@ -399,7 +399,7 @@ export function AdminLeadsPage() {
               value={branchId}
               onValueChange={setBranchId}
               options={[
-                { value: '__none__', label: '—' },
+                { value: '__none__', label: '-' },
                 ...(branchesQuery.data ?? []).map((b) => ({ value: b.id, label: `${b.code} - ${b.name}` })),
               ]}
             />
@@ -451,7 +451,7 @@ export function AdminLeadsPage() {
               value={editTrialClassId}
               onValueChange={setEditTrialClassId}
               options={[
-                { value: '__none__', label: '—' },
+                { value: '__none__', label: '-' },
                 ...(classesQuery.data ?? []).map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` })),
               ]}
             />
@@ -514,7 +514,7 @@ export function AdminLeadsPage() {
             value={convertClassId}
             onValueChange={setConvertClassId}
             options={[
-              { value: '__none__', label: '—' },
+              { value: '__none__', label: '-' },
               ...(classesQuery.data ?? []).map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` })),
             ]}
           />

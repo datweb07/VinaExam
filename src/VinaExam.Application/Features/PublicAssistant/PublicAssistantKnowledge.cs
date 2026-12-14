@@ -8,7 +8,7 @@ namespace VinaExam.Application.Features.PublicAssistant;
 /// Single source of truth for the public landing AI assistant's grounded product knowledge.
 /// NOTE: Keep this synchronized with <c>web/src/config/landingFacts.ts</c> and LandingPage FAQ
 /// whenever trial duration, retention policy, or core features change.
-/// Live pricing and plan quotas are NEVER hardcoded here — they are injected dynamically from
+/// Live pricing and plan quotas are NEVER hardcoded here - they are injected dynamically from
 /// <see cref="GetPublicPlansQuery"/> at request time.
 /// </summary>
 public static class PublicAssistantKnowledge
@@ -42,7 +42,7 @@ public static class PublicAssistantKnowledge
         - Payment Method: Bank transfer in VND via VietQR inside the Admin billing page, confirmed automatically. No stored card and no auto-debit.
         - Refunds: Because a full 7-day trial is provided beforehand, activated plans are non-refundable except for duplicate transfers or verified billing errors.
         - Privacy & Isolation: Each center's data is isolated from all other centers.
-        - Getting Started: 3 steps — (1) Register center at /signup and verify email, (2) Fast approval opens isolated workspace with 7-day trial, (3) Invite teachers & students via email, CSV, or class join codes.
+        - Getting Started: 3 steps - (1) Register center at /signup and verify email, (2) Fast approval opens isolated workspace with 7-day trial, (3) Invite teachers & students via email, CSV, or class join codes.
         """;
 
     public static string BuildSystemPrompt(IReadOnlyList<PublicPlanDto> plans, string locale)
