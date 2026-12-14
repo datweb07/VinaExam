@@ -67,6 +67,22 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<PlatformAuditChainEntry> PlatformAuditChainEntries => Set<PlatformAuditChainEntry>();
 
+    public DbSet<PlatformPartner> PlatformPartners => Set<PlatformPartner>();
+
+    public DbSet<PartnerReferralCommission> PartnerReferralCommissions => Set<PartnerReferralCommission>();
+
+    public DbSet<PlatformSupportTicket> PlatformSupportTickets => Set<PlatformSupportTicket>();
+
+    public DbSet<PlatformSupportTicketMessage> PlatformSupportTicketMessages => Set<PlatformSupportTicketMessage>();
+
+    public DbSet<TenantCustomDomain> TenantCustomDomains => Set<TenantCustomDomain>();
+
+    public DbSet<PlatformBackupRecord> PlatformBackupRecords => Set<PlatformBackupRecord>();
+
+    public DbSet<PlatformRestoreDrillLog> PlatformRestoreDrillLogs => Set<PlatformRestoreDrillLog>();
+
+    public DbSet<PlatformStatusIncident> PlatformStatusIncidents => Set<PlatformStatusIncident>();
+
     public DbSet<TenantAiUsage> TenantAiUsages => Set<TenantAiUsage>();
 
     public DbSet<Tenant> Tenants => Set<Tenant>();

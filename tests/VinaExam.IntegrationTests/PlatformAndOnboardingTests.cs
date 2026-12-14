@@ -568,6 +568,54 @@ public sealed class PlatformAndOnboardingTests(ApiFactory factory)
         verification.TotalEntriesChecked.Should().BeGreaterThan(0);
     }
 
+    [Fact]
+    public async Task PlatformPhase6_PartnersTicketsDomainsCohortsBackupsAndStatusPage_Work()
+    {
+        using var anonClient = factory.CreateClient();
+        // Public status page works anonymously
+        var statusRes = await anonClient.GetAsync("/api/v1/public/status");
+        statusRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var adminClient = factory.CreateClient();
+        var adminAuth = await LoginAsync(adminClient, "admin@vinaexam.vn", "Admin@123", "default");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        // Center Admin is blocked from SuperAdmin Phase 6 endpoints
+        (await adminClient.GetAsync("/api/v1/platform/growth/partners")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await adminClient.GetAsync("/api/v1/platform/growth/cohorts")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Center Admin can open a support ticket
+        var ticketRes = await adminClient.PostAsJsonAsync("/api/v1/tenants/support-tickets", new
+        {
+            subject = "Need help with exam schedule",
+            category = "Technical",
+            priority = "Normal",
+            initialMessage = "Please check our room conflict."
+        });
+        ticketRes.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        using var superClient = factory.CreateClient();
+        var superAuth = await LoginAsync(superClient, "superadmin@vinaexam.vn", "SuperAdmin@123", "platform");
+        superClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", superAuth.AccessToken);
+
+        var code = $"P{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+        var partnerRes = await superClient.PostAsJsonAsync("/api/v1/platform/growth/partners", new
+        {
+            code,
+            name = "Test Partner",
+            contactEmail = "partner@test.vn",
+            commissionPercent = 10,
+            notes = "Integration test"
+        });
+        partnerRes.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        (await superClient.GetAsync("/api/v1/platform/growth/tickets")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await superClient.GetAsync("/api/v1/platform/growth/domains")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await superClient.GetAsync("/api/v1/platform/growth/cohorts?months=6")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await superClient.GetAsync("/api/v1/platform/growth/backups")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await superClient.GetAsync("/api/v1/platform/growth/status-incidents")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     private static async Task<AuthResponse> LoginAsync(
         HttpClient client,
         string email,

@@ -50,6 +50,22 @@ public interface IAppDbContext
 
     DbSet<PlatformAuditChainEntry> PlatformAuditChainEntries { get; }
 
+    DbSet<PlatformPartner> PlatformPartners { get; }
+
+    DbSet<PartnerReferralCommission> PartnerReferralCommissions { get; }
+
+    DbSet<PlatformSupportTicket> PlatformSupportTickets { get; }
+
+    DbSet<PlatformSupportTicketMessage> PlatformSupportTicketMessages { get; }
+
+    DbSet<TenantCustomDomain> TenantCustomDomains { get; }
+
+    DbSet<PlatformBackupRecord> PlatformBackupRecords { get; }
+
+    DbSet<PlatformRestoreDrillLog> PlatformRestoreDrillLogs { get; }
+
+    DbSet<PlatformStatusIncident> PlatformStatusIncidents { get; }
+
     DbSet<TenantAiUsage> TenantAiUsages { get; }
 
     DbSet<Tenant> Tenants { get; }

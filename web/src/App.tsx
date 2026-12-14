@@ -111,6 +111,24 @@ const PlatformLegalConsentPage = lazy(() =>
     default: m.PlatformLegalConsentPage,
   }))
 );
+const PlatformPartnersAndCohortsPage = lazy(() =>
+  import('./pages/platform/growth/PlatformPartnersAndCohortsPage').then((m) => ({
+    default: m.PlatformPartnersAndCohortsPage,
+  }))
+);
+const PlatformSupportInboxPage = lazy(() =>
+  import('./pages/platform/growth/PlatformSupportInboxPage').then((m) => ({
+    default: m.PlatformSupportInboxPage,
+  }))
+);
+const PlatformDomainsAndBackupsPage = lazy(() =>
+  import('./pages/platform/growth/PlatformDomainsAndBackupsPage').then((m) => ({
+    default: m.PlatformDomainsAndBackupsPage,
+  }))
+);
+const PublicStatusPage = lazy(() =>
+  import('./pages/PublicStatusPage').then((m) => ({ default: m.PublicStatusPage }))
+);
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
 const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
@@ -164,6 +182,7 @@ export function App() {
         <Route path="/billing-terms" element={<Navigate to={buildLocalePath(getStoredLocale(), '/billing-terms')} replace />} />
         <Route path="/dpa" element={<Navigate to={buildLocalePath(getStoredLocale(), '/dpa')} replace />} />
         <Route path="/cookies" element={<Navigate to={buildLocalePath(getStoredLocale(), '/cookies')} replace />} />
+        <Route path="/status" element={<Navigate to={buildLocalePath(getStoredLocale(), '/status')} replace />} />
         <Route path="/verify/:code" element={<VerifyCertificatePage />} />
         <Route path="/t/:tenantSlug/:lang" element={<LocaleWrapper />}>
           <Route path="login" element={<LoginRoute />} />
@@ -185,6 +204,7 @@ export function App() {
           <Route path="billing-terms" element={<LegalPage docKey="billing-terms" />} />
           <Route path="dpa" element={<LegalPage docKey="dpa" />} />
           <Route path="cookies" element={<LegalPage docKey="cookies" />} />
+          <Route path="status" element={<PublicStatusPage />} />
           <Route path="register" element={<RegisterPage />} />
           <Route path="verify-email" element={<VerifyEmailPage />} />
           <Route path="accept-invite" element={<AcceptInvitePage />} />
@@ -397,6 +417,30 @@ export function App() {
               element={
                 <RoleGuard allowedRoles={['SuperAdmin']}>
                   <PlatformSettingsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/partners"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformPartnersAndCohortsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/support"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformSupportInboxPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="platform/domains"
+              element={
+                <RoleGuard allowedRoles={['SuperAdmin']}>
+                  <PlatformDomainsAndBackupsPage />
                 </RoleGuard>
               }
             />
