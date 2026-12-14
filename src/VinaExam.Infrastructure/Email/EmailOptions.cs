@@ -6,8 +6,15 @@ public sealed class EmailOptions
 {
     public const string SectionName = "Email";
 
-    /// <summary><c>Smtp</c> (MailKit -> Mailpit in Docker or real SMTP in prod) or <c>Fake</c> (log-only).</summary>
+    /// <summary><c>Resend</c> (HTTPS API — recommended on Render/cloud), <c>Smtp</c> (MailKit), or <c>Fake</c> (log-only).</summary>
     public string Provider { get; init; } = "Fake";
+
+    /// <summary>API key for HTTP email providers such as Resend. Falls back to <see cref="Password"/> if omitted.</summary>
+    public string? ApiKey { get; init; }
+
+    /// <summary>Per-email network timeout in seconds (prevents slow/blocked SMTP from stalling OutboxEmailWorker).</summary>
+    [Range(5, 60)]
+    public int TimeoutSeconds { get; init; } = 15;
 
     public string Host { get; init; } = "localhost";
 

@@ -191,6 +191,8 @@ internal sealed partial class OutboxEmailWorker : BackgroundService
                     message.RecordFailure(ex.Message, now);
                     _metrics.RecordEmailDispatched(succeeded: false);
                 }
+
+                _heartbeats?.RecordBeat(nameof(OutboxEmailWorker), _timeProvider.GetUtcNow());
             }
 
             await dbContext.SaveChangesAsync(cancellationToken);

@@ -61,10 +61,16 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddHttpClient(ResendEmailSender.HttpClientName);
         services.AddScoped<IVietQrService, VietQrService>();
         services.AddSingleton<IEmailSender>(sp =>
         {
             var emailOptions = sp.GetRequiredService<IOptions<EmailOptions>>();
+            if (string.Equals(emailOptions.Value.Provider, "Resend", StringComparison.OrdinalIgnoreCase))
+            {
+                return new ResendEmailSender(sp.GetRequiredService<IHttpClientFactory>(), emailOptions);
+            }
+
             return string.Equals(emailOptions.Value.Provider, "Smtp", StringComparison.OrdinalIgnoreCase)
                 ? new SmtpEmailSender(emailOptions)
                 : new FakeEmailSender(sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<FakeEmailSender>>());
