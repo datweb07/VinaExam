@@ -80,11 +80,43 @@
     "designSystem": "Design System (Dev)",
     "signOut": "Sign out",
     "adminNavigation": "Admin navigation",
+    "platformNavigation": "Platform navigation",
     "upgradeRequired": "Upgrade required",
     "upgradeToUnlock": "Requires a higher plan. Click to view plans.",
     "pendingApprovalsBadge": "{{count}} pending approvals",
     "pendingRefundsBadge": "{{count}} pending refund requests",
     "overdueInvoicesBadge": "{{count}} overdue invoices",
+    "platformBadges": {
+      "pendingSignups": "{{count}} pending signup requests",
+      "pendingInvoices": "{{count}} pending SaaS invoices",
+      "purgeQueue": "{{count}} centers queued for data retention purge",
+      "systemAlerts": "{{count}} active system alerts"
+    },
+    "platformGroups": {
+      "overview": "Overview",
+      "customers": "Customers",
+      "revenue": "Revenue",
+      "operations": "Operations",
+      "security": "Security & Compliance",
+      "config": "Configuration"
+    },
+    "platform": {
+      "dashboard": "Platform Dashboard",
+      "tenants": "Organizations",
+      "signups": "Signup Requests",
+      "billing": "SaaS Invoices",
+      "plans": "Plans & Pricing",
+      "coupons": "Promo Codes",
+      "system": "System Health",
+      "ai": "AI Monitoring",
+      "announcements": "Announcements & Maintenance",
+      "dataQueue": "Data Lifecycle Queue",
+      "admins": "Platform Admins",
+      "security": "Security Center",
+      "legal": "Terms & Consent",
+      "auditLogs": "Platform Audit Logs",
+      "settings": "Platform Settings"
+    },
     "groups": {
       "overview": "Overview",
       "users": "Users",
@@ -127,6 +159,66 @@
   },
   "admin": {
     "sectionInProgress": "This admin workspace module is being wired up as part of the admin console rollout."
+  },
+  "platform": {
+    "nav": {
+      "globalSearchPlaceholder": "Quick jump to an organization by name, slug, or email...",
+      "globalSearchResults": "Organization search results",
+      "noTenantMatches": "No matching organizations found.",
+      "backToTenants": "Back to Organizations",
+      "moduleScheduledTitle": "Module scheduled in rollout roadmap",
+      "moduleScheduledDesc": "The SuperAdmin navigation shell and authorization guards are active. Live operational data and workflows for this module are enabled in its designated phase."
+    },
+    "modules": {
+      "dashboard": {
+        "title": "Platform Dashboard",
+        "description": "Track MRR/ARR revenue, customer growth, signup funnel, and operational action queues."
+      },
+      "tenantDetail": {
+        "title": "Organization 360° Profile",
+        "description": "Inspect organization metadata, quota usage, SaaS billing history, health score, and platform audit trail."
+      },
+      "plans": {
+        "title": "Plans & Pricing",
+        "description": "Manage subscription plans, monthly/annual pricing, standardized feature catalog, and per-tenant overrides."
+      },
+      "coupons": {
+        "title": "Platform Promo Codes",
+        "description": "Create and manage promotional discount codes applied at SaaS subscription checkout."
+      },
+      "system": {
+        "title": "System Health",
+        "description": "Monitor API, database, background worker heartbeats, email outbox queue, and operational alerts."
+      },
+      "ai": {
+        "title": "AI Monitoring",
+        "description": "Monitor token consumption, estimated model costs, quota utilization, and public assistant limits."
+      },
+      "announcements": {
+        "title": "Announcements & Maintenance",
+        "description": "Broadcast notices to center Admins and manage platform maintenance windows."
+      },
+      "dataQueue": {
+        "title": "Data Lifecycle Queue",
+        "description": "Manage locked organizations, 30-day purge schedule, legal holds, and structured offboarding."
+      },
+      "admins": {
+        "title": "Platform Admin Accounts",
+        "description": "Manage SuperAdmin accounts, mandatory 2FA enforcement, active sessions, and IP allowlists."
+      },
+      "security": {
+        "title": "Security Center",
+        "description": "Monitor platform-wide security anomalies, repeated rate-limit violations, and emergency response actions."
+      },
+      "legal": {
+        "title": "Terms & Consent",
+        "description": "Version legal agreements and track organization acceptance records."
+      },
+      "settings": {
+        "title": "Platform Settings",
+        "description": "Configure trial defaults, data retention policy, signup rules, legal entity details, and AI model pricing."
+      }
+    }
   },
   "finance": {
     "couponsSubtitle": "Manage promotional discount coupons and scholarships for tuition invoices.",

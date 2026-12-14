@@ -83,7 +83,11 @@ function formatMb(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function PlatformTenantsPage() {
+export interface PlatformTenantsPageProps {
+  initialTab?: 'tenants' | 'signups' | 'billing' | 'audit';
+}
+
+export function PlatformTenantsPage({ initialTab = 'tenants' }: PlatformTenantsPageProps = {}) {
   const { i18n } = useTranslation();
   const isEn = i18n.language === 'en';
   const queryClient = useQueryClient();
@@ -714,7 +718,8 @@ export function PlatformTenantsPage() {
       )}
 
       <Tabs
-        defaultValue="tenants"
+        key={initialTab}
+        defaultValue={initialTab}
         items={[
           { value: 'tenants', label: isEn ? 'Organizations' : 'Danh sách trung tâm', content: tenantsTabContent },
           {

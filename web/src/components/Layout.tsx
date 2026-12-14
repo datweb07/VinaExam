@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Activity,
   AlertTriangle,
   BarChart3,
   Bell,
@@ -15,8 +16,10 @@ import {
   ClipboardEdit,
   Clock,
   CreditCard,
+  Database,
   Download,
   FileQuestion,
+  FileText,
   GraduationCap,
   KeyRound,
   LayoutDashboard,
@@ -30,12 +33,14 @@ import {
   Search,
   Settings,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Sun,
   Tag,
   Trash2,
   UserCheck,
+  UserCog,
   User as UserIcon,
   Users,
   Wallet,
@@ -51,6 +56,8 @@ import { applyTenantAccentColor } from '../lib/tenantBranding';
 import { useTheme } from '../lib/theme';
 import type { NotificationFeedResponse, UserRole } from '../lib/types';
 import { AdminSidebarNav, type AdminNavGroup } from './admin/AdminSidebarNav';
+import { PlatformGlobalSearch } from './platform/PlatformGlobalSearch';
+import { PlatformSidebarNav, type PlatformNavGroup } from './platform/PlatformSidebarNav';
 import { Avatar, Drawer, DropdownMenu, IconButton, Tooltip, useToast } from './ui';
 import { defaultRouteForRole } from './RoleGuard';
 
@@ -115,13 +122,23 @@ export function Layout() {
   });
   const overdueInvoiceCount = overdueInvoicesQuery.data?.totalCount ?? 0;
 
-  const pendingSignupsQuery = useQuery({
-    queryKey: ['platform-pending-signups-count'],
-    queryFn: async () => (await api.get<{ pendingCount: number }>('/platform/signups?status=PendingApproval')).data,
+  const platformBadgesQuery = useQuery({
+    queryKey: ['platform-nav-badges'],
+    queryFn: async () =>
+      (
+        await api.get<{
+          pendingSignupsCount: number;
+          pendingInvoicesCount: number;
+          purgeQueueCount: number;
+          systemAlertsCount: number;
+          failedEmailsCount: number;
+          staleWorkersCount: number;
+        }>('/platform/nav-badges')
+      ).data,
     enabled: user?.role === 'SuperAdmin',
     refetchInterval: 60000,
   });
-  const pendingSignupCount = pendingSignupsQuery.data?.pendingCount ?? 0;
+  const platformBadges = platformBadgesQuery.data;
 
   const tenantBrandQuery = useQuery({
     queryKey: ['public-tenant', user?.tenantSlug ?? 'default'],
@@ -436,19 +453,170 @@ export function Layout() {
     ];
   }, [entitlements?.features, overdueInvoiceCount, pendingCount, pendingRefundCount, t, to, user?.role]);
 
+  const platformNavGroups = useMemo<PlatformNavGroup[]>(() => {
+    if (user?.role !== 'SuperAdmin') return [];
+    const pendingSignups = platformBadges?.pendingSignupsCount ?? 0;
+    const pendingInvoices = platformBadges?.pendingInvoicesCount ?? 0;
+    const purgeQueue = platformBadges?.purgeQueueCount ?? 0;
+    const systemAlerts = platformBadges?.systemAlertsCount ?? 0;
+
+    return [
+      {
+        id: 'platform-overview',
+        label: t('nav.platformGroups.overview'),
+        items: [
+          {
+            id: 'platform-dashboard',
+            label: t('nav.platform.dashboard'),
+            to: to('/platform'),
+            icon: <LayoutDashboard className="h-4 w-4" />,
+            end: true,
+          },
+        ],
+      },
+      {
+        id: 'platform-customers',
+        label: t('nav.platformGroups.customers'),
+        items: [
+          {
+            id: 'platform-tenants',
+            label: t('nav.platform.tenants'),
+            to: to('/platform/tenants'),
+            icon: <Building2 className="h-4 w-4" />,
+          },
+          {
+            id: 'platform-signups',
+            label: t('nav.platform.signups'),
+            to: to('/platform/signups'),
+            icon: <UserCheck className="h-4 w-4" />,
+            badgeCount: pendingSignups,
+            badgeTone: 'danger',
+            badgeTitle: t('nav.platformBadges.pendingSignups', { count: pendingSignups }),
+          },
+        ],
+      },
+      {
+        id: 'platform-revenue',
+        label: t('nav.platformGroups.revenue'),
+        items: [
+          {
+            id: 'platform-billing',
+            label: t('nav.platform.billing'),
+            to: to('/platform/billing'),
+            icon: <Receipt className="h-4 w-4" />,
+            badgeCount: pendingInvoices,
+            badgeTone: 'warning',
+            badgeTitle: t('nav.platformBadges.pendingInvoices', { count: pendingInvoices }),
+          },
+          {
+            id: 'platform-plans',
+            label: t('nav.platform.plans'),
+            to: to('/platform/plans'),
+            icon: <CreditCard className="h-4 w-4" />,
+          },
+          {
+            id: 'platform-coupons',
+            label: t('nav.platform.coupons'),
+            to: to('/platform/coupons'),
+            icon: <Tag className="h-4 w-4" />,
+          },
+        ],
+      },
+      {
+        id: 'platform-operations',
+        label: t('nav.platformGroups.operations'),
+        items: [
+          {
+            id: 'platform-system',
+            label: t('nav.platform.system'),
+            to: to('/platform/system'),
+            icon: <Activity className="h-4 w-4" />,
+            badgeCount: systemAlerts,
+            badgeTone: 'danger',
+            badgeTitle: t('nav.platformBadges.systemAlerts', { count: systemAlerts }),
+          },
+          {
+            id: 'platform-ai',
+            label: t('nav.platform.ai'),
+            to: to('/platform/ai'),
+            icon: <Sparkles className="h-4 w-4" />,
+          },
+          {
+            id: 'platform-announcements',
+            label: t('nav.platform.announcements'),
+            to: to('/platform/announcements'),
+            icon: <Megaphone className="h-4 w-4" />,
+          },
+          {
+            id: 'platform-data-queue',
+            label: t('nav.platform.dataQueue'),
+            to: to('/platform/data-queue'),
+            icon: <Database className="h-4 w-4" />,
+            badgeCount: purgeQueue,
+            badgeTone: 'warning',
+            badgeTitle: t('nav.platformBadges.purgeQueue', { count: purgeQueue }),
+          },
+        ],
+      },
+      {
+        id: 'platform-security',
+        label: t('nav.platformGroups.security'),
+        items: [
+          {
+            id: 'platform-admins',
+            label: t('nav.platform.admins'),
+            to: to('/platform/admins'),
+            icon: <UserCog className="h-4 w-4" />,
+          },
+          {
+            id: 'platform-security-center',
+            label: t('nav.platform.security'),
+            to: to('/platform/security'),
+            icon: <ShieldAlert className="h-4 w-4" />,
+          },
+          {
+            id: 'platform-legal',
+            label: t('nav.platform.legal'),
+            to: to('/platform/legal'),
+            icon: <FileText className="h-4 w-4" />,
+          },
+          {
+            id: 'platform-audit-logs',
+            label: t('nav.platform.auditLogs'),
+            to: to('/platform/audit-logs'),
+            icon: <ShieldCheck className="h-4 w-4" />,
+          },
+        ],
+      },
+      {
+        id: 'platform-config',
+        label: t('nav.platformGroups.config'),
+        items: [
+          {
+            id: 'platform-settings',
+            label: t('nav.platform.settings'),
+            to: to('/platform/settings'),
+            icon: <Settings className="h-4 w-4" />,
+          },
+        ],
+      },
+    ];
+  }, [
+    platformBadges?.pendingInvoicesCount,
+    platformBadges?.pendingSignupsCount,
+    platformBadges?.purgeQueueCount,
+    platformBadges?.systemAlertsCount,
+    t,
+    to,
+    user?.role,
+  ]);
+
   const navItems = useMemo<NavItem[]>(() => {
-    if (!user || user.role === 'Admin') return [];
+    if (!user || user.role === 'Admin' || user.role === 'SuperAdmin') return [];
     const role: UserRole = user.role;
     const items: NavItem[] = [];
 
-    if (role === 'SuperAdmin') {
-      items.push({
-        label: `${locale === 'en' ? 'Organizations' : 'Quản lý Trung tâm'}${pendingSignupCount > 0 ? ` (${pendingSignupCount})` : ''}`,
-        to: to('/platform/tenants'),
-        icon: <Building2 className="h-4 w-4" />,
-        end: true,
-      });
-    } else if (role === 'Teacher') {
+    if (role === 'Teacher') {
       items.push(
         { label: t('nav.dashboard'), to: to('/teacher'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
         { label: t('nav.classWorkspace'), to: to('/classes/workspace'), icon: <BookOpen className="h-4 w-4" /> },
@@ -482,6 +650,49 @@ export function Layout() {
   }, [t, to, user]);
 
   function renderNavList(compact: boolean, onItemClick?: () => void) {
+    if (user?.role === 'SuperAdmin') {
+      return (
+        <div className="flex flex-col gap-3">
+          <PlatformSidebarNav groups={platformNavGroups} compact={compact} onItemClick={onItemClick} />
+          <div className="border-t border-border-subtle pt-2 flex flex-col gap-1">
+            {[
+              { label: t('nav.profile'), to: to('/profile'), icon: <UserIcon className="h-4 w-4" /> },
+              ...(import.meta.env.DEV
+                ? [{ label: t('nav.designSystem'), to: to('/design-system'), icon: <Palette className="h-4 w-4" /> }]
+                : []),
+            ].map((item) => {
+              const link = (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  onClick={onItemClick}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center gap-2.5 rounded-pill px-3 py-1.5 text-ds-sm font-medium transition-colors',
+                      compact && 'justify-center px-2 py-2',
+                      isActive
+                        ? 'bg-accent-bg text-accent font-semibold'
+                        : 'text-fg-secondary hover:bg-surface-hover hover:text-fg'
+                    )
+                  }
+                >
+                  <span className="shrink-0" aria-hidden="true">{item.icon}</span>
+                  {!compact && <span className="truncate">{item.label}</span>}
+                </NavLink>
+              );
+              return compact ? (
+                <Tooltip key={item.to} content={item.label} side="right">
+                  {link}
+                </Tooltip>
+              ) : (
+                link
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
     if (user?.role === 'Admin') {
       return (
         <div className="flex flex-col gap-3">
@@ -595,22 +806,26 @@ export function Layout() {
           </div>
 
           {/* Center: Global Search */}
-          <form onSubmit={handleGlobalSearch} className="hidden md:flex flex-1 max-w-md mx-4">
-            <div className="relative w-full">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-secondary"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('common.globalSearch')}
-                aria-label={t('common.globalSearch')}
-                className="h-9 w-full rounded-pill border border-border bg-surface pl-9 pr-4 text-ds-sm text-fg placeholder:text-fg-disabled transition-colors focus:border-accent focus:bg-bg focus:outline-none"
-              />
-            </div>
-          </form>
+          {user?.role === 'SuperAdmin' ? (
+            <PlatformGlobalSearch />
+          ) : (
+            <form onSubmit={handleGlobalSearch} className="hidden md:flex flex-1 max-w-md mx-4">
+              <div className="relative w-full">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-secondary"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t('common.globalSearch')}
+                  aria-label={t('common.globalSearch')}
+                  className="h-9 w-full rounded-pill border border-border bg-surface pl-9 pr-4 text-ds-sm text-fg placeholder:text-fg-disabled transition-colors focus:border-accent focus:bg-bg focus:outline-none"
+                />
+              </div>
+            </form>
+          )}
 
           {/* Right: Language, Theme, Notifications, Avatar */}
           <div className="flex items-center gap-1 sm:gap-1.5">
