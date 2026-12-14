@@ -255,8 +255,8 @@ export function PlatformTenantDetailPage() {
       toast({
         tone: 'success',
         title: isEn
-          ? `Notification queued for ${count} admin contact(s).`
-          : `Đã xếp hàng gửi thông báo tới ${count} địa chỉ Admin.`,
+          ? `Sent in-app bell notification & email to ${count} admin(s).`
+          : `Đã gửi thông báo chuông nội bộ & email tới ${count} Admin trung tâm.`,
       });
     },
     onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
@@ -457,7 +457,7 @@ export function PlatformTenantDetailPage() {
             {isEn ? 'Notify Admins' : 'Gửi thông báo'}
           </Button>
           <Button size="sm" variant="secondary" leftIcon={<UserPlus className="h-3.5 w-3.5" />} onClick={() => setReinviteOpen(true)}>
-            {isEn ? 'Re-invite Admin' : 'Mời lại Admin'}
+            {isEn ? 'Add / Invite Admin' : 'Thêm / Mời Admin'}
           </Button>
           <Button size="sm" variant="secondary" leftIcon={<Headphones className="h-3.5 w-3.5" />} onClick={() => setSupportOpen(true)}>
             {isEn ? 'Support Access' : 'Hỗ trợ truy cập'}
@@ -926,7 +926,7 @@ export function PlatformTenantDetailPage() {
               {isEn ? 'Cancel' : 'Hủy'}
             </Button>
             <Button type="submit" leftIcon={<Mail className="h-3.5 w-3.5" />} loading={notifyMutation.isPending} disabled={!notifySubject.trim() || !notifyMessage.trim()}>
-              {isEn ? 'Send Email Notice' : 'Gửi email thông báo'}
+              {isEn ? 'Send Bell & Email Notice' : 'Gửi chuông & Email thông báo'}
             </Button>
           </div>
         </form>
@@ -995,8 +995,8 @@ export function PlatformTenantDetailPage() {
         </form>
       </Dialog>
 
-      {/* Re-invite Admin Dialog */}
-      <Dialog open={reinviteOpen} onOpenChange={setReinviteOpen} title={isEn ? `Re-invite Admin - ${overview.name}` : `Mời lại Admin - ${overview.name}`}>
+      {/* Add / Invite Center Admin Dialog */}
+      <Dialog open={reinviteOpen} onOpenChange={setReinviteOpen} title={isEn ? `Add / Invite Center Admin - ${overview.name}` : `Thêm / Mời Admin trung tâm - ${overview.name}`}>
         <form
           onSubmit={(e) => {
             e.preventDefault();

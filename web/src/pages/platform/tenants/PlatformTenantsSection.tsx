@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
   Clock,
+  Copy,
   Download,
   ExternalLink,
   Gauge,
@@ -14,6 +15,7 @@ import {
   ShieldCheck,
   Sliders,
   Tag,
+  UserPlus,
   UserSearch,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -24,6 +26,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Dialog,
   DropdownMenu,
   EmptyState,
   IconButton,
@@ -89,6 +92,11 @@ export function PlatformTenantsSection() {
   const [bulkTagOpen, setBulkTagOpen] = useState(false);
   const [bulkNotifyOpen, setBulkNotifyOpen] = useState(false);
   const [emailLookupOpen, setEmailLookupOpen] = useState(false);
+  const [inviteAdminOpen, setInviteAdminOpen] = useState(false);
+  const [inviteTenantId, setInviteTenantId] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteFullName, setInviteFullName] = useState('');
+  const [generatedInviteLink, setGeneratedInviteLink] = useState<string | null>(null);
 
   useEffect(() => {
     const q = searchParams.get('q');
@@ -144,6 +152,29 @@ export function PlatformTenantsSection() {
       void queryClient.invalidateQueries({ queryKey: ['platform-audit-logs'] });
       void queryClient.invalidateQueries({ queryKey: ['platform-nav-badges'] });
       toast({ tone: 'success', title: isEn ? 'Tenant unlocked.' : 'Đã mở khóa trung tâm.' });
+    },
+    onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
+  });
+
+  const inviteAdminMutation = useMutation({
+    mutationFn: async () =>
+      (
+        await api.post<string>(`/platform/tenants/${inviteTenantId}/reinvite-admin`, {
+          email: inviteEmail.trim(),
+          fullName: inviteFullName.trim() || null,
+          publicBaseUrl: window.location.origin,
+        })
+      ).data,
+    onSuccess: (link) => {
+      setGeneratedInviteLink(link);
+      setInviteEmail('');
+      setInviteFullName('');
+      void queryClient.invalidateQueries({ queryKey: ['platform-tenants'] });
+      void queryClient.invalidateQueries({ queryKey: ['platform-audit-logs'] });
+      toast({
+        tone: 'success',
+        title: isEn ? 'Center Admin invitation created & emailed.' : 'Đã tạo & gửi thư mời Admin trung tâm.',
+      });
     },
     onError: (err) => toast({ tone: 'danger', title: extractErrorMessage(err) }),
   });
@@ -249,10 +280,23 @@ export function PlatformTenantsSection() {
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-ds-xs text-fg-secondary">
               {isEn ? `${allRows.length} organization(s)` : `${allRows.length} trung tâm`}
             </span>
+            <Button
+              size="sm"
+              variant="secondary"
+              leftIcon={<UserPlus className="h-3.5 w-3.5" />}
+              onClick={() => {
+                setInviteTenantId(allRows[0]?.id ?? '');
+                setGeneratedInviteLink(null);
+                setInviteAdminOpen(true);
+              }}
+              disabled={allRows.length === 0}
+            >
+              {isEn ? 'Add Center Admin' : 'Thêm Admin trung tâm'}
+            </Button>
             <Button
               size="sm"
               variant="secondary"
@@ -562,6 +606,88 @@ export function PlatformTenantsSection() {
         onCompleted={() => setSelectedIds([])}
       />
       <CrossTenantEmailLookupDialog open={emailLookupOpen} onClose={() => setEmailLookupOpen(false)} />
+
+      {/* Add / Invite Center Admin Dialog */}
+      <Dialog
+        open={inviteAdminOpen}
+        onOpenChange={(open) => {
+          setInviteAdminOpen(open);
+          if (!open) setGeneratedInviteLink(null);
+        }}
+        title={isEn ? 'Add / Invite Center Admin' : 'Thêm / Mời Admin trung tâm'}
+        description={
+          isEn
+            ? 'Select a target organization and enter the new Admin email. An activation link will be emailed and shown here.'
+            : 'Chọn trung tâm cần thêm quản trị viên và nhập email. Hệ thống sẽ gửi thư mời và hiển thị liên kết kích hoạt.'
+        }
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!inviteTenantId || !inviteEmail.trim()) return;
+            inviteAdminMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          <Select
+            label={isEn ? 'Target Organization' : 'Chọn trung tâm'}
+            value={inviteTenantId}
+            onValueChange={setInviteTenantId}
+            options={allRows.map((t) => ({
+              value: t.id,
+              label: `${t.name} (/t/${t.slug})`,
+            }))}
+          />
+          <Input
+            label={isEn ? 'Admin Email (required)' : 'Email Admin trung tâm (bắt buộc)'}
+            type="email"
+            required
+            value={inviteEmail}
+            onChange={(e) => setInviteEmail(e.target.value)}
+            placeholder="admin@trungtam.edu.vn"
+          />
+          <Input
+            label={isEn ? 'Full Name (optional)' : 'Họ và tên (tùy chọn)'}
+            value={inviteFullName}
+            onChange={(e) => setInviteFullName(e.target.value)}
+            placeholder="Nguyễn Văn A"
+          />
+
+          {generatedInviteLink && (
+            <div className="rounded-ds-md border border-success/40 bg-success-bg/30 p-3 space-y-2">
+              <p className="text-ds-xs font-semibold text-fg">
+                {isEn ? 'Invite Link Ready (7 days):' : 'Liên kết mời kích hoạt (hiệu lực 7 ngày):'}
+              </p>
+              <p className="text-ds-xs font-mono text-fg-secondary break-all">{generatedInviteLink}</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                leftIcon={<Copy className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  void navigator.clipboard.writeText(generatedInviteLink);
+                  toast({ tone: 'success', title: isEn ? 'Invite link copied.' : 'Đã sao chép liên kết mời.' });
+                }}
+              >
+                {isEn ? 'Copy Link' : 'Sao chép link'}
+              </Button>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setInviteAdminOpen(false)}>
+              {isEn ? 'Close' : 'Đóng'}
+            </Button>
+            <Button
+              type="submit"
+              loading={inviteAdminMutation.isPending}
+              disabled={!inviteTenantId || !inviteEmail.trim()}
+            >
+              {isEn ? 'Send Admin Invitation' : 'Tạo & Gửi lời mời Admin'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }
