@@ -19,6 +19,8 @@ namespace VinaExam.IntegrationTests;
 [Collection(nameof(ApiCollection))]
 public sealed class PlatformAndOnboardingTests(ApiFactory factory)
 {
+    private static readonly string[] SampleCrmTags = ["vip", "flagship"];
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() },
@@ -265,6 +267,68 @@ public sealed class PlatformAndOnboardingTests(ApiFactory factory)
         var auditCsv = await auditCsvRes.Content.ReadAsStringAsync();
         auditCsv.Should().Contain("OccurredAtUtc,ActorEmail,Action");
         auditCsv.Should().Contain("TenantPurgeHoldUpdated");
+    }
+
+    [Fact]
+    public async Task PlatformPhase2_DashboardTenant360BulkOpsAndEmailLookup_EnforcePrivacyAndSuperAdminOnly()
+    {
+        using var adminClient = factory.CreateClient();
+        var adminAuth = await LoginAsync(adminClient, "admin@vinaexam.vn", "Admin@123", "default");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        (await adminClient.GetAsync("/api/v1/platform/dashboard?rangeDays=30")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await adminClient.GetAsync($"/api/v1/platform/tenants/{VinaExam.Domain.Tenancy.Tenant.DefaultTenantId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await adminClient.GetAsync("/api/v1/platform/users/lookup?email=student@vinaexam.vn")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var superClient = factory.CreateClient();
+        var superAuth = await LoginAsync(superClient, "superadmin@vinaexam.vn", "SuperAdmin@123", "platform");
+        superClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", superAuth.AccessToken);
+
+        // 1. Dashboard returns real aggregate metrics.
+        var dashRes = await superClient.GetAsync("/api/v1/platform/dashboard?rangeDays=30");
+        dashRes.StatusCode.Should().Be(HttpStatusCode.OK, await dashRes.Content.ReadAsStringAsync());
+        var dashboard = (await dashRes.Content.ReadFromJsonAsync<PlatformDashboardDto>(JsonOptions))!;
+        dashboard.RangeDays.Should().Be(30);
+        dashboard.Customers.TotalTenants.Should().BeGreaterThanOrEqualTo(2);
+        dashboard.MonthlyTrends.Should().HaveCount(6);
+
+        // 2. Tenant 360 profile returns metadata + health score (no exam/question content).
+        var profileRes = await superClient.GetAsync($"/api/v1/platform/tenants/{VinaExam.Domain.Tenancy.Tenant.DefaultTenantId}");
+        profileRes.StatusCode.Should().Be(HttpStatusCode.OK, await profileRes.Content.ReadAsStringAsync());
+        var profileJson = await profileRes.Content.ReadAsStringAsync();
+        profileJson.Should().NotContain("passwordHash", because: "tenant profile must never leak sensitive fields");
+        var profile = JsonSerializer.Deserialize<PlatformTenantProfileDto>(profileJson, JsonOptions)!;
+        profile.Overview.Slug.Should().Be("default");
+        profile.Health.Factors.Should().HaveCount(4);
+        profile.Usage.MonthlyActivity.Should().HaveCount(6);
+
+        // 3. CRM tags + internal notes.
+        var crmRes = await superClient.PutAsJsonAsync($"/api/v1/platform/tenants/{VinaExam.Domain.Tenancy.Tenant.DefaultTenantId}/crm", new
+        {
+            tags = SampleCrmTags,
+            customerSuccessOwner = "cs-lead@vinaexam.vn",
+        });
+        crmRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var noteRes = await superClient.PostAsJsonAsync($"/api/v1/platform/tenants/{VinaExam.Domain.Tenancy.Tenant.DefaultTenantId}/notes", new
+        {
+            content = "Quarterly business review scheduled.",
+        });
+        noteRes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var createdNote = (await noteRes.Content.ReadFromJsonAsync<TenantInternalNoteDto>(JsonOptions))!;
+
+        var delNoteRes = await superClient.DeleteAsync($"/api/v1/platform/tenants/{VinaExam.Domain.Tenancy.Tenant.DefaultTenantId}/notes/{createdNote.Id}");
+        delNoteRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // 4. Cross-tenant user email lookup returns ONLY tenant + role (student@vinaexam.vn exists in both default & sunshine).
+        var lookupRes = await superClient.GetAsync("/api/v1/platform/users/lookup?email=student@vinaexam.vn");
+        lookupRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var lookupBody = await lookupRes.Content.ReadAsStringAsync();
+        lookupBody.Should().NotContain("fullName", because: "email lookup must not expose user profile PII");
+        var matches = JsonSerializer.Deserialize<List<PlatformUserLookupMatchDto>>(lookupBody, JsonOptions)!;
+        matches.Should().HaveCountGreaterThanOrEqualTo(2);
+        matches.Select(m => m.TenantSlug).Should().Contain(["default", "sunshine"]);
+        matches.Should().OnlyContain(m => m.Role == UserRole.Student);
     }
 
     private static async Task<AuthResponse> LoginAsync(

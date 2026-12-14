@@ -11,6 +11,9 @@ public static class CacheKeys
 {
     public const string PublicPlans = "g:plans:active";
 
+    public static string PlatformDashboard(int rangeDays) =>
+        $"g:platform:dashboard:{rangeDays}";
+
     public static string TenantSlugResolution(string slug) =>
         $"g:tenant-slug:{NormalizeSlug(slug)}";
 

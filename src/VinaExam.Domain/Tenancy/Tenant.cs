@@ -58,6 +58,11 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
 
     public bool PreventAutoPurge { get; private set; }
 
+    // Platform CRM metadata (internal to SuperAdmin operations; never shown to tenant users).
+    public string? InternalTagsCsv { get; private set; }
+
+    public string? CustomerSuccessOwner { get; private set; }
+
     public string? OrganizationType { get; private set; }
 
     public string? Province { get; private set; }
@@ -377,6 +382,49 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
     }
 
     public void SetPreventAutoPurge(bool prevent) => PreventAutoPurge = prevent;
+
+    public IReadOnlyList<string> GetInternalTags() =>
+        string.IsNullOrWhiteSpace(InternalTagsCsv)
+            ? []
+            : InternalTagsCsv
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+    public void UpdateCrmMetadata(IEnumerable<string>? tags, string? customerSuccessOwner)
+    {
+        if (tags is not null)
+        {
+            var normalized = tags
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Select(t => t.Trim().ToLowerInvariant())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(20)
+                .ToList();
+
+            InternalTagsCsv = normalized.Count == 0 ? null : string.Join(',', normalized);
+        }
+
+        CustomerSuccessOwner = string.IsNullOrWhiteSpace(customerSuccessOwner)
+            ? null
+            : customerSuccessOwner.Trim();
+    }
+
+    public void AddInternalTag(string tag)
+    {
+        if (string.IsNullOrWhiteSpace(tag))
+        {
+            return;
+        }
+
+        var current = GetInternalTags().ToList();
+        var clean = tag.Trim().ToLowerInvariant();
+        if (!current.Contains(clean, StringComparer.OrdinalIgnoreCase))
+        {
+            current.Add(clean);
+            InternalTagsCsv = string.Join(',', current.Take(20));
+        }
+    }
 
     public void AddStorageUsage(long deltaBytes)
     {

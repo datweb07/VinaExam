@@ -28,6 +28,8 @@ public interface IAppDbContext
 
     DbSet<Tenant> Tenants { get; }
 
+    DbSet<TenantInternalNote> TenantInternalNotes { get; }
+
     DbSet<TenantSignupRequest> TenantSignupRequests { get; }
 
     DbSet<TenantSignupStatusHistory> TenantSignupStatusHistories { get; }

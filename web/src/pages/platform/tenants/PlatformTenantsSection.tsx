@@ -10,8 +10,11 @@ import {
   PauseCircle,
   PlayCircle,
   Search,
+  Send,
   ShieldCheck,
   Sliders,
+  Tag,
+  UserSearch,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -47,6 +50,12 @@ import {
   TenantLimitsDialog,
   TenantPlanDialog,
 } from './TenantActionDialogs';
+import {
+  BulkExtendTrialDialog,
+  BulkNotifyDialog,
+  BulkTagDialog,
+  CrossTenantEmailLookupDialog,
+} from './PlatformTenantBulkAndLookupDialogs';
 
 const PAGE_SIZE = 15;
 
@@ -73,6 +82,13 @@ export function PlatformTenantsSection() {
   const [limitsTarget, setLimitsTarget] = useState<PlatformTenantSummary | null>(null);
   const [planTarget, setPlanTarget] = useState<PlatformTenantSummary | null>(null);
   const [purgeTarget, setPurgeTarget] = useState<PlatformTenantSummary | null>(null);
+
+  // Multi-select bulk actions + cross-tenant email lookup
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkExtendOpen, setBulkExtendOpen] = useState(false);
+  const [bulkTagOpen, setBulkTagOpen] = useState(false);
+  const [bulkNotifyOpen, setBulkNotifyOpen] = useState(false);
+  const [emailLookupOpen, setEmailLookupOpen] = useState(false);
 
   useEffect(() => {
     const q = searchParams.get('q');
@@ -240,6 +256,14 @@ export function PlatformTenantsSection() {
             <Button
               size="sm"
               variant="secondary"
+              leftIcon={<UserSearch className="h-3.5 w-3.5" />}
+              onClick={() => setEmailLookupOpen(true)}
+            >
+              {isEn ? 'Email Lookup' : 'Tra cứu Email'}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
               leftIcon={<Download className="h-3.5 w-3.5" />}
               loading={exporting}
               onClick={() => void handleExportCsv()}
@@ -248,6 +272,28 @@ export function PlatformTenantsSection() {
             </Button>
           </div>
         </div>
+
+        {selectedIds.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-accent/40 bg-accent-bg/40 px-3 py-2 text-ds-xs">
+            <span className="font-semibold text-fg">
+              {isEn ? `${selectedIds.length} organization(s) selected` : `Đã chọn ${selectedIds.length} trung tâm`}
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button size="sm" variant="secondary" leftIcon={<Clock className="h-3.5 w-3.5" />} onClick={() => setBulkExtendOpen(true)}>
+                {isEn ? 'Extend Trial' : 'Gia hạn Trial'}
+              </Button>
+              <Button size="sm" variant="secondary" leftIcon={<Tag className="h-3.5 w-3.5" />} onClick={() => setBulkTagOpen(true)}>
+                {isEn ? 'Add Tag' : 'Gắn thẻ'}
+              </Button>
+              <Button size="sm" variant="secondary" leftIcon={<Send className="h-3.5 w-3.5" />} onClick={() => setBulkNotifyOpen(true)}>
+                {isEn ? 'Notify Admins' : 'Gửi thông báo'}
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setSelectedIds([])}>
+                {isEn ? 'Clear' : 'Bỏ chọn'}
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
 
       {/* Table */}
@@ -271,6 +317,20 @@ export function PlatformTenantsSection() {
           <table className="w-full min-w-[920px] text-left text-ds-sm">
             <thead className="border-b border-border bg-surface text-ds-xs uppercase text-fg-secondary">
               <tr>
+                <th className="px-3 py-3 w-10">
+                  <Checkbox
+                    checked={pageRows.length > 0 && pageRows.every((r) => selectedIds.includes(r.id))}
+                    onCheckedChange={(checked) => {
+                      if (checked) {
+                        setSelectedIds((prev) => Array.from(new Set([...prev, ...pageRows.map((r) => r.id)])));
+                      } else {
+                        const pageSet = new Set(pageRows.map((r) => r.id));
+                        setSelectedIds((prev) => prev.filter((id) => !pageSet.has(id)));
+                      }
+                    }}
+                    aria-label={isEn ? 'Select all on page' : 'Chọn tất cả trên trang'}
+                  />
+                </th>
                 <th className="px-4 py-3">{isEn ? 'Organization' : 'Trung tâm'}</th>
                 <th className="px-4 py-3">{isEn ? 'Plan' : 'Gói'}</th>
                 <th className="px-4 py-3">{isEn ? 'Status' : 'Trạng thái'}</th>
@@ -294,6 +354,17 @@ export function PlatformTenantsSection() {
 
                 return (
                   <tr key={tenant.id} className="hover:bg-surface/60">
+                    <td className="px-3 py-3">
+                      <Checkbox
+                        checked={selectedIds.includes(tenant.id)}
+                        onCheckedChange={(checked) => {
+                          setSelectedIds((prev) =>
+                            checked ? Array.from(new Set([...prev, tenant.id])) : prev.filter((id) => id !== tenant.id)
+                          );
+                        }}
+                        aria-label={isEn ? `Select ${tenant.name}` : `Chọn ${tenant.name}`}
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="min-w-0">
                         <Link
@@ -306,6 +377,13 @@ export function PlatformTenantsSection() {
                         <div className="text-ds-xs text-fg-secondary font-mono truncate max-w-[220px]">
                           /t/{tenant.slug}
                         </div>
+                        {tenant.tags && tenant.tags.length > 0 && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {tenant.tags.slice(0, 3).map((tag) => (
+                              <Badge key={tag} tone="neutral">#{tag}</Badge>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
@@ -463,6 +541,27 @@ export function PlatformTenantsSection() {
       <TenantLimitsDialog tenant={limitsTarget} onClose={() => setLimitsTarget(null)} />
       <TenantPlanDialog tenant={planTarget} catalog={plansQuery.data ?? []} onClose={() => setPlanTarget(null)} />
       <PreventPurgeDialog tenant={purgeTarget} onClose={() => setPurgeTarget(null)} />
+
+      {/* Bulk & Email Lookup Dialogs */}
+      <BulkExtendTrialDialog
+        open={bulkExtendOpen}
+        tenantIds={selectedIds}
+        onClose={() => setBulkExtendOpen(false)}
+        onCompleted={() => setSelectedIds([])}
+      />
+      <BulkTagDialog
+        open={bulkTagOpen}
+        tenantIds={selectedIds}
+        onClose={() => setBulkTagOpen(false)}
+        onCompleted={() => setSelectedIds([])}
+      />
+      <BulkNotifyDialog
+        open={bulkNotifyOpen}
+        tenantIds={selectedIds}
+        onClose={() => setBulkNotifyOpen(false)}
+        onCompleted={() => setSelectedIds([])}
+      />
+      <CrossTenantEmailLookupDialog open={emailLookupOpen} onClose={() => setEmailLookupOpen(false)} />
     </div>
   );
 }

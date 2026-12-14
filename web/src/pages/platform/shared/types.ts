@@ -24,6 +24,8 @@ export interface PlatformTenantSummary {
   lockedAt?: string | null;
   lockReason?: string | null;
   lastActivityAt?: string | null;
+  tags?: string[];
+  customerSuccessOwner?: string | null;
 }
 
 export interface CatalogPlan {
