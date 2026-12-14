@@ -434,7 +434,7 @@ export function PlatformDataQueuePage() {
             onChange={(e) => setHoldReason(e.target.value)}
             required={holdEnabled}
             rows={3}
-            placeholder={isEn ? 'e.g., Dispute #2026-014 — preserve data pending legal review' : 'VD: Tranh chấp #2026-014 — bảo lưu dữ liệu theo yêu cầu pháp chế'}
+            placeholder={isEn ? 'e.g., Dispute #2026-014 - preserve data pending legal review' : 'VD: Tranh chấp #2026-014 - bảo lưu dữ liệu theo yêu cầu pháp chế'}
           />
           <Input
             label={isEn ? 'Approved By (optional)' : 'Người phê duyệt (tùy chọn)'}

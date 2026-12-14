@@ -627,7 +627,7 @@ export function PlatformBillingSection() {
       </Dialog>
 
       {/* Cancel Pending Invoice Dialog */}
-      <Dialog open={Boolean(cancelTarget)} onOpenChange={(v) => !v && setCancelTarget(null)} title={isEn ? `Cancel Invoice — ${cancelTarget?.invoiceCode ?? ''}` : `Hủy hóa đơn — ${cancelTarget?.invoiceCode ?? ''}`}>
+      <Dialog open={Boolean(cancelTarget)} onOpenChange={(v) => !v && setCancelTarget(null)} title={isEn ? `Cancel Invoice - ${cancelTarget?.invoiceCode ?? ''}` : `Hủy hóa đơn - ${cancelTarget?.invoiceCode ?? ''}`}>
         <form
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
@@ -654,7 +654,7 @@ export function PlatformBillingSection() {
       </Dialog>
 
       {/* Refund / Credit Note Dialog (Append-Only) */}
-      <Dialog open={Boolean(adjustTarget)} onOpenChange={(v) => !v && setAdjustTarget(null)} title={isEn ? `Refund / Credit Note — ${adjustTarget?.invoiceCode ?? ''}` : `Hoàn tiền / Ghi có — ${adjustTarget?.invoiceCode ?? ''}`}>
+      <Dialog open={Boolean(adjustTarget)} onOpenChange={(v) => !v && setAdjustTarget(null)} title={isEn ? `Refund / Credit Note - ${adjustTarget?.invoiceCode ?? ''}` : `Hoàn tiền / Ghi có - ${adjustTarget?.invoiceCode ?? ''}`}>
         <form
           onSubmit={(e: FormEvent) => {
             e.preventDefault();

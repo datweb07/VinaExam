@@ -1,4 +1,4 @@
-# Tính năng: Bảng điều khiển Quản trị Nền tảng — Phase 3 (Gói, Bảng giá, Tính năng, Ghi đè & Thanh toán SaaS)
+# Tính năng: Bảng điều khiển Quản trị Nền tảng - Phase 3 (Gói, Bảng giá, Tính năng, Ghi đè & Thanh toán SaaS)
 
 > **English Summary:** Delivers full SuperAdmin CRUD for subscription plans backed by an authoritative `FeatureCatalog`, per-tenant entitlement/quota overrides evaluated live by `EntitlementService`, platform promo codes applied at checkout, manual invoice creation/cancellation, append-only refunds & credit notes, legal-entity PDF subscription receipts, inbound SePay platform webhook audit & manual reconciliation, distributed-locked dunning queue visibility, and accounting CSV revenue reports.
 
@@ -12,7 +12,7 @@
 
 ## 2. Ma trận phân quyền & Hợp đồng API
 
-Trừ `GET /api/v1/platform-billing/invoices/{id}/receipt.pdf` (`Authorize` — SuperAdmin hoặc Admin của chính tenant), toàn bộ endpoint bên dưới yêu cầu `Policies.SuperAdminOnly`.
+Trừ `GET /api/v1/platform-billing/invoices/{id}/receipt.pdf` (`Authorize` - SuperAdmin hoặc Admin của chính tenant), toàn bộ endpoint bên dưới yêu cầu `Policies.SuperAdminOnly`.
 
 | Method & Route | Rate Limit | Mô tả |
 |---|---|---|

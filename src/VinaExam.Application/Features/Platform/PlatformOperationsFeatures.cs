@@ -107,7 +107,7 @@ internal sealed class GetPlatformSystemHealthQueryHandler(
                 "WORKER_UNHEALTHY",
                 w.IsStale ? "Critical" : "Warning",
                 $"Worker {w.WorkerName}",
-                w.IsStale ? "Heartbeat stale — worker may have stalled." : $"Last error: {w.LastError}"));
+                w.IsStale ? "Heartbeat stale - worker may have stalled." : $"Last error: {w.LastError}"));
         }
 
         if (failedOutbox > 0)
@@ -203,8 +203,8 @@ internal sealed class GetPlatformOutboxEmailsQueryHandler(
 
             return messages.Select(m =>
             {
-                var recipient = "—";
-                var subject = "—";
+                var recipient = "-";
+                var subject = "-";
                 try
                 {
                     var payload = JsonSerializer.Deserialize<EmailOutboxPayload>(m.PayloadJson);
@@ -245,7 +245,7 @@ internal sealed class GetPlatformOutboxEmailsQueryHandler(
     {
         if (string.IsNullOrWhiteSpace(email))
         {
-            return "—";
+            return "-";
         }
 
         var parts = email.Trim().Split('@');
@@ -431,7 +431,7 @@ internal sealed class GetPlatformAiMonitoringQueryHandler(
                     return new PlatformAiTenantUsageDto(
                         g.Key,
                         t?.Name ?? g.Key.ToString()[..8],
-                        t?.Slug ?? "—",
+                        t?.Slug ?? "-",
                         used,
                         limit,
                         pct,

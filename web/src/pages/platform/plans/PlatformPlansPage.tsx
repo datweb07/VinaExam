@@ -347,8 +347,8 @@ export function PlatformPlansPage() {
         title={
           editingPlan
             ? isEn
-              ? `Edit Plan — ${editingPlan.name}`
-              : `Chỉnh sửa gói — ${editingPlan.name}`
+              ? `Edit Plan - ${editingPlan.name}`
+              : `Chỉnh sửa gói - ${editingPlan.name}`
             : isEn
               ? 'Create Subscription Plan'
               : 'Tạo gói dịch vụ mới'

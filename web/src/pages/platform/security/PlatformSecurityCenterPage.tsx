@@ -147,7 +147,7 @@ export function PlatformSecurityCenterPage() {
               <td className="px-4 py-2.5"><Badge tone="warning">{ev.action}</Badge></td>
               <td className="px-4 py-2.5">
                 <div>{ev.actorEmail || 'System'}</div>
-                <div className="font-mono text-fg-secondary">{ev.ipAddress ?? '—'}</div>
+                <div className="font-mono text-fg-secondary">{ev.ipAddress ?? '-'}</div>
               </td>
               <td className="px-4 py-2.5">
                 {ev.isResolved ? (

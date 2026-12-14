@@ -222,7 +222,7 @@ export function PlatformSystemHealthPage() {
                           {w.successCount} / {w.errorCount}
                         </td>
                         <td className="px-3 py-2 text-danger max-w-[240px] truncate" title={w.lastError ?? ''}>
-                          {w.lastError ?? '—'}
+                          {w.lastError ?? '-'}
                         </td>
                       </tr>
                     ))}

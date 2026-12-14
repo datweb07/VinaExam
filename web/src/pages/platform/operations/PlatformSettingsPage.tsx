@@ -136,12 +136,12 @@ export function PlatformSettingsPage() {
                       <Badge tone={item.source === 'Database' ? 'info' : 'neutral'}>{item.source}</Badge>
                     </td>
                     <td className="px-4 py-2.5 font-mono text-fg-secondary max-w-[180px] truncate" title={item.defaultValue}>
-                      {item.defaultValue || '—'}
+                      {item.defaultValue || '-'}
                     </td>
                     <td className="px-4 py-2.5 text-fg-secondary whitespace-nowrap">
                       {item.updatedAt
                         ? `${formatDateTime(item.updatedAt, i18n.language)} (${item.updatedByEmail ?? ''})`
-                        : '—'}
+                        : '-'}
                     </td>
                   </tr>
                 ))}

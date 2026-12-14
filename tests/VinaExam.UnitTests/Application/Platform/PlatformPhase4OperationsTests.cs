@@ -26,7 +26,7 @@ public sealed class PlatformPhase4OperationsTests
     {
         GetPlatformOutboxEmailsQueryHandler.MaskEmail("founder@horizon.edu.vn").Should().Be("fo***@horizon.edu.vn");
         GetPlatformOutboxEmailsQueryHandler.MaskEmail("ab@test.com").Should().Be("**@test.com");
-        GetPlatformOutboxEmailsQueryHandler.MaskEmail(null).Should().Be("—");
+        GetPlatformOutboxEmailsQueryHandler.MaskEmail(null).Should().Be("-");
     }
 
     [Fact]

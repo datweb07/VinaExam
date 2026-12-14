@@ -1,4 +1,4 @@
-# Tính năng: Bảng điều khiển Quản trị Nền tảng — Phase 4 (Vận hành, Giám sát Hệ thống, AI, Thông báo & Bảo trì, Cài đặt)
+# Tính năng: Bảng điều khiển Quản trị Nền tảng - Phase 4 (Vận hành, Giám sát Hệ thống, AI, Thông báo & Bảo trì, Cài đặt)
 
 > **English Summary:** Delivers the Platform Operations suite: System Health Center (DB/email/workers heartbeat, operational threshold alerts, platform-wide email outbox monitor with masked recipients & retry), AI Usage & Cost Monitoring with zero-deploy PublicAssistant emergency controls, targeted platform announcements, exam-safe maintenance windows (ADR-038), and non-secret runtime Platform Settings with Database/Environment source tracking (ADR-039).
 

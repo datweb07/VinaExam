@@ -209,7 +209,7 @@ export function PlatformWebhooksTab() {
               onValueChange={setSelectedInvoiceId}
               options={(pendingInvoicesQuery.data ?? []).map((inv) => ({
                 value: inv.id,
-                label: `${inv.invoiceCode} — ${inv.tenantName ?? ''} (${formatVnd(inv.amountVnd)})`,
+                label: `${inv.invoiceCode} - ${inv.tenantName ?? ''} (${formatVnd(inv.amountVnd)})`,
               }))}
             />
             <Input

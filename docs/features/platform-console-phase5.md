@@ -1,11 +1,11 @@
-# Platform Console — Phase 5: Bảo mật, Tuân thủ & Vòng đời dữ liệu
+# Platform Console - Phase 5: Bảo mật, Tuân thủ & Vòng đời dữ liệu
 
 ## 1. Mục tiêu & Phạm vi
 Hoàn thiện lớp quản trị bảo mật, tuân thủ pháp lý và vòng đời dữ liệu cho vai trò `SuperAdmin` (`/platform/*`):
-- **5.1 Hỗ trợ truy cập (Impersonation / Support Access — ADR-040):** Khởi tạo từ hồ sơ trung tâm, yêu cầu opt-in từ Admin trung tâm (`AllowPlatformSupportAccess`), bắt buộc `reason` + `ticketCode`, tối đa 30 phút, mặc định chỉ đọc, không cấp refresh token, chặn tuyệt đối các đường dẫn nhạy cảm, ghi nhật ký 2 phía (nền tảng + tenant) và thu hồi toàn bộ bằng một nút.
+- **5.1 Hỗ trợ truy cập (Impersonation / Support Access - ADR-040):** Khởi tạo từ hồ sơ trung tâm, yêu cầu opt-in từ Admin trung tâm (`AllowPlatformSupportAccess`), bắt buộc `reason` + `ticketCode`, tối đa 30 phút, mặc định chỉ đọc, không cấp refresh token, chặn tuyệt đối các đường dẫn nhạy cảm, ghi nhật ký 2 phía (nền tảng + tenant) và thu hồi toàn bộ bằng một nút.
 - **5.2 Tài khoản quản trị nền tảng (`/platform/admins`):** Danh sách SuperAdmin, tạo/mời SuperAdmin mới, bật/tắt trạng thái hoạt động, hiển thị trạng thái 2FA (TOTP) và chặn vô hiệu hóa SuperAdmin hoạt động cuối cùng (`LAST_SUPERADMIN_CANNOT_BE_MODIFIED`).
 - **5.3 Trung tâm bảo mật (`/platform/security`):** Giám sát sự kiện bảo mật nền tảng, đánh dấu đã xử lý kèm ghi chú, công cụ khóa khẩn cấp trung tâm (thu hồi toàn bộ phiên), thu hồi phiên theo email người dùng, quản lý phiên hỗ trợ truy cập.
-- **5.4 Hàng đợi dữ liệu & Offboarding (`/platform/data-queue`, ADR-041):** Quản lý trung tâm `Locked`, ngày dự kiến xóa (30 ngày), cảnh báo trước 7 ngày, bật/gỡ `LegalHold` (có lý do + người phê duyệt), xác nhận bản xuất dữ liệu trước xóa, xóa Offboarding xác nhận 2 bước (nhập `slug` + lý do) cấp chứng từ `PURGE-...`, và theo dõi trạng thái yêu cầu quyền dữ liệu (Nghị định 13/2023/NĐ-CP — chỉ trạng thái, không nội dung).
+- **5.4 Hàng đợi dữ liệu & Offboarding (`/platform/data-queue`, ADR-041):** Quản lý trung tâm `Locked`, ngày dự kiến xóa (30 ngày), cảnh báo trước 7 ngày, bật/gỡ `LegalHold` (có lý do + người phê duyệt), xác nhận bản xuất dữ liệu trước xóa, xóa Offboarding xác nhận 2 bước (nhập `slug` + lý do) cấp chứng từ `PURGE-...`, và theo dõi trạng thái yêu cầu quyền dữ liệu (Nghị định 13/2023/NĐ-CP - chỉ trạng thái, không nội dung).
 - **5.5 Điều khoản & đồng ý (`/platform/legal`):** Phiên bản hóa 5 loại tài liệu (`Terms`, `Privacy`, `Billing`, `Dpa`, `Cookie`), cờ yêu cầu đồng ý lại, ghi nhận đồng ý từ Admin trung tâm (`POST /api/v1/tenants/legal/accept`), và báo cáo tuân thủ từng trung tâm.
 - **5.6 Nhật ký nền tảng v2 chống chỉnh sửa (ADR-042):** Bảng append-only `PlatformAuditChainEntries` liên kết chuỗi băm SHA-256 và API xác minh toàn vẹn (`GET /api/v1/platform/security/audit-chain/verify`).
 

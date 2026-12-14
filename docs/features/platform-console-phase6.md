@@ -1,4 +1,4 @@
-# Platform Console — Phase 6: Mở rộng Vận hành SaaS (100% Miễn phí trên Production)
+# Platform Console - Phase 6: Mở rộng Vận hành SaaS (100% Miễn phí trên Production)
 
 ## 1. Kiến trúc chi phí \$0 trên Production (Render + Vercel + Supabase Free)
 Tất cả 6 hạng mục Phase 6 được thiết kế chạy hoàn toàn trên stack miễn phí hiện tại, không phát sinh dịch vụ trả phí bên thứ ba:
