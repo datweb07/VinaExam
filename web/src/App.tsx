@@ -69,6 +69,12 @@ const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default:
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const ParentDashboardPage = lazy(() => import('./pages/ParentDashboardPage').then((m) => ({ default: m.ParentDashboardPage })));
 const PlatformTenantsPage = lazy(() => import('./pages/PlatformTenantsPage').then((m) => ({ default: m.PlatformTenantsPage })));
+const PlatformDashboardPage = lazy(() =>
+  import('./pages/platform/dashboard/PlatformDashboardPage').then((m) => ({ default: m.PlatformDashboardPage }))
+);
+const PlatformTenantDetailPage = lazy(() =>
+  import('./pages/platform/tenants/PlatformTenantDetailPage').then((m) => ({ default: m.PlatformTenantDetailPage }))
+);
 const PlatformModulePlaceholder = lazy(() =>
   import('./pages/platform/PlatformModulePlaceholder').then((m) => ({ default: m.PlatformModulePlaceholder }))
 );
@@ -237,11 +243,7 @@ export function App() {
               path="platform"
               element={
                 <RoleGuard allowedRoles={['SuperAdmin']}>
-                  <PlatformModulePlaceholder
-                    titleKey="platform.modules.dashboard.title"
-                    descriptionKey="platform.modules.dashboard.description"
-                    phaseLabel="Phase 2"
-                  />
+                  <PlatformDashboardPage />
                 </RoleGuard>
               }
             />
@@ -257,11 +259,7 @@ export function App() {
               path="platform/tenants/:id"
               element={
                 <RoleGuard allowedRoles={['SuperAdmin']}>
-                  <PlatformModulePlaceholder
-                    titleKey="platform.modules.tenantDetail.title"
-                    descriptionKey="platform.modules.tenantDetail.description"
-                    phaseLabel="Phase 2"
-                  />
+                  <PlatformTenantDetailPage />
                 </RoleGuard>
               }
             />

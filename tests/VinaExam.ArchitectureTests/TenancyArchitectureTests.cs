@@ -16,6 +16,7 @@ public sealed class TenancyArchitectureTests
     private static readonly HashSet<Type> ApprovedGlobalEntities =
     [
         typeof(Tenant),
+        typeof(TenantInternalNote), // Platform-internal CRM notes authored by SuperAdmin (never exposed to tenant users)
         typeof(Plan),
         typeof(PlatformSubscriptionInvoice),
         typeof(TenantSignupRequest),

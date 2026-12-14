@@ -3497,6 +3497,10 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CustomerSuccessOwner")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("DefaultLocale")
                         .IsRequired()
                         .HasMaxLength(8)
@@ -3505,6 +3509,10 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<string>("FromName")
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<string>("InternalTagsCsv")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("LockReason")
                         .HasMaxLength(120)
@@ -3695,6 +3703,38 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "YearMonth", "Succeeded");
 
                     b.ToTable("TenantAiUsages", (string)null);
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Tenancy.TenantInternalNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AuthorEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid?>("AuthorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CreatedAt");
+
+                    b.ToTable("TenantInternalNotes", (string)null);
                 });
 
             modelBuilder.Entity("VinaExam.Domain.Tenancy.TenantSignupRequest", b =>
@@ -4465,6 +4505,15 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Tenancy.TenantInternalNote", b =>
+                {
+                    b.HasOne("VinaExam.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("VinaExam.Domain.Users.RefreshToken", b =>

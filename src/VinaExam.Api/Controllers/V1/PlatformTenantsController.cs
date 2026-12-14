@@ -54,10 +54,38 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
 
     public sealed record RejectSignupBody(string Reason, string? PublicBaseUrl = null);
 
+    public sealed record UpdateCrmBody(IReadOnlyList<string>? Tags, string? CustomerSuccessOwner);
+
+    public sealed record AddNoteBody(string Content);
+
+    public sealed record NotifyAdminsBody(string Subject, string Message);
+
+    public sealed record ReinviteAdminBody(string Email, string? FullName = null, string? PublicBaseUrl = null);
+
+    public sealed record BulkExtendTrialBody(IReadOnlyList<Guid> TenantIds, int ExtraDays, string? Reason = null);
+
+    public sealed record BulkTagBody(IReadOnlyList<Guid> TenantIds, string Tag);
+
+    public sealed record BulkNotifyBody(IReadOnlyList<Guid> TenantIds, string Subject, string Message);
+
     [HttpGet("nav-badges")]
     [ProducesResponseType<PlatformNavBadgesDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<PlatformNavBadgesDto>> GetNavBadges(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetPlatformNavBadgesQuery(), cancellationToken));
+
+    [HttpGet("dashboard")]
+    [ProducesResponseType<PlatformDashboardDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PlatformDashboardDto>> GetDashboard(
+        [FromQuery] int rangeDays = 30,
+        CancellationToken cancellationToken = default) =>
+        Ok(await sender.Send(new GetPlatformDashboardQuery(rangeDays), cancellationToken));
+
+    [HttpGet("users/lookup")]
+    [ProducesResponseType<IReadOnlyList<PlatformUserLookupMatchDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<PlatformUserLookupMatchDto>>> LookupUserByEmail(
+        [FromQuery] string email,
+        CancellationToken cancellationToken = default) =>
+        Ok(await sender.Send(new LookupPlatformUserByEmailQuery(email), cancellationToken));
 
     [HttpGet("tenants")]
     [ProducesResponseType<IReadOnlyList<PlatformTenantSummaryDto>>(StatusCodes.Status200OK)]
@@ -93,6 +121,83 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
             cancellationToken);
         return File(bytes, "text/csv; charset=utf-8", $"vinaexam-tenants-{DateTimeOffset.UtcNow:yyyyMMdd}.csv");
     }
+
+    [HttpGet("tenants/{id:guid}")]
+    [ProducesResponseType<PlatformTenantProfileDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PlatformTenantProfileDto>> GetTenantProfile(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetPlatformTenantProfileQuery(id), cancellationToken));
+
+    [HttpPut("tenants/{id:guid}/crm")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdateTenantCrm(
+        Guid id,
+        [FromBody] UpdateCrmBody body,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new UpdateTenantCrmMetadataCommand(id, body.Tags, body.CustomerSuccessOwner), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("tenants/{id:guid}/notes")]
+    [ProducesResponseType<TenantInternalNoteDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<TenantInternalNoteDto>> AddTenantNote(
+        Guid id,
+        [FromBody] AddNoteBody body,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(new AddTenantInternalNoteCommand(id, body.Content), cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, created);
+    }
+
+    [HttpDelete("tenants/{id:guid}/notes/{noteId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteTenantNote(
+        Guid id,
+        Guid noteId,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteTenantInternalNoteCommand(id, noteId), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("tenants/{id:guid}/notify-admins")]
+    [ProducesResponseType<int>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<int>> NotifyTenantAdmins(
+        Guid id,
+        [FromBody] NotifyAdminsBody body,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new NotifyTenantAdminsCommand(id, body.Subject, body.Message), cancellationToken));
+
+    [HttpPost("tenants/{id:guid}/reinvite-admin")]
+    [ProducesResponseType<string>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<string>> ReinviteTenantAdmin(
+        Guid id,
+        [FromBody] ReinviteAdminBody body,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new ReinviteTenantAdminCommand(id, body.Email, body.FullName, body.PublicBaseUrl), cancellationToken));
+
+    [HttpPost("tenants/bulk/extend-trial")]
+    [ProducesResponseType<PlatformBulkOperationResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PlatformBulkOperationResultDto>> BulkExtendTrial(
+        [FromBody] BulkExtendTrialBody body,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new BulkExtendTrialCommand(body.TenantIds, body.ExtraDays, body.Reason), cancellationToken));
+
+    [HttpPost("tenants/bulk/tag")]
+    [ProducesResponseType<PlatformBulkOperationResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PlatformBulkOperationResultDto>> BulkTagTenants(
+        [FromBody] BulkTagBody body,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new BulkTagTenantsCommand(body.TenantIds, body.Tag), cancellationToken));
+
+    [HttpPost("tenants/bulk/notify")]
+    [ProducesResponseType<PlatformBulkOperationResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PlatformBulkOperationResultDto>> BulkNotifyTenants(
+        [FromBody] BulkNotifyBody body,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new BulkNotifyTenantsCommand(body.TenantIds, body.Subject, body.Message), cancellationToken));
 
     [HttpPost("tenants")]
     [ProducesResponseType<CreateTenantResultDto>(StatusCodes.Status201Created)]

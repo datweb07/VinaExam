@@ -40,7 +40,9 @@ public sealed record PlatformTenantSummaryDto(
     bool PreventAutoPurge = false,
     DateTimeOffset? LockedAt = null,
     string? LockReason = null,
-    DateTimeOffset? LastActivityAt = null);
+    DateTimeOffset? LastActivityAt = null,
+    IReadOnlyList<string>? Tags = null,
+    string? CustomerSuccessOwner = null);
 
 public sealed record CreateTenantResultDto(
     PlatformTenantSummaryDto Tenant,
@@ -140,7 +142,9 @@ internal sealed class GetPlatformTenantsQueryHandler(
                     t.PreventAutoPurge,
                     t.LockedAt,
                     t.LockReason,
-                    stat?.LastLoginAt);
+                    stat?.LastLoginAt,
+                    t.GetInternalTags(),
+                    t.CustomerSuccessOwner);
             });
 
             if (!string.IsNullOrWhiteSpace(request.Search))
