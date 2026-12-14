@@ -4,6 +4,7 @@ using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Notifications;
+using VinaExam.Domain.Users;
 
 namespace VinaExam.Application.Features.Notifications;
 
@@ -33,11 +34,15 @@ public sealed record GetMyNotificationsQuery : PagedRequest, IRequest<Notificati
 
 internal sealed class GetMyNotificationsQueryHandler(
     IAppDbContext dbContext,
+    ITenantContext tenantContext,
     ICurrentUser currentUser) : IRequestHandler<GetMyNotificationsQuery, NotificationFeedResponse>
 {
     public async Task<NotificationFeedResponse> Handle(GetMyNotificationsQuery request, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        using var superAdminBypass = currentUser.Role == UserRole.SuperAdmin && !currentUser.TenantId.HasValue
+            ? tenantContext.BeginBypassScope("SuperAdmin reading own personal notifications (strictly filtered by UserId)")
+            : null;
 
         var baseQuery = dbContext.Notifications
             .AsNoTracking()
@@ -119,12 +124,16 @@ public sealed record MarkNotificationReadCommand(Guid NotificationId) : IRequest
 
 internal sealed class MarkNotificationReadCommandHandler(
     IAppDbContext dbContext,
+    ITenantContext tenantContext,
     ICurrentUser currentUser,
     TimeProvider timeProvider) : IRequestHandler<MarkNotificationReadCommand>
 {
     public async Task Handle(MarkNotificationReadCommand request, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        using var superAdminBypass = currentUser.Role == UserRole.SuperAdmin && !currentUser.TenantId.HasValue
+            ? tenantContext.BeginBypassScope("SuperAdmin marking own notification read (strictly filtered by UserId)")
+            : null;
         var notification = await dbContext.Notifications
             .SingleOrDefaultAsync(n => n.Id == request.NotificationId && n.UserId == userId, cancellationToken)
             ?? throw NotFoundException.For<Notification>(request.NotificationId);
@@ -138,12 +147,16 @@ public sealed record MarkAllNotificationsReadCommand : IRequest;
 
 internal sealed class MarkAllNotificationsReadCommandHandler(
     IAppDbContext dbContext,
+    ITenantContext tenantContext,
     ICurrentUser currentUser,
     TimeProvider timeProvider) : IRequestHandler<MarkAllNotificationsReadCommand>
 {
     public async Task Handle(MarkAllNotificationsReadCommand request, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        using var superAdminBypass = currentUser.Role == UserRole.SuperAdmin && !currentUser.TenantId.HasValue
+            ? tenantContext.BeginBypassScope("SuperAdmin marking all own notifications read (strictly filtered by UserId)")
+            : null;
         var now = timeProvider.GetUtcNow();
 
         // Single bulk SQL UPDATE instead of loading every unread notification into the change tracker.
