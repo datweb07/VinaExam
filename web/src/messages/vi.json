@@ -81,6 +81,42 @@
     "signOut": "Đăng xuất",
     "adminNavigation": "Điều hướng quản trị",
     "platformNavigation": "Điều hướng quản trị nền tảng",
+    "studentNavigation": "Điều hướng học viên",
+    "studentMobileNavigation": "Thanh điều hướng di động cho học viên",
+    "studentGroups": {
+      "overview": "Tổng quan",
+      "learning": "Học tập",
+      "exams": "Thi cử",
+      "tuition": "Học phí",
+      "support": "Hỗ trợ",
+      "account": "Tài khoản"
+    },
+    "student": {
+      "classes": "Lớp học",
+      "schedule": "Lịch học",
+      "assignments": "Bài tập",
+      "materials": "Tài liệu",
+      "exams": "Bài thi",
+      "results": "Kết quả & tiến bộ",
+      "practice": "Luyện tập",
+      "certificates": "Chứng chỉ",
+      "notifications": "Thông báo",
+      "aiAssistant": "Trợ lý AI",
+      "aiMaxOnlyTooltip": "Trợ lý AI khả dụng ở gói Max của trung tâm."
+    },
+    "studentBadges": {
+      "upcomingAssignments": "{{count}} bài tập sắp đến hạn",
+      "upcomingExams": "{{count}} bài thi đang mở hoặc sắp mở",
+      "unpaidInvoices": "{{count}} hóa đơn cần thanh toán",
+      "unreadNotifications": "{{count}} thông báo chưa đọc"
+    },
+    "studentBottom": {
+      "overview": "Tổng quan",
+      "schedule": "Lịch học",
+      "exams": "Bài thi",
+      "classes": "Lớp học",
+      "more": "Thêm"
+    },
     "upgradeRequired": "Cần nâng cấp gói",
     "upgradeToUnlock": "Tính năng thuộc gói cao hơn. Bấm để xem gói dịch vụ.",
     "pendingApprovalsBadge": "{{count}} đăng ký chờ duyệt",
@@ -162,6 +198,51 @@
   },
   "admin": {
     "sectionInProgress": "Phân hệ quản trị này đang được kết nối giao diện trong lộ trình hoàn thiện."
+  },
+  "studentInvoices": {
+    "title": "Học phí của tôi",
+    "balanceDueSummary": "Cần thanh toán (trang hiện tại)",
+    "paidSummary": "Đã thanh toán (trang hiện tại)",
+    "saveQrImage": "Lưu mã QR",
+    "copyAccountNumber": "Sao chép số tài khoản",
+    "copyTransferContent": "Sao chép nội dung chuyển khoản",
+    "emptyDescription": "Khi trung tâm phát hành hóa đơn học phí cho lớp học của bạn, hóa đơn và mã VietQR sẽ hiển thị tại đây."
+  },
+  "studentPortal": {
+    "placeholder": {
+      "title": "Phân hệ đang được kết nối dữ liệu",
+      "description": "Khung điều hướng và bảo vệ quyền truy cập học viên đã sẵn sàng. Tính năng chi tiết sẽ được kích hoạt ngay ở bước tiếp theo."
+    },
+    "modules": {
+      "schedule": {
+        "title": "Lịch học của tôi",
+        "description": "Xem lịch học theo tuần/tháng, buổi dạy bù hoặc thay đổi và đồng bộ về Google/Apple Calendar."
+      },
+      "assignments": {
+        "title": "Bài tập",
+        "description": "Theo dõi hạn nộp bài tập các lớp, trạng thái chấm điểm và nhận xét từ giáo viên."
+      },
+      "materials": {
+        "title": "Tài liệu học tập",
+        "description": "Tìm kiếm, lọc tài liệu theo lớp và đánh dấu tiến độ tự học của bạn."
+      },
+      "results": {
+        "title": "Kết quả & tiến bộ",
+        "description": "Xem lịch sử các lần làm bài, xu hướng điểm số, điểm thành phần và chuyên cần."
+      },
+      "practice": {
+        "title": "Luyện tập",
+        "description": "Luyện tập theo chủ đề, ôn lại sổ tay câu sai và theo dõi mục tiêu học tập."
+      },
+      "certificates": {
+        "title": "Chứng chỉ",
+        "description": "Quản lý chứng chỉ đã đạt được, tải PDF và chia sẻ liên kết xác thực."
+      },
+      "notifications": {
+        "title": "Thông báo",
+        "description": "Xem toàn bộ thông báo về kỳ thi, bài tập, lịch học và học phí của bạn."
+      }
+    }
   },
   "platform": {
     "nav": {

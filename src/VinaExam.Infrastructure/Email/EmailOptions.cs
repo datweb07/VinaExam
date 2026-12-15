@@ -6,7 +6,7 @@ public sealed class EmailOptions
 {
     public const string SectionName = "Email";
 
-    /// <summary><c>Resend</c> (HTTPS API — recommended on Render/cloud), <c>Smtp</c> (MailKit), or <c>Fake</c> (log-only).</summary>
+    /// <summary><c>Resend</c> (HTTPS API - recommended on Render/cloud), <c>Smtp</c> (MailKit), or <c>Fake</c> (log-only).</summary>
     public string Provider { get; init; } = "Fake";
 
     /// <summary>API key for HTTP email providers such as Resend. Falls back to <see cref="Password"/> if omitted.</summary>

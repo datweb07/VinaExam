@@ -81,6 +81,42 @@
     "signOut": "Sign out",
     "adminNavigation": "Admin navigation",
     "platformNavigation": "Platform navigation",
+    "studentNavigation": "Student navigation",
+    "studentMobileNavigation": "Student mobile navigation",
+    "studentGroups": {
+      "overview": "Overview",
+      "learning": "Learning",
+      "exams": "Exams",
+      "tuition": "Tuition",
+      "support": "Support",
+      "account": "Account"
+    },
+    "student": {
+      "classes": "Classes",
+      "schedule": "Schedule",
+      "assignments": "Assignments",
+      "materials": "Materials",
+      "exams": "Exams",
+      "results": "Results & Progress",
+      "practice": "Practice",
+      "certificates": "Certificates",
+      "notifications": "Notifications",
+      "aiAssistant": "AI Assistant",
+      "aiMaxOnlyTooltip": "AI Assistant is available on the organization's Max plan."
+    },
+    "studentBadges": {
+      "upcomingAssignments": "{{count}} assignments due soon",
+      "upcomingExams": "{{count}} open or upcoming exams",
+      "unpaidInvoices": "{{count}} unpaid invoices",
+      "unreadNotifications": "{{count}} unread notifications"
+    },
+    "studentBottom": {
+      "overview": "Overview",
+      "schedule": "Schedule",
+      "exams": "Exams",
+      "classes": "Classes",
+      "more": "More"
+    },
     "upgradeRequired": "Upgrade required",
     "upgradeToUnlock": "Requires a higher plan. Click to view plans.",
     "pendingApprovalsBadge": "{{count}} pending approvals",
@@ -162,6 +198,51 @@
   },
   "admin": {
     "sectionInProgress": "This admin workspace module is being wired up as part of the admin console rollout."
+  },
+  "studentInvoices": {
+    "title": "My Tuition & Invoices",
+    "balanceDueSummary": "Balance due (current page)",
+    "paidSummary": "Paid amount (current page)",
+    "saveQrImage": "Save QR image",
+    "copyAccountNumber": "Copy account number",
+    "copyTransferContent": "Copy transfer content",
+    "emptyDescription": "When your center issues tuition invoices for your classes, your invoices and VietQR payment codes will appear here."
+  },
+  "studentPortal": {
+    "placeholder": {
+      "title": "Module is being connected",
+      "description": "The student navigation shell and role guards are active. Live data and interactions for this section are enabled in the next phase."
+    },
+    "modules": {
+      "schedule": {
+        "title": "My Schedule",
+        "description": "View weekly/monthly sessions, rescheduled or makeup classes, and subscribe via Google/Apple Calendar."
+      },
+      "assignments": {
+        "title": "Assignments",
+        "description": "Track assignment deadlines across your classes, grading status, and teacher feedback."
+      },
+      "materials": {
+        "title": "Learning Materials",
+        "description": "Search and filter materials by class and track your self-study progress."
+      },
+      "results": {
+        "title": "Results & Progress",
+        "description": "Review your exam attempt history, score trends, class grades, and attendance."
+      },
+      "practice": {
+        "title": "Practice",
+        "description": "Practice by topic, review your mistake notebook, and track personal study goals."
+      },
+      "certificates": {
+        "title": "Certificates",
+        "description": "Access earned certificates, download PDFs, and share public verification links."
+      },
+      "notifications": {
+        "title": "Notifications",
+        "description": "Browse all notifications for exams, assignments, class schedule, and tuition."
+      }
+    }
   },
   "platform": {
     "nav": {
