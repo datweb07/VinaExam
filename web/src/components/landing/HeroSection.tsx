@@ -21,7 +21,7 @@ export function HeroSection({ isEn, to }: HeroSectionProps) {
 
   return (
     <section ref={heroRef} className="landing-stage-light relative isolate overflow-hidden">
-      <BackgroundImage src={LANDING_MEDIA.studentExam.src} alt={isEn ? LANDING_MEDIA.studentExam.altEn : LANDING_MEDIA.studentExam.altVi} width={LANDING_MEDIA.studentExam.width} height={LANDING_MEDIA.studentExam.height} priority className="absolute inset-0" imageClassName="object-[center_42%]" overlayClassName="bg-[linear-gradient(90deg,rgba(255,255,255,.96)_0%,rgba(255,255,255,.88)_45%,rgba(255,255,255,.62)_100%),linear-gradient(0deg,#fff_0%,rgba(255,255,255,.1)_55%)]" />
+      <BackgroundImage src={LANDING_MEDIA.studentExam.src} alt={isEn ? LANDING_MEDIA.studentExam.altEn : LANDING_MEDIA.studentExam.altVi} width={LANDING_MEDIA.studentExam.width} height={LANDING_MEDIA.studentExam.height} priority className="absolute inset-0" imageClassName="object-[center_42%]" overlayClassName="landing-hero-overlay bg-[linear-gradient(90deg,rgba(255,255,255,.96)_0%,rgba(255,255,255,.88)_45%,rgba(255,255,255,.62)_100%),linear-gradient(0deg,#fff_0%,rgba(255,255,255,.1)_55%)]" />
       <m.div style={reduced ? undefined : { scale: heroScale, opacity: heroOpacity }} className="relative">
       {/* Subtle academic dot-grid background (opacity <= 6%) */}
       <div

@@ -174,6 +174,18 @@
 .landing-stage-light { background: #fff; color: #0A070A; }
 .landing-stage-light h1, .landing-stage-light h2, .landing-stage-light h3 { color: #0A070A; }
 
+/* Dark theme adjustments are deliberately scoped to landing stages. Light mode remains unchanged. */
+.dark .landing-stage-light { background: #0A070A; color: #F2EFF3; }
+.dark .landing-stage-light h1,
+.dark .landing-stage-light h2,
+.dark .landing-stage-light h3 { color: #F2EFF3; }
+.dark .landing-stage-light .text-fg { color: #F2EFF3; }
+.dark .landing-stage-light .text-fg-secondary { color: #B9B2BD; }
+.dark .landing-stage-light .bg-bg { background-color: #141115; }
+.dark .landing-stage-light .bg-surface { background-color: #1D191F; }
+.dark .landing-stage-light .border-border { border-color: #38313B; }
+.dark .landing-hero-overlay { background-image: linear-gradient(90deg, rgba(10,7,10,.92) 0%, rgba(10,7,10,.78) 48%, rgba(10,7,10,.50) 100%), linear-gradient(0deg, #0A070A 0%, rgba(10,7,10,.10) 58%); }
+
 /* Landing-only visual system */
 .landing-neon-glow { box-shadow: 0 0 28px var(--neon-glow), 0 0 70px rgba(19, 75, 206, .16); }
 .landing-gradient-text { background: linear-gradient(105deg, var(--accent) 8%, var(--neon) 92%); color: transparent; background-clip: text; -webkit-background-clip: text; }
