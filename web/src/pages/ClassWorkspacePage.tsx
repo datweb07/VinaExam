@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
+  CheckCircle2,
   Download,
   ExternalLink,
   FileText,
   Megaphone,
+  MessageSquareText,
   Pin,
   Plus,
   Send,
@@ -22,6 +24,7 @@ import {
   Dialog,
   EmptyState,
   Input,
+  Progress,
   Select,
   Tabs,
   Textarea,
@@ -35,6 +38,8 @@ import type {
   ClassAnnouncementDto,
   ClassGradebookDto,
   ClassGroupDto,
+  ClassSessionProgressDto,
+  ContactBookEntryDto,
   LearningMaterialDto,
   MaterialType,
 } from '../lib/types';
@@ -47,6 +52,7 @@ export function ClassWorkspacePage() {
   const queryClient = useQueryClient();
 
   const isStaff = user?.role === 'Admin' || user?.role === 'Teacher';
+  const isStudent = user?.role === 'Student';
   const intlLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
 
   const [selectedClassId, setSelectedClassId] = useState('');
@@ -107,6 +113,33 @@ export function ClassWorkspacePage() {
     queryKey: ['class-gradebook', activeClassId],
     queryFn: async () => (await api.get<ClassGradebookDto>(`/classes/${activeClassId}/gradebook`)).data,
     enabled: Boolean(activeClassId) && isStaff,
+  });
+
+  const sessionProgressQuery = useQuery({
+    queryKey: ['class-session-progress', activeClassId],
+    queryFn: async () =>
+      (await api.get<ClassSessionProgressDto>(`/classes/${activeClassId}/session-progress`)).data,
+    enabled: Boolean(activeClassId),
+  });
+
+  const contactBookQuery = useQuery({
+    queryKey: ['class-contact-book', activeClassId],
+    queryFn: async () =>
+      (await api.get<ContactBookEntryDto[]>(`/classes/${activeClassId}/contact-book`)).data,
+    enabled: Boolean(activeClassId) && isStudent,
+  });
+
+  const acknowledgeContactBookMutation = useMutation({
+    mutationFn: async (entryId: string) => {
+      await api.post(`/contact-book/${entryId}/acknowledge`);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['class-contact-book', activeClassId] });
+      toast({ tone: 'success', title: t('studentWorkspace.acknowledgedSuccess') });
+    },
+    onError: (err) => {
+      toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) });
+    },
   });
 
   const postAnnMutation = useMutation({
@@ -401,6 +434,78 @@ export function ClassWorkspacePage() {
     });
   }
 
+  if (isStudent) {
+    tabs.push({
+      value: 'contact-book',
+      label: t('studentWorkspace.contactBookTab'),
+      icon: <MessageSquareText className="h-4 w-4" />,
+      content: contactBookQuery.isLoading ? (
+        <CardSkeleton rows={3} />
+      ) : (contactBookQuery.data?.length ?? 0) === 0 ? (
+        <EmptyState
+          icon={<MessageSquareText className="h-5 w-5" />}
+          title={t('studentWorkspace.noContactBookTitle')}
+          description={t('studentWorkspace.noContactBookDesc')}
+        />
+      ) : (
+        <div className="space-y-3">
+          {contactBookQuery.data!.map((entry) => (
+            <Card key={entry.id} padding="md" className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    tone={
+                      entry.category === 'Praise'
+                        ? 'success'
+                        : entry.category === 'Warning'
+                          ? 'warning'
+                          : 'info'
+                    }
+                  >
+                    {t(`studentWorkspace.contactCategory.${entry.category}`, {
+                      defaultValue: entry.category,
+                    })}
+                  </Badge>
+                  <span className="text-ds-xs text-fg-secondary">
+                    {entry.authorName} · {new Date(entry.createdAt).toLocaleString(intlLocale)}
+                  </span>
+                </div>
+
+                {entry.parentAcknowledgedAt ? (
+                  <Badge tone="success" icon={<CheckCircle2 className="h-3 w-3" />}>
+                    {t('studentWorkspace.acknowledgedAt', {
+                      date: new Date(entry.parentAcknowledgedAt).toLocaleDateString(intlLocale),
+                    })}
+                  </Badge>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={
+                      acknowledgeContactBookMutation.isPending &&
+                      acknowledgeContactBookMutation.variables === entry.id
+                    }
+                    leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                    onClick={() => acknowledgeContactBookMutation.mutate(entry.id)}
+                  >
+                    {t('studentWorkspace.acknowledgeButton')}
+                  </Button>
+                )}
+              </div>
+              <p className="text-ds-sm text-fg whitespace-pre-wrap break-words">{entry.content}</p>
+            </Card>
+          ))}
+        </div>
+      ),
+    });
+  }
+
+  const sessionProgress = sessionProgressQuery.data;
+  const progressPercent =
+    sessionProgress && sessionProgress.plannedTotalSessions > 0
+      ? Math.min(100, Math.round((sessionProgress.completedCount / sessionProgress.plannedTotalSessions) * 100))
+      : 0;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -419,6 +524,33 @@ export function ClassWorkspacePage() {
           />
         </div>
       </div>
+
+      {sessionProgress && (
+        <Card padding="sm" className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-ds-xs">
+            <span className="font-semibold text-fg">{t('studentWorkspace.sessionProgressTitle')}</span>
+            <span className="tabular-nums text-fg-secondary">
+              {t('studentWorkspace.sessionProgressCount', {
+                completed: sessionProgress.completedCount,
+                total: sessionProgress.plannedTotalSessions,
+              })}
+            </span>
+          </div>
+          <Progress value={progressPercent} />
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-fg-secondary tabular-nums">
+            <span>{t('studentWorkspace.remainingSessions', { count: sessionProgress.remainingSessions })}</span>
+            <span>{t('studentWorkspace.scheduledSessions', { count: sessionProgress.scheduledCount })}</span>
+            {sessionProgress.makeupCount > 0 && (
+              <span>{t('studentWorkspace.makeupSessions', { count: sessionProgress.makeupCount })}</span>
+            )}
+            {sessionProgress.cancelledCount > 0 && (
+              <span className="text-danger">
+                {t('studentWorkspace.cancelledSessions', { count: sessionProgress.cancelledCount })}
+              </span>
+            )}
+          </div>
+        </Card>
+      )}
 
       {classesQuery.isLoading ? (
         <CardSkeleton rows={4} />

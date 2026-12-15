@@ -445,6 +445,8 @@ export interface ClassroomDto {
   location?: string | null;
 }
 
+export type ClassSessionStatus = 'Scheduled' | 'Completed' | 'Cancelled' | 'Rescheduled';
+
 export interface ClassSessionDto {
   id: string;
   classGroupId: string;
@@ -455,6 +457,96 @@ export interface ClassSessionDto {
   startsAt: string;
   endsAt: string;
   topicTitle?: string | null;
+  teacherName?: string | null;
+  status?: ClassSessionStatus;
+  isMakeup?: boolean;
+  hasSubstituteTeacher?: boolean;
+  cancelReason?: string | null;
+}
+
+export interface StudentExamAttemptBriefDto {
+  attemptId: string;
+  score: number;
+  maxScore: number;
+  isPassed: boolean;
+  submittedAt?: string | null;
+}
+
+export interface StudentExamSummaryDto {
+  examId: string;
+  scoringMethod: AttemptScoringMethod;
+  officialScore?: number | null;
+  passScore: number;
+  isPassed: boolean;
+  completedAttempts: number;
+  maxAttempts: number;
+  remainingAttempts?: number | null;
+  nextRetakeAvailableAt?: string | null;
+  attempts: StudentExamAttemptBriefDto[];
+  resultsVisible?: boolean;
+  resultsPublishedAt?: string | null;
+}
+
+export interface PersonalDataExportDto {
+  exportedAt: string;
+  profile: {
+    id: string;
+    email: string;
+    fullName: string;
+    role: string;
+    status: string;
+    twoFactorEnabled: boolean;
+    lastLoginAt?: string | null;
+    createdAt: string;
+  };
+  enrollments: Array<{ classGroupId: string; className: string; status: string; enrolledAt: string }>;
+  examAttempts: Array<{
+    attemptId: string;
+    examId: string;
+    examTitle: string;
+    status: string;
+    score?: number | null;
+    maxScore: number;
+    startedAt: string;
+    submittedAt?: string | null;
+  }>;
+  invoices: Array<{
+    invoiceId: string;
+    invoiceCode: string;
+    status: string;
+    netAmount: number;
+    paidAmount: number;
+    balanceDue: number;
+    dueDate: string;
+    createdAt: string;
+  }>;
+  contactBookEntries: Array<{
+    id: string;
+    category: string;
+    content: string;
+    createdAt: string;
+    parentAcknowledgedAt?: string | null;
+  }>;
+  recentNotifications: Array<{
+    id: string;
+    type: string;
+    title: string;
+    message: string;
+    isRead: boolean;
+    createdAt: string;
+  }>;
+  activeSessions: Array<{
+    sessionId: string;
+    createdAt: string;
+    expiresAt: string;
+    createdByIp?: string | null;
+  }>;
+}
+
+export interface AnonymizeMyAccountResult {
+  userId: string;
+  anonymizedAt: string;
+  revokedSessionCount: number;
 }
 
 export type ClassGroupStatus = 'Active' | 'Completed' | 'Cancelled';
