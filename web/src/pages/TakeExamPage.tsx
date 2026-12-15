@@ -15,20 +15,24 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { isQuestionAnswered } from '../components/exam/examAnswerHelpers';
+import { ExamNavigator } from '../components/exam/ExamNavigator';
+import { ExamToolbar } from '../components/exam/ExamToolbar';
+import { PassageSplitPane } from '../components/exam/PassageSplitPane';
+import { PreSubmitReviewDialog } from '../components/exam/PreSubmitReviewDialog';
+import { QuestionRenderer } from '../components/exam/QuestionRenderer';
 import {
   Badge,
   Button,
   Card,
   CardSkeleton,
-  ConfirmDialog,
   Drawer,
   ErrorState,
-  IconButton,
-  Progress,
+  useToast,
 } from '../components/ui';
-import { useLocale } from '../i18n/useLocale';
 import { ExamAutosaveController } from '../hooks/useExamAutosave';
+import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage } from '../lib/api';
 import { cn } from '../lib/cn';
 import type { AttemptPaperDto, AttemptResultDto, QuestionType } from '../lib/types';
@@ -49,25 +53,44 @@ export function TakeExamPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
   const { t } = useTranslation();
   const { locale, to } = useLocale();
+  const { toast } = useToast();
   const navigate = useNavigate();
+
+  const intlLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
 
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [textAnswers, setTextAnswers] = useState<Record<string, string>>({});
-  const [flagged, setFlagged] = useState<Record<string, boolean>>({});
+  const [flagged, setFlagged] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem(`vinaexam_flagged_${attemptId ?? ''}`);
+      if (!raw) return {};
+      const list = JSON.parse(raw) as string[];
+      return Object.fromEntries(list.map((id) => [id, true]));
+    } catch {
+      return {};
+    }
+  });
+  const [struckOptions, setStruckOptions] = useState<Record<string, boolean>>({});
+  const [questionNotes, setQuestionNotes] = useState<Record<string, string>>({});
+  const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
+  const [highContrast, setHighContrast] = useState(false);
+
   const [currentIndex, setCurrentIndex] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [syncState, setSyncState] = useState<SyncState>('idle');
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [tabWarnings, setTabWarnings] = useState(0);
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [submissionReceipt, setSubmissionReceipt] = useState<AttemptResultDto | null>(null);
 
   const answersRef = useRef(answers);
   answersRef.current = answers;
   const textAnswersRef = useRef(textAnswers);
   textAnswersRef.current = textAnswers;
   const submittedOnceRef = useRef(false);
+  const warnedMilestonesRef = useRef<Set<number>>(new Set());
   const sessionTokenRef = useRef(
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID()
@@ -90,14 +113,14 @@ export function TakeExamPage() {
       onStateChange: (state, _pending, errMsg) => {
         setSyncState(state);
         if (state === 'saved') {
-          setLastSaved(new Date().toLocaleTimeString(locale === 'vi' ? 'vi-VN' : 'en-US'));
+          setLastSaved(new Date().toLocaleTimeString(intlLocale));
           setError(null);
         } else if (errMsg) {
           setError(errMsg);
         }
       },
     });
-  }, [attemptId, locale]);
+  }, [attemptId, intlLocale]);
 
   const {
     data: paper,
@@ -148,12 +171,12 @@ export function TakeExamPage() {
       return (await api.post<AttemptResultDto>(`/attempts/${attemptId}/submit`)).data;
     },
     onSuccess: (res) => {
-      setConfirmOpen(false);
-      navigate(to(`/student/attempts/${res.attemptId}/result`), { replace: true });
+      setReviewOpen(false);
+      setSubmissionReceipt(res);
     },
     onError: (err) => {
       submittedOnceRef.current = false;
-      setConfirmOpen(false);
+      setReviewOpen(false);
       setError(extractErrorMessage(err));
     },
   });
@@ -172,8 +195,19 @@ export function TakeExamPage() {
     };
   }, [autosaveController]);
 
-  // Single stable 1s countdown interval (no recreate-per-second bug) synced by server responses & heartbeat.
-  const hasTimerStarted = remainingSeconds !== null;
+  // Warn before accidentally closing/reloading tab while exam is in progress.
+  useEffect(() => {
+    if (submissionReceipt) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [submissionReceipt]);
+
+  // Single stable 1s countdown interval synced by server responses & heartbeat.
+  const hasTimerStarted = remainingSeconds !== null && !submissionReceipt;
   useEffect(() => {
     if (!hasTimerStarted) return;
     const timer = setInterval(() => {
@@ -182,17 +216,31 @@ export function TakeExamPage() {
     return () => clearInterval(timer);
   }, [hasTimerStarted]);
 
+  // Non-intrusive time warnings at 10, 5, and 1 minutes remaining.
+  useEffect(() => {
+    if (remainingSeconds === null || submissionReceipt) return;
+    for (const milestone of [600, 300, 60]) {
+      if (remainingSeconds === milestone && !warnedMilestonesRef.current.has(milestone)) {
+        warnedMilestonesRef.current.add(milestone);
+        toast({
+          tone: milestone === 60 ? 'danger' : 'warning',
+          title: t('examPhase3.timeWarning', { minutes: milestone / 60 }),
+        });
+      }
+    }
+  }, [remainingSeconds, submissionReceipt, t, toast]);
+
   // Auto-submit exactly once when server-synced timer reaches 0.
   useEffect(() => {
-    if (remainingSeconds === 0 && !submittedOnceRef.current && !submitMutation.isPending) {
+    if (remainingSeconds === 0 && !submittedOnceRef.current && !submitMutation.isPending && !submissionReceipt) {
       submittedOnceRef.current = true;
       submitMutation.mutate();
     }
-  }, [remainingSeconds, submitMutation]);
+  }, [remainingSeconds, submitMutation, submissionReceipt]);
 
   // Periodic autosave & server-time heartbeat every 15 seconds.
   useEffect(() => {
-    if (!attemptId) return;
+    if (!attemptId || submissionReceipt) return;
     const interval = setInterval(() => {
       void saveAnswers();
       if (typeof navigator === 'undefined' || navigator.onLine) {
@@ -212,11 +260,11 @@ export function TakeExamPage() {
       }
     }, 15000);
     return () => clearInterval(interval);
-  }, [attemptId, saveAnswers, navigate, to]);
+  }, [attemptId, saveAnswers, navigate, to, submissionReceipt]);
 
   // Anti-cheat: report tab switches, copy/paste attempts, and right-click context menu to server.
   useEffect(() => {
-    if (!attemptId) return;
+    if (!attemptId || submissionReceipt) return;
     const reportEvent = (eventType: string, details: string) => {
       api
         .post<{ suspiciousEventCount: number }>(`/attempts/${attemptId}/suspicious-events`, {
@@ -249,101 +297,133 @@ export function TakeExamPage() {
       document.removeEventListener('paste', onCopyOrPaste);
       document.removeEventListener('contextmenu', onContextMenu);
     };
-  }, [attemptId]);
+  }, [attemptId, submissionReceipt]);
 
   const questions = paper?.questions ?? [];
   const activeQuestion = questions[currentIndex];
 
   const answeredCount = useMemo(
     () =>
-      questions.filter(
-        (q) =>
-          (answers[q.questionId]?.length ?? 0) > 0 ||
-          Boolean(textAnswers[q.questionId]?.trim())
-      ).length,
+      questions.filter((q) => isQuestionAnswered(q, answers[q.questionId], textAnswers[q.questionId]))
+        .length,
     [answers, questions, textAnswers]
   );
   const unansweredCount = Math.max(0, questions.length - answeredCount);
 
-  function toggleOption(questionId: string, optionId: string, type: QuestionType) {
+  const toggleOption = useCallback((questionId: string, optionId: string, type: QuestionType) => {
     setAnswers((prev) => {
       const current = prev[questionId] ?? [];
       if (type === 'SingleChoice' || type === 'TrueFalse') {
         return { ...prev, [questionId]: [optionId] };
       }
-      const next = current.includes(optionId) ? current.filter((x) => x !== optionId) : [...current, optionId];
+      const next = current.includes(optionId)
+        ? current.filter((x) => x !== optionId)
+        : [...current, optionId];
       return { ...prev, [questionId]: next };
     });
-  }
+  }, []);
 
-  function toggleFlag(questionId: string) {
-    setFlagged((prev) => ({ ...prev, [questionId]: !prev[questionId] }));
-  }
+  const toggleFlag = useCallback(
+    (questionId: string) => {
+      setFlagged((prev) => {
+        const next = { ...prev, [questionId]: !prev[questionId] };
+        try {
+          const flaggedIds = Object.entries(next)
+            .filter(([, v]) => v)
+            .map(([k]) => k);
+          localStorage.setItem(`vinaexam_flagged_${attemptId ?? ''}`, JSON.stringify(flaggedIds));
+        } catch {
+          // Ignore storage errors.
+        }
+        return next;
+      });
+    },
+    [attemptId]
+  );
 
-  function renderNavigator(onSelect?: () => void) {
+  // Keyboard shortcuts: Alt+ArrowLeft / Alt+ArrowRight (nav), Alt+F (flag), 1-4 (choice).
+  useEffect(() => {
+    if (!activeQuestion || submissionReceipt || reviewOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const inEditable = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+      if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setCurrentIndex((i) => Math.max(0, i - 1));
+      } else if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        setCurrentIndex((i) => Math.min(questions.length - 1, i + 1));
+      } else if (e.altKey && (e.key === 'f' || e.key === 'F')) {
+        e.preventDefault();
+        toggleFlag(activeQuestion.questionId);
+      } else if (
+        !inEditable &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (activeQuestion.type === 'SingleChoice' ||
+          activeQuestion.type === 'MultipleChoice' ||
+          activeQuestion.type === 'TrueFalse')
+      ) {
+        const num = Number(e.key);
+        if (num >= 1 && num <= activeQuestion.options.length) {
+          toggleOption(activeQuestion.questionId, activeQuestion.options[num - 1].optionId, activeQuestion.type);
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeQuestion, questions.length, reviewOpen, submissionReceipt, toggleFlag, toggleOption]);
+
+  // Post-Submission Receipt Screen (strictly respects ResultPolicy)
+  if (submissionReceipt) {
+    const canViewResult = submissionReceipt.resultsVisible !== false;
     return (
-      <div className="space-y-4">
-        <div className="flex items-center justify-between text-ds-xs">
-          <span className="font-semibold text-fg">{t('exams.take.navigatorTitle')}</span>
-          <span className="text-fg-secondary tabular-nums">
-            {t('exams.take.answeredCount', { answered: answeredCount, total: questions.length })}
-          </span>
-        </div>
+      <div className="min-h-screen bg-surface/40 flex items-center justify-center p-4">
+        <Card padding="lg" className="w-full max-w-lg space-y-5 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success-bg text-success">
+            <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-ds-xl font-semibold text-fg">{t('examPhase3.receiptTitle')}</h1>
+            <p className="text-ds-sm text-fg-secondary">{submissionReceipt.examTitle}</p>
+          </div>
 
-        <Progress value={answeredCount} max={Math.max(1, questions.length)} tone="default" />
+          <dl className="rounded-control border border-border bg-surface/50 p-4 space-y-2 text-left text-ds-xs tabular-nums">
+            <div className="flex justify-between gap-2">
+              <dt className="text-fg-secondary">{t('examPhase3.receiptAttemptId')}</dt>
+              <dd className="font-mono font-semibold text-fg break-all">{submissionReceipt.attemptId}</dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-fg-secondary">{t('examPhase3.receiptSubmittedAt')}</dt>
+              <dd className="font-medium text-fg">
+                {new Date(submissionReceipt.submittedAt ?? Date.now()).toLocaleString(intlLocale)}
+              </dd>
+            </div>
+          </dl>
 
-        <div className="grid grid-cols-5 gap-2">
-          {questions.map((q, idx) => {
-            const isAnswered =
-              (answers[q.questionId]?.length ?? 0) > 0 || Boolean(textAnswers[q.questionId]?.trim());
-            const isFlagged = Boolean(flagged[q.questionId]);
-            const isCurrent = idx === currentIndex;
+          {!canViewResult && (
+            <div className="rounded-control border border-info/30 bg-info-bg/30 p-3.5 text-ds-xs text-fg">
+              {submissionReceipt.resultsPublishedAt
+                ? t('examPhase3.resultsPublishedLaterAt', {
+                    time: new Date(submissionReceipt.resultsPublishedAt).toLocaleString(intlLocale),
+                  })
+                : t('examPhase3.resultsPendingNotice')}
+            </div>
+          )}
 
-            return (
-              <button
-                key={q.questionId}
-                type="button"
-                onClick={() => {
-                  setCurrentIndex(idx);
-                  onSelect?.();
-                }}
-                aria-label={`${t('exams.take.questionNumber', { number: q.order })}`}
-                aria-current={isCurrent ? 'step' : undefined}
-                className={cn(
-                  'relative flex h-9 items-center justify-center rounded-control border text-ds-xs font-medium tabular-nums transition-colors',
-                  isAnswered
-                    ? 'bg-primary text-primary-fg border-primary'
-                    : 'bg-bg text-fg border-border hover:bg-surface-hover',
-                  isCurrent && 'ring-2 ring-info ring-offset-1 ring-offset-bg',
-                  isFlagged && !isAnswered && 'border-warning text-warning bg-warning-bg'
-                )}
-              >
-                {q.order}
-                {isFlagged && (
-                  <span
-                    className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-warning border border-bg"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap gap-3 pt-2 border-t border-border-subtle text-ds-xs text-fg-secondary">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded border border-border bg-bg" />
-            {t('exams.take.legendUnanswered')}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded bg-primary" />
-            {t('exams.take.legendAnswered')}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-full bg-warning" />
-            {t('exams.take.legendFlagged')}
-          </span>
-        </div>
+          <div className="flex flex-wrap justify-center gap-2.5 pt-2">
+            {canViewResult && (
+              <Link to={to(`/student/attempts/${submissionReceipt.attemptId}/result`)}>
+                <Button variant="accent">{t('studentExams.viewResult')}</Button>
+              </Link>
+            )}
+            <Link to={to('/student/exams')}>
+              <Button variant="secondary">{t('exams.result.backToExams')}</Button>
+            </Link>
+          </div>
+        </Card>
       </div>
     );
   }
@@ -382,11 +462,21 @@ export function TakeExamPage() {
         ? 'bg-warning-bg text-warning border-warning/30'
         : 'bg-surface text-fg border-border';
 
+  const fontSizeClass =
+    fontScale === 'lg' ? 'text-ds-lg' : fontScale === 'sm' ? 'text-ds-xs' : 'text-ds-sm';
+
+  const hasPassage = Boolean(activeQuestion?.passage);
+
   return (
-    <div className="min-h-screen flex flex-col bg-surface/40 text-fg">
-      {/* Focused Exam Top Bar (no distracting navigation) */}
+    <div
+      className={cn(
+        'min-h-screen flex flex-col bg-surface/40 text-fg',
+        highContrast && 'contrast-125'
+      )}
+    >
+      {/* Focused Exam Top Bar */}
       <header className="sticky top-0 z-30 border-b border-border bg-bg/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="min-w-0">
             <h1 className="text-ds-base font-semibold text-fg truncate">{paper.examTitle}</h1>
             <div className="mt-0.5 flex flex-wrap items-center gap-3 text-ds-xs text-fg-secondary">
@@ -422,12 +512,12 @@ export function TakeExamPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2">
             <div
               role="timer"
               aria-live="off"
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-pill border px-3.5 py-1.5 font-mono text-ds-sm font-semibold tabular-nums',
+                'inline-flex items-center gap-1.5 rounded-pill border px-3 py-1.5 font-mono text-ds-sm font-semibold tabular-nums',
                 timerToneClass
               )}
             >
@@ -435,218 +525,208 @@ export function TakeExamPage() {
               {formatClock(seconds)}
             </div>
 
-            <IconButton
-              aria-label={t('exams.take.navigatorTitle')}
-              variant="bordered"
-              onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden"
-            >
-              <LayoutGrid className="h-4 w-4" />
-            </IconButton>
-
             <Button
               variant="secondary"
               size="sm"
               leftIcon={<Save className="h-3.5 w-3.5" />}
               onClick={() => void saveAnswers()}
-              disabled={syncState === 'saving'}
               className="hidden sm:inline-flex"
             >
-              {t('exams.take.saveDraft')}
+              {t('exams.take.saveNow')}
             </Button>
 
             <Button
-              variant="primary"
+              variant="secondary"
+              size="sm"
+              leftIcon={<LayoutGrid className="h-3.5 w-3.5" />}
+              onClick={() => setMobileNavOpen(true)}
+              className="lg:hidden"
+            >
+              {answeredCount}/{questions.length}
+            </Button>
+
+            <Button
+              variant="accent"
               size="sm"
               leftIcon={<Send className="h-3.5 w-3.5" />}
-              onClick={() => setConfirmOpen(true)}
-              loading={submitMutation.isPending}
+              onClick={() => setReviewOpen(true)}
             >
-              {submitMutation.isPending ? t('exams.take.submitting') : t('exams.take.submit')}
+              {t('exams.take.submitExam')}
             </Button>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 pb-24 sm:px-6 lg:pb-8">
         {error && (
           <div
             role="alert"
-            className="mb-4 rounded-control border border-danger/30 bg-danger-bg px-4 py-3 text-ds-sm text-danger"
+            className="mb-4 flex items-center gap-2 rounded-control border border-danger/30 bg-danger-bg/40 px-4 py-2.5 text-ds-xs text-danger"
           >
-            {error}
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
           </div>
         )}
 
         <div className="grid gap-6 lg:grid-cols-[1fr_280px] items-start">
-          {/* Active Question Card */}
-          {activeQuestion && (
-            <Card padding="lg" className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-border-subtle">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-ds-base font-semibold text-fg">
-                    {t('exams.take.questionNumber', { number: activeQuestion.order })}
-                  </span>
-                  <Badge tone="neutral">
-                    {t('exams.take.points', { points: activeQuestion.points })}
-                  </Badge>
-                  <Badge tone="info">
-                    {t(`questionType.${activeQuestion.type}`, { defaultValue: activeQuestion.type })}
-                  </Badge>
+          {/* Active Question + Optional Passage Split Pane */}
+          <div className={cn('grid gap-5 items-start', hasPassage && 'lg:grid-cols-2')}>
+            {activeQuestion?.passage && (
+              <PassageSplitPane
+                passage={activeQuestion.passage}
+                attemptId={paper.attemptId}
+                fontSizeClass={fontSizeClass}
+              />
+            )}
+
+            {activeQuestion && (
+              <Card padding="lg" className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border-subtle">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="info">
+                      {t('exams.take.questionNumber', { number: activeQuestion.order })} / {questions.length}
+                    </Badge>
+                    <Badge tone="neutral">
+                      {t(`questionType.${activeQuestion.type}`, { defaultValue: activeQuestion.type })}
+                    </Badge>
+                    <span className="text-ds-xs text-fg-secondary tabular-nums">
+                      ({activeQuestion.points} {t('exams.take.pointsUnit')})
+                    </span>
+                  </div>
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    leftIcon={<Flag className="h-3.5 w-3.5" />}
+                    onClick={() => toggleFlag(activeQuestion.questionId)}
+                    className={cn(
+                      flagged[activeQuestion.questionId] && 'border-warning text-warning bg-warning-bg'
+                    )}
+                  >
+                    {flagged[activeQuestion.questionId] ? t('exams.take.flagged') : t('exams.take.flag')}
+                  </Button>
                 </div>
 
-                <Button
-                  variant={flagged[activeQuestion.questionId] ? 'secondary' : 'text'}
-                  size="sm"
-                  leftIcon={
-                    <Flag
-                      className={cn(
-                        'h-3.5 w-3.5',
-                        flagged[activeQuestion.questionId] && 'fill-warning text-warning'
-                      )}
-                    />
+                {/* Client-side Exam Tools (no grading impact) */}
+                <ExamToolbar
+                  fontScale={fontScale}
+                  onFontScaleChange={setFontScale}
+                  highContrast={highContrast}
+                  onToggleHighContrast={() => setHighContrast((v) => !v)}
+                  noteValue={questionNotes[activeQuestion.questionId] ?? ''}
+                  onNoteChange={(val) =>
+                    setQuestionNotes((prev) => ({ ...prev, [activeQuestion.questionId]: val }))
                   }
-                  onClick={() => toggleFlag(activeQuestion.questionId)}
-                >
-                  {flagged[activeQuestion.questionId]
-                    ? t('exams.take.flagged')
-                    : t('exams.take.flagQuestion')}
-                </Button>
-              </div>
-
-              <div className="text-ds-base text-fg leading-relaxed whitespace-pre-wrap">
-                {activeQuestion.content}
-              </div>
-
-              {activeQuestion.imageUrl && (
-                <img
-                  src={activeQuestion.imageUrl}
-                  alt={t('exams.take.questionNumber', { number: activeQuestion.order })}
-                  className="max-h-72 rounded-card border border-border object-contain"
                 />
-              )}
 
-              {activeQuestion.type === 'FillInTheBlank' ||
-              activeQuestion.type === 'Essay' ||
-              activeQuestion.type === 'Matching' ||
-              activeQuestion.type === 'Ordering' ? (
-                <div className="pt-1">
-                  <textarea
-                    rows={activeQuestion.type === 'FillInTheBlank' ? 2 : 5}
-                    value={textAnswers[activeQuestion.questionId] ?? ''}
-                    onChange={(e) =>
-                      setTextAnswers((prev) => ({
-                        ...prev,
-                        [activeQuestion.questionId]: e.target.value,
-                      }))
-                    }
-                    placeholder={t('exams.teacher.textAnswerPlaceholder')}
-                    className="w-full rounded-control border border-border bg-bg px-3.5 py-2.5 text-ds-sm text-fg placeholder:text-fg-disabled focus:border-info focus:outline-none focus:ring-2 focus:ring-info/20"
-                  />
-                </div>
-              ) : (
-                <div className="space-y-2.5 pt-1">
-                  {activeQuestion.options.map((opt, optIdx) => {
-                    const selected = (answers[activeQuestion.questionId] ?? []).includes(opt.optionId);
-                    const letter = String.fromCharCode(65 + optIdx);
-                    return (
-                      <label
-                        key={opt.optionId}
-                        className={cn(
-                          'flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-colors',
-                          selected
-                            ? 'border-primary bg-surface ring-1 ring-primary'
-                            : 'border-border bg-bg hover:bg-surface'
-                        )}
-                      >
-                        <input
-                          type={activeQuestion.type === 'MultipleChoice' ? 'checkbox' : 'radio'}
-                          name={`q-${activeQuestion.questionId}`}
-                          checked={selected}
-                          onChange={() =>
-                            toggleOption(activeQuestion.questionId, opt.optionId, activeQuestion.type)
-                          }
-                          className="mt-1 h-4 w-4 accent-[var(--primary)] shrink-0"
-                        />
-                        <span className="text-ds-sm text-fg">
-                          <strong className="mr-2 text-fg-secondary">{letter}.</strong>
-                          {opt.content}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
+                {/* 7-Type Question Renderer */}
+                <QuestionRenderer
+                  question={activeQuestion}
+                  selectedOptionIds={answers[activeQuestion.questionId] ?? []}
+                  textAnswer={textAnswers[activeQuestion.questionId] ?? ''}
+                  struckOptions={struckOptions}
+                  onToggleStrike={(optId) =>
+                    setStruckOptions((prev) => ({ ...prev, [optId]: !prev[optId] }))
+                  }
+                  onToggleOption={toggleOption}
+                  onTextAnswerChange={(qId, val) =>
+                    setTextAnswers((prev) => ({ ...prev, [qId]: val }))
+                  }
+                  fontSizeClass={fontSizeClass}
+                />
 
-              {/* Prev / Next Controls */}
-              <div className="flex items-center justify-between gap-3 pt-4 border-t border-border-subtle">
-                <Button
-                  variant="secondary"
-                  disabled={currentIndex === 0}
-                  leftIcon={<ChevronLeft className="h-4 w-4" />}
-                  onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
-                >
-                  {t('exams.take.prevQuestion')}
-                </Button>
-
-                <span className="text-ds-xs text-fg-secondary tabular-nums">
-                  {currentIndex + 1} / {questions.length}
-                </span>
-
-                {currentIndex < questions.length - 1 ? (
+                {/* Prev / Next Navigation Footer */}
+                <div className="flex items-center justify-between gap-3 pt-4 border-t border-border-subtle">
                   <Button
-                    variant="primary"
-                    rightIcon={<ChevronRight className="h-4 w-4" />}
-                    onClick={() => setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))}
+                    variant="secondary"
+                    disabled={currentIndex === 0}
+                    leftIcon={<ChevronLeft className="h-4 w-4" />}
+                    onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
                   >
-                    {t('exams.take.nextQuestion')}
+                    {t('common.previous')}
                   </Button>
-                ) : (
-                  <Button
-                    variant="primary"
-                    leftIcon={<Send className="h-4 w-4" />}
-                    onClick={() => setConfirmOpen(true)}
-                  >
-                    {t('exams.take.submit')}
-                  </Button>
-                )}
-              </div>
-            </Card>
-          )}
+
+                  <span className="hidden sm:inline text-[11px] text-fg-secondary">
+                    {t('examPhase3.shortcutsHint')}
+                  </span>
+
+                  {currentIndex < questions.length - 1 ? (
+                    <Button
+                      variant="primary"
+                      rightIcon={<ChevronRight className="h-4 w-4" />}
+                      onClick={() => setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))}
+                    >
+                      {t('common.next')}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="accent"
+                      leftIcon={<Send className="h-4 w-4" />}
+                      onClick={() => setReviewOpen(true)}
+                    >
+                      {t('exams.take.submitExam')}
+                    </Button>
+                  )}
+                </div>
+              </Card>
+            )}
+          </div>
 
           {/* Desktop Question Navigator */}
-          <Card className="hidden lg:block sticky top-24">{renderNavigator()}</Card>
+          <aside className="hidden lg:block sticky top-20">
+            <Card padding="md">
+              <ExamNavigator
+                questions={questions}
+                answers={answers}
+                textAnswers={textAnswers}
+                flagged={flagged}
+                currentIndex={currentIndex}
+                answeredCount={answeredCount}
+                onSelectIndex={setCurrentIndex}
+              />
+            </Card>
+          </aside>
         </div>
       </main>
 
-      {/* Mobile Navigator Drawer */}
+      {/* Mobile Question Navigator Drawer */}
       <Drawer
         open={mobileNavOpen}
         onOpenChange={setMobileNavOpen}
         title={t('exams.take.navigatorTitle')}
+        side="right"
       >
-        {renderNavigator(() => setMobileNavOpen(false))}
+        <ExamNavigator
+          questions={questions}
+          answers={answers}
+          textAnswers={textAnswers}
+          flagged={flagged}
+          currentIndex={currentIndex}
+          answeredCount={answeredCount}
+          onSelectIndex={(idx) => {
+            setCurrentIndex(idx);
+            setMobileNavOpen(false);
+          }}
+        />
       </Drawer>
 
-      {/* Submit Confirmation Dialog */}
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title={t('exams.take.confirmSubmitTitle')}
-        description={
-          unansweredCount > 0
-            ? t('exams.take.confirmSubmitDesc', {
-                answered: answeredCount,
-                total: questions.length,
-                unanswered: unansweredCount,
-              })
-            : t('exams.take.confirmSubmitAllDone', { total: questions.length })
-        }
-        confirmLabel={t('exams.take.submit')}
-        cancelLabel={t('common.cancel')}
-        loading={submitMutation.isPending}
-        onConfirm={() => submitMutation.mutate()}
+      {/* Pre-Submit Review & Two-Step Confirmation */}
+      <PreSubmitReviewDialog
+        open={reviewOpen}
+        onOpenChange={setReviewOpen}
+        questions={questions}
+        answers={answers}
+        textAnswers={textAnswers}
+        flagged={flagged}
+        answeredCount={answeredCount}
+        unansweredCount={unansweredCount}
+        submitting={submitMutation.isPending}
+        onJumpToQuestion={setCurrentIndex}
+        onConfirmSubmit={() => {
+          submittedOnceRef.current = true;
+          submitMutation.mutate();
+        }}
       />
     </div>
   );

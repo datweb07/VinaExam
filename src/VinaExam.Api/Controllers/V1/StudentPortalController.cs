@@ -68,4 +68,13 @@ public sealed class StudentPortalController(ISender sender) : ControllerBase
     [ProducesResponseType<IReadOnlyList<StudentCertificateDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<StudentCertificateDto>>> GetCertificates(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetStudentCertificatesQuery(), cancellationToken));
+
+    /// <summary>Returns pre-exam lobby instructions, personal accommodations, and server time for clock check.</summary>
+    [HttpGet("exams/{examId:guid}/lobby")]
+    [ProducesResponseType<StudentExamLobbyDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<StudentExamLobbyDto>> GetExamLobby(
+        Guid examId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentExamLobbyQuery(examId), cancellationToken));
 }

@@ -143,12 +143,7 @@ export function StudentExamsPage() {
                   isStarting={isStarting}
                   disabled={startMutation.isPending && !isStarting}
                   onStart={(target) => {
-                    if (target.hasAccessCode) {
-                      setAccessCodeInput('');
-                      setAccessPromptExam(target);
-                    } else {
-                      startMutation.mutate({ examId: target.id });
-                    }
+                    navigate(to(`/student/exams/${target.id}/prepare`));
                   }}
                 />
               );

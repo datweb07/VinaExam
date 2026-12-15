@@ -523,3 +523,21 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 **Trạng thái:** Đã chấp thuận (2026-12-14 - Platform Console Phase 6.6)
 
 **Quyết định.** Cung cấp trang trạng thái công khai miễn phí tại `/:lang/status` đọc từ `GET /api/v1/public/status` (AllowAnonymous, cache 30 giây, tenant-exempt). Dữ liệu trả về được lọc sạch, chỉ gồm trạng thái tổng hợp các thành phần (API, Database, BackgroundWorkers, Email, Storage, AiAssistant), cửa sổ bảo trì toàn nền tảng và sự cố công khai (`PlatformStatusIncidents` với `IsPublic=true`), tuyệt đối không lộ thông tin nội bộ hoặc dữ liệu tenant.
+
+---
+
+## ADR-049: Truyền Đề Thi An Toàn (Passage / Audio / Matching / Ordering) & Công Cụ Làm Bài Thuần Client (Student Portal Phase 3)
+
+**Trạng thái:** Đã chấp thuận (2026-12-15 - Student Portal Phase 3)
+
+**Bối cảnh.** Trước Phase 3, `AttemptQuestionViewDto` không gửi thông tin đoạn đọc hiểu/âm thanh từ `QuestionPassages` và trả trực tiếp danh sách `Options` cho cả các câu `FillInTheBlank`, `Matching` (`Left => Right`), `Ordering` (thứ tự đúng), tiềm ẩn nguy cơ lộ đáp án qua Network tab. Đồng thời, thí sinh cần công cụ làm bài (ghi chú, gạch bỏ đáp án, cỡ chữ, tương phản cao, máy tính cơ bản) và giới hạn lượt nghe audio mà không làm phình schema DB hay ảnh hưởng bộ chấm.
+
+**Quyết định.**
+- **Chuẩn hóa `AttemptPaperLoader.BuildSafeQuestionView`:**
+  - `FillInTheBlank` / `Essay`: luôn trả `Options = []` (không bao giờ gửi `AcceptedAnswers` xuống client).
+  - `Matching`: tách `Left => Right` thành `MatchingLeftItems` và `MatchingRightItems` (xáo trộn deterministic theo `HashCode.Combine(attemptId, questionId)`), `Options = []`. Frontend gửi JSON object `{"Left":"Right"}` khớp 100% `MatchingGradingStrategy`.
+  - `Ordering`: xáo trộn deterministic `OrderingItems`, `Options = []`. Frontend gửi JSON array `["item1","item2"]` khớp 100% `OrderingGradingStrategy`.
+  - **Passage & Audio:** Tái sử dụng bảng `QuestionPassages` hiện có (đã có `Title`, `Content`, `AudioUrl`, `ImageUrl` — 0 migration) qua 1 truy vấn split duy nhất, truyền `AttemptPassageViewDto` gắn vào từng câu hỏi liên kết.
+- **Công cụ làm bài & giới hạn nghe thuần client:** Cờ xem lại, ghi chú từng câu, gạch bỏ đáp án, cỡ chữ, tương phản cao, máy tính cơ bản (parser số học không dùng `eval`), và bộ đếm lượt nghe audio (`localStorage`, tối đa 2 lượt, chặn tua tiến) hoàn toàn tách biệt khỏi payload đáp án gửi lên `PUT /attempts/{id}/answers`.
+
+**Đánh đổi.** Giới hạn lượt nghe audio ở phía client có thể bị xóa nếu học viên xóa `localStorage`, nhưng tránh phải thêm bảng/endpoint ghi liên tục mỗi lần bấm play; nếu kỳ thi chuẩn hóa cao cần khóa cứng lượt nghe phía server sau này, có thể bổ sung bảng `AttemptMediaPlays` additive mà không đổi UI.

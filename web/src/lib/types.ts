@@ -308,6 +308,10 @@ export interface ExamDetailDto extends ExamSummaryDto {
 export interface GeneratedExamPaperDto {
   seed: number;
   totalPoints: number;
+  submittedAt?: string | null;
+  resultsVisible?: boolean;
+  correctAnswersVisible?: boolean;
+  resultsPublishedAt?: string | null;
   questions: Array<{
     questionId: string;
     order: number;
@@ -325,6 +329,14 @@ export interface AttemptOptionViewDto {
   order: number;
 }
 
+export interface AttemptPassageViewDto {
+  passageId: string;
+  title: string;
+  content: string;
+  audioUrl?: string | null;
+  imageUrl?: string | null;
+}
+
 export interface AttemptQuestionViewDto {
   questionId: string;
   order: number;
@@ -335,6 +347,37 @@ export interface AttemptQuestionViewDto {
   options: AttemptOptionViewDto[];
   selectedOptionIds: string[];
   textAnswer?: string | null;
+  passage?: AttemptPassageViewDto | null;
+  matchingLeftItems?: string[] | null;
+  matchingRightItems?: string[] | null;
+  orderingItems?: string[] | null;
+}
+
+export interface StudentExamLobbyDto {
+  examId: string;
+  examTitle: string;
+  subjectName: string;
+  durationMinutes: number;
+  extraMinutes: number;
+  effectiveDurationMinutes: number;
+  totalQuestions: number;
+  totalPoints: number;
+  passScore: number;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  lateEntryMinutes?: number | null;
+  isLateEntryWarning: boolean;
+  hasAccessCode: boolean;
+  maxAttempts: number;
+  extraAttempts: number;
+  completedAttempts: number;
+  remainingAttempts?: number | null;
+  cooldownMinutes: number;
+  nextRetakeAvailableAt?: string | null;
+  resultPolicy: ResultVisibilityPolicy;
+  accommodationReason?: string | null;
+  activeAttemptId?: string | null;
+  serverTimeUtc: string;
 }
 
 export interface AttemptPaperDto {
@@ -362,6 +405,10 @@ export interface AttemptResultDto {
   isLateSubmission: boolean;
   flaggedForReview: boolean;
   suspiciousEventCount: number;
+  submittedAt?: string | null;
+  resultsVisible?: boolean;
+  correctAnswersVisible?: boolean;
+  resultsPublishedAt?: string | null;
   questions: Array<{
     questionId: string;
     order: number;
@@ -403,6 +450,10 @@ export interface ExamStatisticsDto {
 export interface ExamQuestionAnalyticsDto {
   examId: string;
   totalSubmittedAttempts: number;
+  submittedAt?: string | null;
+  resultsVisible?: boolean;
+  correctAnswersVisible?: boolean;
+  resultsPublishedAt?: string | null;
   questions: Array<{
     questionId: string;
     topicName: string;
