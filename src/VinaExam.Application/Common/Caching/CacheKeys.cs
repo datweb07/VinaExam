@@ -42,6 +42,9 @@ public static class CacheKeys
     public static string TenantFinancialSummary(Guid tenantId) =>
         $"t:{tenantId:N}:financial-summary";
 
+    public static string TeacherDashboard(Guid tenantId, Guid userId) =>
+        $"t:{tenantId:N}:teacher-dashboard:{userId:N}";
+
     public static string ClosedExamStatsPrefix(Guid tenantId, Guid examId) =>
         $"t:{tenantId:N}:exam-stats:{examId:N}:";
 
