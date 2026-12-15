@@ -1,8 +1,18 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowRight, BookOpen, Clock, FileText, Play, Target } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowRight,
+  Bell,
+  BookOpen,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  GraduationCap,
+  TrendingUp,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   Badge,
   Button,
@@ -12,67 +22,72 @@ import {
   EmptyState,
   ErrorState,
   Input,
+  Progress,
   StatCard,
   useToast,
+  type BadgeTone,
 } from '../components/ui';
 import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import type { AttemptPaperDto, ExamSummaryDto, PagedResult } from '../lib/types';
+import type { StudentDashboardDto } from '../lib/types';
+
+function todoTone(tone: string): BadgeTone {
+  if (tone === 'danger') return 'danger';
+  if (tone === 'warning') return 'warning';
+  return 'info';
+}
 
 export function StudentDashboardPage() {
   const { user } = useAuth();
   const { t } = useTranslation();
-  const { to } = useLocale();
+  const { locale, to } = useLocale();
   const { toast } = useToast();
-  const navigate = useNavigate();
-  const [startingExamId, setStartingExamId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+
+  const intlLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
   const [joinCode, setJoinCode] = useState('');
+
+  const dashboardQuery = useQuery({
+    queryKey: ['student-dashboard'],
+    queryFn: async () => (await api.get<StudentDashboardDto>('/students/me/dashboard')).data,
+  });
 
   const joinClassMutation = useMutation({
     mutationFn: async () =>
-      (await api.post<{ classCode: string; className: string; enrollmentStatus: string }>('/onboarding/join-class', {
-        code: joinCode.trim(),
-      })).data,
+      (
+        await api.post<{ classCode: string; className: string; enrollmentStatus: string }>(
+          '/onboarding/join-class',
+          { code: joinCode.trim() }
+        )
+      ).data,
     onSuccess: (res) => {
       setJoinCode('');
+      void queryClient.invalidateQueries({ queryKey: ['student-dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-nav-badges'] });
       toast({
         tone: 'success',
         title: `${res.className} (${res.classCode})`,
-        description: res.enrollmentStatus === 'Waitlisted' ? 'Added to waitlist' : 'Enrolled successfully',
+        description:
+          res.enrollmentStatus === 'Waitlisted'
+            ? t('studentDashboard.joinWaitlisted')
+            : t('studentDashboard.joinSuccess'),
       });
     },
     onError: (err) => {
-      toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) });
+      toast({
+        tone: 'danger',
+        title: t('common.somethingWentWrong'),
+        description: extractErrorMessage(err),
+      });
     },
   });
 
-  const examsQuery = useQuery({
-    queryKey: ['student-dashboard-exams'],
-    queryFn: async () => (await api.get<PagedResult<ExamSummaryDto>>('/exams?page=1&pageSize=20')).data,
-  });
-
-  const startMutation = useMutation({
-    mutationFn: async (examId: string) => {
-      setStartingExamId(examId);
-      return (await api.post<AttemptPaperDto>(`/exams/${examId}/attempts/start`)).data;
-    },
-    onSuccess: (paper) => {
-      navigate(to(`/student/attempts/${paper.attemptId}`));
-    },
-    onError: (err) => {
-      toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) });
-    },
-    onSettled: () => setStartingExamId(null),
-  });
-
-  const exams = examsQuery.data?.items ?? [];
-  const totalQuestions = exams.reduce((sum, e) => sum + e.totalQuestions, 0);
-  const avgDuration =
-    exams.length > 0 ? Math.round(exams.reduce((sum, e) => sum + e.durationMinutes, 0) / exams.length) : 0;
+  const data = dashboardQuery.data;
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-ds-xl font-semibold text-fg">
@@ -80,18 +95,26 @@ export function StudentDashboardPage() {
           </h1>
           <p className="mt-1 text-ds-sm text-fg-secondary">{t('dashboard.student.subtitle')}</p>
         </div>
-        <Link to={to('/student/exams')}>
-          <Button variant="secondary" size="sm" rightIcon={<ArrowRight className="h-4 w-4" />}>
-            {t('dashboard.student.openExamsList')}
-          </Button>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to={to('/student/schedule')}>
+            <Button variant="secondary" size="sm" leftIcon={<CalendarClock className="h-4 w-4" />}>
+              {t('nav.student.schedule')}
+            </Button>
+          </Link>
+          <Link to={to('/student/exams')}>
+            <Button variant="accent" size="sm" rightIcon={<ArrowRight className="h-4 w-4" />}>
+              {t('dashboard.student.openExamsList')}
+            </Button>
+          </Link>
+        </div>
       </div>
 
+      {/* Join Class By Code */}
       <Card padding="sm" className="flex flex-wrap items-end gap-3">
         <div className="flex-1 min-w-[200px]">
           <Input
-            label="Mã tham gia lớp / Class Join Code"
-            placeholder="VD: AB12CD34"
+            label={t('studentDashboard.joinClassLabel')}
+            placeholder={t('studentDashboard.joinClassPlaceholder')}
             value={joinCode}
             onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
           />
@@ -102,109 +125,261 @@ export function StudentDashboardPage() {
           loading={joinClassMutation.isPending}
           onClick={() => joinClassMutation.mutate()}
         >
-          Tham gia lớp
+          {t('studentDashboard.joinClassBtn')}
         </Button>
       </Card>
 
-      {examsQuery.isError ? (
+      {dashboardQuery.isError ? (
         <ErrorState
           title={t('common.somethingWentWrong')}
-          description={extractErrorMessage(examsQuery.error)}
-          onRetry={() => void examsQuery.refetch()}
+          description={extractErrorMessage(dashboardQuery.error)}
+          onRetry={() => void dashboardQuery.refetch()}
           retryLabel={t('common.retry')}
         />
-      ) : examsQuery.isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <CardSkeleton key={i} rows={1} />
-          ))}
+      ) : dashboardQuery.isLoading || !data ? (
+        <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <CardSkeleton rows={1} />
+            <CardSkeleton rows={1} />
+            <CardSkeleton rows={1} />
+          </div>
+          <CardSkeleton rows={4} />
         </div>
       ) : (
         <>
+          {/* Student-centric Metrics (real data, honest empty states) */}
           <div className="grid gap-4 sm:grid-cols-3">
             <StatCard
-              label={t('dashboard.student.availableExams')}
-              value={exams.length}
-              icon={<BookOpen className="h-4 w-4" />}
+              label={t('studentDashboard.metricAvgScore')}
+              value={
+                data.metrics.recentAverageScore10 !== null &&
+                data.metrics.recentAverageScore10 !== undefined
+                  ? `${data.metrics.recentAverageScore10}/10`
+                  : '—'
+              }
+              icon={<TrendingUp className="h-4 w-4" />}
             />
             <StatCard
-              label={t('dashboard.student.totalQuestions')}
-              value={totalQuestions}
-              icon={<FileText className="h-4 w-4" />}
+              label={t('studentDashboard.metricCompletedExams')}
+              value={data.metrics.completedExamsCount}
+              icon={<CheckCircle2 className="h-4 w-4" />}
             />
             <StatCard
-              label={t('dashboard.student.avgDuration')}
-              value={`${avgDuration} ${t('dashboard.student.minutes')}`}
-              icon={<Clock className="h-4 w-4" />}
+              label={t('studentDashboard.metricAttendance')}
+              value={
+                data.metrics.attendanceRatePercent !== null &&
+                data.metrics.attendanceRatePercent !== undefined
+                  ? `${data.metrics.attendanceRatePercent}%`
+                  : '—'
+              }
+              tone={
+                typeof data.metrics.attendanceRatePercent === 'number' &&
+                data.metrics.attendanceRatePercent < 80
+                  ? 'warning'
+                  : 'default'
+              }
+              icon={<GraduationCap className="h-4 w-4" />}
             />
           </div>
 
-          <Card>
-            <CardHeader
-              title={t('dashboard.student.availableExams')}
-              action={
-                <Link
-                  to={to('/student/exams')}
-                  className="inline-flex items-center gap-1 text-ds-xs font-medium text-info hover:underline"
-                >
-                  {t('common.viewAll')}
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              }
-            />
-            <div className="mt-4">
-              {exams.length === 0 ? (
-                <EmptyState
-                  icon={<BookOpen className="h-5 w-5" />}
-                  title={t('dashboard.student.noExams')}
-                />
-              ) : (
-                <div className="grid gap-4 md:grid-cols-2">
-                  {exams.slice(0, 4).map((exam) => {
-                    const isStarting = startingExamId === exam.id && startMutation.isPending;
-                    return (
-                      <div
-                        key={exam.id}
-                        className="flex flex-col justify-between rounded-card border border-border bg-bg p-4"
+          <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+            {/* To-do Today & This Week */}
+            <Card>
+              <CardHeader
+                title={t('studentDashboard.todosTitle')}
+                description={t('studentDashboard.todosSubtitle')}
+              />
+              <div className="mt-4">
+                {data.todos.length === 0 ? (
+                  <EmptyState
+                    icon={<Clock className="h-5 w-5" />}
+                    title={t('studentDashboard.noTodosTitle')}
+                    description={t('studentDashboard.noTodosDesc')}
+                    action={
+                      <Link to={to('/student/exams')}>
+                        <Button variant="secondary" size="sm">
+                          {t('nav.student.exams')}
+                        </Button>
+                      </Link>
+                    }
+                  />
+                ) : (
+                  <div className="divide-y divide-border-subtle">
+                    {data.todos.map((item) => (
+                      <Link
+                        key={`${item.kind}-${item.id}`}
+                        to={to(item.linkUrl)}
+                        className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0 hover:bg-surface-hover/50 -mx-2 px-2 rounded-control transition-colors"
                       >
-                        <div>
-                          <Badge tone="info">{exam.subjectName}</Badge>
-                          <h3 className="mt-2.5 text-ds-base font-semibold text-fg">{exam.title}</h3>
-                          <div className="mt-2.5 flex flex-wrap gap-3 text-ds-xs text-fg-secondary">
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                              {exam.durationMinutes} {t('dashboard.student.minutes')}
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge tone={todoTone(item.tone)}>
+                              {t(`studentDashboard.todoKinds.${item.kind}`, { defaultValue: item.kind })}
+                            </Badge>
+                            <span className="text-ds-sm font-medium text-fg truncate">{item.title}</span>
+                          </div>
+                          {item.subtitle && (
+                            <p className="text-ds-xs text-fg-secondary truncate">{item.subtitle}</p>
+                          )}
+                        </div>
+                        {item.dueAt && (
+                          <span className="shrink-0 text-ds-xs text-fg-secondary tabular-nums">
+                            {new Date(item.dueAt).toLocaleDateString(intlLocale, {
+                              day: '2-digit',
+                              month: '2-digit',
+                            })}
+                          </span>
+                        )}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Card>
+
+            {/* Enrolled Classes & Progress */}
+            <Card>
+              <CardHeader
+                title={t('studentDashboard.classesTitle')}
+                action={
+                  <Link
+                    to={to('/classes/workspace')}
+                    className="inline-flex items-center gap-1 text-ds-xs font-medium text-accent hover:underline"
+                  >
+                    {t('common.viewAll')}
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                }
+              />
+              <div className="mt-4">
+                {data.classes.length === 0 ? (
+                  <EmptyState
+                    icon={<BookOpen className="h-5 w-5" />}
+                    title={t('studentDashboard.noClassesTitle')}
+                    description={t('studentDashboard.noClassesDesc')}
+                  />
+                ) : (
+                  <div className="space-y-3.5">
+                    {data.classes.map((cls) => {
+                      const pct =
+                        cls.plannedTotalSessions > 0
+                          ? Math.min(100, Math.round((cls.completedSessions / cls.plannedTotalSessions) * 100))
+                          : 0;
+                      return (
+                        <div key={cls.classGroupId} className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-ds-xs">
+                            <span className="font-semibold text-fg truncate">
+                              {cls.className}{' '}
+                              <span className="font-normal text-fg-secondary">({cls.classCode})</span>
                             </span>
-                            <span className="inline-flex items-center gap-1">
-                              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                              {t('dashboard.student.questionsCount', { count: exam.totalQuestions })}
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                              <Target className="h-3.5 w-3.5" aria-hidden="true" />
-                              {t('dashboard.student.passScore', {
-                                score: exam.passScore,
-                                total: exam.totalPoints,
-                              })}
+                            <span className="shrink-0 tabular-nums text-fg-secondary">
+                              {cls.completedSessions}/{cls.plannedTotalSessions}
                             </span>
                           </div>
+                          <Progress value={pct} />
+                          <div className="text-[11px] text-fg-secondary">{cls.teacherName}</div>
                         </div>
-                        <Button
-                          size="sm"
-                          loading={isStarting}
-                          disabled={startMutation.isPending && !isStarting}
-                          leftIcon={<Play className="h-3.5 w-3.5" />}
-                          onClick={() => startMutation.mutate(exam.id)}
-                          className="mt-4 w-full"
-                        >
-                          {isStarting ? t('dashboard.student.starting') : t('dashboard.student.startOrResume')}
-                        </Button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </Card>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            {/* Recent Results */}
+            <Card>
+              <CardHeader
+                title={t('studentDashboard.recentResultsTitle')}
+                action={
+                  <Link
+                    to={to('/student/results')}
+                    className="inline-flex items-center gap-1 text-ds-xs font-medium text-accent hover:underline"
+                  >
+                    {t('common.viewAll')}
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                }
+              />
+              <div className="mt-4">
+                {data.recentResults.length === 0 ? (
+                  <EmptyState
+                    icon={<ClipboardCheck className="h-5 w-5" />}
+                    title={t('studentResults.noAttemptsTitle')}
+                    description={t('studentResults.noAttemptsDesc')}
+                  />
+                ) : (
+                  <div className="divide-y divide-border-subtle">
+                    {data.recentResults.map((r) => (
+                      <div
+                        key={r.attemptId}
+                        className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-ds-sm font-medium text-fg truncate">{r.examTitle}</div>
+                          <div className="text-ds-xs text-fg-secondary">{r.subjectName}</div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {r.resultsVisible ? (
+                            <>
+                              <span className="font-mono text-ds-xs font-semibold text-fg tabular-nums">
+                                {r.score ?? 0}/{r.maxScore}
+                              </span>
+                              <Link
+                                to={to(`/student/attempts/${r.attemptId}/result`)}
+                                className="text-ds-xs font-medium text-accent hover:underline"
+                              >
+                                {t('studentExams.viewResult')}
+                              </Link>
+                            </>
+                          ) : (
+                            <Badge tone="neutral">{t('studentExams.pendingPublication')}</Badge>
+                          )}
+                        </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </Card>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Card>
+
+            {/* Recent Notifications */}
+            <Card>
+              <CardHeader
+                title={t('studentDashboard.recentNotificationsTitle')}
+                action={
+                  <Link
+                    to={to('/student/notifications')}
+                    className="inline-flex items-center gap-1 text-ds-xs font-medium text-accent hover:underline"
+                  >
+                    {t('common.viewAll')}
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                }
+              />
+              <div className="mt-4">
+                {data.recentNotifications.length === 0 ? (
+                  <EmptyState
+                    icon={<Bell className="h-5 w-5" />}
+                    title={t('common.noNotifications')}
+                  />
+                ) : (
+                  <div className="divide-y divide-border-subtle">
+                    {data.recentNotifications.map((n) => (
+                      <div key={n.id} className="py-2.5 first:pt-0 last:pb-0 space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-ds-sm font-medium text-fg truncate">{n.title}</span>
+                          {!n.isRead && <Badge tone="info">{t('studentNotifications.unreadOnly')}</Badge>}
+                        </div>
+                        <p className="text-ds-xs text-fg-secondary line-clamp-1">{n.message}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Card>
+          </div>
         </>
       )}
     </div>

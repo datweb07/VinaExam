@@ -370,6 +370,8 @@ export interface AttemptResultDto {
     maxPoints: number;
     earnedPoints: number;
     isCorrect: boolean;
+    selectedOptionIds?: string[];
+    correctOptionIds?: string[];
     explanation?: string | null;
   }>;
 }
@@ -547,6 +549,184 @@ export interface AnonymizeMyAccountResult {
   userId: string;
   anonymizedAt: string;
   revokedSessionCount: number;
+}
+
+export interface StudentDashboardMetricsDto {
+  recentAverageScore10?: number | null;
+  completedExamsCount: number;
+  attendanceRatePercent?: number | null;
+  activeClassesCount: number;
+}
+
+export interface StudentTodoItemDto {
+  kind: 'Session' | 'Assignment' | 'Exam' | 'Invoice' | string;
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  dueAt?: string | null;
+  linkUrl: string;
+  tone: 'info' | 'warning' | 'danger' | string;
+}
+
+export interface StudentDashboardClassDto {
+  classGroupId: string;
+  classCode: string;
+  className: string;
+  teacherName: string;
+  completedSessions: number;
+  plannedTotalSessions: number;
+}
+
+export interface StudentDashboardResultDto {
+  attemptId: string;
+  examId: string;
+  examTitle: string;
+  subjectName: string;
+  status: string;
+  resultsVisible: boolean;
+  score?: number | null;
+  maxScore: number;
+  isPassed?: boolean | null;
+  submittedAt?: string | null;
+  resultsPublishedAt?: string | null;
+}
+
+export interface StudentDashboardNotificationDto {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+  linkUrl?: string | null;
+}
+
+export interface StudentDashboardDto {
+  metrics: StudentDashboardMetricsDto;
+  todos: StudentTodoItemDto[];
+  classes: StudentDashboardClassDto[];
+  recentResults: StudentDashboardResultDto[];
+  recentNotifications: StudentDashboardNotificationDto[];
+}
+
+export interface StudentAttemptHistoryItemDto {
+  attemptId: string;
+  examId: string;
+  examTitle: string;
+  subjectId: string;
+  subjectName: string;
+  status: string;
+  resultsVisible: boolean;
+  score?: number | null;
+  maxScore: number;
+  percentage?: number | null;
+  isPassed?: boolean | null;
+  startedAt: string;
+  submittedAt?: string | null;
+  resultsPublishedAt?: string | null;
+}
+
+export interface StudentScoreTrendPointDto {
+  attemptId: string;
+  examTitle: string;
+  subjectName: string;
+  submittedAt: string;
+  score: number;
+  maxScore: number;
+  percentage: number;
+  anonymousClassAveragePercent?: number | null;
+}
+
+export interface StudentSubjectProgressDto {
+  subjectId: string;
+  subjectName: string;
+  attemptCount: number;
+  averagePercentage: number;
+  bestPercentage: number;
+}
+
+export interface StudentTopicMasteryDto {
+  topicId: string;
+  topicName: string;
+  subjectName: string;
+  answeredCount: number;
+  correctCount: number;
+  accuracyPercent: number;
+}
+
+export interface StudentProgressDto {
+  trend: StudentScoreTrendPointDto[];
+  bySubject: StudentSubjectProgressDto[];
+  byTopic: StudentTopicMasteryDto[];
+}
+
+export interface StudentGradeComponentItemDto {
+  kind: 'Assignment' | 'Exam' | 'Progress' | string;
+  title: string;
+  score: number;
+  maxScore: number;
+  recordedAt?: string | null;
+}
+
+export interface StudentClassGradesDto {
+  classGroupId: string;
+  classCode: string;
+  className: string;
+  weights: {
+    attendanceWeight: number;
+    assignmentWeight: number;
+    examWeight: number;
+    progressWeight: number;
+  };
+  attendanceScore10: number;
+  assignmentScore10: number;
+  examScore10: number;
+  progressScore10: number;
+  finalScore10: number;
+  components: StudentGradeComponentItemDto[];
+}
+
+export interface StudentClassAttendanceSummaryDto {
+  classGroupId: string;
+  classCode: string;
+  className: string;
+  presentCount: number;
+  lateCount: number;
+  absentCount: number;
+  excusedCount: number;
+  totalRecorded: number;
+  attendanceRatePercent?: number | null;
+  isLowAttendance: boolean;
+}
+
+export interface StudentAttendanceRecordItemDto {
+  sessionId: string;
+  classGroupId: string;
+  className: string;
+  startsAt: string;
+  topicTitle?: string | null;
+  status: 'Present' | 'Late' | 'Absent' | 'Excused';
+  note?: string | null;
+}
+
+export interface StudentAttendanceOverviewDto {
+  overallAttendanceRatePercent?: number | null;
+  totalRecorded: number;
+  byClass: StudentClassAttendanceSummaryDto[];
+  records: StudentAttendanceRecordItemDto[];
+}
+
+export interface StudentCertificateDto {
+  attemptId: string;
+  examId: string;
+  examTitle: string;
+  subjectName: string;
+  score: number;
+  maxScore: number;
+  scaledScore10: number;
+  percentage: number;
+  submittedAt: string;
+  verificationCode?: string | null;
 }
 
 export type ClassGroupStatus = 'Active' | 'Completed' | 'Cancelled';
