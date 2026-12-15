@@ -1,13 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { BookOpen, Clock, FileText, Play, Search, Target } from 'lucide-react';
+import { BookOpen, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { StudentExamCard } from '../components/student/StudentExamCard';
 import {
-  Badge,
   Breadcrumb,
   Button,
-  Card,
   CardSkeleton,
   Chip,
   Dialog,
@@ -138,45 +137,20 @@ export function StudentExamsPage() {
             {filtered.map((exam) => {
               const isStarting = startingExamId === exam.id && startMutation.isPending;
               return (
-                <Card key={exam.id} className="flex flex-col justify-between">
-                  <div>
-                    <Badge tone="info">{exam.subjectName}</Badge>
-                    <h2 className="mt-2.5 text-ds-lg font-semibold text-fg">{exam.title}</h2>
-                    <div className="mt-3 flex flex-wrap gap-4 text-ds-xs text-fg-secondary">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                        {exam.durationMinutes} {t('dashboard.student.minutes')}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                        {t('dashboard.student.questionsCount', { count: exam.totalQuestions })}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <Target className="h-3.5 w-3.5" aria-hidden="true" />
-                        {t('dashboard.student.passScore', {
-                          score: exam.passScore,
-                          total: exam.totalPoints,
-                        })}
-                      </span>
-                    </div>
-                  </div>
-                  <Button
-                    loading={isStarting}
-                    disabled={startMutation.isPending && !isStarting}
-                    leftIcon={<Play className="h-4 w-4" />}
-                    onClick={() => {
-                      if (exam.hasAccessCode) {
-                        setAccessCodeInput('');
-                        setAccessPromptExam(exam);
-                      } else {
-                        startMutation.mutate({ examId: exam.id });
-                      }
-                    }}
-                    className="mt-5 w-full"
-                  >
-                    {isStarting ? t('dashboard.student.starting') : t('dashboard.student.startOrResume')}
-                  </Button>
-                </Card>
+                <StudentExamCard
+                  key={exam.id}
+                  exam={exam}
+                  isStarting={isStarting}
+                  disabled={startMutation.isPending && !isStarting}
+                  onStart={(target) => {
+                    if (target.hasAccessCode) {
+                      setAccessCodeInput('');
+                      setAccessPromptExam(target);
+                    } else {
+                      startMutation.mutate({ examId: target.id });
+                    }
+                  }}
+                />
               );
             })}
           </div>

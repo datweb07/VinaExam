@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocale } from '../i18n/useLocale';
 import { cn } from '../lib/cn';
 import type { ClassSessionDto, TenantHolidayDto } from '../lib/types';
-import { Button, Card, EmptyState, IconButton } from './ui';
+import { Badge, Button, Card, EmptyState, IconButton } from './ui';
 
 type CalendarMode = 'week' | 'month' | 'list';
 
@@ -192,17 +192,43 @@ export function ScheduleCalendar({
                           : undefined
                       }
                       className={cn(
-                        'rounded-control border border-info/30 bg-info-bg/70 px-2 py-1.5 text-ds-xs text-left',
+                        'rounded-control border px-2 py-1.5 text-ds-xs text-left',
+                        s.status === 'Cancelled'
+                          ? 'border-danger/30 bg-danger-bg/50 opacity-80'
+                          : s.status === 'Rescheduled'
+                            ? 'border-warning/40 bg-warning-bg/50'
+                            : 'border-info/30 bg-info-bg/70',
                         onSessionClick && 'cursor-pointer hover:border-accent hover:bg-accent-bg/80 transition-colors'
                       )}
                     >
-                      <div className="font-semibold text-fg truncate">{s.className}</div>
+                      <div className={cn('font-semibold text-fg truncate', s.status === 'Cancelled' && 'line-through')}>
+                        {s.className}
+                      </div>
                       <div className="text-[11px] text-fg-secondary tabular-nums">
                         {new Date(s.startsAt).toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' })}
                         {' - '}
                         {new Date(s.endsAt).toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' })}
                       </div>
-                      <div className="text-[11px] text-fg-secondary truncate">{s.classroomName}</div>
+                      <div className="text-[11px] text-fg-secondary truncate">
+                        {s.classroomName}
+                        {s.teacherName ? ` · ${s.teacherName}` : ''}
+                      </div>
+                      {(s.status === 'Cancelled' || s.status === 'Rescheduled' || s.isMakeup || s.hasSubstituteTeacher) && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {s.status === 'Cancelled' && (
+                            <Badge tone="danger">{t('studentSchedule.statusCancelled')}</Badge>
+                          )}
+                          {s.status === 'Rescheduled' && (
+                            <Badge tone="warning">{t('studentSchedule.statusRescheduled')}</Badge>
+                          )}
+                          {s.isMakeup && (
+                            <Badge tone="info">{t('studentSchedule.makeupBadge')}</Badge>
+                          )}
+                          {s.hasSubstituteTeacher && (
+                            <Badge tone="warning">{t('studentSchedule.substituteBadge')}</Badge>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -272,7 +298,12 @@ export function ScheduleCalendar({
                             : undefined
                         }
                         className={cn(
-                          'truncate rounded bg-info-bg px-1.5 py-0.5 text-[11px] font-medium text-info',
+                          'truncate rounded px-1.5 py-0.5 text-[11px] font-medium',
+                          s.status === 'Cancelled'
+                            ? 'bg-danger-bg text-danger line-through'
+                            : s.status === 'Rescheduled'
+                              ? 'bg-warning-bg text-warning'
+                              : 'bg-info-bg text-info',
                           onSessionClick && 'cursor-pointer hover:bg-accent-bg'
                         )}
                         title={`${s.className} (${s.classroomName})`}
@@ -328,13 +359,26 @@ export function ScheduleCalendar({
                     )}
                   >
                     <div className="min-w-0">
-                      <div className="text-ds-sm font-semibold text-fg">
-                        {s.className}
-                        {s.topicTitle && <span className="font-normal text-fg-secondary"> · {s.topicTitle}</span>}
+                      <div className="flex flex-wrap items-center gap-1.5 text-ds-sm font-semibold text-fg">
+                        <span className={cn(s.status === 'Cancelled' && 'line-through text-fg-secondary')}>
+                          {s.className}
+                        </span>
+                        {s.topicTitle && <span className="font-normal text-fg-secondary">· {s.topicTitle}</span>}
+                        {s.status === 'Cancelled' && (
+                          <Badge tone="danger">{t('studentSchedule.statusCancelled')}</Badge>
+                        )}
+                        {s.status === 'Rescheduled' && (
+                          <Badge tone="warning">{t('studentSchedule.statusRescheduled')}</Badge>
+                        )}
+                        {s.isMakeup && <Badge tone="info">{t('studentSchedule.makeupBadge')}</Badge>}
+                        {s.hasSubstituteTeacher && (
+                          <Badge tone="warning">{t('studentSchedule.substituteBadge')}</Badge>
+                        )}
                       </div>
-                      <div className="mt-0.5 inline-flex items-center gap-1.5 text-ds-xs text-fg-secondary">
+                      <div className="mt-0.5 inline-flex flex-wrap items-center gap-1.5 text-ds-xs text-fg-secondary">
                         <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                        {s.classroomName}
+                        <span>{s.classroomName}</span>
+                        {s.teacherName && <span>· {s.teacherName}</span>}
                       </div>
                     </div>
                     <div className="inline-flex items-center gap-1.5 text-ds-xs font-mono text-fg-secondary tabular-nums">

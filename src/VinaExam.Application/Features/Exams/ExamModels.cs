@@ -106,7 +106,9 @@ public sealed record StudentExamSummaryDto(
     int MaxAttempts,
     int? RemainingAttempts,
     DateTimeOffset? NextRetakeAvailableAt,
-    IReadOnlyList<StudentExamAttemptBriefDto> Attempts);
+    IReadOnlyList<StudentExamAttemptBriefDto> Attempts,
+    bool ResultsVisible = true,
+    DateTimeOffset? ResultsPublishedAt = null);
 
 public sealed record RegradeAttemptDeltaDto(
     Guid AttemptId,

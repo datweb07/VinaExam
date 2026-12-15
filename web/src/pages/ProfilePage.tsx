@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Bell, Camera, CheckCircle2, KeyRound, Link2, Mail, Save, Shield, Unlink } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { PersonalPrivacyCard } from '../components/profile/PersonalPrivacyCard';
 import {
   Avatar,
   Badge,
@@ -550,6 +551,8 @@ export function ProfilePage() {
           </div>
         </div>
       </Card>
+
+      <PersonalPrivacyCard />
     </div>
   );
 }

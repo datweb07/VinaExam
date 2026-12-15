@@ -139,6 +139,12 @@ const StudentExamsPage = lazy(() => import('./pages/StudentExamsPage').then((m) 
 const StudentInvoicesPage = lazy(() =>
   import('./pages/student/StudentInvoicesPage').then((m) => ({ default: m.StudentInvoicesPage }))
 );
+const StudentSchedulePage = lazy(() =>
+  import('./pages/student/StudentSchedulePage').then((m) => ({ default: m.StudentSchedulePage }))
+);
+const StudentNotificationsPage = lazy(() =>
+  import('./pages/student/StudentNotificationsPage').then((m) => ({ default: m.StudentNotificationsPage }))
+);
 const StudentModulePlaceholderPage = lazy(() =>
   import('./pages/student/StudentModulePlaceholderPage').then((m) => ({ default: m.StudentModulePlaceholderPage }))
 );
@@ -258,7 +264,7 @@ export function App() {
               path="student/schedule"
               element={
                 <RoleGuard allowedRoles={['Student']}>
-                  <StudentModulePlaceholderPage moduleKey="schedule" />
+                  <StudentSchedulePage />
                 </RoleGuard>
               }
             />
@@ -306,7 +312,7 @@ export function App() {
               path="student/notifications"
               element={
                 <RoleGuard allowedRoles={['Student']}>
-                  <StudentModulePlaceholderPage moduleKey="notifications" />
+                  <StudentNotificationsPage />
                 </RoleGuard>
               }
             />

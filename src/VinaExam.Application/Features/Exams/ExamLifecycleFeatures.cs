@@ -520,7 +520,10 @@ internal sealed class GetMyExamSummaryQueryHandler(
             .AsNoTracking()
             .SingleOrDefaultAsync(a => a.ExamId == exam.Id && a.StudentId == studentId, cancellationToken);
 
-        var finishedAttempts = await dbContext.ExamAttempts
+        var now = timeProvider.GetUtcNow();
+        var resultsVisible = exam.AreResultsVisibleToStudent(now);
+
+        var rawAttempts = await dbContext.ExamAttempts
             .AsNoTracking()
             .Where(a => a.ExamId == exam.Id && a.StudentId == studentId && a.Status != AttemptStatus.InProgress)
             .OrderBy(a => a.SubmittedAt ?? a.CreatedAt)
@@ -532,9 +535,17 @@ internal sealed class GetMyExamSummaryQueryHandler(
                 a.SubmittedAt))
             .ToListAsync(cancellationToken);
 
-        var officialScore = ExamScoringCalculator.CalculateFinalScore(
-            finishedAttempts.Select(a => a.Score).ToList(),
-            exam.ScoringMethod);
+        var finishedAttempts = resultsVisible
+            ? rawAttempts
+            : rawAttempts
+                .Select(a => new StudentExamAttemptBriefDto(a.AttemptId, 0m, a.MaxScore, false, a.SubmittedAt))
+                .ToList();
+
+        decimal? officialScore = resultsVisible
+            ? ExamScoringCalculator.CalculateFinalScore(
+                rawAttempts.Select(a => a.Score).ToList(),
+                exam.ScoringMethod)
+            : null;
 
         var effectiveMax = exam.MaxAttempts > 0 ? exam.MaxAttempts + (accommodation?.ExtraAttempts ?? 0) : 0;
         int? remaining = effectiveMax > 0 ? Math.Max(0, effectiveMax - finishedAttempts.Count) : null;
@@ -546,7 +557,7 @@ internal sealed class GetMyExamSummaryQueryHandler(
             if (lastSubmitted.HasValue)
             {
                 var candidate = lastSubmitted.Value.AddMinutes(exam.CooldownMinutes);
-                if (candidate > timeProvider.GetUtcNow())
+                if (candidate > now)
                 {
                     nextRetakeAt = candidate;
                 }
@@ -558,11 +569,13 @@ internal sealed class GetMyExamSummaryQueryHandler(
             exam.ScoringMethod,
             officialScore,
             exam.PassScore,
-            officialScore.HasValue && officialScore.Value >= exam.PassScore,
+            resultsVisible && officialScore.HasValue && officialScore.Value >= exam.PassScore,
             finishedAttempts.Count,
             effectiveMax,
             remaining,
             nextRetakeAt,
-            finishedAttempts);
+            finishedAttempts,
+            resultsVisible,
+            exam.ResultsPublishedAt);
     }
 }

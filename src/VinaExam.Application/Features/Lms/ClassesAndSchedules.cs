@@ -33,12 +33,18 @@ public sealed record ClassSessionDto(
     Guid TeacherId,
     DateTimeOffset StartsAt,
     DateTimeOffset EndsAt,
-    string? TopicTitle);
+    string? TopicTitle,
+    string? TeacherName = null,
+    ClassSessionStatus Status = ClassSessionStatus.Scheduled,
+    bool IsMakeup = false,
+    bool HasSubstituteTeacher = false,
+    string? CancelReason = null);
 
 public sealed record GetClassesQuery(Guid? CourseId, Guid? TeacherId) : IRequest<IReadOnlyList<ClassGroupDto>>;
 
 internal sealed class GetClassesQueryHandler(
     IAppDbContext dbContext,
+    ICurrentUser currentUser,
     ITenantContext tenantContext)
     : IRequestHandler<GetClassesQuery, IReadOnlyList<ClassGroupDto>>
 {
@@ -47,6 +53,20 @@ internal sealed class GetClassesQueryHandler(
         var query = from c in dbContext.ClassGroups.AsNoTracking()
                     join t in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on c.TeacherId equals t.Id
                     select new { Class = c, TeacherName = t.FullName, CourseName = c.Course.Name };
+
+        if (currentUser.Role == UserRole.Student)
+        {
+            var studentId = currentUser.UserId ?? Guid.Empty;
+            var enrolledClassIds = await dbContext.Enrollments
+                .AsNoTracking()
+                .Where(e =>
+                    e.StudentId == studentId
+                    && (e.Status == EnrollmentStatus.Active || e.Status == EnrollmentStatus.OnHold))
+                .Select(e => e.ClassGroupId)
+                .ToListAsync(cancellationToken);
+
+            query = query.Where(x => enrolledClassIds.Contains(x.Class.Id));
+        }
 
         if (request.CourseId.HasValue)
         {
@@ -252,12 +272,29 @@ public sealed record GetClassSessionsQuery(
     DateTimeOffset? FromUtc,
     DateTimeOffset? ToUtc) : IRequest<IReadOnlyList<ClassSessionDto>>;
 
-internal sealed class GetClassSessionsQueryHandler(IAppDbContext dbContext)
+internal sealed class GetClassSessionsQueryHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    ITenantContext tenantContext)
     : IRequestHandler<GetClassSessionsQuery, IReadOnlyList<ClassSessionDto>>
 {
     public async Task<IReadOnlyList<ClassSessionDto>> Handle(GetClassSessionsQuery request, CancellationToken cancellationToken)
     {
         var query = dbContext.ClassSessions.AsNoTracking();
+
+        if (currentUser.Role == UserRole.Student)
+        {
+            var studentId = currentUser.UserId ?? Guid.Empty;
+            var enrolledClassIds = await dbContext.Enrollments
+                .AsNoTracking()
+                .Where(e =>
+                    e.StudentId == studentId
+                    && (e.Status == EnrollmentStatus.Active || e.Status == EnrollmentStatus.OnHold))
+                .Select(e => e.ClassGroupId)
+                .ToListAsync(cancellationToken);
+
+            query = query.Where(s => enrolledClassIds.Contains(s.ClassGroupId));
+        }
 
         if (request.ClassGroupId.HasValue)
         {
@@ -284,18 +321,27 @@ internal sealed class GetClassSessionsQueryHandler(IAppDbContext dbContext)
             query = query.Where(s => s.StartsAt < request.ToUtc.Value);
         }
 
-        return await query
-            .OrderBy(s => s.StartsAt)
-            .Select(s => new ClassSessionDto(
+        return await (
+            from s in query
+            join teacher in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext)
+                on (s.SubstituteTeacherId ?? s.TeacherId) equals teacher.Id into teacherJoin
+            from t in teacherJoin.DefaultIfEmpty()
+            orderby s.StartsAt
+            select new ClassSessionDto(
                 s.Id,
                 s.ClassGroupId,
                 s.ClassGroup.Name,
                 s.ClassroomId,
                 s.Classroom.Name,
-                s.TeacherId,
+                s.SubstituteTeacherId ?? s.TeacherId,
                 s.StartsAt,
                 s.EndsAt,
-                s.TopicTitle))
+                s.TopicTitle,
+                t != null ? t.FullName : null,
+                s.Status,
+                s.IsMakeup,
+                s.SubstituteTeacherId != null,
+                s.CancelReason))
             .ToListAsync(cancellationToken);
     }
 }
