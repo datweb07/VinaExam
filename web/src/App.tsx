@@ -151,6 +151,9 @@ const StudentResultsPage = lazy(() =>
 const StudentCertificatesPage = lazy(() =>
   import('./pages/student/StudentCertificatesPage').then((m) => ({ default: m.StudentCertificatesPage }))
 );
+const StudentExamLobbyPage = lazy(() =>
+  import('./pages/student/StudentExamLobbyPage').then((m) => ({ default: m.StudentExamLobbyPage }))
+);
 const StudentModulePlaceholderPage = lazy(() =>
   import('./pages/student/StudentModulePlaceholderPage').then((m) => ({ default: m.StudentModulePlaceholderPage }))
 );
@@ -255,6 +258,14 @@ export function App() {
               element={
                 <RoleGuard allowedRoles={['Student']}>
                   <StudentExamsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="student/exams/:examId/prepare"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <StudentExamLobbyPage />
                 </RoleGuard>
               }
             />

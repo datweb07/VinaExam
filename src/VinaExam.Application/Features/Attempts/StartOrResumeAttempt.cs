@@ -257,13 +257,25 @@ internal sealed class StartExamAttemptCommandHandler(
         }
 
         // Build paper response directly from in-memory pool instead of re-querying the DB.
-        return BuildFreshPaperDto(attempt, exam.Title, pool, now);
+        var passageIds = pool.Where(q => q.PassageId.HasValue).Select(q => q.PassageId!.Value).Distinct().ToList();
+        var passagesById = passageIds.Count == 0
+            ? new Dictionary<Guid, AttemptPassageViewDto>()
+            : await dbContext.QuestionPassages
+                .AsNoTracking()
+                .Where(p => passageIds.Contains(p.Id))
+                .ToDictionaryAsync(
+                    p => p.Id,
+                    p => new AttemptPassageViewDto(p.Id, p.Title, p.Content, p.AudioUrl, p.ImageUrl),
+                    cancellationToken);
+
+        return BuildFreshPaperDto(attempt, exam.Title, pool, passagesById, now);
     }
 
     private static AttemptPaperDto BuildFreshPaperDto(
         ExamAttempt attempt,
         string examTitle,
         IReadOnlyList<Question> pool,
+        Dictionary<Guid, AttemptPassageViewDto> passagesById,
         DateTimeOffset now)
     {
         var poolById = pool.ToDictionary(q => q.Id);
@@ -274,21 +286,27 @@ internal sealed class StartExamAttemptCommandHandler(
                 var q = poolById[aq.QuestionId];
                 var optionsById = q.Options.ToDictionary(o => o.Id);
                 var orderedIds = aq.GetOrderedOptionIds();
-                var options = orderedIds
+                var rawOptions = orderedIds
                     .Where(optionsById.ContainsKey)
                     .Select((optId, idx) => new AttemptOptionViewDto(optId, optionsById[optId].Content, idx + 1))
                     .ToList();
 
-                return new AttemptQuestionViewDto(
+                var passage = q.PassageId.HasValue && passagesById.TryGetValue(q.PassageId.Value, out var pDto)
+                    ? pDto
+                    : null;
+
+                return AttemptPaperLoader.BuildSafeQuestionView(
+                    attempt.Id,
                     aq.QuestionId,
                     aq.DisplayOrder,
                     aq.Points,
                     q.Type,
                     q.Content,
                     q.ImageUrl,
-                    options,
+                    rawOptions,
                     [],
-                    TextAnswer: null);
+                    textAnswer: null,
+                    passage);
             })
             .ToList();
 
@@ -392,31 +410,58 @@ internal static class AttemptPaperLoader
             .Where(a => a.AttemptId == attemptId)
             .ToDictionaryAsync(a => a.QuestionId, cancellationToken);
 
+        // Load passage links for all questions in this attempt (single targeted query, 0 N+1).
+        var allAttemptQuestionIds = attemptQuestions.Select(aq => aq.QuestionId).Distinct().ToList();
+        var passageIdByQuestion = allAttemptQuestionIds.Count == 0
+            ? new Dictionary<Guid, Guid>()
+            : await dbContext.Questions
+                .AsNoTracking()
+                .IncludeSoftDeletedForTenant(tenantContext)
+                .Where(q => allAttemptQuestionIds.Contains(q.Id) && q.PassageId != null)
+                .ToDictionaryAsync(q => q.Id, q => q.PassageId!.Value, cancellationToken);
+
+        var distinctPassageIds = passageIdByQuestion.Values.Distinct().ToList();
+        var passagesById = distinctPassageIds.Count == 0
+            ? new Dictionary<Guid, AttemptPassageViewDto>()
+            : await dbContext.QuestionPassages
+                .AsNoTracking()
+                .Where(p => distinctPassageIds.Contains(p.Id))
+                .ToDictionaryAsync(
+                    p => p.Id,
+                    p => new AttemptPassageViewDto(p.Id, p.Title, p.Content, p.AudioUrl, p.ImageUrl),
+                    cancellationToken);
+
         var questionViews = attemptQuestions
             .Select(aq =>
             {
                 answersByQuestion.TryGetValue(aq.QuestionId, out var existingAns);
                 var selected = existingAns?.GetSelectedOptionIds() ?? [];
                 var orderedIds = aq.GetOrderedOptionIds();
+                var passage = passageIdByQuestion.TryGetValue(aq.QuestionId, out var pid)
+                    && passagesById.TryGetValue(pid, out var pDto)
+                    ? pDto
+                    : null;
 
                 if (aq.QuestionVersionId.HasValue && versionsById.TryGetValue(aq.QuestionVersionId.Value, out var version))
                 {
                     var optById = version.GetOptions().ToDictionary(o => o.OptionId);
-                    var options = orderedIds
+                    var rawOptions = orderedIds
                         .Where(optById.ContainsKey)
                         .Select((optId, idx) => new AttemptOptionViewDto(optId, optById[optId].Content, idx + 1))
                         .ToList();
 
-                    return new AttemptQuestionViewDto(
+                    return BuildSafeQuestionView(
+                        attempt.Id,
                         aq.QuestionId,
                         aq.DisplayOrder,
                         aq.Points,
                         version.Type,
                         version.Content,
                         version.ImageUrl,
-                        options,
+                        rawOptions,
                         selected,
-                        existingAns?.TextAnswer);
+                        existingAns?.TextAnswer,
+                        passage);
                 }
 
                 questionsById.TryGetValue(aq.QuestionId, out var question);
@@ -426,7 +471,8 @@ internal static class AttemptPaperLoader
                     .Select((optId, idx) => new AttemptOptionViewDto(optId, optionsById[optId].Content, idx + 1))
                     .ToList();
 
-                return new AttemptQuestionViewDto(
+                return BuildSafeQuestionView(
+                    attempt.Id,
                     aq.QuestionId,
                     aq.DisplayOrder,
                     aq.Points,
@@ -435,7 +481,8 @@ internal static class AttemptPaperLoader
                     question?.ImageUrl,
                     fallbackOptions,
                     selected,
-                    existingAns?.TextAnswer);
+                    existingAns?.TextAnswer,
+                    passage);
             })
             .ToList();
 
@@ -450,5 +497,120 @@ internal static class AttemptPaperLoader
             attempt.GetRemainingSeconds(now),
             attempt.MaxScore,
             questionViews);
+    }
+
+    /// <summary>
+    /// Builds a student-safe question view that never leaks answer keys for FillInTheBlank, Matching, or Ordering.
+    /// </summary>
+    internal static AttemptQuestionViewDto BuildSafeQuestionView(
+        Guid attemptId,
+        Guid questionId,
+        int order,
+        decimal points,
+        QuestionType type,
+        string content,
+        string? imageUrl,
+        IReadOnlyList<AttemptOptionViewDto> rawOptions,
+        IReadOnlyList<Guid> selectedOptionIds,
+        string? textAnswer,
+        AttemptPassageViewDto? passage)
+    {
+        var seed = HashCode.Combine(attemptId, questionId);
+
+        if (type is QuestionType.FillInTheBlank or QuestionType.Essay)
+        {
+            return new AttemptQuestionViewDto(
+                questionId,
+                order,
+                points,
+                type,
+                content,
+                imageUrl,
+                [],
+                selectedOptionIds,
+                textAnswer,
+                passage);
+        }
+
+        if (type == QuestionType.Matching)
+        {
+            var lefts = new List<string>();
+            var rights = new List<string>();
+            foreach (var opt in rawOptions)
+            {
+                var sep = opt.Content.IndexOf("=>", StringComparison.Ordinal);
+                if (sep > 0)
+                {
+                    lefts.Add(opt.Content[..sep].Trim());
+                    rights.Add(opt.Content[(sep + 2)..].Trim());
+                }
+            }
+
+            var shuffledRights = DeterministicShuffle(rights, seed);
+            return new AttemptQuestionViewDto(
+                questionId,
+                order,
+                points,
+                type,
+                content,
+                imageUrl,
+                [],
+                selectedOptionIds,
+                textAnswer,
+                passage,
+                MatchingLeftItems: lefts,
+                MatchingRightItems: shuffledRights);
+        }
+
+        if (type == QuestionType.Ordering)
+        {
+            var items = rawOptions.Select(o => o.Content.Trim()).Where(s => s.Length > 0).ToList();
+            var shuffledItems = DeterministicShuffle(items, seed);
+            return new AttemptQuestionViewDto(
+                questionId,
+                order,
+                points,
+                type,
+                content,
+                imageUrl,
+                [],
+                selectedOptionIds,
+                textAnswer,
+                passage,
+                OrderingItems: shuffledItems);
+        }
+
+        return new AttemptQuestionViewDto(
+            questionId,
+            order,
+            points,
+            type,
+            content,
+            imageUrl,
+            rawOptions,
+            selectedOptionIds,
+            textAnswer,
+            passage);
+    }
+
+    private static List<string> DeterministicShuffle(List<string> source, int seed)
+    {
+        var copy = new List<string>(source);
+        var rng = new Random(seed);
+        for (var i = copy.Count - 1; i > 0; i--)
+        {
+            var j = rng.Next(i + 1);
+            (copy[i], copy[j]) = (copy[j], copy[i]);
+        }
+
+        // If the shuffle happened to produce the exact original order (and count > 1), rotate by 1.
+        if (copy.Count > 1 && copy.SequenceEqual(source))
+        {
+            var first = copy[0];
+            copy.RemoveAt(0);
+            copy.Add(first);
+        }
+
+        return copy;
     }
 }

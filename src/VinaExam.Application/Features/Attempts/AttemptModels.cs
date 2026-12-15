@@ -5,6 +5,13 @@ namespace VinaExam.Application.Features.Attempts;
 
 public sealed record AttemptOptionViewDto(Guid OptionId, string Content, int Order);
 
+public sealed record AttemptPassageViewDto(
+    Guid PassageId,
+    string Title,
+    string Content,
+    string? AudioUrl,
+    string? ImageUrl);
+
 public sealed record AttemptQuestionViewDto(
     Guid QuestionId,
     int Order,
@@ -14,7 +21,11 @@ public sealed record AttemptQuestionViewDto(
     string? ImageUrl,
     IReadOnlyList<AttemptOptionViewDto> Options,
     IReadOnlyList<Guid> SelectedOptionIds,
-    string? TextAnswer = null);
+    string? TextAnswer = null,
+    AttemptPassageViewDto? Passage = null,
+    IReadOnlyList<string>? MatchingLeftItems = null,
+    IReadOnlyList<string>? MatchingRightItems = null,
+    IReadOnlyList<string>? OrderingItems = null);
 
 /// <summary>
 /// Active exam paper returned to the student on start/resume.
@@ -75,4 +86,5 @@ public sealed record AttemptResultDto(
     IReadOnlyList<QuestionResultDto> Questions,
     IReadOnlyList<SuspiciousActivityDto> SuspiciousActivities,
     bool ResultsVisible = true,
-    bool CorrectAnswersVisible = true);
+    bool CorrectAnswersVisible = true,
+    DateTimeOffset? ResultsPublishedAt = null);
