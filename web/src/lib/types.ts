@@ -873,6 +873,102 @@ export interface StudentMistakeItemDto {
   isDueForReview: boolean;
 }
 
+export interface StudentAssignmentItemDto {
+  assignmentId: string;
+  classGroupId: string;
+  classCode: string;
+  className: string;
+  title: string;
+  description?: string | null;
+  dueAt: string;
+  maxScore: number;
+  allowLateSubmission: boolean;
+  submissionStatus: 'NotSubmitted' | 'Submitted' | 'Late' | 'Graded' | string;
+  submittedAt?: string | null;
+  score?: number | null;
+  feedback?: string | null;
+  myTextContent?: string | null;
+  myFileUrl?: string | null;
+  canSubmitOrResubmit: boolean;
+}
+
+export interface StudentMaterialItemDto {
+  materialId: string;
+  classGroupId: string;
+  classCode: string;
+  className: string;
+  chapterName: string;
+  title: string;
+  type: MaterialType;
+  url: string;
+  description?: string | null;
+  createdAt: string;
+  isCompleted: boolean;
+  isFavorite: boolean;
+}
+
+export interface ClassDiscussionPostDto {
+  id: string;
+  classGroupId: string;
+  parentPostId?: string | null;
+  authorDisplayName: string;
+  authorRole: string;
+  title?: string | null;
+  content: string;
+  isHiddenByModerator: boolean;
+  reportCount: number;
+  createdAt: string;
+}
+
+export type StudentRequestStatus = 'Pending' | 'Approved' | 'Rejected';
+export type EnrollmentRequestType = 'Enroll' | 'Hold' | 'Transfer';
+
+export interface StudentLeaveRequestDto {
+  id: string;
+  classGroupId: string;
+  className: string;
+  classSessionId?: string | null;
+  studentId: string;
+  studentName: string;
+  reason: string;
+  attachmentUrl?: string | null;
+  makeupPreference?: string | null;
+  status: StudentRequestStatus;
+  reviewNote?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+}
+
+export interface OpenClassCatalogItemDto {
+  classGroupId: string;
+  code: string;
+  name: string;
+  courseName: string;
+  teacherName: string;
+  maxStudents: number;
+  activeStudentCount: number;
+  availableSeats: number;
+  startDate: string;
+  endDate?: string | null;
+  myEnrollmentStatus?: string | null;
+}
+
+export interface StudentEnrollmentRequestDto {
+  id: string;
+  studentId: string;
+  studentName: string;
+  requestType: EnrollmentRequestType;
+  targetClassGroupId?: string | null;
+  targetClassName?: string | null;
+  fromClassGroupId?: string | null;
+  fromClassName?: string | null;
+  reason?: string | null;
+  status: StudentRequestStatus;
+  reviewNote?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+}
+
 export type ClassGroupStatus = 'Active' | 'Completed' | 'Cancelled';
 
 export interface ClassSessionProgressDto {

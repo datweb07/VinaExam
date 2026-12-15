@@ -273,24 +273,33 @@ internal sealed class SubmitAssignmentCommandHandler(
             .SingleOrDefaultAsync(a => a.Id == request.AssignmentId, cancellationToken)
             ?? throw NotFoundException.For<Assignment>(request.AssignmentId);
 
-        var already = await dbContext.AssignmentSubmissions.AnyAsync(
-            s => s.AssignmentId == request.AssignmentId && s.StudentId == studentId,
-            cancellationToken);
-        if (already)
+        var existing = await dbContext.AssignmentSubmissions
+            .SingleOrDefaultAsync(s => s.AssignmentId == request.AssignmentId && s.StudentId == studentId, cancellationToken);
+
+        AssignmentSubmission submission;
+        if (existing is not null)
         {
-            throw new ConflictException("You have already submitted this assignment.");
+            existing.Resubmit(
+                assignment.DueAt,
+                assignment.AllowLateSubmission,
+                timeProvider.GetUtcNow(),
+                request.TextContent,
+                request.FileUrl);
+            submission = existing;
+        }
+        else
+        {
+            submission = AssignmentSubmission.Submit(
+                assignment.Id,
+                studentId,
+                assignment.DueAt,
+                assignment.AllowLateSubmission,
+                timeProvider.GetUtcNow(),
+                request.TextContent,
+                request.FileUrl);
+            dbContext.AssignmentSubmissions.Add(submission);
         }
 
-        var submission = AssignmentSubmission.Submit(
-            assignment.Id,
-            studentId,
-            assignment.DueAt,
-            assignment.AllowLateSubmission,
-            timeProvider.GetUtcNow(),
-            request.TextContent,
-            request.FileUrl);
-
-        dbContext.AssignmentSubmissions.Add(submission);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         var studentName = await dbContext.Users.AsNoTracking()

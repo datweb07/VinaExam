@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
+  CalendarOff,
   CheckCircle2,
   Download,
   ExternalLink,
   FileText,
   Megaphone,
+  MessageCircle,
   MessageSquareText,
   Pin,
   Plus,
@@ -14,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ClassDiscussionsPanel, ClassSelfServicePanel } from '../components/student/ClassSelfServiceTabs';
 import {
   Badge,
   Breadcrumb,
@@ -497,6 +500,24 @@ export function ClassWorkspacePage() {
           ))}
         </div>
       ),
+    });
+  }
+
+  if (activeClassId) {
+    tabs.push({
+      value: 'discussions',
+      label: t('studentLms.discussionsTab'),
+      icon: <MessageCircle className="h-4 w-4" />,
+      content: <ClassDiscussionsPanel classId={activeClassId} isStaff={isStaff} />,
+    });
+  }
+
+  if (isStudent && activeClassId) {
+    tabs.push({
+      value: 'self-service',
+      label: t('studentLms.selfServiceTab'),
+      icon: <CalendarOff className="h-4 w-4" />,
+      content: <ClassSelfServicePanel classId={activeClassId} />,
     });
   }
 
