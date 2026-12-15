@@ -184,7 +184,7 @@ public sealed class CommentBankEntry : Entity, ITenantEntity, IAuditableEntity, 
 }
 
 /// <summary>
-/// Immutable per-grade change history record (old/new score, reason, actor, timestamp) for student & teacher audit lookup.
+/// Immutable per-grade change history record (old/new score, reason, actor, timestamp) for student and teacher audit lookup.
 /// </summary>
 public sealed class GradeChangeLog : Entity, ITenantEntity, IAuditableEntity
 {
