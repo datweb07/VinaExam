@@ -136,6 +136,12 @@ const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage').then((m) =>
 const VerifyCertificatePage = lazy(() => import('./pages/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage })));
 const StudentDashboardPage = lazy(() => import('./pages/StudentDashboardPage').then((m) => ({ default: m.StudentDashboardPage })));
 const StudentExamsPage = lazy(() => import('./pages/StudentExamsPage').then((m) => ({ default: m.StudentExamsPage })));
+const StudentInvoicesPage = lazy(() =>
+  import('./pages/student/StudentInvoicesPage').then((m) => ({ default: m.StudentInvoicesPage }))
+);
+const StudentModulePlaceholderPage = lazy(() =>
+  import('./pages/student/StudentModulePlaceholderPage').then((m) => ({ default: m.StudentModulePlaceholderPage }))
+);
 const TakeExamPage = lazy(() => import('./pages/TakeExamPage').then((m) => ({ default: m.TakeExamPage })));
 const TeacherDashboardPage = lazy(() => import('./pages/TeacherDashboardPage').then((m) => ({ default: m.TeacherDashboardPage })));
 const TeacherExamsPage = lazy(() => import('./pages/TeacherExamsPage').then((m) => ({ default: m.TeacherExamsPage })));
@@ -244,7 +250,63 @@ export function App() {
               path="student/invoices"
               element={
                 <RoleGuard allowedRoles={['Student']}>
-                  <AdminInvoicesPage />
+                  <StudentInvoicesPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="student/schedule"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <StudentModulePlaceholderPage moduleKey="schedule" />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="student/assignments"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <StudentModulePlaceholderPage moduleKey="assignments" />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="student/materials"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <StudentModulePlaceholderPage moduleKey="materials" />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="student/results"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <StudentModulePlaceholderPage moduleKey="results" />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="student/practice"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <StudentModulePlaceholderPage moduleKey="practice" />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="student/certificates"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <StudentModulePlaceholderPage moduleKey="certificates" />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="student/notifications"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <StudentModulePlaceholderPage moduleKey="notifications" />
                 </RoleGuard>
               }
             />

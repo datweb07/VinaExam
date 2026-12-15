@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
   AlertTriangle,
+  Award,
   BarChart3,
   Bell,
   BookOpen,
@@ -13,12 +14,14 @@ import {
   ChevronRight,
   ClipboardCheck,
   ClipboardEdit,
+  ClipboardList,
   Clock,
   CreditCard,
   Database,
   Download,
   FileQuestion,
   FileText,
+  FolderOpen,
   Globe,
   GraduationCap,
   Handshake,
@@ -40,7 +43,9 @@ import {
   Sparkles,
   Sun,
   Tag,
+  Target,
   Trash2,
+  TrendingUp,
   UserCheck,
   UserCog,
   User as UserIcon,
@@ -60,6 +65,8 @@ import type { NotificationFeedResponse, UserRole } from '../lib/types';
 import { AdminSidebarNav, type AdminNavGroup } from './admin/AdminSidebarNav';
 import { PlatformGlobalSearch } from './platform/PlatformGlobalSearch';
 import { PlatformSidebarNav, type PlatformNavGroup } from './platform/PlatformSidebarNav';
+import { StudentBottomNav } from './student/StudentBottomNav';
+import { StudentSidebarNav, type StudentNavGroup } from './student/StudentSidebarNav';
 import { NotificationDrawer } from './NotificationDrawer';
 import { Avatar, Drawer, DropdownMenu, IconButton, Tooltip, useToast } from './ui';
 import { defaultRouteForRole } from './RoleGuard';
@@ -201,6 +208,22 @@ export function Layout() {
     refetchInterval: 60000,
   });
   const platformBadges = platformBadgesQuery.data;
+
+  const studentBadgesQuery = useQuery({
+    queryKey: ['student-nav-badges'],
+    queryFn: async () =>
+      (
+        await api.get<{
+          upcomingAssignmentsCount: number;
+          upcomingExamsCount: number;
+          unpaidInvoicesCount: number;
+          unreadNotificationsCount: number;
+        }>('/students/me/nav-badges')
+      ).data,
+    enabled: user?.role === 'Student',
+    refetchInterval: 60000,
+  });
+  const studentBadges = studentBadgesQuery.data;
 
   const tenantBrandQuery = useQuery({
     queryKey: ['public-tenant', user?.tenantSlug ?? 'default'],
@@ -687,8 +710,170 @@ export function Layout() {
     user?.role,
   ]);
 
+  const studentNavGroups = useMemo<StudentNavGroup[]>(() => {
+    if (user?.role !== 'Student') return [];
+    const features = new Set((entitlements?.features ?? []).map((f) => f.toLowerCase()));
+    const hasAiStudyPlan = features.size === 0 || features.has('ai.study_plan');
+    const upcomingAssignments = studentBadges?.upcomingAssignmentsCount ?? 0;
+    const upcomingExams = studentBadges?.upcomingExamsCount ?? 0;
+    const unpaidInvoices = studentBadges?.unpaidInvoicesCount ?? 0;
+    const unreadNotifications = notifQuery.data?.unreadCount ?? studentBadges?.unreadNotificationsCount ?? 0;
+
+    return [
+      {
+        id: 'student-overview',
+        label: t('nav.studentGroups.overview'),
+        items: [
+          {
+            id: 'student-dashboard',
+            label: t('nav.dashboard'),
+            to: to('/student'),
+            icon: <LayoutDashboard className="h-4 w-4" />,
+            end: true,
+          },
+        ],
+      },
+      {
+        id: 'student-learning',
+        label: t('nav.studentGroups.learning'),
+        items: [
+          {
+            id: 'student-classes',
+            label: t('nav.student.classes'),
+            to: to('/classes/workspace'),
+            icon: <BookOpen className="h-4 w-4" />,
+          },
+          {
+            id: 'student-schedule',
+            label: t('nav.student.schedule'),
+            to: to('/student/schedule'),
+            icon: <CalendarClock className="h-4 w-4" />,
+          },
+          {
+            id: 'student-assignments',
+            label: t('nav.student.assignments'),
+            to: to('/student/assignments'),
+            icon: <ClipboardList className="h-4 w-4" />,
+            badgeCount: upcomingAssignments,
+            badgeTone: 'warning',
+            badgeTitle: t('nav.studentBadges.upcomingAssignments', { count: upcomingAssignments }),
+          },
+          {
+            id: 'student-materials',
+            label: t('nav.student.materials'),
+            to: to('/student/materials'),
+            icon: <FolderOpen className="h-4 w-4" />,
+          },
+        ],
+      },
+      {
+        id: 'student-exams',
+        label: t('nav.studentGroups.exams'),
+        items: [
+          {
+            id: 'student-exams-list',
+            label: t('nav.student.exams'),
+            to: to('/student/exams'),
+            icon: <ClipboardCheck className="h-4 w-4" />,
+            badgeCount: upcomingExams,
+            badgeTone: 'accent',
+            badgeTitle: t('nav.studentBadges.upcomingExams', { count: upcomingExams }),
+          },
+          {
+            id: 'student-results',
+            label: t('nav.student.results'),
+            to: to('/student/results'),
+            icon: <TrendingUp className="h-4 w-4" />,
+          },
+          {
+            id: 'student-practice',
+            label: t('nav.student.practice'),
+            to: to('/student/practice'),
+            icon: <Target className="h-4 w-4" />,
+          },
+          {
+            id: 'student-certificates',
+            label: t('nav.student.certificates'),
+            to: to('/student/certificates'),
+            icon: <Award className="h-4 w-4" />,
+          },
+        ],
+      },
+      {
+        id: 'student-tuition',
+        label: t('nav.studentGroups.tuition'),
+        items: [
+          {
+            id: 'student-invoices',
+            label: t('nav.studentInvoices'),
+            to: to('/student/invoices'),
+            icon: <Receipt className="h-4 w-4" />,
+            badgeCount: unpaidInvoices,
+            badgeTone: 'danger',
+            badgeTitle: t('nav.studentBadges.unpaidInvoices', { count: unpaidInvoices }),
+          },
+        ],
+      },
+      {
+        id: 'student-support',
+        label: t('nav.studentGroups.support'),
+        items: [
+          {
+            id: 'student-notifications',
+            label: t('nav.student.notifications'),
+            to: to('/student/notifications'),
+            icon: <Bell className="h-4 w-4" />,
+            badgeCount: unreadNotifications,
+            badgeTone: 'danger',
+            badgeTitle: t('nav.studentBadges.unreadNotifications', { count: unreadNotifications }),
+          },
+          {
+            id: 'student-ai',
+            label: t('nav.student.aiAssistant'),
+            to: to('/ai'),
+            icon: <Sparkles className="h-4 w-4" />,
+            locked: !hasAiStudyPlan,
+            lockedTooltip: t('nav.student.aiMaxOnlyTooltip'),
+          },
+        ],
+      },
+      {
+        id: 'student-account',
+        label: t('nav.studentGroups.account'),
+        items: [
+          {
+            id: 'student-profile',
+            label: t('nav.profile'),
+            to: to('/profile'),
+            icon: <UserIcon className="h-4 w-4" />,
+          },
+          ...(import.meta.env.DEV
+            ? [
+                {
+                  id: 'student-design-system',
+                  label: t('nav.designSystem'),
+                  to: to('/design-system'),
+                  icon: <Palette className="h-4 w-4" />,
+                },
+              ]
+            : []),
+        ],
+      },
+    ];
+  }, [
+    entitlements?.features,
+    notifQuery.data?.unreadCount,
+    studentBadges?.unpaidInvoicesCount,
+    studentBadges?.unreadNotificationsCount,
+    studentBadges?.upcomingAssignmentsCount,
+    studentBadges?.upcomingExamsCount,
+    t,
+    to,
+    user?.role,
+  ]);
+
   const navItems = useMemo<NavItem[]>(() => {
-    if (!user || user.role === 'Admin' || user.role === 'SuperAdmin') return [];
+    if (!user || user.role === 'Admin' || user.role === 'SuperAdmin' || user.role === 'Student') return [];
     const role: UserRole = user.role;
     const items: NavItem[] = [];
 
@@ -700,14 +885,6 @@ export function Layout() {
         { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> },
         { label: t('nav.teacherGrading'), to: to('/teacher/grading'), icon: <ClipboardEdit className="h-4 w-4" /> },
         { label: locale === 'en' ? 'AI Assistant' : 'Trợ lý AI (Max)', to: to('/ai'), icon: <Sparkles className="h-4 w-4" /> }
-      );
-    } else if (role === 'Student') {
-      items.push(
-        { label: t('nav.dashboard'), to: to('/student'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-        { label: t('nav.studentExams'), to: to('/student/exams'), icon: <ClipboardCheck className="h-4 w-4" /> },
-        { label: t('nav.classWorkspace'), to: to('/classes/workspace'), icon: <BookOpen className="h-4 w-4" /> },
-        { label: t('nav.studentInvoices'), to: to('/student/invoices'), icon: <Receipt className="h-4 w-4" /> },
-        { label: locale === 'en' ? 'AI Study Plan' : 'Lộ trình AI (Max)', to: to('/ai'), icon: <Sparkles className="h-4 w-4" /> }
       );
     } else if (role === 'Parent') {
       items.push(
@@ -723,7 +900,7 @@ export function Layout() {
     }
 
     return items;
-  }, [t, to, user]);
+  }, [locale, t, to, user]);
 
   function renderNavList(compact: boolean, onItemClick?: () => void) {
     if (user?.role === 'SuperAdmin') {
@@ -810,6 +987,10 @@ export function Layout() {
           </div>
         </div>
       );
+    }
+
+    if (user?.role === 'Student') {
+      return <StudentSidebarNav groups={studentNavGroups} compact={compact} onItemClick={onItemClick} />;
     }
 
     return (
@@ -1166,11 +1347,28 @@ export function Layout() {
               </div>
             )}
 
-          <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+          <div
+            className={cn(
+              'mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8',
+              user?.role === 'Student' && 'pb-24 lg:pb-8'
+            )}
+          >
             <Outlet />
           </div>
         </main>
       </div>
+
+      {user?.role === 'Student' && (
+        <StudentBottomNav
+          upcomingExamsCount={studentBadges?.upcomingExamsCount ?? 0}
+          upcomingAssignmentsCount={studentBadges?.upcomingAssignmentsCount ?? 0}
+          moreBadgeCount={
+            (studentBadges?.unpaidInvoicesCount ?? 0) +
+            (notifQuery.data?.unreadCount ?? studentBadges?.unreadNotificationsCount ?? 0)
+          }
+          onOpenMore={() => setMobileMenuOpen(true)}
+        />
+      )}
     </div>
   );
 }
