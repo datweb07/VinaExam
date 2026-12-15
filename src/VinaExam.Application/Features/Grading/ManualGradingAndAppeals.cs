@@ -8,6 +8,7 @@ using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Common;
+using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Users;
 
@@ -187,6 +188,7 @@ internal sealed class GradeManualAnswerCommandHandler(
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Question '{answer.QuestionId}' was not found on attempt '{attempt.Id}'.");
 
+        var oldAnswerScore = answer.EarnedPoints;
         var oldScore = attempt.Score ?? 0m;
 
         answer.ApplyManualGrade(request.Score, maxQuestionPoints, request.Comment, teacherId, now);
@@ -198,6 +200,19 @@ internal sealed class GradeManualAnswerCommandHandler(
 
         var newTotal = Math.Max(0m, otherEarnedPoints + (answer.EarnedPoints ?? 0m));
         attempt.RecalculateScore(newTotal, attempt.Exam.PassScore);
+
+        dbContext.GradeChangeLogs.Add(GradeChangeLog.Record(
+            "AttemptAnswer",
+            answer.Id,
+            attempt.StudentId,
+            oldAnswerScore,
+            answer.EarnedPoints ?? 0m,
+            maxQuestionPoints,
+            teacherId,
+            now,
+            attempt.Exam.AreResultsVisibleToStudent(now),
+            request.Comment,
+            examId: attempt.ExamId));
 
         dbContext.AuditLogs.Add(AuditLog.Create(
             teacherId,

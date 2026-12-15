@@ -56,6 +56,11 @@ internal sealed class EntitlementService(
             ? plan.GetFeatureSet()
             : new HashSet<string>(["exam.core", "lms.core", "billing.core"], StringComparer.OrdinalIgnoreCase);
 
+        if (tenant.PlanType is TenantPlanType.Standard or TenantPlanType.Enterprise)
+        {
+            features.Add("grading.rubrics");
+        }
+
         var effectiveMaxUsers = tenant.MaxUsers;
         var effectiveMaxStorage = tenant.MaxStorageBytes;
         var effectiveAiLimit = plan?.AiMonthlyRequests ?? 0;

@@ -33,4 +33,152 @@ public sealed class TeacherPortalController(ISender sender) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<TeacherDashboardDto>> GetDashboard(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetTeacherDashboardQuery(), cancellationToken));
+
+    // --- Phase 3: Grading Rubrics (Pro), Comment Bank (Free), Grade Change Logs (Free) ---
+
+    public sealed record UpsertRubricRequest(
+        string Title,
+        string? Description,
+        Guid? SubjectId,
+        decimal MaxTotalPoints,
+        string CriteriaJson,
+        bool IsSharedWithTenant = false);
+
+    public sealed record CloneRubricRequest(string? NewTitle = null);
+
+    public sealed record UpsertCommentBankRequest(
+        string Title,
+        string Content,
+        string? Category = null,
+        string? TagsCsv = null,
+        bool IsSharedWithTenant = false);
+
+    /// <summary>Lists teacher's own and tenant-shared grading rubrics.</summary>
+    [HttpGet("rubrics")]
+    [ProducesResponseType<IReadOnlyList<GradingRubricDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<GradingRubricDto>>> GetRubrics(
+        [FromQuery] Guid? subjectId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetGradingRubricsQuery(subjectId), cancellationToken));
+
+    /// <summary>Creates a reusable grading rubric (Pro feature: grading.rubrics).</summary>
+    [HttpPost("rubrics")]
+    [ProducesResponseType<GradingRubricDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<GradingRubricDto>> CreateRubric(
+        [FromBody] UpsertRubricRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new CreateGradingRubricCommand(
+                request.Title,
+                request.Description,
+                request.SubjectId,
+                request.MaxTotalPoints,
+                request.CriteriaJson,
+                request.IsSharedWithTenant),
+            cancellationToken);
+        return Created($"/api/v1/teachers/me/rubrics/{created.Id}", created);
+    }
+
+    /// <summary>Updates a grading rubric owned by the teacher (Pro feature: grading.rubrics).</summary>
+    [HttpPut("rubrics/{rubricId:guid}")]
+    [ProducesResponseType<GradingRubricDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<GradingRubricDto>> UpdateRubric(
+        Guid rubricId,
+        [FromBody] UpsertRubricRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new UpdateGradingRubricCommand(
+                rubricId,
+                request.Title,
+                request.Description,
+                request.SubjectId,
+                request.MaxTotalPoints,
+                request.CriteriaJson,
+                request.IsSharedWithTenant),
+            cancellationToken));
+
+    /// <summary>Clones an accessible grading rubric for reuse (Pro feature: grading.rubrics).</summary>
+    [HttpPost("rubrics/{rubricId:guid}/clone")]
+    [ProducesResponseType<GradingRubricDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<GradingRubricDto>> CloneRubric(
+        Guid rubricId,
+        [FromBody] CloneRubricRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var cloned = await sender.Send(new CloneGradingRubricCommand(rubricId, request?.NewTitle), cancellationToken);
+        return Created($"/api/v1/teachers/me/rubrics/{cloned.Id}", cloned);
+    }
+
+    /// <summary>Soft-deletes a grading rubric owned by the teacher (Pro feature: grading.rubrics).</summary>
+    [HttpDelete("rubrics/{rubricId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteRubric(Guid rubricId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteGradingRubricCommand(rubricId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Lists personal and shared feedback comment bank snippets.</summary>
+    [HttpGet("comment-bank")]
+    [ProducesResponseType<IReadOnlyList<CommentBankEntryDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<CommentBankEntryDto>>> GetCommentBank(
+        [FromQuery] string? search,
+        [FromQuery] string? category,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetCommentBankQuery(search, category), cancellationToken));
+
+    /// <summary>Creates a feedback comment bank snippet.</summary>
+    [HttpPost("comment-bank")]
+    [ProducesResponseType<CommentBankEntryDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<CommentBankEntryDto>> CreateCommentBankEntry(
+        [FromBody] UpsertCommentBankRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new CreateCommentBankEntryCommand(
+                request.Title,
+                request.Content,
+                request.Category,
+                request.TagsCsv,
+                request.IsSharedWithTenant),
+            cancellationToken);
+        return Created($"/api/v1/teachers/me/comment-bank/{created.Id}", created);
+    }
+
+    /// <summary>Updates a personal feedback comment bank snippet.</summary>
+    [HttpPut("comment-bank/{entryId:guid}")]
+    [ProducesResponseType<CommentBankEntryDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<CommentBankEntryDto>> UpdateCommentBankEntry(
+        Guid entryId,
+        [FromBody] UpsertCommentBankRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new UpdateCommentBankEntryCommand(
+                entryId,
+                request.Title,
+                request.Content,
+                request.Category,
+                request.TagsCsv,
+                request.IsSharedWithTenant),
+            cancellationToken));
+
+    /// <summary>Deletes a personal feedback comment bank snippet.</summary>
+    [HttpDelete("comment-bank/{entryId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteCommentBankEntry(Guid entryId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteCommentBankEntryCommand(entryId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Returns immutable grade change history filtered by target or student (teacher-scoped).</summary>
+    [HttpGet("grade-history")]
+    [ProducesResponseType<IReadOnlyList<GradeChangeLogDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<GradeChangeLogDto>>> GetGradeHistory(
+        [FromQuery] string? targetType,
+        [FromQuery] Guid? targetId,
+        [FromQuery] Guid? studentId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetGradeChangeLogsQuery(targetType, targetId, studentId), cancellationToken));
 }
