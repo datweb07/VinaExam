@@ -62,6 +62,7 @@ Mọi phản hồi lỗi 4xx/5xx đều tuân theo chuẩn RFC 7807 kèm 2 trư�
 | `SUPPORT_ACCESS_FORBIDDEN_ACTION` | `403` | Hành động bị cấm tuyệt đối trong phiên hỗ trợ truy cập (mật khẩu, 2FA, bí mật thanh toán, đổi vai trò, xóa/xuất dữ liệu). | Action is strictly prohibited during support access impersonation. | Không hỗ trợ thao tác này qua impersonation; hướng dẫn Admin trung tâm tự thực hiện. |
 | `SUPERADMIN_2FA_REQUIRED` | `403` | Tài khoản SuperAdmin chưa bật xác thực 2 bước (TOTP 2FA). | SuperAdmin account must enable TOTP 2FA before performing privileged actions. | Điều hướng SuperAdmin sang `/profile` để bật 2FA. |
 | `LAST_SUPERADMIN_CANNOT_BE_MODIFIED` | `422` | Không thể khóa hoặc vô hiệu hóa tài khoản SuperAdmin hoạt động cuối cùng của nền tảng. | Cannot deactivate or lock the last active SuperAdmin account. | Tạo và kích hoạt thêm ít nhất 1 tài khoản SuperAdmin khác trước khi thao tác. |
+| `ATTENDANCE_EDIT_LOCKED` | `422` | Buổi học đã quá thời hạn khóa sửa điểm danh (mặc định 7 ngày theo ADR-052); giáo viên cần nhập lý do sửa muộn hoặc nhờ Admin mở khóa. | Session attendance edit window has expired (default 7 days per ADR-052); teacher must supply a late-edit reason or request Admin unlock. | Hiện khung nhập lý do sửa muộn hoặc thông báo liên hệ Admin mở khóa buổi học. |
 | `INTERNAL_SERVER_ERROR` | `500` | Lỗi ngoài dự kiến phía máy chủ (chi tiết ẩn, chỉ ghi Serilog theo `traceId`). | Unexpected server failure (stack trace redacted). | Hiện thông báo lỗi chung kèm mã **`X-Request-Id` / `traceId`** để người dùng gửi hỗ trợ. |
 
 ---

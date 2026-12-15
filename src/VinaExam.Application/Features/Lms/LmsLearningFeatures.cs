@@ -5,6 +5,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
+using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
@@ -403,6 +404,7 @@ public sealed record GetClassGradebookQuery(Guid ClassGroupId) : IRequest<ClassG
 
 internal sealed class GetClassGradebookQueryHandler(
     IAppDbContext dbContext,
+    ICurrentUser currentUser,
     ITenantContext tenantContext)
     : IRequestHandler<GetClassGradebookQuery, ClassGradebookDto>
 {
@@ -414,6 +416,16 @@ internal sealed class GetClassGradebookQueryHandler(
             .Select(c => new { c.Id, c.Name })
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw NotFoundException.For<ClassGroup>(request.ClassGroupId);
+
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+            var canAccess = await TeacherScopeHelper.CanAccessClassAsync(dbContext, teacherId, request.ClassGroupId, cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You can only view gradebooks for classes assigned to you.");
+            }
+        }
 
         var config = await dbContext.GradebookWeightConfigs
             .AsNoTracking()
@@ -533,13 +545,25 @@ public sealed record UpdateGradebookWeightsCommand(
     decimal ExamWeight,
     decimal ProgressWeight) : IRequest<GradebookWeightsDto>;
 
-internal sealed class UpdateGradebookWeightsCommandHandler(IAppDbContext dbContext)
+internal sealed class UpdateGradebookWeightsCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser)
     : IRequestHandler<UpdateGradebookWeightsCommand, GradebookWeightsDto>
 {
     public async Task<GradebookWeightsDto> Handle(
         UpdateGradebookWeightsCommand request,
         CancellationToken cancellationToken)
     {
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+            var canAccess = await TeacherScopeHelper.CanAccessClassAsync(dbContext, teacherId, request.ClassGroupId, cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You can only configure gradebook weights for classes assigned to you.");
+            }
+        }
+
         var existing = await dbContext.GradebookWeightConfigs
             .SingleOrDefaultAsync(w => w.ClassGroupId == request.ClassGroupId, cancellationToken);
 

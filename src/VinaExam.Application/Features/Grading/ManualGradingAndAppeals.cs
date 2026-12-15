@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
+using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Common;
@@ -40,6 +41,7 @@ public sealed record GetManualGradingQueueQuery(Guid? ExamId = null, bool Includ
 
 internal sealed class GetManualGradingQueueQueryHandler(
     IAppDbContext dbContext,
+    ICurrentUser currentUser,
     ITenantContext tenantContext)
     : IRequestHandler<GetManualGradingQueueQuery, ManualGradingQueueResponse>
 {
@@ -47,6 +49,14 @@ internal sealed class GetManualGradingQueueQueryHandler(
         GetManualGradingQueueQuery request,
         CancellationToken cancellationToken)
     {
+        List<Guid>? teacherExamIds = null;
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var teacherId = currentUser.UserId ?? Guid.Empty;
+            var classIds = await TeacherScopeHelper.GetAccessibleClassIdsAsync(dbContext, teacherId, cancellationToken);
+            teacherExamIds = await TeacherScopeHelper.GetAccessibleExamIdsAsync(dbContext, teacherId, classIds, cancellationToken);
+        }
+
         var baseQuery =
             from ans in dbContext.AttemptAnswers.AsNoTracking()
             join att in dbContext.ExamAttempts.AsNoTracking() on ans.AttemptId equals att.Id
@@ -74,6 +84,11 @@ internal sealed class GetManualGradingQueueQueryHandler(
                 att.SubmittedAt,
             };
 
+        if (teacherExamIds is not null)
+        {
+            baseQuery = baseQuery.Where(x => teacherExamIds.Contains(x.ExamId));
+        }
+
         if (request.ExamId.HasValue)
         {
             baseQuery = baseQuery.Where(x => x.ExamId == request.ExamId.Value);
@@ -86,6 +101,11 @@ internal sealed class GetManualGradingQueueQueryHandler(
             where att.Status != AttemptStatus.InProgress
                 && (ans.RequiresManualGrading || ans.ManuallyGradedAt != null)
             select new { att.ExamId, ans.RequiresManualGrading };
+
+        if (teacherExamIds is not null)
+        {
+            countBase = countBase.Where(x => teacherExamIds.Contains(x.ExamId));
+        }
 
         if (request.ExamId.HasValue)
         {
@@ -308,11 +328,18 @@ internal sealed class GetGradeAppealsQueryHandler(
             from ap in dbContext.GradeAppeals.AsNoTracking()
             join att in dbContext.ExamAttempts.AsNoTracking() on ap.AttemptId equals att.Id
             join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on ap.StudentId equals u.Id
-            select new { Appeal = ap, ExamTitle = att.Exam.Title, StudentName = u.FullName };
+            select new { Appeal = ap, att.ExamId, ExamTitle = att.Exam.Title, StudentName = u.FullName };
 
         if (currentUser.Role == UserRole.Student && currentUser.UserId.HasValue)
         {
             query = query.Where(x => x.Appeal.StudentId == currentUser.UserId.Value);
+        }
+        else if (currentUser.Role == UserRole.Teacher)
+        {
+            var teacherId = currentUser.UserId ?? Guid.Empty;
+            var classIds = await TeacherScopeHelper.GetAccessibleClassIdsAsync(dbContext, teacherId, cancellationToken);
+            var examIds = await TeacherScopeHelper.GetAccessibleExamIdsAsync(dbContext, teacherId, classIds, cancellationToken);
+            query = query.Where(x => examIds.Contains(x.ExamId));
         }
 
         if (request.Status.HasValue)
@@ -414,6 +441,7 @@ public sealed record GetFlaggedAttemptsQuery(Guid? ExamId = null, bool OnlyUnrev
 
 internal sealed class GetFlaggedAttemptsQueryHandler(
     IAppDbContext dbContext,
+    ICurrentUser currentUser,
     ITenantContext tenantContext)
     : IRequestHandler<GetFlaggedAttemptsQuery, IReadOnlyList<FlaggedAttemptDto>>
 {
@@ -426,6 +454,14 @@ internal sealed class GetFlaggedAttemptsQueryHandler(
             join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on att.StudentId equals u.Id
             where att.FlaggedForReview || att.SuspiciousEventCount > 0
             select new { Attempt = att, ExamTitle = att.Exam.Title, StudentName = u.FullName, StudentEmail = u.Email };
+
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var teacherId = currentUser.UserId ?? Guid.Empty;
+            var classIds = await TeacherScopeHelper.GetAccessibleClassIdsAsync(dbContext, teacherId, cancellationToken);
+            var examIds = await TeacherScopeHelper.GetAccessibleExamIdsAsync(dbContext, teacherId, classIds, cancellationToken);
+            query = query.Where(x => examIds.Contains(x.Attempt.ExamId));
+        }
 
         if (request.ExamId.HasValue)
         {

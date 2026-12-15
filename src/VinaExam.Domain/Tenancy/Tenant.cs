@@ -107,6 +107,11 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
 
     public string? AllowedEmailDomains { get; private set; }
 
+    // Attendance policy (ADR-052): lock window in days after session end + parent absence notification.
+    public int AttendanceEditWindowDays { get; private set; } = 7;
+
+    public bool NotifyParentsOnAbsence { get; private set; } = true;
+
     // Simple plan limits.
     public int MaxUsers { get; private set; } = 500;
 
@@ -242,6 +247,17 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
     }
 
     public void SetGoogleLoginEnabled(bool enabled) => AllowGoogleLogin = enabled;
+
+    public void UpdateAttendancePolicy(int editWindowDays, bool notifyParentsOnAbsence)
+    {
+        if (editWindowDays is < 1 or > 90)
+        {
+            throw new DomainException("AttendanceEditWindowDays must be between 1 and 90.");
+        }
+
+        AttendanceEditWindowDays = editWindowDays;
+        NotifyParentsOnAbsence = notifyParentsOnAbsence;
+    }
 
     public void UpdateLimits(int maxUsers, long maxStorageBytes)
     {

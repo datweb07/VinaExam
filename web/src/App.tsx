@@ -171,6 +171,21 @@ const TeacherQuestionsPage = lazy(() => import('./pages/TeacherQuestionsPage').t
 const TeacherModulePlaceholderPage = lazy(() =>
   import('./pages/teacher/TeacherModulePlaceholderPage').then((m) => ({ default: m.TeacherModulePlaceholderPage }))
 );
+const TeacherSchedulePage = lazy(() =>
+  import('./pages/teacher/schedule/TeacherSchedulePage').then((m) => ({ default: m.TeacherSchedulePage }))
+);
+const TeacherAttendancePage = lazy(() =>
+  import('./pages/teacher/attendance/TeacherAttendancePage').then((m) => ({ default: m.TeacherAttendancePage }))
+);
+const TeacherGradebookPage = lazy(() =>
+  import('./pages/teacher/gradebook/TeacherGradebookPage').then((m) => ({ default: m.TeacherGradebookPage }))
+);
+const TeacherStudentsPage = lazy(() =>
+  import('./pages/teacher/students/TeacherStudentsPage').then((m) => ({ default: m.TeacherStudentsPage }))
+);
+const TeacherCommunicationsPage = lazy(() =>
+  import('./pages/teacher/communications/TeacherCommunicationsPage').then((m) => ({ default: m.TeacherCommunicationsPage }))
+);
 const TenantSignupPage = lazy(() => import('./pages/TenantSignupPage').then((m) => ({ default: m.TenantSignupPage })));
 const VerifySignupEmailPage = lazy(() => import('./pages/VerifySignupEmailPage').then((m) => ({ default: m.VerifySignupEmailPage })));
 
@@ -388,11 +403,7 @@ export function App() {
               path="teacher/schedule"
               element={
                 <RoleGuard allowedRoles={['Teacher', 'Admin']}>
-                  <TeacherModulePlaceholderPage
-                    titleKey="nav.teacher.schedule"
-                    descriptionKey="teacherPortal.scheduleDesc"
-                    phaseLabel="Phase 1"
-                  />
+                  <TeacherSchedulePage />
                 </RoleGuard>
               }
             />
@@ -400,11 +411,7 @@ export function App() {
               path="teacher/attendance"
               element={
                 <RoleGuard allowedRoles={['Teacher', 'Admin']}>
-                  <TeacherModulePlaceholderPage
-                    titleKey="nav.teacher.attendance"
-                    descriptionKey="teacherPortal.attendanceDesc"
-                    phaseLabel="Phase 1"
-                  />
+                  <TeacherAttendancePage />
                 </RoleGuard>
               }
             />
@@ -412,11 +419,7 @@ export function App() {
               path="teacher/gradebook"
               element={
                 <RoleGuard allowedRoles={['Teacher', 'Admin']}>
-                  <TeacherModulePlaceholderPage
-                    titleKey="nav.teacher.gradebook"
-                    descriptionKey="teacherPortal.gradebookDesc"
-                    phaseLabel="Phase 1"
-                  />
+                  <TeacherGradebookPage />
                 </RoleGuard>
               }
             />
@@ -448,11 +451,7 @@ export function App() {
               path="teacher/students"
               element={
                 <RoleGuard allowedRoles={['Teacher', 'Admin']}>
-                  <TeacherModulePlaceholderPage
-                    titleKey="nav.teacher.students"
-                    descriptionKey="teacherPortal.studentsDesc"
-                    phaseLabel="Phase 1"
-                  />
+                  <TeacherStudentsPage />
                 </RoleGuard>
               }
             />
@@ -472,11 +471,7 @@ export function App() {
               path="teacher/communications"
               element={
                 <RoleGuard allowedRoles={['Teacher', 'Admin']}>
-                  <TeacherModulePlaceholderPage
-                    titleKey="nav.teacher.communications"
-                    descriptionKey="teacherPortal.communicationsDesc"
-                    phaseLabel="Phase 1"
-                  />
+                  <TeacherCommunicationsPage />
                 </RoleGuard>
               }
             />

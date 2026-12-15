@@ -39,7 +39,11 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     public sealed record EnrollRequest(Guid StudentId);
 
-    public sealed record AttendanceBatchRequest(IReadOnlyList<AttendanceItemInput> Entries);
+    public sealed record AttendanceBatchRequest(IReadOnlyList<AttendanceItemInput> Entries, string? LateEditReason = null);
+
+    public sealed record UnlockAttendanceRequest(int Hours = 24);
+
+    public sealed record BatchGradesRequest(IReadOnlyList<BatchProgressGradeItemInput> Entries);
 
     public sealed record RecordGradeRequest(
         Guid StudentId,
@@ -153,7 +157,16 @@ public sealed class ClassesController(ISender sender) : ControllerBase
         return Created($"/api/v1/classes/{classId}/enrollments/{created.Id}", created);
     }
 
-    /// <summary>Records or updates attendance for a session (assigned Teacher or Admin).</summary>
+    /// <summary>Returns the attendance sheet for a session (roster merged with existing records + lock status).</summary>
+    [HttpGet("sessions/{sessionId:guid}/attendance")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<SessionAttendanceSheetDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<SessionAttendanceSheetDto>> GetSessionAttendance(
+        Guid sessionId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetSessionAttendanceQuery(sessionId), cancellationToken));
+
+    /// <summary>Records or updates attendance for a session (assigned Teacher or Admin, respecting ADR-052 edit window).</summary>
     [HttpPut("sessions/{sessionId:guid}/attendance")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]
     [ProducesResponseType<IReadOnlyList<AttendanceRecordDto>>(StatusCodes.Status200OK)]
@@ -161,7 +174,38 @@ public sealed class ClassesController(ISender sender) : ControllerBase
         Guid sessionId,
         [FromBody] AttendanceBatchRequest request,
         CancellationToken cancellationToken) =>
-        Ok(await sender.Send(new RecordAttendanceCommand(sessionId, request.Entries), cancellationToken));
+        Ok(await sender.Send(new RecordAttendanceCommand(sessionId, request.Entries, request.LateEditReason), cancellationToken));
+
+    /// <summary>Unlocks attendance editing on a past session for a limited window (Admin only, ADR-052).</summary>
+    [HttpPost("sessions/{sessionId:guid}/attendance/unlock")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<object>> UnlockSessionAttendance(
+        Guid sessionId,
+        [FromBody] UnlockAttendanceRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var until = await sender.Send(new UnlockSessionAttendanceCommand(sessionId, request?.Hours ?? 24), cancellationToken);
+        return Ok(new { unlockedUntil = until });
+    }
+
+    /// <summary>Returns attendance history and per-student attendance rates for a class.</summary>
+    [HttpGet("classes/{classId:guid}/attendance/history")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<ClassAttendanceHistoryDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ClassAttendanceHistoryDto>> GetClassAttendanceHistory(
+        Guid classId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetClassAttendanceHistoryQuery(classId), cancellationToken));
+
+    /// <summary>Lists recorded component progress grades for a class (assigned Teacher or Admin).</summary>
+    [HttpGet("classes/{classId:guid}/grades")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<IReadOnlyList<ProgressGradeDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ProgressGradeDto>>> GetClassGrades(
+        Guid classId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetClassProgressGradesQuery(classId), cancellationToken));
 
     /// <summary>Records a progress grade for a student in a class (assigned Teacher or Admin).</summary>
     [HttpPost("classes/{classId:guid}/grades")]
@@ -183,6 +227,39 @@ public sealed class ClassesController(ISender sender) : ControllerBase
                 request.Comment),
             cancellationToken);
         return Created($"/api/v1/classes/{classId}/grades/{created.Id}", created);
+    }
+
+    /// <summary>Updates an existing component progress grade (assigned Teacher or Admin, audited).</summary>
+    [HttpPut("classes/{classId:guid}/grades/{gradeId:guid}")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<ProgressGradeDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ProgressGradeDto>> UpdateGrade(
+        Guid classId,
+        Guid gradeId,
+        [FromBody] RecordGradeRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new UpdateProgressGradeCommand(
+                classId,
+                gradeId,
+                request.Title,
+                request.Score,
+                request.MaxScore,
+                request.Weight,
+                request.Comment),
+            cancellationToken));
+
+    /// <summary>Batch-records progress grades (e.g., pasted from Excel/CSV) for enrolled students.</summary>
+    [HttpPost("classes/{classId:guid}/grades/batch")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<IReadOnlyList<ProgressGradeDto>>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<IReadOnlyList<ProgressGradeDto>>> BatchRecordGrades(
+        Guid classId,
+        [FromBody] BatchGradesRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(new BatchRecordProgressGradesCommand(classId, request.Entries), cancellationToken);
+        return Created($"/api/v1/classes/{classId}/grades", created);
     }
 
     // --- Phase 23 (A4): Class Operations, Session Ops, Holidays, Enrollment Lifecycle, Contact Book & Student 360° ---

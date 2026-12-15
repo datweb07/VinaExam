@@ -416,6 +416,27 @@ public sealed class ClassSession : Entity, ITenantEntity, IAuditableEntity, ISof
     }
 
     public void MarkCompleted() => Status = ClassSessionStatus.Completed;
+
+    public DateTimeOffset? AttendanceUnlockedUntil { get; private set; }
+
+    public Guid? AttendanceUnlockedByAdminId { get; private set; }
+
+    public void UnlockAttendance(Guid adminUserId, DateTimeOffset untilUtc)
+    {
+        AttendanceUnlockedByAdminId = adminUserId;
+        AttendanceUnlockedUntil = untilUtc.ToUniversalTime();
+    }
+
+    public bool IsAttendanceEditLocked(DateTimeOffset nowUtc, int windowDays)
+    {
+        if (AttendanceUnlockedUntil.HasValue && AttendanceUnlockedUntil.Value > nowUtc)
+        {
+            return false;
+        }
+
+        var safeWindowDays = Math.Max(1, windowDays);
+        return nowUtc > EndsAt.AddDays(safeWindowDays);
+    }
 }
 
 public sealed class Enrollment : Entity, ITenantEntity, IAuditableEntity, IAuditLogged
@@ -527,7 +548,7 @@ public sealed class Enrollment : Entity, ITenantEntity, IAuditableEntity, IAudit
     public void Complete() => Status = EnrollmentStatus.Completed;
 }
 
-public sealed class AttendanceRecord : Entity, ITenantEntity, IAuditableEntity
+public sealed class AttendanceRecord : Entity, ITenantEntity, IAuditableEntity, IAuditLogged
 {
     private AttendanceRecord()
     {
@@ -545,6 +566,8 @@ public sealed class AttendanceRecord : Entity, ITenantEntity, IAuditableEntity
 
     public string? Note { get; private set; }
 
+    public string? LateEditReason { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public Guid? CreatedBy { get; private set; }
@@ -553,19 +576,29 @@ public sealed class AttendanceRecord : Entity, ITenantEntity, IAuditableEntity
 
     public Guid? UpdatedBy { get; private set; }
 
-    public static AttendanceRecord Create(Guid classSessionId, Guid studentId, AttendanceStatus status, string? note = null) =>
+    public static AttendanceRecord Create(
+        Guid classSessionId,
+        Guid studentId,
+        AttendanceStatus status,
+        string? note = null,
+        string? lateEditReason = null) =>
         new()
         {
             ClassSessionId = classSessionId,
             StudentId = studentId,
             Status = status,
             Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+            LateEditReason = string.IsNullOrWhiteSpace(lateEditReason) ? null : lateEditReason.Trim(),
         };
 
-    public void Update(AttendanceStatus status, string? note)
+    public void Update(AttendanceStatus status, string? note, string? lateEditReason = null)
     {
         Status = status;
         Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (!string.IsNullOrWhiteSpace(lateEditReason))
+        {
+            LateEditReason = lateEditReason.Trim();
+        }
     }
 }
 
@@ -644,6 +677,40 @@ public sealed class ProgressGrade : Entity, ITenantEntity, IAuditableEntity, IAu
             GradedByTeacherId = gradedByTeacherId,
             GradedAt = gradedAt,
         };
+    }
+
+    public void Update(
+        string title,
+        decimal score,
+        decimal maxScore,
+        decimal weight,
+        Guid gradedByTeacherId,
+        DateTimeOffset gradedAt,
+        string? comment = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        if (maxScore <= 0)
+        {
+            throw new DomainException("Max score must be greater than zero.");
+        }
+
+        if (score < 0 || score > maxScore)
+        {
+            throw new DomainException($"Score ({score}) must be between 0 and {maxScore}.");
+        }
+
+        if (weight <= 0)
+        {
+            throw new DomainException("Grade weight must be greater than zero.");
+        }
+
+        Title = title.Trim();
+        Score = score;
+        MaxScore = maxScore;
+        Weight = weight;
+        Comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
+        GradedByTeacherId = gradedByTeacherId;
+        GradedAt = gradedAt;
     }
 }
 

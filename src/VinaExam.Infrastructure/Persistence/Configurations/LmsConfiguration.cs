@@ -140,6 +140,7 @@ internal sealed class AttendanceRecordConfiguration : IEntityTypeConfiguration<A
             .HasMaxLength(32)
             .IsRequired();
         builder.Property(a => a.Note).HasMaxLength(500);
+        builder.Property(a => a.LateEditReason).HasMaxLength(500);
 
         builder.HasIndex(a => new { a.TenantId, a.ClassSessionId, a.StudentId }).IsUnique();
         builder.HasIndex(a => new { a.TenantId, a.StudentId });

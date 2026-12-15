@@ -1,7 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, BarChart3, Download, Trophy } from 'lucide-react';
+import {
+  AlertTriangle,
+  BarChart3,
+  Download,
+  ExternalLink,
+  Flag,
+  SlidersHorizontal,
+  Trophy,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import {
   Badge,
   Button,
@@ -17,8 +26,10 @@ import {
   Textarea,
   useToast,
 } from '../../../components/ui';
+import { useLocale } from '../../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../../lib/api';
 import type {
+  AttemptEvidenceTimelineDto,
   ExamItemAnalysisDto,
   ExamQuestionAnalyticsDto,
   ExamStatisticsDto,
@@ -26,13 +37,28 @@ import type {
   RegradeRunDto,
 } from '../../../lib/types';
 
+type LeaderboardRow = ExamStatisticsDto['leaderboard'][number];
+
 interface ExamAnalyticsPanelProps {
   examId: string | null;
 }
 
 export function ExamAnalyticsPanel({ examId }: ExamAnalyticsPanelProps) {
   const { t } = useTranslation();
+  const { locale, to } = useLocale();
+  const isVi = locale === 'vi';
+  const intlLocale = isVi ? 'vi-VN' : 'en-US';
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const [adjustTarget, setAdjustTarget] = useState<LeaderboardRow | null>(null);
+  const [scoreDelta, setScoreDelta] = useState('');
+  const [adjustReason, setAdjustReason] = useState('');
+
+  const [reviewFlagTarget, setReviewFlagTarget] = useState<LeaderboardRow | null>(null);
+  const [reviewFlagNotes, setReviewFlagNotes] = useState('');
+
+  const activeEvidenceAttemptId = adjustTarget?.attemptId ?? reviewFlagTarget?.attemptId ?? null;
 
   const statsQuery = useQuery({
     queryKey: ['exam-stats', examId],
@@ -50,6 +76,71 @@ export function ExamAnalyticsPanel({ examId }: ExamAnalyticsPanelProps) {
     queryKey: ['exam-item-analysis', examId],
     queryFn: async () => (await api.get<ExamItemAnalysisDto>(`/exams/${examId}/item-analysis`)).data,
     enabled: Boolean(examId),
+  });
+
+  const evidenceQuery = useQuery({
+    queryKey: ['attempt-evidence', activeEvidenceAttemptId],
+    queryFn: async () =>
+      (await api.get<AttemptEvidenceTimelineDto>(`/attempts/${activeEvidenceAttemptId}/evidence`)).data,
+    enabled: Boolean(activeEvidenceAttemptId),
+  });
+
+  const adjustScoreMutation = useMutation({
+    mutationFn: async ({
+      attemptId,
+      delta,
+      reason,
+    }: {
+      attemptId: string;
+      delta: number;
+      reason: string;
+    }) => {
+      await api.post(`/attempts/${attemptId}/interventions/adjust-score`, {
+        scoreDelta: delta,
+        reason,
+        idempotencyKey: `adj-${attemptId}-${Date.now()}`,
+      });
+    },
+    onSuccess: (_, variables) => {
+      toast({
+        tone: 'success',
+        title: isVi ? 'Đã điều chỉnh điểm bài làm' : 'Attempt score adjusted',
+      });
+      setScoreDelta('');
+      setAdjustReason('');
+      void queryClient.invalidateQueries({ queryKey: ['exam-stats', examId] });
+      void queryClient.invalidateQueries({ queryKey: ['attempt-evidence', variables.attemptId] });
+    },
+    onError: (err) =>
+      toast({
+        tone: 'danger',
+        title: t('common.somethingWentWrong'),
+        description: extractErrorMessage(err),
+      }),
+  });
+
+  const reviewFlagMutation = useMutation({
+    mutationFn: async ({ attemptId, notes }: { attemptId: string; notes: string }) => {
+      await api.post(`/attempts/${attemptId}/review-flag`, {
+        notes: notes.trim() || null,
+      });
+    },
+    onSuccess: (_, variables) => {
+      toast({
+        tone: 'success',
+        title: isVi ? 'Đã ghi nhận kết quả rà soát' : 'Review flag conclusion saved',
+      });
+      setReviewFlagTarget(null);
+      setReviewFlagNotes('');
+      void queryClient.invalidateQueries({ queryKey: ['exam-stats', examId] });
+      void queryClient.invalidateQueries({ queryKey: ['attempt-evidence', variables.attemptId] });
+    },
+    onError: (err) =>
+      toast({
+        tone: 'danger',
+        title: t('common.somethingWentWrong'),
+        description: extractErrorMessage(err),
+      }),
   });
 
   async function handleExportCsv(targetExamId: string) {
@@ -155,11 +246,12 @@ export function ExamAnalyticsPanel({ examId }: ExamAnalyticsPanelProps) {
                         <th className="px-4 py-2.5 text-right">{t('exams.result.score')}</th>
                         <th className="px-4 py-2.5 text-right">{t('exams.teacher.durationTaken')}</th>
                         <th className="px-4 py-2.5 text-right">{t('common.status')}</th>
+                        <th className="px-4 py-2.5 text-right">{isVi ? 'Thao tác' : 'Actions'}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border-subtle">
                       {stats.leaderboard.map((row) => (
-                        <tr key={`${row.rank}-${row.studentEmail}`} className="hover:bg-surface">
+                        <tr key={row.attemptId ?? `${row.rank}-${row.studentEmail}`} className="hover:bg-surface">
                           <td className="px-4 py-2.5 font-mono text-ds-xs text-fg-secondary">{row.rank}</td>
                           <td className="px-4 py-2.5">
                             <div className="font-medium text-fg">{row.studentName}</div>
@@ -182,6 +274,50 @@ export function ExamAnalyticsPanel({ examId }: ExamAnalyticsPanelProps) {
                                 {row.isPassed ? t('exams.result.passed') : t('exams.result.failed')}
                               </Badge>
                             </div>
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            {row.attemptId ? (
+                              <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                <Link
+                                  to={to(`/student/attempts/${row.attemptId}/result`)}
+                                  className="inline-flex items-center gap-1 rounded-pill border border-border bg-bg px-2.5 h-8 text-ds-xs font-medium text-fg hover:bg-surface-hover transition-colors"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                  {isVi ? 'Bài làm' : 'Result'}
+                                </Link>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
+                                  onClick={() => {
+                                    setScoreDelta('');
+                                    setAdjustReason('');
+                                    setAdjustTarget(row);
+                                  }}
+                                >
+                                  {isVi ? 'Điều chỉnh điểm' : 'Adjust Score'}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant={row.flaggedForReview ? 'danger' : 'secondary'}
+                                  leftIcon={<Flag className="h-3.5 w-3.5" />}
+                                  onClick={() => {
+                                    setReviewFlagNotes('');
+                                    setReviewFlagTarget(row);
+                                  }}
+                                >
+                                  {row.flaggedForReview
+                                    ? isVi
+                                      ? 'Rà soát cờ'
+                                      : 'Review Flag'
+                                    : isVi
+                                      ? 'Ghi nhận rà soát'
+                                      : 'Mark Reviewed'}
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-ds-xs text-fg-tertiary">—</span>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -275,6 +411,224 @@ export function ExamAnalyticsPanel({ examId }: ExamAnalyticsPanelProps) {
           ]}
         />
       )}
+
+      {/* Adjust Score + Evidence Interventions Dialog */}
+      <Dialog
+        open={Boolean(adjustTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAdjustTarget(null);
+            setScoreDelta('');
+            setAdjustReason('');
+          }
+        }}
+        title={isVi ? 'Điều chỉnh điểm bài làm' : 'Adjust Attempt Score'}
+        size="lg"
+      >
+        {adjustTarget?.attemptId && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border-subtle bg-surface px-3.5 py-2.5 text-ds-xs">
+              <div>
+                <div className="font-semibold text-fg">{adjustTarget.studentName}</div>
+                <div className="text-fg-secondary">{adjustTarget.studentEmail}</div>
+              </div>
+              <div className="text-right tabular-nums">
+                <div className="text-fg-secondary">{isVi ? 'Điểm hiện tại' : 'Current score'}</div>
+                <div className="font-semibold text-fg">
+                  {adjustTarget.score} / {adjustTarget.maxScore}
+                </div>
+              </div>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const parsedDelta = Number(scoreDelta);
+                if (!adjustTarget.attemptId || !Number.isFinite(parsedDelta) || parsedDelta === 0 || !adjustReason.trim()) {
+                  return;
+                }
+                adjustScoreMutation.mutate({
+                  attemptId: adjustTarget.attemptId,
+                  delta: parsedDelta,
+                  reason: adjustReason.trim(),
+                });
+              }}
+              className="space-y-3"
+            >
+              <Input
+                label={isVi ? 'Mức điều chỉnh điểm (cộng/trừ)' : 'Score delta (+/-)'}
+                type="number"
+                step="0.25"
+                required
+                value={scoreDelta}
+                onChange={(e) => setScoreDelta(e.target.value)}
+                placeholder={isVi ? 'Ví dụ: 0.5 hoặc -0.5' : 'e.g. 0.5 or -0.5'}
+                hint={
+                  isVi
+                    ? 'Nhập số dương để cộng điểm hoặc số âm để trừ điểm (khác 0).'
+                    : 'Enter a positive value to add points or negative to deduct (non-zero).'
+                }
+              />
+              <Textarea
+                label={isVi ? 'Lý do điều chỉnh (bắt buộc)' : 'Reason for adjustment (required)'}
+                required
+                rows={3}
+                value={adjustReason}
+                onChange={(e) => setAdjustReason(e.target.value)}
+                placeholder={
+                  isVi
+                    ? 'Nêu rõ lý do điều chỉnh điểm để lưu nhật ký kiểm toán...'
+                    : 'Provide a clear reason for audit log and student notification...'
+                }
+              />
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setAdjustTarget(null);
+                    setScoreDelta('');
+                    setAdjustReason('');
+                  }}
+                >
+                  {isVi ? 'Đóng' : 'Close'}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  loading={adjustScoreMutation.isPending}
+                  disabled={
+                    !scoreDelta.trim() ||
+                    !Number.isFinite(Number(scoreDelta)) ||
+                    Number(scoreDelta) === 0 ||
+                    !adjustReason.trim()
+                  }
+                >
+                  {isVi ? 'Áp dụng điều chỉnh' : 'Apply Adjustment'}
+                </Button>
+              </div>
+            </form>
+
+            <div className="border-t border-border-subtle pt-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-ds-sm font-semibold text-fg">
+                  {isVi ? 'Lịch sử can thiệp & bằng chứng' : 'Intervention History & Evidence'}
+                </h3>
+                {evidenceQuery.data && (
+                  <span className="text-ds-xs text-fg-secondary tabular-nums">
+                    {isVi
+                      ? `${evidenceQuery.data.suspiciousEventCount} sự kiện đáng ngờ`
+                      : `${evidenceQuery.data.suspiciousEventCount} suspicious events`}
+                  </span>
+                )}
+              </div>
+
+              {evidenceQuery.isLoading ? (
+                <CardSkeleton rows={2} />
+              ) : (evidenceQuery.data?.interventions.length ?? 0) === 0 ? (
+                <p className="text-ds-xs text-fg-secondary">
+                  {isVi ? 'Chưa có can thiệp nào cho bài làm này.' : 'No interventions recorded for this attempt yet.'}
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-56 overflow-y-auto">
+                  {evidenceQuery.data?.interventions.map((item) => (
+                    <div key={item.id} className="rounded-control border border-border p-3 text-ds-xs space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Badge tone="info">{item.action}</Badge>
+                          {typeof item.scoreDelta === 'number' && (
+                            <Badge tone={item.scoreDelta >= 0 ? 'success' : 'danger'}>
+                              {item.scoreDelta > 0 ? `+${item.scoreDelta}` : item.scoreDelta}
+                            </Badge>
+                          )}
+                          {typeof item.deltaMinutes === 'number' && (
+                            <Badge tone="neutral">+{item.deltaMinutes}m</Badge>
+                          )}
+                        </div>
+                        <span className="text-fg-secondary">
+                          {new Date(item.performedAt).toLocaleString(intlLocale)}
+                        </span>
+                      </div>
+                      <p className="text-fg whitespace-pre-wrap">{item.reason}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </Dialog>
+
+      {/* Review Flag Conclusion Dialog */}
+      <Dialog
+        open={Boolean(reviewFlagTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setReviewFlagTarget(null);
+            setReviewFlagNotes('');
+          }
+        }}
+        title={isVi ? 'Rà soát & kết luận bài làm' : 'Review Attempt Flag'}
+        size="md"
+      >
+        {reviewFlagTarget?.attemptId && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!reviewFlagTarget.attemptId) return;
+              reviewFlagMutation.mutate({
+                attemptId: reviewFlagTarget.attemptId,
+                notes: reviewFlagNotes,
+              });
+            }}
+            className="space-y-4"
+          >
+            <div className="rounded-control border border-border-subtle bg-surface p-3 text-ds-xs space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-fg">{reviewFlagTarget.studentName}</span>
+                {reviewFlagTarget.flaggedForReview && (
+                  <Badge tone="warning" icon={<AlertTriangle className="h-3 w-3" />}>
+                    {t('exams.teacher.flagged')}
+                  </Badge>
+                )}
+              </div>
+              {evidenceQuery.data?.reviewedAt && (
+                <div className="text-fg-secondary">
+                  {isVi ? 'Đã rà soát lần cuối: ' : 'Last reviewed: '}
+                  {new Date(evidenceQuery.data.reviewedAt).toLocaleString(intlLocale)}
+                  {evidenceQuery.data.reviewNotes && ` — ${evidenceQuery.data.reviewNotes}`}
+                </div>
+              )}
+            </div>
+
+            <Textarea
+              label={isVi ? 'Ghi chú kết luận rà soát' : 'Review conclusion notes'}
+              rows={3}
+              value={reviewFlagNotes}
+              onChange={(e) => setReviewFlagNotes(e.target.value)}
+              placeholder={
+                isVi
+                  ? 'Ví dụ: Đã kiểm tra nhật ký chuyển tab, xác nhận không có dấu hiệu gian lận...'
+                  : 'e.g. Verified suspicious events log, no academic integrity violation found...'
+              }
+            />
+
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setReviewFlagTarget(null);
+                  setReviewFlagNotes('');
+                }}
+              >
+                {isVi ? 'Hủy' : 'Cancel'}
+              </Button>
+              <Button type="submit" variant="primary" loading={reviewFlagMutation.isPending}>
+                {isVi ? 'Lưu kết luận rà soát' : 'Save Review'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Dialog>
     </Card>
   );
 }

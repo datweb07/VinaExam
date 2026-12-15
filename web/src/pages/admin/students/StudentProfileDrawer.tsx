@@ -33,9 +33,14 @@ function enrollmentTone(status: string): BadgeTone {
 interface StudentProfileDrawerProps {
   studentId: string | null;
   onClose: () => void;
+  hideInvoices?: boolean;
 }
 
-export function StudentProfileDrawer({ studentId, onClose }: StudentProfileDrawerProps) {
+export function StudentProfileDrawer({
+  studentId,
+  onClose,
+  hideInvoices = false,
+}: StudentProfileDrawerProps) {
   const { t } = useTranslation();
   const { locale } = useLocale();
   const intlLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
@@ -50,7 +55,7 @@ export function StudentProfileDrawer({ studentId, onClose }: StudentProfileDrawe
     queryKey: ['student-profile-invoices', studentId],
     queryFn: async () =>
       (await api.get<PagedResult<InvoiceSummaryDto>>(`/invoices?studentId=${studentId}&page=1&pageSize=15`)).data,
-    enabled: Boolean(studentId),
+    enabled: Boolean(studentId) && !hideInvoices,
   });
 
   const profile = profileQuery.data;
@@ -194,37 +199,40 @@ export function StudentProfileDrawer({ studentId, onClose }: StudentProfileDrawe
                     </div>
                   ),
               },
-              {
-                value: 'invoices',
-                label: `${t('nav.admin.invoices')} (${invoices.length})`,
-                icon: <Receipt className="h-4 w-4" />,
-                content:
-                  invoicesQuery.isLoading ? (
-                    <CardSkeleton rows={2} />
-                  ) : invoices.length === 0 ? (
-                    <EmptyState icon={<Receipt className="h-5 w-5" />} title={t('common.noData')} />
-                  ) : (
-                    <div className="space-y-2.5">
-                      {invoices.map((inv) => (
-                        <Card key={inv.id} padding="sm" className="flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="font-mono text-ds-xs text-fg-secondary">{inv.invoiceCode}</div>
-                            <div className="text-ds-sm font-medium text-fg truncate">{inv.description}</div>
-                            <div className="text-ds-xs text-fg-secondary">{inv.dueDate}</div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <div className="text-ds-sm font-semibold tabular-nums text-fg">
-                              {inv.netAmount.toLocaleString(intlLocale)} ₫
-                            </div>
-                            <Badge tone={inv.status === 'Paid' ? 'success' : inv.status === 'Overdue' ? 'danger' : 'warning'}>
-                              {inv.status}
-                            </Badge>
-                          </div>
-                        </Card>
-                      ))}
-                    </div>
-                  ),
-              },
+              ...(!hideInvoices
+                ? [
+                    {
+                      value: 'invoices',
+                      label: `${t('nav.admin.invoices')} (${invoices.length})`,
+                      icon: <Receipt className="h-4 w-4" />,
+                      content: invoicesQuery.isLoading ? (
+                        <CardSkeleton rows={2} />
+                      ) : invoices.length === 0 ? (
+                        <EmptyState icon={<Receipt className="h-5 w-5" />} title={t('common.noData')} />
+                      ) : (
+                        <div className="space-y-2.5">
+                          {invoices.map((inv) => (
+                            <Card key={inv.id} padding="sm" className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="font-mono text-ds-xs text-fg-secondary">{inv.invoiceCode}</div>
+                                <div className="text-ds-sm font-medium text-fg truncate">{inv.description}</div>
+                                <div className="text-ds-xs text-fg-secondary">{inv.dueDate}</div>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <div className="text-ds-sm font-semibold tabular-nums text-fg">
+                                  {inv.netAmount.toLocaleString(intlLocale)} ₫
+                                </div>
+                                <Badge tone={inv.status === 'Paid' ? 'success' : inv.status === 'Overdue' ? 'danger' : 'warning'}>
+                                  {inv.status}
+                                </Badge>
+                              </div>
+                            </Card>
+                          ))}
+                        </div>
+                      ),
+                    },
+                  ]
+                : []),
             ]}
           />
         </div>

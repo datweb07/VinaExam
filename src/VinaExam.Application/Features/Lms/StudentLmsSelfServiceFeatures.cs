@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
+using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
@@ -438,7 +439,9 @@ internal sealed class ReportDiscussionPostCommandHandler(IAppDbContext dbContext
 
 public sealed record ModerateDiscussionPostCommand(Guid PostId, bool Hide, string? Note) : IRequest;
 
-internal sealed class ModerateDiscussionPostCommandHandler(IAppDbContext dbContext)
+internal sealed class ModerateDiscussionPostCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser)
     : IRequestHandler<ModerateDiscussionPostCommand>
 {
     public async Task Handle(ModerateDiscussionPostCommand request, CancellationToken cancellationToken)
@@ -446,6 +449,16 @@ internal sealed class ModerateDiscussionPostCommandHandler(IAppDbContext dbConte
         var post = await dbContext.ClassDiscussionPosts
             .SingleOrDefaultAsync(p => p.Id == request.PostId, cancellationToken)
             ?? throw NotFoundException.For<ClassDiscussionPost>(request.PostId);
+
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+            var canAccess = await TeacherScopeHelper.CanAccessClassAsync(dbContext, teacherId, post.ClassGroupId, cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You can only moderate discussions in your own classes.");
+            }
+        }
 
         post.Moderate(request.Hide, request.Note);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -564,6 +577,12 @@ internal sealed class GetStudentLeaveRequestsQueryHandler(
             var studentId = currentUser.UserId ?? Guid.Empty;
             query = query.Where(x => x.r.StudentId == studentId);
         }
+        else if (currentUser.Role == UserRole.Teacher)
+        {
+            var teacherId = currentUser.UserId ?? Guid.Empty;
+            var accessibleClassIds = await TeacherScopeHelper.GetAccessibleClassIdsAsync(dbContext, teacherId, cancellationToken);
+            query = query.Where(x => accessibleClassIds.Contains(x.r.ClassGroupId));
+        }
 
         if (request.Status.HasValue)
         {
@@ -606,6 +625,15 @@ internal sealed class ResolveStudentLeaveRequestCommandHandler(
         var entity = await dbContext.StudentLeaveRequests
             .SingleOrDefaultAsync(r => r.Id == request.RequestId, cancellationToken)
             ?? throw NotFoundException.For<StudentLeaveRequest>(request.RequestId);
+
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var canAccess = await TeacherScopeHelper.CanAccessClassAsync(dbContext, reviewerId, entity.ClassGroupId, cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You can only resolve leave requests for your own classes.");
+            }
+        }
 
         entity.Resolve(request.Approve, reviewerId, request.ReviewNote, now);
 
