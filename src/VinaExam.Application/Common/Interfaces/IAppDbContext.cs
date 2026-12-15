@@ -209,6 +209,12 @@ public interface IAppDbContext
 
     DbSet<ClassFeedbackSurvey> ClassFeedbackSurveys { get; }
 
+    DbSet<GradingRubric> GradingRubrics { get; }
+
+    DbSet<CommentBankEntry> CommentBankEntries { get; }
+
+    DbSet<GradeChangeLog> GradeChangeLogs { get; }
+
     void ClearChangeTracker();
 
     void RestoreSoftDeleted(ISoftDeletable entity);

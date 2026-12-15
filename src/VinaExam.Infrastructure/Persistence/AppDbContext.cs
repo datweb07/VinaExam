@@ -226,6 +226,12 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<ClassFeedbackSurvey> ClassFeedbackSurveys => Set<ClassFeedbackSurvey>();
 
+    public DbSet<GradingRubric> GradingRubrics => Set<GradingRubric>();
+
+    public DbSet<CommentBankEntry> CommentBankEntries => Set<CommentBankEntry>();
+
+    public DbSet<GradeChangeLog> GradeChangeLogs => Set<GradeChangeLog>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public void ClearChangeTracker() => ChangeTracker.Clear();

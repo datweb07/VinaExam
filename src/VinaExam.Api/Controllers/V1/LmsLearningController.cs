@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
 using VinaExam.Application.Features.Lms;
+using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Lms;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -23,11 +24,36 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
 
     public sealed record CreateMaterialRequest(string ChapterName, string Title, MaterialType Type, string Url, string? Description);
 
-    public sealed record CreateAssignmentRequest(string Title, string? Description, DateTimeOffset DueAt, decimal MaxScore, bool AllowLateSubmission = true);
+    public sealed record CreateAssignmentRequest(
+        string Title,
+        string? Description,
+        DateTimeOffset DueAt,
+        decimal MaxScore,
+        bool AllowLateSubmission = true,
+        decimal LatePenaltyPercentPerDay = 0m,
+        bool AllowResubmission = true,
+        Guid? RubricId = null,
+        AssignmentGradeReleasePolicy GradeReleasePolicy = AssignmentGradeReleasePolicy.Immediate,
+        DateTimeOffset? GradesPublishedAt = null);
+
+    public sealed record UpdateAssignmentPolicyRequest(
+        DateTimeOffset DueAt,
+        decimal MaxScore,
+        bool AllowLateSubmission = true,
+        decimal LatePenaltyPercentPerDay = 0m,
+        bool AllowResubmission = true,
+        Guid? RubricId = null,
+        AssignmentGradeReleasePolicy GradeReleasePolicy = AssignmentGradeReleasePolicy.Immediate,
+        DateTimeOffset? GradesPublishedAt = null);
 
     public sealed record SubmitAssignmentRequest(string? TextContent, string? FileUrl);
 
-    public sealed record GradeSubmissionRequest(decimal Score, string? Feedback);
+    public sealed record GradeSubmissionRequest(
+        decimal Score,
+        string? Feedback,
+        string? RubricScoresJson = null,
+        string? ChangeReason = null,
+        bool? PublishImmediately = null);
 
     public sealed record UpdateWeightsRequest(decimal AttendanceWeight, decimal AssignmentWeight, decimal ExamWeight, decimal ProgressWeight);
 
@@ -91,10 +117,52 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
         CancellationToken cancellationToken)
     {
         var created = await sender.Send(
-            new CreateAssignmentCommand(classId, request.Title, request.Description, request.DueAt, request.MaxScore, request.AllowLateSubmission),
+            new CreateAssignmentCommand(
+                classId,
+                request.Title,
+                request.Description,
+                request.DueAt,
+                request.MaxScore,
+                request.AllowLateSubmission,
+                request.LatePenaltyPercentPerDay,
+                request.AllowResubmission,
+                request.RubricId,
+                request.GradeReleasePolicy,
+                request.GradesPublishedAt),
             cancellationToken);
         return Created($"/api/v1/classes/{classId}/assignments/{created.Id}", created);
     }
+
+    [HttpPut("assignments/{assignmentId:guid}/policy")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdateAssignmentPolicy(
+        Guid assignmentId,
+        [FromBody] UpdateAssignmentPolicyRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(
+            new UpdateAssignmentPolicyCommand(
+                assignmentId,
+                request.DueAt,
+                request.MaxScore,
+                request.AllowLateSubmission,
+                request.LatePenaltyPercentPerDay,
+                request.AllowResubmission,
+                request.RubricId,
+                request.GradeReleasePolicy,
+                request.GradesPublishedAt),
+            cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("assignments/{assignmentId:guid}/publish-grades")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<PublishAssignmentGradesResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PublishAssignmentGradesResultDto>> PublishAssignmentGrades(
+        Guid assignmentId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new PublishAssignmentGradesCommand(assignmentId), cancellationToken));
 
     [HttpPost("assignments/{assignmentId:guid}/submissions")]
     [Authorize(Policy = Policies.StudentOnly)]
@@ -126,7 +194,15 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
         [FromBody] GradeSubmissionRequest request,
         CancellationToken cancellationToken)
     {
-        await sender.Send(new GradeAssignmentSubmissionCommand(submissionId, request.Score, request.Feedback), cancellationToken);
+        await sender.Send(
+            new GradeAssignmentSubmissionCommand(
+                submissionId,
+                request.Score,
+                request.Feedback,
+                request.RubricScoresJson,
+                request.ChangeReason,
+                request.PublishImmediately),
+            cancellationToken);
         return NoContent();
     }
 

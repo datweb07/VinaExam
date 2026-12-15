@@ -9,6 +9,7 @@ using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
+using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Users;
 
 namespace VinaExam.Application.Features.Lms;
@@ -168,7 +169,14 @@ public sealed record AssignmentDto(
     bool AllowLateSubmission,
     int SubmissionCount,
     AssignmentSubmissionStatus? MyStatus,
-    decimal? MyScore);
+    decimal? MyScore,
+    decimal LatePenaltyPercentPerDay = 0m,
+    bool AllowResubmission = true,
+    Guid? RubricId = null,
+    AssignmentGradeReleasePolicy GradeReleasePolicy = AssignmentGradeReleasePolicy.Immediate,
+    DateTimeOffset? GradesPublishedAt = null,
+    string? RubricTitle = null,
+    string? RubricCriteriaJson = null);
 
 public sealed record AssignmentSubmissionDto(
     Guid Id,
@@ -180,18 +188,24 @@ public sealed record AssignmentSubmissionDto(
     AssignmentSubmissionStatus Status,
     DateTimeOffset SubmittedAt,
     decimal? Score,
-    string? Feedback);
+    string? Feedback,
+    decimal LatePenaltyApplied = 0m,
+    string? RubricScoresJson = null,
+    bool IsGradePublished = true,
+    DateTimeOffset? GradedAt = null);
 
 public sealed record GetClassAssignmentsQuery(Guid ClassGroupId) : IRequest<IReadOnlyList<AssignmentDto>>;
 
 internal sealed class GetClassAssignmentsQueryHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<GetClassAssignmentsQuery, IReadOnlyList<AssignmentDto>>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<GetClassAssignmentsQuery, IReadOnlyList<AssignmentDto>>
 {
     public async Task<IReadOnlyList<AssignmentDto>> Handle(
         GetClassAssignmentsQuery request,
         CancellationToken cancellationToken)
     {
+        var now = timeProvider.GetUtcNow();
         var assignments = await dbContext.Assignments
             .AsNoTracking()
             .Where(a => a.ClassGroupId == request.ClassGroupId)
@@ -202,14 +216,27 @@ internal sealed class GetClassAssignmentsQueryHandler(
         var submissions = await dbContext.AssignmentSubmissions
             .AsNoTracking()
             .Where(s => ids.Contains(s.AssignmentId))
-            .Select(s => new { s.AssignmentId, s.StudentId, s.Status, s.Score })
+            .Select(s => new { s.AssignmentId, s.StudentId, s.Status, s.Score, s.IsGradePublished })
             .ToListAsync(cancellationToken);
+
+        var rubricIds = assignments.Where(a => a.RubricId.HasValue).Select(a => a.RubricId!.Value).Distinct().ToList();
+        var rubrics = rubricIds.Count == 0
+            ? new Dictionary<Guid, (string Title, string CriteriaJson)>()
+            : await dbContext.GradingRubrics
+                .AsNoTracking()
+                .Where(r => rubricIds.Contains(r.Id))
+                .ToDictionaryAsync(r => r.Id, r => (r.Title, r.CriteriaJson), cancellationToken);
+
+        var isStudent = currentUser.Role == UserRole.Student;
 
         return assignments.Select(a =>
         {
             var mine = currentUser.UserId.HasValue
                 ? submissions.FirstOrDefault(s => s.AssignmentId == a.Id && s.StudentId == currentUser.UserId.Value)
                 : null;
+            var visibleToStudent = !isStudent || (a.AreGradesVisibleToStudent(now) && (mine?.IsGradePublished ?? true));
+            var rubricInfo = a.RubricId.HasValue && rubrics.TryGetValue(a.RubricId.Value, out var ri) ? ri : default;
+
             return new AssignmentDto(
                 a.Id,
                 a.ClassGroupId,
@@ -220,7 +247,14 @@ internal sealed class GetClassAssignmentsQueryHandler(
                 a.AllowLateSubmission,
                 submissions.Count(s => s.AssignmentId == a.Id),
                 mine?.Status ?? AssignmentSubmissionStatus.NotSubmitted,
-                mine?.Score);
+                visibleToStudent ? mine?.Score : null,
+                a.LatePenaltyPercentPerDay,
+                a.AllowResubmission,
+                a.RubricId,
+                a.GradeReleasePolicy,
+                a.GradesPublishedAt,
+                rubricInfo.Title,
+                rubricInfo.CriteriaJson);
         }).ToList();
     }
 }
@@ -231,15 +265,35 @@ public sealed record CreateAssignmentCommand(
     string? Description,
     DateTimeOffset DueAt,
     decimal MaxScore,
-    bool AllowLateSubmission) : IRequest<AssignmentDto>;
+    bool AllowLateSubmission,
+    decimal LatePenaltyPercentPerDay = 0m,
+    bool AllowResubmission = true,
+    Guid? RubricId = null,
+    AssignmentGradeReleasePolicy GradeReleasePolicy = AssignmentGradeReleasePolicy.Immediate,
+    DateTimeOffset? GradesPublishedAt = null) : IRequest<AssignmentDto>;
 
 internal sealed class CreateAssignmentCommandHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<CreateAssignmentCommand, AssignmentDto>
+    ICurrentUser currentUser,
+    IEntitlementService entitlements) : IRequestHandler<CreateAssignmentCommand, AssignmentDto>
 {
     public async Task<AssignmentDto> Handle(CreateAssignmentCommand request, CancellationToken cancellationToken)
     {
         var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var canAccess = await TeacherScopeHelper.CanAccessClassAsync(dbContext, teacherId, request.ClassGroupId, cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You can only create assignments in your own classes.");
+            }
+        }
+
+        if (request.RubricId.HasValue)
+        {
+            await entitlements.EnsureFeatureAsync("grading.rubrics", cancellationToken);
+        }
+
         var item = Assignment.Create(
             request.ClassGroupId,
             request.Title,
@@ -247,12 +301,32 @@ internal sealed class CreateAssignmentCommandHandler(
             request.MaxScore,
             request.AllowLateSubmission,
             teacherId,
-            request.Description);
+            request.Description,
+            request.LatePenaltyPercentPerDay,
+            request.AllowResubmission,
+            request.RubricId,
+            request.GradeReleasePolicy,
+            request.GradesPublishedAt);
 
         dbContext.Assignments.Add(item);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return new AssignmentDto(item.Id, item.ClassGroupId, item.Title, item.Description, item.DueAt, item.MaxScore, item.AllowLateSubmission, 0, null, null);
+        return new AssignmentDto(
+            item.Id,
+            item.ClassGroupId,
+            item.Title,
+            item.Description,
+            item.DueAt,
+            item.MaxScore,
+            item.AllowLateSubmission,
+            0,
+            null,
+            null,
+            item.LatePenaltyPercentPerDay,
+            item.AllowResubmission,
+            item.RubricId,
+            item.GradeReleasePolicy,
+            item.GradesPublishedAt);
     }
 }
 
@@ -280,6 +354,11 @@ internal sealed class SubmitAssignmentCommandHandler(
         AssignmentSubmission submission;
         if (existing is not null)
         {
+            if (!assignment.AllowResubmission)
+            {
+                throw new DomainException("Resubmission is disabled for this assignment.");
+            }
+
             existing.Resubmit(
                 assignment.DueAt,
                 assignment.AllowLateSubmission,
@@ -327,13 +406,32 @@ public sealed record GetAssignmentSubmissionsQuery(Guid AssignmentId)
 
 internal sealed class GetAssignmentSubmissionsQueryHandler(
     IAppDbContext dbContext,
+    ICurrentUser currentUser,
     ITenantContext tenantContext)
     : IRequestHandler<GetAssignmentSubmissionsQuery, IReadOnlyList<AssignmentSubmissionDto>>
 {
     public async Task<IReadOnlyList<AssignmentSubmissionDto>> Handle(
         GetAssignmentSubmissionsQuery request,
-        CancellationToken cancellationToken) =>
-        await (
+        CancellationToken cancellationToken)
+    {
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+            var classId = await dbContext.Assignments
+                .AsNoTracking()
+                .Where(a => a.Id == request.AssignmentId)
+                .Select(a => (Guid?)a.ClassGroupId)
+                .SingleOrDefaultAsync(cancellationToken)
+                ?? throw NotFoundException.For<Assignment>(request.AssignmentId);
+
+            var canAccess = await TeacherScopeHelper.CanAccessClassAsync(dbContext, teacherId, classId, cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You can only view submissions for your own classes.");
+            }
+        }
+
+        return await (
             from s in dbContext.AssignmentSubmissions.AsNoTracking()
             join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on s.StudentId equals u.Id
             where s.AssignmentId == request.AssignmentId
@@ -348,11 +446,22 @@ internal sealed class GetAssignmentSubmissionsQueryHandler(
                 s.Status,
                 s.SubmittedAt,
                 s.Score,
-                s.Feedback))
+                s.Feedback,
+                s.LatePenaltyApplied,
+                s.RubricScoresJson,
+                s.IsGradePublished,
+                s.GradedAt))
             .ToListAsync(cancellationToken);
+    }
 }
 
-public sealed record GradeAssignmentSubmissionCommand(Guid SubmissionId, decimal Score, string? Feedback) : IRequest;
+public sealed record GradeAssignmentSubmissionCommand(
+    Guid SubmissionId,
+    decimal Score,
+    string? Feedback,
+    string? RubricScoresJson = null,
+    string? ChangeReason = null,
+    bool? PublishImmediately = null) : IRequest;
 
 internal sealed class GradeAssignmentSubmissionCommandHandler(
     IAppDbContext dbContext,
@@ -362,16 +471,73 @@ internal sealed class GradeAssignmentSubmissionCommandHandler(
     public async Task Handle(GradeAssignmentSubmissionCommand request, CancellationToken cancellationToken)
     {
         var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        var now = timeProvider.GetUtcNow();
+
         var submission = await dbContext.AssignmentSubmissions
             .SingleOrDefaultAsync(s => s.Id == request.SubmissionId, cancellationToken)
             ?? throw NotFoundException.For<AssignmentSubmission>(request.SubmissionId);
 
-        var maxScore = await dbContext.Assignments.AsNoTracking()
-            .Where(a => a.Id == submission.AssignmentId)
-            .Select(a => a.MaxScore)
-            .SingleAsync(cancellationToken);
+        var assignment = await dbContext.Assignments
+            .AsNoTracking()
+            .SingleOrDefaultAsync(a => a.Id == submission.AssignmentId, cancellationToken)
+            ?? throw NotFoundException.For<Assignment>(submission.AssignmentId);
 
-        submission.Grade(request.Score, maxScore, request.Feedback, teacherId, timeProvider.GetUtcNow());
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var canAccess = await TeacherScopeHelper.CanAccessClassAsync(dbContext, teacherId, assignment.ClassGroupId, cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You can only grade submissions in your own classes.");
+            }
+        }
+
+        var oldScore = submission.Score;
+        var wasAlreadyPublished = submission.Status == AssignmentSubmissionStatus.Graded
+            && submission.IsGradePublished
+            && assignment.AreGradesVisibleToStudent(now);
+
+        if (wasAlreadyPublished && oldScore.HasValue && oldScore.Value != request.Score && string.IsNullOrWhiteSpace(request.ChangeReason))
+        {
+            throw new DomainException("A reason is required when modifying a grade that has already been published to the student.");
+        }
+
+        var latePenalty = assignment.ComputeLatePenalty(submission.SubmittedAt, request.Score);
+        var publishNow = request.PublishImmediately ?? assignment.AreGradesVisibleToStudent(now);
+
+        submission.Grade(
+            request.Score,
+            assignment.MaxScore,
+            request.Feedback,
+            teacherId,
+            now,
+            request.RubricScoresJson,
+            latePenalty,
+            publishNow);
+
+        dbContext.GradeChangeLogs.Add(GradeChangeLog.Record(
+            "AssignmentSubmission",
+            submission.Id,
+            submission.StudentId,
+            oldScore,
+            submission.Score ?? 0m,
+            assignment.MaxScore,
+            teacherId,
+            now,
+            wasAlreadyPublished,
+            request.ChangeReason,
+            classGroupId: assignment.ClassGroupId));
+
+        if (publishNow && wasAlreadyPublished && oldScore != submission.Score)
+        {
+            dbContext.Notifications.Add(Notification.Create(
+                submission.StudentId,
+                NotificationType.GradePublished,
+                $"Điểm bài tập đã được cập nhật - {assignment.Title}",
+                $"Điểm mới: {submission.Score}/{assignment.MaxScore}. Lý do: {request.ChangeReason}",
+                now,
+                "/classes/workspace"));
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 }

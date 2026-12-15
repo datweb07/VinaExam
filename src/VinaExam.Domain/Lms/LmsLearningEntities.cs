@@ -133,6 +133,16 @@ public sealed class Assignment : Entity, ITenantEntity, IAuditableEntity, ISoftD
 
     public bool AllowLateSubmission { get; private set; } = true;
 
+    public decimal LatePenaltyPercentPerDay { get; private set; }
+
+    public bool AllowResubmission { get; private set; } = true;
+
+    public Guid? RubricId { get; private set; }
+
+    public AssignmentGradeReleasePolicy GradeReleasePolicy { get; private set; } = AssignmentGradeReleasePolicy.Immediate;
+
+    public DateTimeOffset? GradesPublishedAt { get; private set; }
+
     public Guid CreatedByTeacherId { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
@@ -154,12 +164,22 @@ public sealed class Assignment : Entity, ITenantEntity, IAuditableEntity, ISoftD
         decimal maxScore,
         bool allowLateSubmission,
         Guid createdByTeacherId,
-        string? description = null)
+        string? description = null,
+        decimal latePenaltyPercentPerDay = 0m,
+        bool allowResubmission = true,
+        Guid? rubricId = null,
+        AssignmentGradeReleasePolicy gradeReleasePolicy = AssignmentGradeReleasePolicy.Immediate,
+        DateTimeOffset? gradesPublishedAt = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         if (maxScore <= 0m)
         {
             throw new DomainException("Assignment max score must be greater than zero.");
+        }
+
+        if (latePenaltyPercentPerDay is < 0m or > 100m)
+        {
+            throw new DomainException("Late penalty percent per day must be between 0 and 100.");
         }
 
         return new Assignment
@@ -170,8 +190,66 @@ public sealed class Assignment : Entity, ITenantEntity, IAuditableEntity, ISoftD
             DueAt = dueAt,
             MaxScore = maxScore,
             AllowLateSubmission = allowLateSubmission,
+            LatePenaltyPercentPerDay = latePenaltyPercentPerDay,
+            AllowResubmission = allowResubmission,
+            RubricId = rubricId,
+            GradeReleasePolicy = gradeReleasePolicy,
+            GradesPublishedAt = gradesPublishedAt,
             CreatedByTeacherId = createdByTeacherId,
         };
+    }
+
+    public void ConfigurePolicy(
+        DateTimeOffset dueAt,
+        decimal maxScore,
+        bool allowLateSubmission,
+        decimal latePenaltyPercentPerDay,
+        bool allowResubmission,
+        Guid? rubricId,
+        AssignmentGradeReleasePolicy gradeReleasePolicy,
+        DateTimeOffset? gradesPublishedAt)
+    {
+        if (maxScore <= 0m)
+        {
+            throw new DomainException("Assignment max score must be greater than zero.");
+        }
+
+        if (latePenaltyPercentPerDay is < 0m or > 100m)
+        {
+            throw new DomainException("Late penalty percent per day must be between 0 and 100.");
+        }
+
+        DueAt = dueAt;
+        MaxScore = maxScore;
+        AllowLateSubmission = allowLateSubmission;
+        LatePenaltyPercentPerDay = latePenaltyPercentPerDay;
+        AllowResubmission = allowResubmission;
+        RubricId = rubricId;
+        GradeReleasePolicy = gradeReleasePolicy;
+        GradesPublishedAt = gradesPublishedAt;
+    }
+
+    public void PublishGrades(DateTimeOffset now) => GradesPublishedAt = now;
+
+    public bool AreGradesVisibleToStudent(DateTimeOffset now) =>
+        GradeReleasePolicy switch
+        {
+            AssignmentGradeReleasePolicy.Immediate => true,
+            AssignmentGradeReleasePolicy.ManualBatch => GradesPublishedAt.HasValue && GradesPublishedAt.Value <= now,
+            AssignmentGradeReleasePolicy.Scheduled => GradesPublishedAt.HasValue && GradesPublishedAt.Value <= now,
+            _ => true,
+        };
+
+    public decimal ComputeLatePenalty(DateTimeOffset submittedAt, decimal rawScore)
+    {
+        if (LatePenaltyPercentPerDay <= 0m || submittedAt <= DueAt || rawScore <= 0m)
+        {
+            return 0m;
+        }
+
+        var lateDays = (int)Math.Ceiling((submittedAt - DueAt).TotalDays);
+        var penaltyRatio = Math.Min(1m, LatePenaltyPercentPerDay / 100m * lateDays);
+        return Math.Round(rawScore * penaltyRatio, 2, MidpointRounding.AwayFromZero);
     }
 }
 
@@ -196,6 +274,12 @@ public sealed class AssignmentSubmission : Entity, ITenantEntity, IAuditableEnti
     public DateTimeOffset SubmittedAt { get; private set; }
 
     public decimal? Score { get; private set; }
+
+    public decimal LatePenaltyApplied { get; private set; }
+
+    public string? RubricScoresJson { get; private set; }
+
+    public bool IsGradePublished { get; private set; } = true;
 
     public string? Feedback { get; private set; }
 
@@ -271,19 +355,32 @@ public sealed class AssignmentSubmission : Entity, ITenantEntity, IAuditableEnti
         SubmittedAt = now;
     }
 
-    public void Grade(decimal score, decimal maxScore, string? feedback, Guid teacherId, DateTimeOffset now)
+    public void Grade(
+        decimal score,
+        decimal maxScore,
+        string? feedback,
+        Guid teacherId,
+        DateTimeOffset now,
+        string? rubricScoresJson = null,
+        decimal latePenaltyApplied = 0m,
+        bool publishImmediately = true)
     {
         if (score < 0m || score > maxScore)
         {
             throw new DomainException($"Assignment score ({score}) must be between 0 and {maxScore}.");
         }
 
-        Score = score;
+        Score = Math.Max(0m, Math.Round(score - Math.Max(0m, latePenaltyApplied), 2, MidpointRounding.AwayFromZero));
+        LatePenaltyApplied = Math.Max(0m, latePenaltyApplied);
+        RubricScoresJson = string.IsNullOrWhiteSpace(rubricScoresJson) ? null : rubricScoresJson.Trim();
+        IsGradePublished = publishImmediately;
         Feedback = string.IsNullOrWhiteSpace(feedback) ? null : feedback.Trim();
         GradedByTeacherId = teacherId;
         GradedAt = now;
         Status = AssignmentSubmissionStatus.Graded;
     }
+
+    public void PublishGrade() => IsGradePublished = true;
 }
 
 /// <summary>

@@ -40,6 +40,13 @@ internal sealed class AssignmentConfiguration : IEntityTypeConfiguration<Assignm
         builder.Property(a => a.Title).HasMaxLength(250).IsRequired();
         builder.Property(a => a.Description).HasMaxLength(4000);
         builder.Property(a => a.MaxScore).HasPrecision(10, 2);
+        builder.Property(a => a.LatePenaltyPercentPerDay).HasPrecision(5, 2).HasDefaultValue(0m);
+        builder.Property(a => a.AllowResubmission).HasDefaultValue(true);
+        builder.Property(a => a.GradeReleasePolicy)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .HasDefaultValue(AssignmentGradeReleasePolicy.Immediate)
+            .ValueGeneratedNever();
         builder.HasIndex(a => new { a.TenantId, a.ClassGroupId, a.DueAt });
     }
 }
@@ -54,6 +61,8 @@ internal sealed class AssignmentSubmissionConfiguration : IEntityTypeConfigurati
         builder.Property(s => s.FileUrl).HasMaxLength(1000);
         builder.Property(s => s.Feedback).HasMaxLength(2000);
         builder.Property(s => s.Score).HasPrecision(10, 2);
+        builder.Property(s => s.LatePenaltyApplied).HasPrecision(10, 2).HasDefaultValue(0m);
+        builder.Property(s => s.IsGradePublished).HasDefaultValue(true);
         builder.Property(s => s.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.HasIndex(s => new { s.TenantId, s.AssignmentId, s.StudentId }).IsUnique();
     }
@@ -70,5 +79,51 @@ internal sealed class GradebookWeightConfigConfiguration : IEntityTypeConfigurat
         builder.Property(w => w.ExamWeight).HasPrecision(5, 2);
         builder.Property(w => w.ProgressWeight).HasPrecision(5, 2);
         builder.HasIndex(w => new { w.TenantId, w.ClassGroupId }).IsUnique();
+    }
+}
+
+internal sealed class GradingRubricConfiguration : IEntityTypeConfiguration<GradingRubric>
+{
+    public void Configure(EntityTypeBuilder<GradingRubric> builder)
+    {
+        builder.ToTable("GradingRubrics");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Title).HasMaxLength(200).IsRequired();
+        builder.Property(r => r.Description).HasMaxLength(1000);
+        builder.Property(r => r.MaxTotalPoints).HasPrecision(8, 2);
+        builder.Property(r => r.CriteriaJson).IsRequired();
+        builder.HasIndex(r => new { r.TenantId, r.CreatedByTeacherId });
+        builder.HasIndex(r => new { r.TenantId, r.IsSharedWithTenant });
+    }
+}
+
+internal sealed class CommentBankEntryConfiguration : IEntityTypeConfiguration<CommentBankEntry>
+{
+    public void Configure(EntityTypeBuilder<CommentBankEntry> builder)
+    {
+        builder.ToTable("CommentBankEntries");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Title).HasMaxLength(200).IsRequired();
+        builder.Property(c => c.Content).HasMaxLength(2000).IsRequired();
+        builder.Property(c => c.Category).HasMaxLength(64).IsRequired();
+        builder.Property(c => c.TagsCsv).HasMaxLength(500);
+        builder.HasIndex(c => new { c.TenantId, c.OwnerTeacherId });
+        builder.HasIndex(c => new { c.TenantId, c.IsSharedWithTenant });
+    }
+}
+
+internal sealed class GradeChangeLogConfiguration : IEntityTypeConfiguration<GradeChangeLog>
+{
+    public void Configure(EntityTypeBuilder<GradeChangeLog> builder)
+    {
+        builder.ToTable("GradeChangeLogs");
+        builder.HasKey(g => g.Id);
+        builder.Property(g => g.TargetType).HasMaxLength(64).IsRequired();
+        builder.Property(g => g.OldScore).HasPrecision(8, 2);
+        builder.Property(g => g.NewScore).HasPrecision(8, 2);
+        builder.Property(g => g.MaxScore).HasPrecision(8, 2);
+        builder.Property(g => g.Reason).HasMaxLength(1000);
+        builder.HasIndex(g => new { g.TenantId, g.TargetType, g.TargetId });
+        builder.HasIndex(g => new { g.TenantId, g.StudentId, g.ChangedAt });
     }
 }

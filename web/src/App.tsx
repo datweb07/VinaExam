@@ -186,6 +186,9 @@ const TeacherStudentsPage = lazy(() =>
 const TeacherCommunicationsPage = lazy(() =>
   import('./pages/teacher/communications/TeacherCommunicationsPage').then((m) => ({ default: m.TeacherCommunicationsPage }))
 );
+const TeacherAssignmentsPage = lazy(() =>
+  import('./pages/teacher/assignments/TeacherAssignmentsPage').then((m) => ({ default: m.TeacherAssignmentsPage }))
+);
 const TenantSignupPage = lazy(() => import('./pages/TenantSignupPage').then((m) => ({ default: m.TenantSignupPage })));
 const VerifySignupEmailPage = lazy(() => import('./pages/VerifySignupEmailPage').then((m) => ({ default: m.VerifySignupEmailPage })));
 
@@ -427,11 +430,7 @@ export function App() {
               path="teacher/assignments"
               element={
                 <RoleGuard allowedRoles={['Teacher', 'Admin']}>
-                  <TeacherModulePlaceholderPage
-                    titleKey="nav.teacher.assignments"
-                    descriptionKey="teacherPortal.assignmentsDesc"
-                    phaseLabel="Phase 3"
-                  />
+                  <TeacherAssignmentsPage />
                 </RoleGuard>
               }
             />
