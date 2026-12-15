@@ -437,12 +437,15 @@ export interface ExamStatisticsDto {
   histogram: Array<{ label: string; count: number }>;
   leaderboard: Array<{
     rank: number;
+    attemptId?: string;
+    studentId?: string;
     studentName: string;
     studentEmail: string;
     score: number;
     maxScore: number;
     isPassed: boolean;
     durationSeconds: number;
+    submittedAt?: string | null;
     flaggedForReview: boolean;
   }>;
 }

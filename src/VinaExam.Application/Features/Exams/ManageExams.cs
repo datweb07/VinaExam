@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Questions;
+using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
@@ -56,6 +57,14 @@ internal sealed class GetExamsQueryHandler(
         }
         else
         {
+            if (currentUser.Role == UserRole.Teacher)
+            {
+                var teacherId = currentUser.UserId ?? Guid.Empty;
+                var accessibleClassIds = await TeacherScopeHelper.GetAccessibleClassIdsAsync(dbContext, teacherId, cancellationToken);
+                var accessibleExamIds = await TeacherScopeHelper.GetAccessibleExamIdsAsync(dbContext, teacherId, accessibleClassIds, cancellationToken);
+                query = query.Where(e => accessibleExamIds.Contains(e.Id));
+            }
+
             if (request.IsPublished.HasValue)
             {
                 query = query.Where(e => e.IsPublished == request.IsPublished.Value);

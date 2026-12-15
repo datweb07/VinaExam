@@ -40,5 +40,6 @@ public static class ErrorCodes
     public const string SupportAccessForbiddenAction = "SUPPORT_ACCESS_FORBIDDEN_ACTION";
     public const string SuperAdminTwoFactorRequired = "SUPERADMIN_2FA_REQUIRED";
     public const string LastSuperAdminCannotBeModified = "LAST_SUPERADMIN_CANNOT_BE_MODIFIED";
+    public const string AttendanceEditLocked = "ATTENDANCE_EDIT_LOCKED";
     public const string InternalServerError = "INTERNAL_SERVER_ERROR";
 }

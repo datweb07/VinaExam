@@ -4,6 +4,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
+using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
@@ -30,6 +31,7 @@ public sealed record GetClassEnrollmentsQuery(Guid ClassGroupId) : IRequest<IRea
 
 internal sealed class GetClassEnrollmentsQueryHandler(
     IAppDbContext dbContext,
+    ICurrentUser currentUser,
     ITenantContext tenantContext) : IRequestHandler<GetClassEnrollmentsQuery, IReadOnlyList<ClassEnrollmentDetailDto>>
 {
     public async Task<IReadOnlyList<ClassEnrollmentDetailDto>> Handle(
@@ -42,6 +44,16 @@ internal sealed class GetClassEnrollmentsQueryHandler(
         if (!classExists)
         {
             throw NotFoundException.For<ClassGroup>(request.ClassGroupId);
+        }
+
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+            var canAccess = await TeacherScopeHelper.CanAccessClassAsync(dbContext, teacherId, request.ClassGroupId, cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You can only view rosters for classes assigned to you.");
+            }
         }
 
         return await (
@@ -910,6 +922,20 @@ internal sealed class GetStudentProfileSummaryQueryHandler(
             }
         }
 
+        List<Guid>? teacherClassIds = null;
+        List<Guid>? teacherExamIds = null;
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var canAccess = await TeacherScopeHelper.CanAccessStudentAsync(dbContext, callerId, request.StudentId, cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You can only view profiles of students enrolled in your classes.");
+            }
+
+            teacherClassIds = await TeacherScopeHelper.GetAccessibleClassIdsAsync(dbContext, callerId, cancellationToken);
+            teacherExamIds = await TeacherScopeHelper.GetAccessibleExamIdsAsync(dbContext, callerId, teacherClassIds, cancellationToken);
+        }
+
         var student = await dbContext.Users
             .AsNoTracking()
             .IncludeSoftDeletedForTenant(tenantContext)
@@ -918,9 +944,15 @@ internal sealed class GetStudentProfileSummaryQueryHandler(
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw NotFoundException.For<User>(request.StudentId);
 
-        var enrollments = await dbContext.Enrollments
+        var enrollmentsQuery = dbContext.Enrollments
             .AsNoTracking()
-            .Where(e => e.StudentId == student.Id)
+            .Where(e => e.StudentId == student.Id);
+        if (teacherClassIds is not null)
+        {
+            enrollmentsQuery = enrollmentsQuery.Where(e => teacherClassIds.Contains(e.ClassGroupId));
+        }
+
+        var enrollments = await enrollmentsQuery
             .OrderByDescending(e => e.EnrolledAt)
             .Select(e => new StudentProfileClassDto(
                 e.Id,
@@ -933,18 +965,30 @@ internal sealed class GetStudentProfileSummaryQueryHandler(
                 e.EnrolledAt))
             .ToListAsync(cancellationToken);
 
-        var attendanceStatuses = await dbContext.AttendanceRecords
+        var attendanceQuery = dbContext.AttendanceRecords
             .AsNoTracking()
-            .Where(a => a.StudentId == student.Id)
+            .Where(a => a.StudentId == student.Id);
+        if (teacherClassIds is not null)
+        {
+            attendanceQuery = attendanceQuery.Where(a => teacherClassIds.Contains(a.ClassSession.ClassGroupId));
+        }
+
+        var attendanceStatuses = await attendanceQuery
             .Select(a => a.Status)
             .ToListAsync(cancellationToken);
 
         var attended = attendanceStatuses.Count(s => s is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.Excused);
         var rate = attendanceStatuses.Count == 0 ? 100m : Math.Round(attended / (decimal)attendanceStatuses.Count * 100m, 1, MidpointRounding.AwayFromZero);
 
-        var attempts = await dbContext.ExamAttempts
+        var attemptsQuery = dbContext.ExamAttempts
             .AsNoTracking()
-            .Where(a => a.StudentId == student.Id && a.Status != AttemptStatus.InProgress)
+            .Where(a => a.StudentId == student.Id && a.Status != AttemptStatus.InProgress);
+        if (teacherExamIds is not null)
+        {
+            attemptsQuery = attemptsQuery.Where(a => teacherExamIds.Contains(a.ExamId));
+        }
+
+        var attempts = await attemptsQuery
             .OrderByDescending(a => a.SubmittedAt ?? a.CreatedAt)
             .Take(20)
             .Select(a => new StudentProfileAttemptDto(
@@ -957,9 +1001,15 @@ internal sealed class GetStudentProfileSummaryQueryHandler(
                 a.SubmittedAt))
             .ToListAsync(cancellationToken);
 
-        var cbEntries = await dbContext.ContactBookEntries
+        var cbQuery = dbContext.ContactBookEntries
             .AsNoTracking()
-            .Where(c => c.StudentId == student.Id && (currentUser.Role != UserRole.Parent || c.VisibleToParent))
+            .Where(c => c.StudentId == student.Id && (currentUser.Role != UserRole.Parent || c.VisibleToParent));
+        if (teacherClassIds is not null)
+        {
+            cbQuery = cbQuery.Where(c => teacherClassIds.Contains(c.ClassGroupId));
+        }
+
+        var cbEntries = await cbQuery
             .OrderByDescending(c => c.CreatedAt)
             .Take(20)
             .ToListAsync(cancellationToken);

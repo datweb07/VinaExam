@@ -576,3 +576,21 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 - **Khảo sát ẩn danh tuyệt đối:** `ClassFeedbackSurveys` không lưu `StudentId`; thay vào đó lưu `StudentHash = SHA-256(TenantId:ClassGroupId:StudentId)` với unique index `(TenantId, ClassGroupId, StudentHash)` để chặn gửi trùng 2 lần mà vẫn bảo đảm ẩn danh.
 
 **Đánh đổi.** Không mở hộp thư nhắn tin riêng 1–1 tự do giữa học viên với nhau để bảo vệ an toàn trẻ vị thành niên; toàn bộ trao đổi học thuật tập trung trong luồng Hỏi đáp có kiểm duyệt của giáo viên.
+
+---
+
+## ADR-052: Khóa Sửa Điểm Danh Theo Thời Hạn & Tách Biệt Với Bảng Lương (Teacher Portal Phase 1)
+
+**Trạng thái:** Đã chấp thuận (2026-12-15 - Teacher Portal Phase 1)
+
+**Bối cảnh.** Giáo viên cần thao tác điểm danh nhanh ngay tại lớp trên di động (`PUT /sessions/{id}/attendance`). Tuy nhiên, việc sửa đổi điểm danh sau nhiều ngày tiềm ẩn rủi ro tranh chấp với phụ huynh/học viên và làm lệch nhận thức về số buổi dạy thực tế trong bảng lương (`PayrollController`). Qua xác minh mã nguồn, `GetMonthlyPayrollSummaryQueryHandler` tính buổi dạy thực tế từ `ClassSessions` (`Status != Cancelled`, nhóm theo `TeacherId`, gồm cả dạy thay/dạy bù) và không phụ thuộc `AttendanceRecords`.
+
+**Quyết định.**
+1. **Tách biệt tuyệt đối Điểm danh và Bảng lương:** Thao tác điểm danh (`AttendanceRecords`) **không bao giờ** thay đổi `ClassSession.Status`, `ClassSession.TeacherId`, hay `ClassSession.IsMakeup`. Bảng lương tiếp tục chỉ đọc từ `ClassSessions` đã được vận hành/xác nhận.
+2. **Cửa sổ sửa điểm danh mặc định 7 ngày (additive migration):**
+   - `Tenant.AttendanceEditWindowDays` (mặc định `7`, cho phép Admin trung tâm cấu hình `1..90`) và `Tenant.NotifyParentsOnAbsence` (mặc định `true`).
+   - Trong vòng `AttendanceEditWindowDays` ngày kể từ `ClassSession.EndsAt`, giáo viên của lớp được chấm/sửa điểm danh tự do.
+   - Sau thời hạn này, buổi học bị khóa sửa (`ErrorCodes.AttendanceEditLocked`, HTTP `422`): giáo viên chỉ có thể sửa muộn nếu cung cấp `lateEditReason` (lưu tại `AttendanceRecord.LateEditReason` và tự động ghi `AuditLog` qua `IAuditLogged`), hoặc Admin mở khóa tạm thời buổi học (`ClassSession.AttendanceUnlockedUntil` + `AttendanceUnlockedByAdminId`, `POST /api/v1/sessions/{id}/attendance/unlock`).
+3. **Cảnh báo vắng mặt cho phụ huynh:** Khi `Tenant.NotifyParentsOnAbsence == true` và học viên được đánh dấu `Absent` (chưa từng đánh dấu `Absent` trước đó cho buổi này), hệ thống tự động tạo `Notification` cho các phụ huynh đã liên kết (`ParentStudentLinks`).
+
+**Đánh đổi.** Cho phép giáo viên sửa muộn có lý do (kèm dấu vết `AuditLog`) thay vì khóa cứng hoàn toàn giúp giảm tải cho Admin khi giáo viên quên điểm danh đột xuất, đồng thời giữ đầy đủ khả năng đối soát minh bạch.

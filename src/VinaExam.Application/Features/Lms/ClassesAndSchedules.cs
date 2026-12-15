@@ -4,6 +4,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
+using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Users;
@@ -67,13 +68,19 @@ internal sealed class GetClassesQueryHandler(
 
             query = query.Where(x => enrolledClassIds.Contains(x.Class.Id));
         }
+        else if (currentUser.Role == UserRole.Teacher)
+        {
+            var teacherId = currentUser.UserId ?? Guid.Empty;
+            var accessibleClassIds = await TeacherScopeHelper.GetAccessibleClassIdsAsync(dbContext, teacherId, cancellationToken);
+            query = query.Where(x => accessibleClassIds.Contains(x.Class.Id));
+        }
 
         if (request.CourseId.HasValue)
         {
             query = query.Where(x => x.Class.CourseId == request.CourseId.Value);
         }
 
-        if (request.TeacherId.HasValue)
+        if (request.TeacherId.HasValue && currentUser.Role != UserRole.Teacher)
         {
             query = query.Where(x => x.Class.TeacherId == request.TeacherId.Value);
         }
@@ -295,6 +302,11 @@ internal sealed class GetClassSessionsQueryHandler(
 
             query = query.Where(s => enrolledClassIds.Contains(s.ClassGroupId));
         }
+        else if (currentUser.Role == UserRole.Teacher)
+        {
+            var teacherId = currentUser.UserId ?? Guid.Empty;
+            query = query.Where(s => s.TeacherId == teacherId || s.SubstituteTeacherId == teacherId);
+        }
 
         if (request.ClassGroupId.HasValue)
         {
@@ -306,7 +318,7 @@ internal sealed class GetClassSessionsQueryHandler(
             query = query.Where(s => s.ClassroomId == request.ClassroomId.Value);
         }
 
-        if (request.TeacherId.HasValue)
+        if (request.TeacherId.HasValue && currentUser.Role != UserRole.Teacher)
         {
             query = query.Where(s => s.TeacherId == request.TeacherId.Value);
         }
