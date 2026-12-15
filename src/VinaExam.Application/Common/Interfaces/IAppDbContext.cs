@@ -199,6 +199,16 @@ public interface IAppDbContext
 
     DbSet<StudentMistakeNote> StudentMistakeNotes { get; }
 
+    DbSet<StudentMaterialProgress> StudentMaterialProgresses { get; }
+
+    DbSet<ClassDiscussionPost> ClassDiscussionPosts { get; }
+
+    DbSet<StudentLeaveRequest> StudentLeaveRequests { get; }
+
+    DbSet<StudentEnrollmentRequest> StudentEnrollmentRequests { get; }
+
+    DbSet<ClassFeedbackSurvey> ClassFeedbackSurveys { get; }
+
     void ClearChangeTracker();
 
     void RestoreSoftDeleted(ISoftDeletable entity);

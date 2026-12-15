@@ -560,3 +560,19 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 - **Thu thập sổ tay câu sai tôn trọng `ResultPolicy`:** Chỉ đồng bộ câu sai từ bài thi chính thức khi `exam.AreResultsVisibleToStudent(now) && exam.ShowCorrectAnswers`.
 
 **Đánh đổi.** Việc khóa theo `(TopicId, Difficulty)` của kỳ thi đang mở là phương án bảo thủ (fail-closed): nếu giáo viên bật luyện tập cho câu cùng chủ đề & độ khó với kỳ thi đang diễn ra, câu đó sẽ tạm ẩn khỏi luyện tập cho đến khi kỳ thi đóng. Đổi lại, loại bỏ hoàn toàn rủi ro lộ đề thi thật.
+
+---
+
+## ADR-051: Chiều sâu LMS Học viên, Kiểm duyệt Hỏi đáp, Hàng đợi Duyệt Xin nghỉ/Ghi danh & Khảo sát Ẩn danh SHA-256 (Student Portal Phase 5)
+
+**Trạng thái:** Đã chấp thuận (2026-12-15 - Student Portal Phase 5)
+
+**Bối cảnh.** Học viên cần xem tập trung bài tập/tài liệu của mọi lớp, nộp lại bài tập trước khi chấm, hỏi đáp có kiểm duyệt, gửi yêu cầu xin nghỉ/đổi buổi/ghi danh/bảo lưu/chuyển lớp và gửi khảo sát đánh giá ẩn danh mà vẫn bảo vệ quyền riêng tư vị thành niên.
+
+**Quyết định.**
+- **5 bảng tenant-scoped additive (`AddStudentPortalPhase5LmsSelfService`):** `StudentMaterialProgresses`, `ClassDiscussionPosts`, `StudentLeaveRequests`, `StudentEnrollmentRequests`, `ClassFeedbackSurveys` (tất cả triển khai `ITenantEntity` với `TenantId` đứng đầu index).
+- **Hỏi đáp an toàn cho vị thành niên:** `ClassDiscussionPosts` chỉ hiển thị `AuthorDisplayName` + `AuthorRole`, không trả email/SĐT; có nút báo cáo (`POST .../report`) và kiểm duyệt ẩn/hiện (`POST .../moderate`, `TeacherOrAdmin`).
+- **Hàng đợi duyệt tối thiểu cho Teacher/Admin:** `StudentLeaveRequests` (duyệt bởi `TeacherOrAdmin`) và `StudentEnrollmentRequests` (duyệt bởi `AdminOnly`) dùng máy trạng thái một lần (`Pending → Approved | Rejected`), ghi `AuditLog` (`IAuditLogged`) và đẩy `Notification` về cho học viên.
+- **Khảo sát ẩn danh tuyệt đối:** `ClassFeedbackSurveys` không lưu `StudentId`; thay vào đó lưu `StudentHash = SHA-256(TenantId:ClassGroupId:StudentId)` với unique index `(TenantId, ClassGroupId, StudentHash)` để chặn gửi trùng 2 lần mà vẫn bảo đảm ẩn danh.
+
+**Đánh đổi.** Không mở hộp thư nhắn tin riêng 1–1 tự do giữa học viên với nhau để bảo vệ an toàn trẻ vị thành niên; toàn bộ trao đổi học thuật tập trung trong luồng Hỏi đáp có kiểm duyệt của giáo viên.

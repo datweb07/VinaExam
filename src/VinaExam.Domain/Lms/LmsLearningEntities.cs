@@ -242,6 +242,35 @@ public sealed class AssignmentSubmission : Entity, ITenantEntity, IAuditableEnti
         };
     }
 
+    public void Resubmit(
+        DateTimeOffset dueAt,
+        bool allowLateSubmission,
+        DateTimeOffset now,
+        string? textContent,
+        string? fileUrl)
+    {
+        if (Status == AssignmentSubmissionStatus.Graded)
+        {
+            throw new DomainException("This assignment has already been graded and cannot be resubmitted.");
+        }
+
+        if (string.IsNullOrWhiteSpace(textContent) && string.IsNullOrWhiteSpace(fileUrl))
+        {
+            throw new DomainException("Submission must contain text content or an attachment.");
+        }
+
+        var isLate = now > dueAt;
+        if (isLate && !allowLateSubmission)
+        {
+            throw new DomainException("Late submissions are not allowed for this assignment.");
+        }
+
+        TextContent = string.IsNullOrWhiteSpace(textContent) ? null : textContent.Trim();
+        FileUrl = string.IsNullOrWhiteSpace(fileUrl) ? null : fileUrl.Trim();
+        Status = isLate ? AssignmentSubmissionStatus.Late : AssignmentSubmissionStatus.Submitted;
+        SubmittedAt = now;
+    }
+
     public void Grade(decimal score, decimal maxScore, string? feedback, Guid teacherId, DateTimeOffset now)
     {
         if (score < 0m || score > maxScore)

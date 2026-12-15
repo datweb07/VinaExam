@@ -216,6 +216,16 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<StudentMistakeNote> StudentMistakeNotes => Set<StudentMistakeNote>();
 
+    public DbSet<StudentMaterialProgress> StudentMaterialProgresses => Set<StudentMaterialProgress>();
+
+    public DbSet<ClassDiscussionPost> ClassDiscussionPosts => Set<ClassDiscussionPost>();
+
+    public DbSet<StudentLeaveRequest> StudentLeaveRequests => Set<StudentLeaveRequest>();
+
+    public DbSet<StudentEnrollmentRequest> StudentEnrollmentRequests => Set<StudentEnrollmentRequest>();
+
+    public DbSet<ClassFeedbackSurvey> ClassFeedbackSurveys => Set<ClassFeedbackSurvey>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public void ClearChangeTracker() => ChangeTracker.Clear();

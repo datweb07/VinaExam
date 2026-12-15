@@ -157,8 +157,11 @@ const StudentExamLobbyPage = lazy(() =>
 const StudentPracticePage = lazy(() =>
   import('./pages/student/StudentPracticePage').then((m) => ({ default: m.StudentPracticePage }))
 );
-const StudentModulePlaceholderPage = lazy(() =>
-  import('./pages/student/StudentModulePlaceholderPage').then((m) => ({ default: m.StudentModulePlaceholderPage }))
+const StudentAssignmentsPage = lazy(() =>
+  import('./pages/student/StudentAssignmentsPage').then((m) => ({ default: m.StudentAssignmentsPage }))
+);
+const StudentMaterialsPage = lazy(() =>
+  import('./pages/student/StudentMaterialsPage').then((m) => ({ default: m.StudentMaterialsPage }))
 );
 const TakeExamPage = lazy(() => import('./pages/TakeExamPage').then((m) => ({ default: m.TakeExamPage })));
 const TeacherDashboardPage = lazy(() => import('./pages/TeacherDashboardPage').then((m) => ({ default: m.TeacherDashboardPage })));
@@ -292,7 +295,7 @@ export function App() {
               path="student/assignments"
               element={
                 <RoleGuard allowedRoles={['Student']}>
-                  <StudentModulePlaceholderPage moduleKey="assignments" />
+                  <StudentAssignmentsPage />
                 </RoleGuard>
               }
             />
@@ -300,7 +303,7 @@ export function App() {
               path="student/materials"
               element={
                 <RoleGuard allowedRoles={['Student']}>
-                  <StudentModulePlaceholderPage moduleKey="materials" />
+                  <StudentMaterialsPage />
                 </RoleGuard>
               }
             />

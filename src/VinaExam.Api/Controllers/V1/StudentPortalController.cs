@@ -6,8 +6,10 @@ using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
 using VinaExam.Application.Common.Pagination;
+using VinaExam.Application.Features.Lms;
 using VinaExam.Application.Features.Practice;
 using VinaExam.Application.Features.StudentPortal;
+using VinaExam.Domain.Lms;
 
 namespace VinaExam.Api.Controllers.V1;
 
@@ -148,4 +150,98 @@ public sealed class StudentPortalController(ISender sender) : ControllerBase
         [FromBody] UpdateMistakeNoteRequest request,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new UpdateMistakeNoteCommand(questionId, request.PersonalNote, request.IsMastered), cancellationToken));
+
+    // --- Phase 5: LMS Depth & Self-Service ---
+
+    public sealed record UpdateMaterialProgressRequest(bool IsCompleted, bool IsFavorite);
+
+    public sealed record SubmitClassFeedbackRequest(int Rating, string? Comment);
+
+    /// <summary>Returns aggregated assignments across all classes the student is enrolled in.</summary>
+    [HttpGet("assignments")]
+    [ProducesResponseType<IReadOnlyList<StudentAssignmentItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<StudentAssignmentItemDto>>> GetAllAssignments(
+        [FromQuery] Guid? classGroupId,
+        [FromQuery] string? status,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentAllAssignmentsQuery(classGroupId, status), cancellationToken));
+
+    /// <summary>Returns aggregated learning materials across all student classes with personal completion and favorite state.</summary>
+    [HttpGet("materials")]
+    [ProducesResponseType<IReadOnlyList<StudentMaterialItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<StudentMaterialItemDto>>> GetAllMaterials(
+        [FromQuery] Guid? classGroupId,
+        [FromQuery] MaterialType? type,
+        [FromQuery] bool? favoritesOnly,
+        [FromQuery] string? search,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentAllMaterialsQuery(classGroupId, type, favoritesOnly, search), cancellationToken));
+
+    /// <summary>Updates personal completion and favorite status for a learning material.</summary>
+    [HttpPut("materials/{materialId:guid}/progress")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdateMaterialProgress(
+        Guid materialId,
+        [FromBody] UpdateMaterialProgressRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new UpdateStudentMaterialProgressCommand(materialId, request.IsCompleted, request.IsFavorite), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Lists the authenticated student's own leave/makeup requests.</summary>
+    [HttpGet("leave-requests")]
+    [ProducesResponseType<IReadOnlyList<StudentLeaveRequestDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<StudentLeaveRequestDto>>> GetMyLeaveRequests(
+        [FromQuery] StudentRequestStatus? status,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentLeaveRequestsQuery(MyOnly: true, status), cancellationToken));
+
+    /// <summary>Submits a new leave / makeup session request for a class.</summary>
+    [HttpPost("leave-requests")]
+    [ProducesResponseType<StudentLeaveRequestDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<StudentLeaveRequestDto>> CreateLeaveRequest(
+        [FromBody] CreateStudentLeaveRequestCommand command,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(command, cancellationToken);
+        return Created($"/api/v1/students/me/leave-requests/{created.Id}", created);
+    }
+
+    /// <summary>Lists open classes in the organization for self-service enrollment discovery.</summary>
+    [HttpGet("open-classes")]
+    [ProducesResponseType<IReadOnlyList<OpenClassCatalogItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<OpenClassCatalogItemDto>>> GetOpenClasses(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetOpenClassesCatalogQuery(), cancellationToken));
+
+    /// <summary>Lists the student's self-service enrollment, hold, and transfer requests.</summary>
+    [HttpGet("enrollment-requests")]
+    [ProducesResponseType<IReadOnlyList<StudentEnrollmentRequestDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<StudentEnrollmentRequestDto>>> GetMyEnrollmentRequests(
+        [FromQuery] StudentRequestStatus? status,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentEnrollmentRequestsQuery(MyOnly: true, status), cancellationToken));
+
+    /// <summary>Submits a self-service enrollment, hold, or class transfer request for admin approval.</summary>
+    [HttpPost("enrollment-requests")]
+    [ProducesResponseType<StudentEnrollmentRequestDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<StudentEnrollmentRequestDto>> CreateEnrollmentRequest(
+        [FromBody] CreateStudentEnrollmentRequestCommand command,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(command, cancellationToken);
+        return Created($"/api/v1/students/me/enrollment-requests/{created.Id}", created);
+    }
+
+    /// <summary>Submits a one-time anonymous class feedback survey (1-5 rating + optional comment).</summary>
+    [HttpPost("classes/{classId:guid}/feedback")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SubmitClassFeedback(
+        Guid classId,
+        [FromBody] SubmitClassFeedbackRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new SubmitClassFeedbackSurveyCommand(classId, request.Rating, request.Comment), cancellationToken);
+        return NoContent();
+    }
 }

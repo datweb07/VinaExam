@@ -187,4 +187,92 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
         var (fileName, content) = await sender.Send(new ExportSessionsICalQuery(classGroupId), cancellationToken);
         return File(content, "text/calendar; charset=utf-8", fileName);
     }
+
+    // --- Phase 5: Class Q&A Discussions & Minimal Staff Approval Queues ---
+
+    public sealed record CreateDiscussionRequest(string? Title, string Content, Guid? ParentPostId = null);
+
+    public sealed record ModerateDiscussionRequest(bool Hide, string? Note);
+
+    public sealed record ResolveStudentRequestBody(bool Approve, string? ReviewNote);
+
+    [HttpGet("classes/{classId:guid}/discussions")]
+    [ProducesResponseType<IReadOnlyList<ClassDiscussionPostDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ClassDiscussionPostDto>>> GetDiscussions(
+        Guid classId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetClassDiscussionsQuery(classId), cancellationToken));
+
+    [HttpPost("classes/{classId:guid}/discussions")]
+    [ProducesResponseType<ClassDiscussionPostDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<ClassDiscussionPostDto>> CreateDiscussion(
+        Guid classId,
+        [FromBody] CreateDiscussionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new CreateClassDiscussionPostCommand(classId, request.Title, request.Content, request.ParentPostId),
+            cancellationToken);
+        return Created($"/api/v1/classes/{classId}/discussions/{created.Id}", created);
+    }
+
+    [HttpPost("classes/discussions/{postId:guid}/report")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ReportDiscussion(Guid postId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new ReportDiscussionPostCommand(postId), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("classes/discussions/{postId:guid}/moderate")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ModerateDiscussion(
+        Guid postId,
+        [FromBody] ModerateDiscussionRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new ModerateDiscussionPostCommand(postId, request.Hide, request.Note), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpGet("classes/leave-requests")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<IReadOnlyList<StudentLeaveRequestDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<StudentLeaveRequestDto>>> GetLeaveRequestsQueue(
+        [FromQuery] Domain.Lms.StudentRequestStatus? status,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentLeaveRequestsQuery(MyOnly: false, status), cancellationToken));
+
+    [HttpPost("classes/leave-requests/{requestId:guid}/resolve")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ResolveLeaveRequest(
+        Guid requestId,
+        [FromBody] ResolveStudentRequestBody request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new ResolveStudentLeaveRequestCommand(requestId, request.Approve, request.ReviewNote), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpGet("classes/enrollment-requests")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<IReadOnlyList<StudentEnrollmentRequestDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<StudentEnrollmentRequestDto>>> GetEnrollmentRequestsQueue(
+        [FromQuery] Domain.Lms.StudentRequestStatus? status,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentEnrollmentRequestsQuery(MyOnly: false, status), cancellationToken));
+
+    [HttpPost("classes/enrollment-requests/{requestId:guid}/resolve")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ResolveEnrollmentRequest(
+        Guid requestId,
+        [FromBody] ResolveStudentRequestBody request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new ResolveStudentEnrollmentRequestCommand(requestId, request.Approve, request.ReviewNote), cancellationToken);
+        return NoContent();
+    }
 }
