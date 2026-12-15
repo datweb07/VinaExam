@@ -59,6 +59,7 @@ internal sealed class EntitlementService(
         if (tenant.PlanType is TenantPlanType.Standard or TenantPlanType.Enterprise)
         {
             features.Add("grading.rubrics");
+            features.Add("lms.lesson_plans");
         }
 
         var effectiveMaxUsers = tenant.MaxUsers;

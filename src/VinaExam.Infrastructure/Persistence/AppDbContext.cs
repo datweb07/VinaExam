@@ -232,6 +232,12 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<GradeChangeLog> GradeChangeLogs => Set<GradeChangeLog>();
 
+    public DbSet<SessionLogbook> SessionLogbooks => Set<SessionLogbook>();
+
+    public DbSet<LessonPlanItem> LessonPlanItems => Set<LessonPlanItem>();
+
+    public DbSet<TeacherScheduleRequest> TeacherScheduleRequests => Set<TeacherScheduleRequest>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public void ClearChangeTracker() => ChangeTracker.Clear();

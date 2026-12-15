@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
 using VinaExam.Application.Features.TeacherPortal;
+using VinaExam.Domain.Lms;
 
 namespace VinaExam.Api.Controllers.V1;
 
@@ -181,4 +182,94 @@ public sealed class TeacherPortalController(ISender sender) : ControllerBase
         [FromQuery] Guid? studentId,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetGradeChangeLogsQuery(targetType, targetId, studentId), cancellationToken));
+
+    // --- Phase 4: Teacher Schedule Requests & My Teaching Hours (ADR-053) ---
+
+    public sealed record CreateScheduleRequestBody(
+        Guid ClassSessionId,
+        TeacherScheduleRequestType RequestType,
+        string Reason,
+        Guid? ProposedSubstituteTeacherId = null,
+        DateTimeOffset? ProposedMakeupStartsAt = null,
+        DateTimeOffset? ProposedMakeupEndsAt = null,
+        Guid? ProposedClassroomId = null);
+
+    public sealed record ResolveScheduleRequestBody(
+        bool Approve,
+        string? AdminNote = null,
+        Guid? SubstituteTeacherId = null,
+        DateTimeOffset? MakeupStartsAt = null,
+        DateTimeOffset? MakeupEndsAt = null,
+        Guid? MakeupClassroomId = null);
+
+    /// <summary>Lists the authenticated teacher's leave/reschedule requests.</summary>
+    [HttpGet("schedule-requests")]
+    [ProducesResponseType<IReadOnlyList<TeacherScheduleRequestDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TeacherScheduleRequestDto>>> GetMyScheduleRequests(
+        [FromQuery] TeacherScheduleRequestStatus? status,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetTeacherScheduleRequestsQuery(AdminAll: false, status), cancellationToken));
+
+    /// <summary>Submits a teacher leave (with optional substitute) or reschedule/makeup request for Admin review.</summary>
+    [HttpPost("schedule-requests")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    public async Task<ActionResult<object>> CreateScheduleRequest(
+        [FromBody] CreateScheduleRequestBody request,
+        CancellationToken cancellationToken)
+    {
+        var id = await sender.Send(
+            new CreateTeacherScheduleRequestCommand(
+                request.ClassSessionId,
+                request.RequestType,
+                request.Reason,
+                request.ProposedSubstituteTeacherId,
+                request.ProposedMakeupStartsAt,
+                request.ProposedMakeupEndsAt,
+                request.ProposedClassroomId),
+            cancellationToken);
+        return Created($"/api/v1/teachers/me/schedule-requests/{id}", new { id });
+    }
+
+    /// <summary>Admin-only queue of all teacher leave/reschedule requests in the tenant.</summary>
+    [HttpGet("schedule-requests/admin")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<IReadOnlyList<TeacherScheduleRequestDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TeacherScheduleRequestDto>>> GetAdminScheduleRequests(
+        [FromQuery] TeacherScheduleRequestStatus? status,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetTeacherScheduleRequestsQuery(AdminAll: true, status), cancellationToken));
+
+    /// <summary>Admin-only approval/rejection of a teacher schedule request (applies substitute/makeup on approval).</summary>
+    [HttpPost("schedule-requests/{requestId:guid}/resolve")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ResolveScheduleRequest(
+        Guid requestId,
+        [FromBody] ResolveScheduleRequestBody request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(
+            new ResolveTeacherScheduleRequestCommand(
+                requestId,
+                request.Approve,
+                request.AdminNote,
+                request.SubstituteTeacherId,
+                request.MakeupStartsAt,
+                request.MakeupEndsAt,
+                request.MakeupClassroomId),
+            cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Read-only monthly teaching session &amp; hour counts for the authenticated teacher (ADR-053: no pay rates or salary).</summary>
+    [HttpGet("teaching-hours")]
+    [ProducesResponseType<TeacherMonthlyTeachingHoursDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<TeacherMonthlyTeachingHoursDto>> GetMyTeachingHours(
+        [FromQuery] int? year,
+        [FromQuery] int? month,
+        CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return Ok(await sender.Send(new GetMyTeachingHoursQuery(year ?? now.Year, month ?? now.Month), cancellationToken));
+    }
 }

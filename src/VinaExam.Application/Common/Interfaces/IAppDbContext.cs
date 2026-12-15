@@ -215,6 +215,12 @@ public interface IAppDbContext
 
     DbSet<GradeChangeLog> GradeChangeLogs { get; }
 
+    DbSet<SessionLogbook> SessionLogbooks { get; }
+
+    DbSet<LessonPlanItem> LessonPlanItems { get; }
+
+    DbSet<TeacherScheduleRequest> TeacherScheduleRequests { get; }
+
     void ClearChangeTracker();
 
     void RestoreSoftDeleted(ISoftDeletable entity);

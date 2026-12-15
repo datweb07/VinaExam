@@ -1,4 +1,5 @@
-import { CalendarDays, CalendarOff, CalendarPlus, Download, Repeat } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { CalendarDays, CalendarOff, CalendarPlus, ClipboardCheck, Download, Repeat } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScheduleCalendar } from '../../../components/ScheduleCalendar';
@@ -14,19 +15,21 @@ import {
 } from '../../../components/ui';
 import { useLocale } from '../../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../../lib/api';
-import type { ClassSessionDto } from '../../../lib/types';
+import type { ClassSessionDto, TeacherScheduleRequestDto } from '../../../lib/types';
 import { HolidaysPanel } from './HolidaysPanel';
 import {
   ScheduleRecurringDialog,
   ScheduleSingleDialog,
   SessionManageDialog,
 } from './SessionOperationsDialogs';
+import { TeacherScheduleRequestsPanel } from './TeacherScheduleRequestsPanel';
 import { useAdminClassesData } from './useAdminClassesData';
 
 export function AdminSchedulePage() {
   const { t } = useTranslation();
-  const { to } = useLocale();
+  const { locale, to } = useLocale();
   const { toast } = useToast();
+  const isVi = locale === 'vi';
 
   const [teacherFilter, setTeacherFilter] = useState('__all__');
   const [roomFilter, setRoomFilter] = useState('__all__');
@@ -41,6 +44,15 @@ export function AdminSchedulePage() {
     classroomId: roomFilter === '__all__' ? undefined : roomFilter,
     classGroupId: classFilter === '__all__' ? undefined : classFilter,
   });
+
+  const teacherRequestsQuery = useQuery({
+    queryKey: ['admin-teacher-schedule-requests'],
+    queryFn: async () =>
+      (await api.get<TeacherScheduleRequestDto[]>('/teachers/me/schedule-requests/admin')).data,
+  });
+
+  const teacherRequests = teacherRequestsQuery.data ?? [];
+  const pendingRequestsCount = teacherRequests.filter((r) => r.status === 'Pending').length;
 
   async function handleExportICal() {
     try {
@@ -160,6 +172,18 @@ export function AdminSchedulePage() {
               label: `${t('phase23.holidays')} (${data.holidays.length})`,
               icon: <CalendarOff className="h-4 w-4" />,
               content: <HolidaysPanel holidays={data.holidays} isLoading={data.holidaysQuery.isLoading} />,
+            },
+            {
+              value: 'teacher-requests',
+              label: `${isVi ? 'Đề xuất của GV' : 'Teacher Requests'}${pendingRequestsCount > 0 ? ` (${pendingRequestsCount})` : ` (${teacherRequests.length})`}`,
+              icon: <ClipboardCheck className="h-4 w-4" />,
+              content: (
+                <TeacherScheduleRequestsPanel
+                  requests={teacherRequests}
+                  isLoading={teacherRequestsQuery.isLoading}
+                  teachers={data.teachers}
+                />
+              ),
             },
           ]}
         />

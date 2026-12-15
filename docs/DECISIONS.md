@@ -594,3 +594,21 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 3. **Cảnh báo vắng mặt cho phụ huynh:** Khi `Tenant.NotifyParentsOnAbsence == true` và học viên được đánh dấu `Absent` (chưa từng đánh dấu `Absent` trước đó cho buổi này), hệ thống tự động tạo `Notification` cho các phụ huynh đã liên kết (`ParentStudentLinks`).
 
 **Đánh đổi.** Cho phép giáo viên sửa muộn có lý do (kèm dấu vết `AuditLog`) thay vì khóa cứng hoàn toàn giúp giảm tải cho Admin khi giáo viên quên điểm danh đột xuất, đồng thời giữ đầy đủ khả năng đối soát minh bạch.
+
+---
+
+## ADR-053: Giờ Dạy Của Tôi (Chỉ Đọc) Tách Biệt Khỏi Quyền Bảng Lương `AdminOnly` (Teacher Portal Phase 4)
+
+**Trạng thái:** Đã chấp thuận (2026-12-15 - Teacher Portal Phase 4)
+
+**Bối cảnh.** `PayrollController` hiện yêu cầu `AdminOnly` để bảo vệ đơn giá thù lao và tổng hợp lương của toàn bộ giáo viên. Tuy nhiên giáo viên cần đối chiếu số buổi và tổng số giờ dạy hàng tháng của chính mình (Thường / Dạy thay / Dạy bù) để đảm bảo minh bạch trước kỳ chốt lương.
+
+**Quyết định.**
+1. **Không hạ quyền `PayrollController`:** Giữ nguyên `[Authorize(Policy = Policies.AdminOnly)]` trên toàn bộ `/api/v1/payroll/*`.
+2. **Endpoint chuyên biệt chỉ đọc `GET /api/v1/teachers/me/teaching-hours?year=&month=` (`TeacherOrAdmin`):**
+   - Lấy danh tính `teacherId` duy nhất từ JWT (`ICurrentUser.UserId`), không nhận `teacherId` từ client.
+   - Đọc từ cùng nguồn sự thật với bảng lương (`ClassSessions` với `Status != ClassSessionStatus.Cancelled` và `TeacherId == teacherId`, bao gồm cả buổi dạy thay và dạy bù).
+   - Chỉ trả về: số buổi Thường, số buổi Dạy thay, số buổi Dạy bù, tổng số buổi, tổng số giờ dạy (`TotalHours = Sum((EndsAt - StartsAt).TotalHours)`), và danh sách chi tiết từng buổi dạy của chính giáo viên đó.
+   - **Tuyệt đối không trả về đơn giá (`RatePerSession`, `MakeupBonusPerSession`) hay số tiền ước tính** và không bao giờ truy vấn bảng `TeacherPayRates`.
+
+**Đánh đổi.** Giáo viên không thấy trước số tiền ước tính trên ứng dụng (chỉ thấy số buổi/giờ thực tế để đối chiếu); đổi lại tách bạch hoàn toàn dữ liệu nhạy cảm về thù lao/nhân sự và loại bỏ rủi ro rò rỉ mức lương.
