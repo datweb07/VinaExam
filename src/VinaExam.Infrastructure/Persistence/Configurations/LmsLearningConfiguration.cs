@@ -127,3 +127,45 @@ internal sealed class GradeChangeLogConfiguration : IEntityTypeConfiguration<Gra
         builder.HasIndex(g => new { g.TenantId, g.StudentId, g.ChangedAt });
     }
 }
+
+internal sealed class SessionLogbookConfiguration : IEntityTypeConfiguration<SessionLogbook>
+{
+    public void Configure(EntityTypeBuilder<SessionLogbook> builder)
+    {
+        builder.ToTable("SessionLogbooks");
+        builder.HasKey(l => l.Id);
+        builder.Property(l => l.TopicTaught).HasMaxLength(300).IsRequired();
+        builder.Property(l => l.LessonSummary).HasMaxLength(4000).IsRequired();
+        builder.Property(l => l.HomeworkAssigned).HasMaxLength(2000);
+        builder.Property(l => l.GeneralRemarks).HasMaxLength(2000);
+        builder.HasIndex(l => new { l.TenantId, l.ClassSessionId }).IsUnique();
+        builder.HasIndex(l => new { l.TenantId, l.ClassGroupId, l.LoggedAt });
+    }
+}
+
+internal sealed class LessonPlanItemConfiguration : IEntityTypeConfiguration<LessonPlanItem>
+{
+    public void Configure(EntityTypeBuilder<LessonPlanItem> builder)
+    {
+        builder.ToTable("LessonPlanItems");
+        builder.HasKey(i => i.Id);
+        builder.Property(i => i.Title).HasMaxLength(300).IsRequired();
+        builder.Property(i => i.Objectives).HasMaxLength(2000);
+        builder.HasIndex(i => new { i.TenantId, i.ClassGroupId, i.OrderIndex });
+    }
+}
+
+internal sealed class TeacherScheduleRequestConfiguration : IEntityTypeConfiguration<TeacherScheduleRequest>
+{
+    public void Configure(EntityTypeBuilder<TeacherScheduleRequest> builder)
+    {
+        builder.ToTable("TeacherScheduleRequests");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.RequestType).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(r => r.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(r => r.Reason).HasMaxLength(1500).IsRequired();
+        builder.Property(r => r.AdminNote).HasMaxLength(1000);
+        builder.HasIndex(r => new { r.TenantId, r.Status, r.CreatedAt });
+        builder.HasIndex(r => new { r.TenantId, r.TeacherId, r.CreatedAt });
+    }
+}

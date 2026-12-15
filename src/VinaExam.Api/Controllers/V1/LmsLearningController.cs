@@ -59,6 +59,233 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
 
     public sealed record WaitlistRequest(Guid StudentId);
 
+    // --- Phase 4: Class Content Edit/Archive/Delete/Clone, Session Logbook & Lesson Plans ---
+
+    public sealed record UpdateAnnouncementRequest(
+        string Title,
+        string Content,
+        bool IsPinned = false,
+        DateTimeOffset? ScheduledPublishAt = null,
+        string? AttachmentsJson = null);
+
+    public sealed record ArchiveToggleRequest(bool Archived);
+
+    public sealed record UpdateMaterialRequest(
+        string ChapterName,
+        string Title,
+        MaterialType Type,
+        string Url,
+        string? Description,
+        int SortOrder = 0,
+        DateTimeOffset? UnlockAt = null,
+        string? AttachmentsJson = null);
+
+    public sealed record UpdateAssignmentContentRequest(string Title, string? Description, string? AttachmentsJson = null);
+
+    public sealed record CloneClassContentRequest(
+        Guid SourceClassGroupId,
+        bool IncludeAnnouncements = true,
+        bool IncludeMaterials = true,
+        bool IncludeAssignments = true,
+        bool IncludeLessonPlan = false);
+
+    public sealed record UpsertLogbookRequest(
+        string TopicTaught,
+        string LessonSummary,
+        string? HomeworkAssigned = null,
+        string? GeneralRemarks = null,
+        bool ShareHomeworkWithStudents = true);
+
+    public sealed record UpsertLessonPlanItemRequest(
+        int OrderIndex,
+        int SessionNumber,
+        string Title,
+        string? Objectives = null,
+        Guid? LinkedMaterialId = null,
+        Guid? LinkedAssignmentId = null);
+
+    public sealed record ToggleCompletedRequest(bool Completed);
+
+    [HttpPut("announcements/{announcementId:guid}")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdateAnnouncement(Guid announcementId, [FromBody] UpdateAnnouncementRequest request, CancellationToken cancellationToken)
+    {
+        await sender.Send(new UpdateAnnouncementCommand(announcementId, request.Title, request.Content, request.IsPinned, request.ScheduledPublishAt, request.AttachmentsJson), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("announcements/{announcementId:guid}/archive")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ArchiveAnnouncement(Guid announcementId, [FromBody] ArchiveToggleRequest request, CancellationToken cancellationToken)
+    {
+        await sender.Send(new ArchiveAnnouncementCommand(announcementId, request.Archived), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpDelete("announcements/{announcementId:guid}")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteAnnouncement(Guid announcementId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteAnnouncementCommand(announcementId), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPut("materials/{materialId:guid}")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdateMaterial(Guid materialId, [FromBody] UpdateMaterialRequest request, CancellationToken cancellationToken)
+    {
+        await sender.Send(new UpdateMaterialCommand(materialId, request.ChapterName, request.Title, request.Type, request.Url, request.Description, request.SortOrder, request.UnlockAt, request.AttachmentsJson), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("materials/{materialId:guid}/archive")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ArchiveMaterial(Guid materialId, [FromBody] ArchiveToggleRequest request, CancellationToken cancellationToken)
+    {
+        await sender.Send(new ArchiveMaterialCommand(materialId, request.Archived), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpDelete("materials/{materialId:guid}")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteMaterial(Guid materialId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteMaterialCommand(materialId), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPut("assignments/{assignmentId:guid}")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdateAssignmentContent(Guid assignmentId, [FromBody] UpdateAssignmentContentRequest request, CancellationToken cancellationToken)
+    {
+        await sender.Send(new UpdateAssignmentContentCommand(assignmentId, request.Title, request.Description, request.AttachmentsJson), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("assignments/{assignmentId:guid}/archive")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ArchiveAssignment(Guid assignmentId, [FromBody] ArchiveToggleRequest request, CancellationToken cancellationToken)
+    {
+        await sender.Send(new ArchiveAssignmentCommand(assignmentId, request.Archived), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpDelete("assignments/{assignmentId:guid}")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteAssignment(Guid assignmentId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteAssignmentCommand(assignmentId), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("classes/{classId:guid}/clone-content")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<CloneClassContentResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<CloneClassContentResultDto>> CloneClassContent(
+        Guid classId,
+        [FromBody] CloneClassContentRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new CloneClassContentCommand(
+                classId,
+                request.SourceClassGroupId,
+                request.IncludeAnnouncements,
+                request.IncludeMaterials,
+                request.IncludeAssignments,
+                request.IncludeLessonPlan),
+            cancellationToken));
+
+    [HttpGet("classes/{classId:guid}/logbook")]
+    [ProducesResponseType<IReadOnlyList<SessionLogbookEntryDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<SessionLogbookEntryDto>>> GetClassLogbook(
+        Guid classId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetClassLogbookQuery(classId), cancellationToken));
+
+    [HttpPut("sessions/{sessionId:guid}/logbook")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<object>> UpsertSessionLogbook(
+        Guid sessionId,
+        [FromBody] UpsertLogbookRequest request,
+        CancellationToken cancellationToken)
+    {
+        var id = await sender.Send(
+            new UpsertSessionLogbookCommand(
+                sessionId,
+                request.TopicTaught,
+                request.LessonSummary,
+                request.HomeworkAssigned,
+                request.GeneralRemarks,
+                request.ShareHomeworkWithStudents),
+            cancellationToken);
+        return Ok(new { id });
+    }
+
+    [HttpGet("classes/{classId:guid}/lesson-plan")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<ClassLessonPlanDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ClassLessonPlanDto>> GetClassLessonPlan(
+        Guid classId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetClassLessonPlanQuery(classId), cancellationToken));
+
+    [HttpPost("classes/{classId:guid}/lesson-plan")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<LessonPlanItemDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<LessonPlanItemDto>> CreateLessonPlanItem(
+        Guid classId,
+        [FromBody] UpsertLessonPlanItemRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new UpsertLessonPlanItemCommand(classId, null, request.OrderIndex, request.SessionNumber, request.Title, request.Objectives, request.LinkedMaterialId, request.LinkedAssignmentId),
+            cancellationToken);
+        return Created($"/api/v1/classes/{classId}/lesson-plan/{created.Id}", created);
+    }
+
+    [HttpPut("classes/{classId:guid}/lesson-plan/{itemId:guid}")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<LessonPlanItemDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<LessonPlanItemDto>> UpdateLessonPlanItem(
+        Guid classId,
+        Guid itemId,
+        [FromBody] UpsertLessonPlanItemRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new UpsertLessonPlanItemCommand(classId, itemId, request.OrderIndex, request.SessionNumber, request.Title, request.Objectives, request.LinkedMaterialId, request.LinkedAssignmentId),
+            cancellationToken));
+
+    [HttpPost("lesson-plan/{itemId:guid}/toggle-completed")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ToggleLessonPlanCompleted(
+        Guid itemId,
+        [FromBody] ToggleCompletedRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new ToggleLessonPlanItemCompletedCommand(itemId, request.Completed), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpDelete("lesson-plan/{itemId:guid}")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteLessonPlanItem(Guid itemId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteLessonPlanItemCommand(itemId), cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("classes/{classId:guid}/announcements")]
     [ProducesResponseType<IReadOnlyList<ClassAnnouncementDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<ClassAnnouncementDto>>> GetAnnouncements(

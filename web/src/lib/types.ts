@@ -1356,6 +1356,7 @@ export interface ClassAnnouncementDto {
   title: string;
   content: string;
   isPinned: boolean;
+  isArchived?: boolean;
   createdAt: string;
 }
 
@@ -1369,6 +1370,7 @@ export interface LearningMaterialDto {
   type: MaterialType;
   url: string;
   description?: string | null;
+  isArchived?: boolean;
   createdAt: string;
 }
 
@@ -1383,6 +1385,7 @@ export interface AssignmentDto {
   submissionCount: number;
   myStatus?: string | null;
   myScore?: number | null;
+  isArchived?: boolean;
 }
 
 export interface AssignmentSubmissionDto {
@@ -1462,6 +1465,57 @@ export interface RefundApprovalRequestDto {
   reason: string;
   status: 'Pending' | 'Approved' | 'Rejected';
   reviewNote?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+}
+
+export interface CloneClassContentResultDto {
+  announcementsCopied: number;
+  materialsCopied: number;
+  assignmentsCopied: number;
+  lessonPlanItemsCopied: number;
+}
+
+export interface SessionLogbookEntryDto {
+  logbookId?: string | null;
+  classSessionId: string;
+  classGroupId: string;
+  className: string;
+  startsAt: string;
+  endsAt: string;
+  sessionStatus: string;
+  sessionTopicTitle?: string | null;
+  topicTaught?: string | null;
+  lessonSummary?: string | null;
+  homeworkAssigned?: string | null;
+  generalRemarks?: string | null;
+  shareHomeworkWithStudents: boolean;
+  loggedAt?: string | null;
+  absentStudentNames: string[];
+  presentCount: number;
+  absentCount: number;
+}
+
+export type TeacherScheduleRequestType = 'Leave' | 'Reschedule';
+export type TeacherScheduleRequestStatus = 'Pending' | 'Approved' | 'Rejected';
+
+export interface TeacherScheduleRequestDto {
+  id: string;
+  teacherId: string;
+  teacherName: string;
+  classSessionId: string;
+  classGroupId: string;
+  className: string;
+  sessionStartsAt: string;
+  sessionEndsAt: string;
+  requestType: TeacherScheduleRequestType;
+  reason: string;
+  proposedSubstituteTeacherId?: string | null;
+  proposedSubstituteTeacherName?: string | null;
+  proposedMakeupStartsAt?: string | null;
+  proposedMakeupEndsAt?: string | null;
+  status: TeacherScheduleRequestStatus;
+  adminNote?: string | null;
   createdAt: string;
   reviewedAt?: string | null;
 }

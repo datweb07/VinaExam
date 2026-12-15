@@ -1,15 +1,29 @@
 import {
+  BookMarked,
   BookOpen,
   CalendarOff,
+  Copy,
   FileText,
   Megaphone,
   MessageCircle,
   MessageSquareText,
   Table2,
 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ClassDiscussionsPanel, ClassSelfServicePanel } from '../../../components/student/ClassSelfServiceTabs';
-import { Breadcrumb, Card, CardSkeleton, EmptyState, Progress, Select, Tabs } from '../../../components/ui';
+import {
+  Breadcrumb,
+  Button,
+  Card,
+  CardSkeleton,
+  Checkbox,
+  Dialog,
+  EmptyState,
+  Progress,
+  Select,
+  Tabs,
+} from '../../../components/ui';
 import { useLocale } from '../../../i18n/useLocale';
 import { useAuth } from '../../../lib/auth';
 import { useClassWorkspaceData } from './useClassWorkspaceData';
@@ -17,6 +31,7 @@ import { WorkspaceAnnouncementsTab } from './WorkspaceAnnouncementsTab';
 import { WorkspaceAssignmentsTab } from './WorkspaceAssignmentsTab';
 import { WorkspaceContactBookTab } from './WorkspaceContactBookTab';
 import { WorkspaceGradebookTab } from './WorkspaceGradebookTab';
+import { WorkspaceLogbookTab } from './WorkspaceLogbookTab';
 import { WorkspaceMaterialsTab } from './WorkspaceMaterialsTab';
 
 export function ClassWorkspacePage() {
@@ -26,7 +41,15 @@ export function ClassWorkspacePage() {
 
   const isStaff = user?.role === 'Admin' || user?.role === 'Teacher';
   const isStudent = user?.role === 'Student';
-  const intlLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
+  const isVi = locale === 'vi';
+  const intlLocale = isVi ? 'vi-VN' : 'en-US';
+
+  const [cloneOpen, setCloneOpen] = useState(false);
+  const [sourceClassId, setSourceClassId] = useState('');
+  const [includeAnnouncements, setIncludeAnnouncements] = useState(true);
+  const [includeMaterials, setIncludeMaterials] = useState(true);
+  const [includeAssignments, setIncludeAssignments] = useState(true);
+  const [includeLessonPlan, setIncludeLessonPlan] = useState(false);
 
   const {
     setSelectedClassId,
@@ -39,13 +62,37 @@ export function ClassWorkspacePage() {
     gradebookQuery,
     sessionProgressQuery,
     contactBookQuery,
+    logbookQuery,
     acknowledgeContactBookMutation,
     postAnnMutation,
+    updateAnnMutation,
+    archiveAnnMutation,
+    deleteAnnMutation,
     addMaterialMutation,
+    updateMaterialMutation,
+    archiveMaterialMutation,
+    deleteMaterialMutation,
     createAsgMutation,
+    updateAsgMutation,
+    archiveAsgMutation,
+    deleteAsgMutation,
     submitAsgMutation,
+    cloneContentMutation,
     handleExportGradebookCsv,
   } = useClassWorkspaceData({ isStaff, isStudent });
+
+  const otherClasses = classes.filter((c) => c.id !== activeClassId);
+  const effectiveSourceClassId =
+    otherClasses.some((c) => c.id === sourceClassId) ? sourceClassId : (otherClasses[0]?.id ?? '');
+
+  function openCloneDialog() {
+    setSourceClassId(otherClasses[0]?.id ?? '');
+    setIncludeAnnouncements(true);
+    setIncludeMaterials(true);
+    setIncludeAssignments(true);
+    setIncludeLessonPlan(false);
+    setCloneOpen(true);
+  }
 
   const tabs = [
     {
@@ -59,7 +106,13 @@ export function ClassWorkspacePage() {
           isStaff={isStaff}
           intlLocale={intlLocale}
           isSubmitting={postAnnMutation.isPending}
+          isUpdating={updateAnnMutation.isPending}
+          isDeleting={deleteAnnMutation.isPending}
+          archivingId={archiveAnnMutation.isPending ? archiveAnnMutation.variables?.id : undefined}
           onCreateAnnouncement={(input, onSuccess) => postAnnMutation.mutate(input, { onSuccess })}
+          onUpdateAnnouncement={(input, onSuccess) => updateAnnMutation.mutate(input, { onSuccess })}
+          onArchiveAnnouncement={(input, onSuccess) => archiveAnnMutation.mutate(input, { onSuccess })}
+          onDeleteAnnouncement={(id, onSuccess) => deleteAnnMutation.mutate(id, { onSuccess })}
         />
       ),
     },
@@ -72,8 +125,15 @@ export function ClassWorkspacePage() {
           materials={materialsQuery.data}
           isLoading={materialsQuery.isLoading}
           isStaff={isStaff}
+          intlLocale={intlLocale}
           isSubmitting={addMaterialMutation.isPending}
+          isUpdating={updateMaterialMutation.isPending}
+          isDeleting={deleteMaterialMutation.isPending}
+          archivingId={archiveMaterialMutation.isPending ? archiveMaterialMutation.variables?.id : undefined}
           onCreateMaterial={(input, onSuccess) => addMaterialMutation.mutate(input, { onSuccess })}
+          onUpdateMaterial={(input, onSuccess) => updateMaterialMutation.mutate(input, { onSuccess })}
+          onArchiveMaterial={(input, onSuccess) => archiveMaterialMutation.mutate(input, { onSuccess })}
+          onDeleteMaterial={(id, onSuccess) => deleteMaterialMutation.mutate(id, { onSuccess })}
         />
       ),
     },
@@ -88,13 +148,35 @@ export function ClassWorkspacePage() {
           isStaff={isStaff}
           intlLocale={intlLocale}
           isCreating={createAsgMutation.isPending}
+          isUpdating={updateAsgMutation.isPending}
+          isDeleting={deleteAsgMutation.isPending}
+          archivingId={archiveAsgMutation.isPending ? archiveAsgMutation.variables?.id : undefined}
           isSubmittingWork={submitAsgMutation.isPending}
           onCreateAssignment={(input, onSuccess) => createAsgMutation.mutate(input, { onSuccess })}
+          onUpdateAssignment={(input, onSuccess) => updateAsgMutation.mutate(input, { onSuccess })}
+          onArchiveAssignment={(input, onSuccess) => archiveAsgMutation.mutate(input, { onSuccess })}
+          onDeleteAssignment={(id, onSuccess) => deleteAsgMutation.mutate(id, { onSuccess })}
           onSubmitAssignment={(input, onSuccess) => submitAsgMutation.mutate(input, { onSuccess })}
         />
       ),
     },
   ];
+
+  if (activeClassId) {
+    tabs.push({
+      value: 'logbook',
+      label: isVi ? 'Nhật ký & BTVN' : 'Logbook & Homework',
+      icon: <BookMarked className="h-4 w-4" />,
+      content: (
+        <WorkspaceLogbookTab
+          entries={logbookQuery.data}
+          isLoading={logbookQuery.isLoading}
+          isStaff={isStaff}
+          intlLocale={intlLocale}
+        />
+      ),
+    });
+  }
 
   if (isStaff) {
     tabs.push({
@@ -163,13 +245,26 @@ export function ClassWorkspacePage() {
           <p className="mt-1 text-ds-sm text-fg-secondary">{t('workspace.subtitle')}</p>
         </div>
 
-        <div className="w-full sm:w-72">
-          <Select
-            label={t('lms.classLabel')}
-            value={activeClassId}
-            onValueChange={setSelectedClassId}
-            options={classes.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))}
-          />
+        <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+          {isStaff && activeClassId && (
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<Copy className="h-4 w-4" />}
+              disabled={otherClasses.length === 0}
+              onClick={openCloneDialog}
+            >
+              {isVi ? 'Sao chép từ lớp khác' : 'Clone Content from Another Class'}
+            </Button>
+          )}
+          <div className="w-full sm:w-72">
+            <Select
+              label={t('lms.classLabel')}
+              value={activeClassId}
+              onValueChange={setSelectedClassId}
+              options={classes.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))}
+            />
+          </div>
         </div>
       </div>
 
@@ -207,6 +302,86 @@ export function ClassWorkspacePage() {
       ) : (
         <Tabs items={tabs} />
       )}
+
+      {/* Clone Content from Another Class Dialog */}
+      <Dialog
+        open={cloneOpen}
+        onOpenChange={setCloneOpen}
+        title={isVi ? 'Sao chép nội dung từ lớp khác' : 'Clone Content from Another Class'}
+        description={
+          isVi
+            ? 'Chọn lớp nguồn và các mục nội dung muốn sao chép sang lớp hiện tại.'
+            : 'Choose a source class and select which content items to copy into the current class.'
+        }
+        size="md"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!effectiveSourceClassId) return;
+            cloneContentMutation.mutate(
+              {
+                sourceClassGroupId: effectiveSourceClassId,
+                includeAnnouncements,
+                includeMaterials,
+                includeAssignments,
+                includeLessonPlan,
+              },
+              {
+                onSuccess: () => setCloneOpen(false),
+              },
+            );
+          }}
+          className="space-y-4"
+        >
+          <Select
+            label={isVi ? 'Lớp nguồn' : 'Source class'}
+            value={effectiveSourceClassId}
+            onValueChange={setSourceClassId}
+            options={otherClasses.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))}
+          />
+          <div className="space-y-2.5">
+            <div className="text-ds-xs font-medium text-fg-secondary">
+              {isVi ? 'Nội dung cần sao chép' : 'Content to copy'}
+            </div>
+            <Checkbox
+              checked={includeAnnouncements}
+              onCheckedChange={setIncludeAnnouncements}
+              label={t('workspace.announcementsTab')}
+            />
+            <Checkbox
+              checked={includeMaterials}
+              onCheckedChange={setIncludeMaterials}
+              label={t('workspace.materialsTab')}
+            />
+            <Checkbox
+              checked={includeAssignments}
+              onCheckedChange={setIncludeAssignments}
+              label={t('workspace.assignmentsTab')}
+            />
+            <Checkbox
+              checked={includeLessonPlan}
+              onCheckedChange={setIncludeLessonPlan}
+              label={isVi ? 'Kế hoạch bài giảng (Lesson plan)' : 'Lesson plan'}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCloneOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              loading={cloneContentMutation.isPending}
+              disabled={
+                !effectiveSourceClassId ||
+                (!includeAnnouncements && !includeMaterials && !includeAssignments && !includeLessonPlan)
+              }
+            >
+              {isVi ? 'Sao chép nội dung' : 'Clone Content'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

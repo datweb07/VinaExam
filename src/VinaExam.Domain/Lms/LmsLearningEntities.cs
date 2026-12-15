@@ -20,6 +20,12 @@ public sealed class ClassAnnouncement : Entity, ITenantEntity, IAuditableEntity,
 
     public bool IsPinned { get; private set; }
 
+    public DateTimeOffset? ScheduledPublishAt { get; private set; }
+
+    public bool IsArchived { get; private set; }
+
+    public string? AttachmentsJson { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public Guid? CreatedBy { get; private set; }
@@ -37,7 +43,9 @@ public sealed class ClassAnnouncement : Entity, ITenantEntity, IAuditableEntity,
         Guid authorUserId,
         string title,
         string content,
-        bool isPinned = false)
+        bool isPinned = false,
+        DateTimeOffset? scheduledPublishAt = null,
+        string? attachmentsJson = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
@@ -49,8 +57,24 @@ public sealed class ClassAnnouncement : Entity, ITenantEntity, IAuditableEntity,
             Title = title.Trim(),
             Content = content.Trim(),
             IsPinned = isPinned,
+            ScheduledPublishAt = scheduledPublishAt?.ToUniversalTime(),
+            AttachmentsJson = string.IsNullOrWhiteSpace(attachmentsJson) ? null : attachmentsJson.Trim(),
         };
     }
+
+    public void Update(string title, string content, bool isPinned, DateTimeOffset? scheduledPublishAt, string? attachmentsJson)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentException.ThrowIfNullOrWhiteSpace(content);
+
+        Title = title.Trim();
+        Content = content.Trim();
+        IsPinned = isPinned;
+        ScheduledPublishAt = scheduledPublishAt?.ToUniversalTime();
+        AttachmentsJson = string.IsNullOrWhiteSpace(attachmentsJson) ? null : attachmentsJson.Trim();
+    }
+
+    public void SetArchived(bool archived) => IsArchived = archived;
 }
 
 public sealed class LearningMaterial : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable
@@ -73,6 +97,14 @@ public sealed class LearningMaterial : Entity, ITenantEntity, IAuditableEntity, 
 
     public string? Description { get; private set; }
 
+    public int SortOrder { get; private set; }
+
+    public DateTimeOffset? UnlockAt { get; private set; }
+
+    public bool IsArchived { get; private set; }
+
+    public string? AttachmentsJson { get; private set; }
+
     public Guid UploadedByUserId { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
@@ -94,7 +126,10 @@ public sealed class LearningMaterial : Entity, ITenantEntity, IAuditableEntity, 
         MaterialType type,
         string url,
         Guid uploadedByUserId,
-        string? description = null)
+        string? description = null,
+        int sortOrder = 0,
+        DateTimeOffset? unlockAt = null,
+        string? attachmentsJson = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(chapterName);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -108,9 +143,38 @@ public sealed class LearningMaterial : Entity, ITenantEntity, IAuditableEntity, 
             Type = type,
             Url = url.Trim(),
             Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
+            SortOrder = Math.Max(0, sortOrder),
+            UnlockAt = unlockAt?.ToUniversalTime(),
+            AttachmentsJson = string.IsNullOrWhiteSpace(attachmentsJson) ? null : attachmentsJson.Trim(),
             UploadedByUserId = uploadedByUserId,
         };
     }
+
+    public void Update(
+        string chapterName,
+        string title,
+        MaterialType type,
+        string url,
+        string? description,
+        int sortOrder,
+        DateTimeOffset? unlockAt,
+        string? attachmentsJson)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(chapterName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentException.ThrowIfNullOrWhiteSpace(url);
+
+        ChapterName = chapterName.Trim();
+        Title = title.Trim();
+        Type = type;
+        Url = url.Trim();
+        Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+        SortOrder = Math.Max(0, sortOrder);
+        UnlockAt = unlockAt?.ToUniversalTime();
+        AttachmentsJson = string.IsNullOrWhiteSpace(attachmentsJson) ? null : attachmentsJson.Trim();
+    }
+
+    public void SetArchived(bool archived) => IsArchived = archived;
 }
 
 public sealed class Assignment : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable
@@ -142,6 +206,10 @@ public sealed class Assignment : Entity, ITenantEntity, IAuditableEntity, ISoftD
     public AssignmentGradeReleasePolicy GradeReleasePolicy { get; private set; } = AssignmentGradeReleasePolicy.Immediate;
 
     public DateTimeOffset? GradesPublishedAt { get; private set; }
+
+    public bool IsArchived { get; private set; }
+
+    public string? AttachmentsJson { get; private set; }
 
     public Guid CreatedByTeacherId { get; private set; }
 
@@ -230,6 +298,16 @@ public sealed class Assignment : Entity, ITenantEntity, IAuditableEntity, ISoftD
     }
 
     public void PublishGrades(DateTimeOffset now) => GradesPublishedAt = now;
+
+    public void UpdateContent(string title, string? description, string? attachmentsJson)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        Title = title.Trim();
+        Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+        AttachmentsJson = string.IsNullOrWhiteSpace(attachmentsJson) ? null : attachmentsJson.Trim();
+    }
+
+    public void SetArchived(bool archived) => IsArchived = archived;
 
     public bool AreGradesVisibleToStudent(DateTimeOffset now) =>
         GradeReleasePolicy switch
