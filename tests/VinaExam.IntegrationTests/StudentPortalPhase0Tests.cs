@@ -76,13 +76,13 @@ public sealed class StudentPortalPhase0Tests(ApiFactory factory)
 
         var createARes = await adminClient.PostAsJsonAsync(
             new Uri("/api/v1/users", UriKind.Relative),
-            new CreateUserCommand(studentAEmail, "Student@123", "Student Phase0 A", UserRole.Student));
+            new CreateUserCommand(studentAEmail, "Student Phase0 A", "Student@123", UserRole.Student));
         createARes.StatusCode.Should().Be(HttpStatusCode.Created);
         var studentA = (await createARes.Content.ReadFromJsonAsync<UserDto>(JsonOptions))!;
 
         var createBRes = await adminClient.PostAsJsonAsync(
             new Uri("/api/v1/users", UriKind.Relative),
-            new CreateUserCommand(studentBEmail, "Student@123", "Student Phase0 B", UserRole.Student));
+            new CreateUserCommand(studentBEmail, "Student Phase0 B", "Student@123", UserRole.Student));
         createBRes.StatusCode.Should().Be(HttpStatusCode.Created);
         _ = (await createBRes.Content.ReadFromJsonAsync<UserDto>(JsonOptions))!;
 
