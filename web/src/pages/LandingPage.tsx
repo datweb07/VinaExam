@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   ChevronDown,
-  GraduationCap,
   Mail,
   Menu,
   Moon,
@@ -104,9 +103,8 @@ export function LandingPage() {
             >
               <div className="mx-auto flex h-14 sm:h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
               <Link to={to('/')} className="flex items-center gap-2.5 font-semibold text-fg">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-fg">
-                  <GraduationCap className="h-4 w-4" aria-hidden="true" />
-                </span>
+                {/* Previous logo kept for easy rollback: <img src="/logo/vinaexam-icon.png" alt="" aria-hidden="true" className="h-8 w-8 object-contain" /> */}
+                <img src="/logo/logo-2-icon.png" alt="" aria-hidden="true" className="h-8 w-8 object-contain" />
                 <span className="text-ds-base tracking-tight">VinaExam</span>
               </Link>
 
@@ -353,9 +351,8 @@ export function LandingPage() {
               <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
                 <div className="space-y-2.5">
                   <div className="flex items-center gap-2 font-semibold text-fg">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-fg">
-                      <GraduationCap className="h-4 w-4" aria-hidden="true" />
-                    </span>
+                    {/* Previous logo kept for easy rollback: <img src="/logo/vinaexam-icon.png" alt="" aria-hidden="true" className="h-7 w-7 object-contain" /> */}
+                    <img src="/logo/logo-2-icon.png" alt="" aria-hidden="true" className="h-7 w-7 object-contain" />
                     <span>VinaExam</span>
                   </div>
                   <p className="text-ds-xs text-fg-secondary leading-relaxed">

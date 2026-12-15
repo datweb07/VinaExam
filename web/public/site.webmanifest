@@ -4,18 +4,19 @@
   "description": "Nền tảng Thi Trực Tuyến & Quản lý Trung tâm",
   "icons": [
     {
-      "src": "/puzzle.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/icon-logo-2-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/favicon-32x32.png",
-      "sizes": "32x32",
-      "type": "image/png"
+      "src": "/icon-logo-2-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/apple-touch-icon.png",
+      "src": "/apple-touch-icon-logo-2.png",
       "sizes": "180x180",
       "type": "image/png"
     }

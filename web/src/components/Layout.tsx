@@ -24,7 +24,6 @@ import {
   FileText,
   FolderOpen,
   Globe,
-  GraduationCap,
   Handshake,
   Inbox,
   KeyRound,
@@ -1262,9 +1261,8 @@ export function Layout() {
               to={user ? to(defaultRouteForRole(user.role)) : to('/')}
               className="flex items-center gap-2 font-semibold text-fg tracking-tight"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-fg">
-                <GraduationCap className="h-4 w-4" aria-hidden="true" />
-              </span>
+              {/* Previous logo kept for easy rollback: <img src="/logo/vinaexam-icon.png" alt="" aria-hidden="true" className="h-8 w-8 object-contain" /> */}
+              <img src="/logo/logo-2-icon.png" alt="" aria-hidden="true" className="h-8 w-8 object-contain" />
               <span className="text-ds-base">{t('app.name')}</span>
             </Link>
           </div>
