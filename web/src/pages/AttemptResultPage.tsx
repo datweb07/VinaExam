@@ -2,24 +2,29 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowLeft,
+  Bookmark,
   CheckCircle2,
   Clock,
   Download,
   Flag,
   Info,
   MessageSquareWarning,
+  Sparkles,
+  StickyNote,
   XCircle,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Badge,
   Breadcrumb,
   Button,
   Card,
   CardSkeleton,
+  Chip,
   Dialog,
+  EmptyState,
   ErrorState,
   Progress,
   Textarea,
@@ -34,10 +39,81 @@ export function AttemptResultPage() {
   const { t } = useTranslation();
   const { to } = useLocale();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [appealOpen, setAppealOpen] = useState(false);
   const [appealReason, setAppealReason] = useState('');
   const [reportQuestionId, setReportQuestionId] = useState<string | null>(null);
   const [issueReason, setIssueReason] = useState('');
+  const [questionFilter, setQuestionFilter] = useState<'all' | 'wrong' | 'flagged' | 'unanswered'>('all');
+
+  const notesStorageKey = `vinaexam_result_notes_${attemptId ?? ''}`;
+  const notebookStorageKey = 'vinaexam_student_mistake_bookmarks';
+  const [notesByQuestion, setNotesByQuestion] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem(`vinaexam_result_notes_${attemptId ?? ''}`);
+      return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('vinaexam_student_mistake_bookmarks');
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [editingNoteQId, setEditingNoteQId] = useState<string | null>(null);
+
+  const flaggedInTakeExam = useMemo<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(`vinaexam_flagged_${attemptId ?? ''}`);
+      if (!raw) return new Set();
+      return new Set(JSON.parse(raw) as string[]);
+    } catch {
+      return new Set();
+    }
+  }, [attemptId]);
+
+  const entitlementsQuery = useQuery({
+    queryKey: ['tenant-entitlements-result'],
+    queryFn: async () =>
+      (await api.get<{ features?: string[] }>('/tenants/entitlements')).data,
+    staleTime: 60_000,
+  });
+  const hasAiAccess = (entitlementsQuery.data?.features ?? []).some(
+    (f) => f.toLowerCase() === 'ai.study_plan'
+  );
+
+  function saveQuestionNote(questionId: string, text: string) {
+    const next = { ...notesByQuestion, [questionId]: text };
+    setNotesByQuestion(next);
+    try {
+      localStorage.setItem(notesStorageKey, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors.
+    }
+  }
+
+  function toggleBookmark(questionId: string) {
+    setBookmarkedIds((prev) => {
+      const exists = prev.includes(questionId);
+      const next = exists ? prev.filter((id) => id !== questionId) : [...prev, questionId];
+      try {
+        localStorage.setItem(notebookStorageKey, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors.
+      }
+      toast({
+        tone: 'info',
+        title: exists
+          ? t('studentResults.removedFromNotebook')
+          : t('studentResults.addedToNotebook'),
+      });
+      return next;
+    });
+  }
 
   const reportIssueMutation = useMutation({
     mutationFn: async () => {
@@ -115,7 +191,20 @@ export function AttemptResultPage() {
   }
 
   const correctCount = result.questions.filter((q) => q.isCorrect).length;
+  const wrongCount = result.questions.filter((q) => !q.isCorrect).length;
+  const unansweredCount = result.questions.filter(
+    (q) => (q.selectedOptionIds?.length ?? 0) === 0 && !q.isCorrect && q.earnedPoints === 0
+  ).length;
   const scorePct = result.maxScore > 0 ? Math.round((result.score / result.maxScore) * 100) : 0;
+
+  const filteredQuestions = result.questions.filter((q) => {
+    if (questionFilter === 'wrong') return !q.isCorrect;
+    if (questionFilter === 'flagged') return flaggedInTakeExam.has(q.questionId);
+    if (questionFilter === 'unanswered') {
+      return (q.selectedOptionIds?.length ?? 0) === 0 && !q.isCorrect && q.earnedPoints === 0;
+    }
+    return true;
+  });
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -191,57 +280,139 @@ export function AttemptResultPage() {
 
       {/* Per-Question Breakdown */}
       <div className="space-y-3">
-        <h2 className="text-ds-base font-semibold text-fg">{t('exams.result.breakdownTitle')}</h2>
-        {result.questions.map((q) => {
-          const partial = !q.isCorrect && q.earnedPoints > 0;
-          return (
-            <Card key={q.questionId} padding="md" className="space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  {q.isCorrect ? (
-                    <CheckCircle2 className="h-4 w-4 text-success shrink-0 mt-0.5" aria-hidden="true" />
-                  ) : partial ? (
-                    <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
-                  ) : (
-                    <XCircle className="h-4 w-4 text-danger shrink-0 mt-0.5" aria-hidden="true" />
-                  )}
-                  <div className="text-ds-sm font-medium text-fg">
-                    <span className="text-fg-secondary mr-1.5">
-                      {t('exams.take.questionNumber', { number: q.order })}:
-                    </span>
-                    {q.content}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Badge tone={q.isCorrect ? 'success' : partial ? 'warning' : 'danger'}>
-                    {q.earnedPoints} / {q.maxPoints}
-                  </Badge>
-                  <Button
-                    variant="text"
-                    size="sm"
-                    leftIcon={<Flag className="h-3.5 w-3.5" />}
-                    onClick={() => {
-                      setReportQuestionId(q.questionId);
-                      setIssueReason('');
-                    }}
-                  >
-                    {t('phase21.reportIssue')}
-                  </Button>
-                </div>
-              </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-ds-base font-semibold text-fg">{t('exams.result.breakdownTitle')}</h2>
+          <div className="flex flex-wrap gap-1.5">
+            <Chip
+              label={`${t('common.all')} (${result.questions.length})`}
+              selected={questionFilter === 'all'}
+              onClick={() => setQuestionFilter('all')}
+            />
+            <Chip
+              label={`${t('studentResults.filterWrong')} (${wrongCount})`}
+              selected={questionFilter === 'wrong'}
+              onClick={() => setQuestionFilter('wrong')}
+            />
+            <Chip
+              label={`${t('studentResults.filterFlagged')} (${flaggedInTakeExam.size})`}
+              selected={questionFilter === 'flagged'}
+              onClick={() => setQuestionFilter('flagged')}
+            />
+            <Chip
+              label={`${t('studentResults.filterUnanswered')} (${unansweredCount})`}
+              selected={questionFilter === 'unanswered'}
+              onClick={() => setQuestionFilter('unanswered')}
+            />
+          </div>
+        </div>
 
-              {q.explanation && (
-                <div className="flex items-start gap-2 rounded-control bg-surface px-3.5 py-2.5 text-ds-xs text-fg-secondary">
-                  <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-info" aria-hidden="true" />
-                  <div>
-                    <span className="font-medium text-fg">{t('exams.result.explanation')}: </span>
-                    {q.explanation}
+        {filteredQuestions.length === 0 ? (
+          <Card>
+            <EmptyState title={t('studentResults.noFilteredQuestions')} />
+          </Card>
+        ) : (
+          filteredQuestions.map((q) => {
+            const partial = !q.isCorrect && q.earnedPoints > 0;
+            const isBookmarked = bookmarkedIds.includes(q.questionId);
+            const savedNote = notesByQuestion[q.questionId] ?? '';
+            const isEditingNote = editingNoteQId === q.questionId;
+            return (
+              <Card key={q.questionId} padding="md" className="space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    {q.isCorrect ? (
+                      <CheckCircle2 className="h-4 w-4 text-success shrink-0 mt-0.5" aria-hidden="true" />
+                    ) : partial ? (
+                      <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
+                    ) : (
+                      <XCircle className="h-4 w-4 text-danger shrink-0 mt-0.5" aria-hidden="true" />
+                    )}
+                    <div className="text-ds-sm font-medium text-fg break-words">
+                      <span className="text-fg-secondary mr-1.5">
+                        {t('exams.take.questionNumber', { number: q.order })}:
+                      </span>
+                      {q.content}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <Badge tone={q.isCorrect ? 'success' : partial ? 'warning' : 'danger'}>
+                      {q.earnedPoints} / {q.maxPoints}
+                    </Badge>
+                    {!q.isCorrect && (
+                      <Button
+                        variant="text"
+                        size="sm"
+                        leftIcon={<Bookmark className="h-3.5 w-3.5" />}
+                        onClick={() => toggleBookmark(q.questionId)}
+                      >
+                        {isBookmarked
+                          ? t('studentResults.savedInNotebook')
+                          : t('studentResults.saveToNotebook')}
+                      </Button>
+                    )}
+                    <Button
+                      variant="text"
+                      size="sm"
+                      leftIcon={<StickyNote className="h-3.5 w-3.5" />}
+                      onClick={() => setEditingNoteQId(isEditingNote ? null : q.questionId)}
+                    >
+                      {t('studentResults.personalNote')}
+                    </Button>
+                    {hasAiAccess && !q.isCorrect && (
+                      <Button
+                        variant="text"
+                        size="sm"
+                        leftIcon={<Sparkles className="h-3.5 w-3.5" />}
+                        onClick={() => navigate(to('/ai'))}
+                      >
+                        {t('studentResults.askAiExplain')}
+                      </Button>
+                    )}
+                    <Button
+                      variant="text"
+                      size="sm"
+                      leftIcon={<Flag className="h-3.5 w-3.5" />}
+                      onClick={() => {
+                        setReportQuestionId(q.questionId);
+                        setIssueReason('');
+                      }}
+                    >
+                      {t('phase21.reportIssue')}
+                    </Button>
                   </div>
                 </div>
-              )}
-            </Card>
-          );
-        })}
+
+                {q.explanation && (
+                  <div className="flex items-start gap-2 rounded-control bg-surface px-3.5 py-2.5 text-ds-xs text-fg-secondary">
+                    <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-info" aria-hidden="true" />
+                    <div>
+                      <span className="font-medium text-fg">{t('exams.result.explanation')}: </span>
+                      {q.explanation}
+                    </div>
+                  </div>
+                )}
+
+                {(isEditingNote || savedNote) && (
+                  <div className="rounded-control border border-border-subtle bg-surface/50 p-3 space-y-2">
+                    <div className="text-ds-xs font-medium text-fg-secondary">
+                      {t('studentResults.personalNoteLabel')}
+                    </div>
+                    {isEditingNote ? (
+                      <Textarea
+                        rows={2}
+                        placeholder={t('studentResults.personalNotePlaceholder')}
+                        value={savedNote}
+                        onChange={(e) => saveQuestionNote(q.questionId, e.target.value)}
+                      />
+                    ) : (
+                      <p className="text-ds-xs text-fg whitespace-pre-wrap">{savedNote}</p>
+                    )}
+                  </div>
+                )}
+              </Card>
+            );
+          })
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
