@@ -10,6 +10,7 @@ import {
   Building2,
   CalendarClock,
   CalendarDays,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -32,6 +33,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  MessageSquare,
   Moon,
   Palette,
   Receipt,
@@ -67,6 +69,8 @@ import { PlatformGlobalSearch } from './platform/PlatformGlobalSearch';
 import { PlatformSidebarNav, type PlatformNavGroup } from './platform/PlatformSidebarNav';
 import { StudentBottomNav } from './student/StudentBottomNav';
 import { StudentSidebarNav, type StudentNavGroup } from './student/StudentSidebarNav';
+import { TeacherBottomNav } from './teacher/TeacherBottomNav';
+import { TeacherSidebarNav, type TeacherNavGroup } from './teacher/TeacherSidebarNav';
 import { NotificationDrawer } from './NotificationDrawer';
 import { Avatar, Drawer, DropdownMenu, IconButton, Tooltip, useToast } from './ui';
 import { defaultRouteForRole } from './RoleGuard';
@@ -224,6 +228,23 @@ export function Layout() {
     refetchInterval: 60000,
   });
   const studentBadges = studentBadgesQuery.data;
+
+  const teacherBadgesQuery = useQuery({
+    queryKey: ['teacher-nav-badges'],
+    queryFn: async () =>
+      (
+        await api.get<{
+          pendingGradingCount: number;
+          pendingAppealsCount: number;
+          flaggedAttemptsCount: number;
+          pendingLeaveRequestsCount: number;
+          openQuestionIssuesCount: number;
+        }>('/teachers/me/nav-badges')
+      ).data,
+    enabled: user?.role === 'Teacher',
+    refetchInterval: 60000,
+  });
+  const teacherBadges = teacherBadgesQuery.data;
 
   const tenantBrandQuery = useQuery({
     queryKey: ['public-tenant', user?.tenantSlug ?? 'default'],
@@ -872,21 +893,203 @@ export function Layout() {
     user?.role,
   ]);
 
+  const teacherNavGroups = useMemo<TeacherNavGroup[]>(() => {
+    if (user?.role !== 'Teacher') return [];
+    const features = new Set((entitlements?.features ?? []).map((f) => f.toLowerCase()));
+    const hasAi = features.size === 0 || features.has('ai.question_gen') || features.has('ai.essay_assist');
+    const gradingTotal =
+      (teacherBadges?.pendingGradingCount ?? 0) +
+      (teacherBadges?.pendingAppealsCount ?? 0) +
+      (teacherBadges?.flaggedAttemptsCount ?? 0);
+    const pendingLeaves = teacherBadges?.pendingLeaveRequestsCount ?? 0;
+    const openQuestionIssues = teacherBadges?.openQuestionIssuesCount ?? 0;
+
+    return [
+      {
+        id: 'overview',
+        label: t('nav.teacherGroups.overview'),
+        items: [
+          {
+            id: 'teacher-dashboard',
+            label: t('nav.teacher.overview'),
+            to: to('/teacher'),
+            icon: <LayoutDashboard className="h-4 w-4" />,
+            end: true,
+          },
+        ],
+      },
+      {
+        id: 'my-classes',
+        label: t('nav.teacherGroups.myClasses'),
+        items: [
+          {
+            id: 'teacher-classes',
+            label: t('nav.teacher.classes'),
+            to: to('/classes/workspace'),
+            icon: <BookOpen className="h-4 w-4" />,
+          },
+          {
+            id: 'teacher-schedule',
+            label: t('nav.teacher.schedule'),
+            to: to('/teacher/schedule'),
+            icon: <CalendarClock className="h-4 w-4" />,
+          },
+          {
+            id: 'teacher-attendance',
+            label: t('nav.teacher.attendance'),
+            to: to('/teacher/attendance'),
+            icon: <CheckSquare className="h-4 w-4" />,
+          },
+          {
+            id: 'teacher-gradebook',
+            label: t('nav.teacher.gradebook'),
+            to: to('/teacher/gradebook'),
+            icon: <ClipboardList className="h-4 w-4" />,
+          },
+          {
+            id: 'teacher-assignments',
+            label: t('nav.teacher.assignments'),
+            to: to('/teacher/assignments'),
+            icon: <FileText className="h-4 w-4" />,
+          },
+          {
+            id: 'teacher-logbook',
+            label: t('nav.teacher.logbook'),
+            to: to('/teacher/logbook'),
+            icon: <BookText className="h-4 w-4" />,
+          },
+        ],
+      },
+      {
+        id: 'exams',
+        label: t('nav.teacherGroups.exams'),
+        items: [
+          {
+            id: 'teacher-questions',
+            label: t('nav.teacher.questions'),
+            to: to('/teacher/questions'),
+            icon: <FileQuestion className="h-4 w-4" />,
+            badgeCount: openQuestionIssues,
+            badgeTone: 'warning',
+            badgeTitle: t('nav.teacherBadges.openQuestionIssues', { count: openQuestionIssues }),
+          },
+          {
+            id: 'teacher-exams',
+            label: t('nav.teacher.exams'),
+            to: to('/teacher/exams'),
+            icon: <ClipboardCheck className="h-4 w-4" />,
+          },
+          {
+            id: 'teacher-grading',
+            label: t('nav.teacher.grading'),
+            to: to('/teacher/grading'),
+            icon: <ClipboardEdit className="h-4 w-4" />,
+            badgeCount: gradingTotal,
+            badgeTone: 'danger',
+            badgeTitle: t('nav.teacherBadges.gradingQueue', {
+              grading: teacherBadges?.pendingGradingCount ?? 0,
+              appeals: teacherBadges?.pendingAppealsCount ?? 0,
+              flagged: teacherBadges?.flaggedAttemptsCount ?? 0,
+            }),
+          },
+        ],
+      },
+      {
+        id: 'students',
+        label: t('nav.teacherGroups.students'),
+        items: [
+          {
+            id: 'teacher-students',
+            label: t('nav.teacher.students'),
+            to: to('/teacher/students'),
+            icon: <Users className="h-4 w-4" />,
+          },
+          {
+            id: 'teacher-at-risk',
+            label: t('nav.teacher.atRisk'),
+            to: to('/teacher/at-risk'),
+            icon: <AlertTriangle className="h-4 w-4" />,
+          },
+          {
+            id: 'teacher-communications',
+            label: t('nav.teacher.communications'),
+            to: to('/teacher/communications'),
+            icon: <MessageSquare className="h-4 w-4" />,
+            badgeCount: pendingLeaves,
+            badgeTone: 'warning',
+            badgeTitle: t('nav.teacherBadges.pendingLeaves', { count: pendingLeaves }),
+          },
+        ],
+      },
+      {
+        id: 'reports',
+        label: t('nav.teacherGroups.reports'),
+        items: [
+          {
+            id: 'teacher-analytics',
+            label: t('nav.teacher.analytics'),
+            to: to('/teacher/analytics'),
+            icon: <BarChart3 className="h-4 w-4" />,
+          },
+        ],
+      },
+      {
+        id: 'tools',
+        label: t('nav.teacherGroups.tools'),
+        items: [
+          {
+            id: 'teacher-ai',
+            label: t('nav.teacher.aiAssistant'),
+            to: to('/ai'),
+            icon: <Sparkles className="h-4 w-4" />,
+            locked: !hasAi,
+            lockedTooltip: t('nav.teacher.aiMaxOnlyTooltip'),
+          },
+          {
+            id: 'teacher-profile',
+            label: t('nav.teacher.profile'),
+            to: to('/profile'),
+            icon: <UserIcon className="h-4 w-4" />,
+          },
+          ...(import.meta.env.DEV
+            ? [
+                {
+                  id: 'teacher-design-system',
+                  label: t('nav.designSystem'),
+                  to: to('/design-system'),
+                  icon: <Palette className="h-4 w-4" />,
+                },
+              ]
+            : []),
+        ],
+      },
+    ];
+  }, [
+    entitlements?.features,
+    t,
+    teacherBadges?.flaggedAttemptsCount,
+    teacherBadges?.openQuestionIssuesCount,
+    teacherBadges?.pendingAppealsCount,
+    teacherBadges?.pendingGradingCount,
+    teacherBadges?.pendingLeaveRequestsCount,
+    to,
+    user?.role,
+  ]);
+
   const navItems = useMemo<NavItem[]>(() => {
-    if (!user || user.role === 'Admin' || user.role === 'SuperAdmin' || user.role === 'Student') return [];
+    if (
+      !user ||
+      user.role === 'Admin' ||
+      user.role === 'SuperAdmin' ||
+      user.role === 'Student' ||
+      user.role === 'Teacher'
+    ) {
+      return [];
+    }
     const role: UserRole = user.role;
     const items: NavItem[] = [];
 
-    if (role === 'Teacher') {
-      items.push(
-        { label: t('nav.dashboard'), to: to('/teacher'), icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-        { label: t('nav.classWorkspace'), to: to('/classes/workspace'), icon: <BookOpen className="h-4 w-4" /> },
-        { label: t('nav.teacherQuestions'), to: to('/teacher/questions'), icon: <FileQuestion className="h-4 w-4" /> },
-        { label: t('nav.teacherExams'), to: to('/teacher/exams'), icon: <ClipboardCheck className="h-4 w-4" /> },
-        { label: t('nav.teacherGrading'), to: to('/teacher/grading'), icon: <ClipboardEdit className="h-4 w-4" /> },
-        { label: locale === 'en' ? 'AI Assistant' : 'Trợ lý AI (Max)', to: to('/ai'), icon: <Sparkles className="h-4 w-4" /> }
-      );
-    } else if (role === 'Parent') {
+    if (role === 'Parent') {
       items.push(
         { label: t('nav.parentChildren'), to: to('/parent'), icon: <Users className="h-4 w-4" />, end: true },
         { label: t('nav.parentInvoices'), to: to('/parent/invoices'), icon: <Receipt className="h-4 w-4" /> }
@@ -900,7 +1103,7 @@ export function Layout() {
     }
 
     return items;
-  }, [locale, t, to, user]);
+  }, [t, to, user]);
 
   function renderNavList(compact: boolean, onItemClick?: () => void) {
     if (user?.role === 'SuperAdmin') {
@@ -991,6 +1194,10 @@ export function Layout() {
 
     if (user?.role === 'Student') {
       return <StudentSidebarNav groups={studentNavGroups} compact={compact} onItemClick={onItemClick} />;
+    }
+
+    if (user?.role === 'Teacher') {
+      return <TeacherSidebarNav groups={teacherNavGroups} compact={compact} onItemClick={onItemClick} />;
     }
 
     return (
@@ -1350,7 +1557,7 @@ export function Layout() {
           <div
             className={cn(
               'mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8',
-              user?.role === 'Student' && 'pb-24 lg:pb-8'
+              (user?.role === 'Student' || user?.role === 'Teacher') && 'pb-24 lg:pb-8'
             )}
           >
             <Outlet />
@@ -1365,6 +1572,21 @@ export function Layout() {
           moreBadgeCount={
             (studentBadges?.unpaidInvoicesCount ?? 0) +
             (notifQuery.data?.unreadCount ?? studentBadges?.unreadNotificationsCount ?? 0)
+          }
+          onOpenMore={() => setMobileMenuOpen(true)}
+        />
+      )}
+
+      {user?.role === 'Teacher' && (
+        <TeacherBottomNav
+          gradingQueueCount={
+            (teacherBadges?.pendingGradingCount ?? 0) +
+            (teacherBadges?.pendingAppealsCount ?? 0) +
+            (teacherBadges?.flaggedAttemptsCount ?? 0)
+          }
+          moreBadgeCount={
+            (teacherBadges?.pendingLeaveRequestsCount ?? 0) +
+            (teacherBadges?.openQuestionIssuesCount ?? 0)
           }
           onOpenMore={() => setMobileMenuOpen(true)}
         />

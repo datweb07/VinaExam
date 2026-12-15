@@ -117,6 +117,47 @@
       "classes": "Lớp học",
       "more": "Thêm"
     },
+    "teacherNavigation": "Điều hướng giáo viên",
+    "teacherMobileNavigation": "Thanh điều hướng di động giáo viên",
+    "teacherGroups": {
+      "overview": "Tổng quan",
+      "myClasses": "Lớp của tôi",
+      "exams": "Thi cử",
+      "students": "Học viên",
+      "reports": "Báo cáo",
+      "tools": "Công cụ & Tài khoản"
+    },
+    "teacher": {
+      "overview": "Hôm nay",
+      "classes": "Lớp học",
+      "schedule": "Lịch dạy",
+      "attendance": "Điểm danh",
+      "gradebook": "Sổ điểm",
+      "assignments": "Bài tập",
+      "logbook": "Sổ đầu bài",
+      "questions": "Ngân hàng câu hỏi",
+      "exams": "Đề thi",
+      "grading": "Chấm bài & kháng nghị",
+      "students": "Danh sách & hồ sơ",
+      "atRisk": "Cần chú ý",
+      "communications": "Liên lạc",
+      "analytics": "Phân tích giảng dạy",
+      "aiAssistant": "Trợ lý AI",
+      "profile": "Tài khoản",
+      "aiMaxOnlyTooltip": "Trợ lý AI khả dụng ở gói Max của trung tâm."
+    },
+    "teacherBadges": {
+      "gradingQueue": "{{grading}} chờ chấm · {{appeals}} kháng nghị · {{flagged}} nghi gian lận",
+      "pendingLeaves": "{{count}} đơn xin nghỉ chờ duyệt",
+      "openQuestionIssues": "{{count}} báo lỗi câu hỏi mở"
+    },
+    "teacherBottom": {
+      "today": "Hôm nay",
+      "classes": "Lớp",
+      "grading": "Chấm bài",
+      "exams": "Thi",
+      "more": "Thêm"
+    },
     "upgradeRequired": "Cần nâng cấp gói",
     "upgradeToUnlock": "Tính năng thuộc gói cao hơn. Bấm để xem gói dịch vụ.",
     "pendingApprovalsBadge": "{{count}} đăng ký chờ duyệt",
@@ -1747,5 +1788,18 @@
     "coupons": "Mã giảm giá",
     "payroll": "Bảng lương GV",
     "agingReport": "Tuổi nợ"
+  },
+  "teacherPortal": {
+    "comingSoonTitle": "Đang hoàn thiện trong {{phase}}",
+    "comingSoonDesc": "Khung điều hướng đã sẵn sàng. Chức năng chi tiết của phân hệ này sẽ được kích hoạt ở đợt triển khai tương ứng.",
+    "scheduleDesc": "Xem lịch dạy tuần/tháng/ngày, buổi dạy thay/dạy bù và đồng bộ iCal.",
+    "attendanceDesc": "Điểm danh nhanh tại lớp trên di động và theo dõi tỷ lệ chuyên cần.",
+    "gradebookDesc": "Nhập điểm thành phần, cấu hình trọng số và xuất sổ điểm lớp.",
+    "assignmentsDesc": "Giao bài tập, theo dõi tiến độ nộp bài và chấm điểm theo rubric.",
+    "logbookDesc": "Ghi sổ đầu bài sau mỗi buổi dạy và theo dõi tiến độ giáo trình.",
+    "studentsDesc": "Xem danh sách lớp, hồ sơ học viên 360° và mã tham gia/liên kết phụ huynh.",
+    "atRiskDesc": "Theo dõi học viên vắng nhiều, điểm giảm hoặc thiếu bài tập cần hỗ trợ.",
+    "communicationsDesc": "Duyệt đơn xin nghỉ, ghi sổ liên lạc và gửi thông báo tới lớp/phụ huynh.",
+    "analyticsDesc": "Phân tích phân bố điểm, chuyên cần và mức nắm vững theo chủ đề."
   }
 }

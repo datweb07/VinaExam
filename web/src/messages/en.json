@@ -117,6 +117,47 @@
       "classes": "Classes",
       "more": "More"
     },
+    "teacherNavigation": "Teacher navigation",
+    "teacherMobileNavigation": "Teacher mobile navigation",
+    "teacherGroups": {
+      "overview": "Overview",
+      "myClasses": "My Classes",
+      "exams": "Assessments",
+      "students": "Students",
+      "reports": "Reports",
+      "tools": "Tools & Account"
+    },
+    "teacher": {
+      "overview": "Today",
+      "classes": "Classes",
+      "schedule": "Schedule",
+      "attendance": "Attendance",
+      "gradebook": "Gradebook",
+      "assignments": "Assignments",
+      "logbook": "Lesson Logbook",
+      "questions": "Question Bank",
+      "exams": "Exams",
+      "grading": "Grading & Appeals",
+      "students": "Roster & Profiles",
+      "atRisk": "Needs Attention",
+      "communications": "Communications",
+      "analytics": "Teaching Analytics",
+      "aiAssistant": "AI Assistant",
+      "profile": "Account",
+      "aiMaxOnlyTooltip": "AI Assistant is available on the organization's Max plan."
+    },
+    "teacherBadges": {
+      "gradingQueue": "{{grading}} to grade · {{appeals}} appeals · {{flagged}} flagged",
+      "pendingLeaves": "{{count}} pending leave requests",
+      "openQuestionIssues": "{{count}} open question issue reports"
+    },
+    "teacherBottom": {
+      "today": "Today",
+      "classes": "Classes",
+      "grading": "Grading",
+      "exams": "Exams",
+      "more": "More"
+    },
     "upgradeRequired": "Upgrade required",
     "upgradeToUnlock": "Requires a higher plan. Click to view plans.",
     "pendingApprovalsBadge": "{{count}} pending approvals",
@@ -1747,5 +1788,18 @@
     "coupons": "Coupons",
     "payroll": "Teacher payroll",
     "agingReport": "Aging report"
+  },
+  "teacherPortal": {
+    "comingSoonTitle": "Coming in {{phase}}",
+    "comingSoonDesc": "The navigation shell is ready. Detailed functionality for this module will be enabled in its corresponding delivery phase.",
+    "scheduleDesc": "View weekly/monthly/daily teaching schedule, substitute/makeup sessions, and iCal sync.",
+    "attendanceDesc": "Fast mobile-first classroom attendance and attendance rate tracking.",
+    "gradebookDesc": "Enter component grades, configure weights, and export class gradebooks.",
+    "assignmentsDesc": "Assign homework, track submissions, and grade with rubrics.",
+    "logbookDesc": "Record session lesson logs and track syllabus progress.",
+    "studentsDesc": "View class rosters, 360° student profiles, and join/parent-link codes.",
+    "atRiskDesc": "Identify students with absences, score drops, or missing submissions.",
+    "communicationsDesc": "Review leave requests, update contact books, and message classes/parents.",
+    "analyticsDesc": "Analyze score distributions, attendance trends, and topic mastery."
   }
 }

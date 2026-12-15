@@ -168,6 +168,9 @@ const TeacherDashboardPage = lazy(() => import('./pages/TeacherDashboardPage').t
 const TeacherExamsPage = lazy(() => import('./pages/TeacherExamsPage').then((m) => ({ default: m.TeacherExamsPage })));
 const TeacherGradingPage = lazy(() => import('./pages/TeacherGradingPage').then((m) => ({ default: m.TeacherGradingPage })));
 const TeacherQuestionsPage = lazy(() => import('./pages/TeacherQuestionsPage').then((m) => ({ default: m.TeacherQuestionsPage })));
+const TeacherModulePlaceholderPage = lazy(() =>
+  import('./pages/teacher/TeacherModulePlaceholderPage').then((m) => ({ default: m.TeacherModulePlaceholderPage }))
+);
 const TenantSignupPage = lazy(() => import('./pages/TenantSignupPage').then((m) => ({ default: m.TenantSignupPage })));
 const VerifySignupEmailPage = lazy(() => import('./pages/VerifySignupEmailPage').then((m) => ({ default: m.VerifySignupEmailPage })));
 
@@ -378,6 +381,114 @@ export function App() {
               element={
                 <RoleGuard allowedRoles={['Teacher', 'Admin']}>
                   <TeacherGradingPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="teacher/schedule"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherModulePlaceholderPage
+                    titleKey="nav.teacher.schedule"
+                    descriptionKey="teacherPortal.scheduleDesc"
+                    phaseLabel="Phase 1"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="teacher/attendance"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherModulePlaceholderPage
+                    titleKey="nav.teacher.attendance"
+                    descriptionKey="teacherPortal.attendanceDesc"
+                    phaseLabel="Phase 1"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="teacher/gradebook"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherModulePlaceholderPage
+                    titleKey="nav.teacher.gradebook"
+                    descriptionKey="teacherPortal.gradebookDesc"
+                    phaseLabel="Phase 1"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="teacher/assignments"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherModulePlaceholderPage
+                    titleKey="nav.teacher.assignments"
+                    descriptionKey="teacherPortal.assignmentsDesc"
+                    phaseLabel="Phase 3"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="teacher/logbook"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherModulePlaceholderPage
+                    titleKey="nav.teacher.logbook"
+                    descriptionKey="teacherPortal.logbookDesc"
+                    phaseLabel="Phase 4"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="teacher/students"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherModulePlaceholderPage
+                    titleKey="nav.teacher.students"
+                    descriptionKey="teacherPortal.studentsDesc"
+                    phaseLabel="Phase 1"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="teacher/at-risk"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherModulePlaceholderPage
+                    titleKey="nav.teacher.atRisk"
+                    descriptionKey="teacherPortal.atRiskDesc"
+                    phaseLabel="Phase 6"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="teacher/communications"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherModulePlaceholderPage
+                    titleKey="nav.teacher.communications"
+                    descriptionKey="teacherPortal.communicationsDesc"
+                    phaseLabel="Phase 1"
+                  />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="teacher/analytics"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherModulePlaceholderPage
+                    titleKey="nav.teacher.analytics"
+                    descriptionKey="teacherPortal.analyticsDesc"
+                    phaseLabel="Phase 7"
+                  />
                 </RoleGuard>
               }
             />
