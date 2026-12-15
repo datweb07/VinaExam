@@ -25,4 +25,12 @@ public sealed class TeacherPortalController(ISender sender) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<TeacherNavBadgesDto>> GetNavBadges(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetTeacherNavBadgesQuery(), cancellationToken));
+
+    /// <summary>Returns the teacher's operational "Today" dashboard (sessions, queues, live/upcoming exams, class snapshots).</summary>
+    [HttpGet("dashboard")]
+    [ProducesResponseType<TeacherDashboardDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<TeacherDashboardDto>> GetDashboard(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetTeacherDashboardQuery(), cancellationToken));
 }
