@@ -24,6 +24,11 @@
   --accent-solid-hover: var(--tenant-accent-solid-hover, #0F3CA8);
   --accent-solid-fg: var(--tenant-accent-solid-fg, #FFFFFF);
 
+  --neon: #3DFF8A;
+  --neon-ink: #0B8F3F;
+  --neon-glow: rgba(61, 255, 138, 0.35);
+  --neon-fg: #0A070A;
+
   --info: var(--accent);
   --info-bg: var(--accent-bg);
 
@@ -69,6 +74,11 @@
   --accent-solid: var(--tenant-accent-solid, #134BCE);
   --accent-solid-hover: var(--tenant-accent-solid-dark-hover, #1A5BE6);
   --accent-solid-fg: var(--tenant-accent-solid-fg, #FFFFFF);
+
+  --neon: #3DFF8A;
+  --neon-ink: #3DFF8A;
+  --neon-glow: rgba(61, 255, 138, 0.35);
+  --neon-fg: #0A070A;
 
   --info: var(--accent);
   --info-bg: var(--accent-bg);
@@ -160,3 +170,25 @@
   border-left-color: transparent;
   border-right-color: transparent;
 }
+
+.landing-stage-light { background: #fff; color: #0A070A; }
+.landing-stage-light h1, .landing-stage-light h2, .landing-stage-light h3 { color: #0A070A; }
+
+/* Landing-only visual system */
+.landing-neon-glow { box-shadow: 0 0 28px var(--neon-glow), 0 0 70px rgba(19, 75, 206, .16); }
+.landing-gradient-text { background: linear-gradient(105deg, var(--accent) 8%, var(--neon) 92%); color: transparent; background-clip: text; -webkit-background-clip: text; }
+.landing-neon-border { position: relative; isolation: isolate; }
+.landing-neon-border::before { content: ''; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; padding: 1px; background: conic-gradient(from var(--landing-angle, 0deg), var(--accent), var(--neon), transparent 55%, var(--accent)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: landing-border-spin 7s linear infinite paused; }
+.landing-neon-border.is-in-view::before { animation-play-state: running; }
+@property --landing-angle { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+@keyframes landing-border-spin { to { --landing-angle: 360deg; } }
+.landing-noise { position: relative; }
+.landing-noise::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .035; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E"); }
+.landing-perspective-grid { position: absolute; inset: auto -20% -32% -20%; height: 55%; transform: perspective(280px) rotateX(62deg); transform-origin: top; background-image: linear-gradient(rgba(61,255,138,.2) 1px, transparent 1px), linear-gradient(90deg, rgba(61,255,138,.16) 1px, transparent 1px); background-size: 48px 38px; mask-image: linear-gradient(to bottom, transparent, #000 35%, transparent); }
+.landing-stage-dark { position: relative; color: #F2EFF3; background: radial-gradient(ellipse at 70% 10%, rgba(19,75,206,.2), transparent 42%), #0A070A; }
+.landing-stage-dark h1, .landing-stage-dark h2, .landing-stage-dark h3 { color: #F2EFF3; }
+.landing-stage-dark p { color: #C2BCC6; }
+.landing-orb { position: absolute; border-radius: 9999px; filter: blur(70px); pointer-events: none; }
+@media (max-width: 767px) { .landing-orb { filter: blur(38px); } .landing-perspective-grid { opacity: .5; } }
+@media (max-width: 767px) { .landing-scroll-stage { height: auto !important; } }
+@media (prefers-reduced-motion: reduce) { .landing-neon-border::before { animation: none !important; } }

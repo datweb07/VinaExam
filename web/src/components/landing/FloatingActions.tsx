@@ -127,6 +127,12 @@ export function FloatingActions({ isEn, locale, to }: FloatingActionsProps) {
     setActivePanel('contact');
   }, []);
 
+  useEffect(() => {
+    const onContactRequest = () => openContact();
+    window.addEventListener('vinaexam:open-contact', onContactRequest);
+    return () => window.removeEventListener('vinaexam:open-contact', onContactRequest);
+  }, [openContact]);
+
   const closeContact = useCallback((open: boolean) => {
     if (!open) {
       setActivePanel('none');

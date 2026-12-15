@@ -53,7 +53,7 @@ export function StatStrip({ isEn, locale }: StatStripProps) {
               <Reveal key={item.label} delay={idx * 0.06}>
                 <div className="flex h-full flex-col justify-between rounded-card border border-border bg-bg p-4 sm:p-5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-ds-2xl sm:text-[34px] font-semibold tracking-tight text-fg tabular-nums">
+                    <span className="text-ds-2xl sm:text-[34px] font-semibold tracking-tight text-neon-ink dark:text-neon tabular-nums">
                       <CountUp value={item.value} locale={locale} suffix={item.suffix} />
                     </span>
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-accent-bg text-accent">

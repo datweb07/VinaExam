@@ -30,6 +30,10 @@ import { cn } from '../lib/cn';
 import { useTheme } from '../lib/theme';
 
 const QuestionDemo = lazy(() => import('../components/landing/QuestionDemo'));
+const ShowcaseSkeleton = lazy(() => import('../components/landing/ShowcaseSections'));
+const ProductShowcase = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.ProductShowcase })));
+const RoleShowcase = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.RoleShowcase })));
+const FinalCta = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.FinalCta })));
 
 export function LandingPage() {
   const { locale, to, switchLocale } = useLocale();
@@ -291,9 +295,11 @@ export function LandingPage() {
             </div>
           </Drawer>
 
-          <main className="pt-20 sm:pt-24">
+          <main>
             {/* 1. Hero Section */}
             <HeroSection isEn={isEn} to={to} />
+
+            <Suspense fallback={<ShowcaseSkeleton />}><ProductShowcase isEn={isEn} /></Suspense>
 
             {/* 2. Interactive Feature Tabs & Live UI Mockups */}
             <FeatureTabs isEn={isEn} />
@@ -314,6 +320,8 @@ export function LandingPage() {
             {/* 4. How It Works (3 Steps + Scroll-Linked Line) */}
             <HowItWorks isEn={isEn} />
 
+            <Suspense fallback={<ShowcaseSkeleton />}><RoleShowcase isEn={isEn} to={to} /></Suspense>
+
             {/* 5. Pricing Section */}
             <PricingSection
               isEn={isEn}
@@ -328,6 +336,8 @@ export function LandingPage() {
 
             {/* 6. Security & Trust */}
             <SecuritySection isEn={isEn} />
+
+            <Suspense fallback={<div className="h-[380px] bg-[#0A070A]" />}><FinalCta isEn={isEn} to={to} /></Suspense>
 
             {/* 7. FAQ Accordion */}
             <FaqSection

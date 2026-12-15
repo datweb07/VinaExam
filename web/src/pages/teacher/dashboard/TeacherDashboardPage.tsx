@@ -117,7 +117,7 @@ interface TeacherDashboardDto {
 
 function formatTime(iso: string, locale: 'vi' | 'en'): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
     hour: '2-digit',
     minute: '2-digit',
@@ -126,9 +126,9 @@ function formatTime(iso: string, locale: 'vi' | 'en'): string {
 }
 
 function formatShortDateTime(iso: string | null | undefined, locale: 'vi' | 'en'): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
     day: '2-digit',
     month: '2-digit',
@@ -1074,7 +1074,7 @@ export function TeacherDashboardPage() {
                           <p className="mt-0.5 text-ds-base font-semibold tabular-nums text-fg">
                             {cls.recentAverageScore10 != null
                               ? `${cls.recentAverageScore10.toFixed(1)}/10`
-                              : '—'}
+                              : '-'}
                           </p>
                         </div>
 
@@ -1085,7 +1085,7 @@ export function TeacherDashboardPage() {
                           <p className="mt-0.5 text-ds-base font-semibold tabular-nums text-fg">
                             {cls.attendanceRatePercent != null
                               ? `${Math.round(cls.attendanceRatePercent)}%`
-                              : '—'}
+                              : '-'}
                           </p>
                         </div>
 
@@ -1096,7 +1096,7 @@ export function TeacherDashboardPage() {
                           <p className="mt-0.5 text-ds-base font-semibold tabular-nums text-fg">
                             {cls.assignmentSubmissionRatePercent != null
                               ? `${Math.round(cls.assignmentSubmissionRatePercent)}%`
-                              : '—'}
+                              : '-'}
                           </p>
                         </div>
                       </div>

@@ -165,7 +165,7 @@ export function ScoreTrendChart({ points }: ScoreTrendChartProps) {
                   <td className="py-2 pl-3 text-right text-fg-secondary">
                     {typeof p.anonymousClassAveragePercent === 'number'
                       ? `${p.anonymousClassAveragePercent}%`
-                      : '—'}
+                      : '-'}
                   </td>
                 </tr>
               ))}

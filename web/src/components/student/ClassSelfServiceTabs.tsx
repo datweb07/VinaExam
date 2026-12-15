@@ -399,7 +399,7 @@ export function ClassSelfServicePanel({ classId }: { classId: string }) {
                 placeholder={t('studentLms.selectOpenClass')}
                 options={openClasses.map((c) => ({
                   value: c.classGroupId,
-                  label: `${c.name} (${c.code}) — ${c.availableSeats}/${c.maxStudents}`,
+                  label: `${c.name} (${c.code}) - ${c.availableSeats}/${c.maxStudents}`,
                 }))}
               />
             )}

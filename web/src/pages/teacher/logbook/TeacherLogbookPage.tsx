@@ -354,7 +354,7 @@ export function TeacherLogbookPage() {
     });
   }
 
-  // --- Tab 2 Queries & Mutations (Lesson Plan — Pro) ---
+  // --- Tab 2 Queries & Mutations (Lesson Plan - Pro) ---
 
   const lessonPlanQuery = useQuery({
     queryKey: ['class-lesson-plan', selectedClassId],
@@ -603,7 +603,7 @@ export function TeacherLogbookPage() {
     });
   }
 
-  // --- Tab 4 Queries (Teaching Hours — ADR-053 read-only) ---
+  // --- Tab 4 Queries (Teaching Hours - ADR-053 read-only) ---
 
   const teachingHoursQuery = useQuery({
     queryKey: ['teacher-teaching-hours', hoursYear, hoursMonth],
@@ -691,13 +691,13 @@ export function TeacherLogbookPage() {
         key: 'classroomName',
         header: isVi ? 'Phòng học' : 'Classroom',
         sortValue: (row) => row.classroomName,
-        cell: (row) => <span className="text-fg-secondary">{row.classroomName || '—'}</span>,
+        cell: (row) => <span className="text-fg-secondary">{row.classroomName || '-'}</span>,
       },
       {
         key: 'topicTitle',
         header: isVi ? 'Chủ đề' : 'Topic',
         cell: (row) => (
-          <span className="text-fg-secondary line-clamp-1">{row.topicTitle || '—'}</span>
+          <span className="text-fg-secondary line-clamp-1">{row.topicTitle || '-'}</span>
         ),
       },
       {
@@ -899,7 +899,7 @@ export function TeacherLogbookPage() {
                       <div className="text-ds-xs font-medium text-fg-secondary uppercase tracking-wide">
                         {isVi ? 'Tóm tắt nội dung đã dạy' : 'Lesson Summary'}
                       </div>
-                      <p className="text-fg whitespace-pre-wrap">{entry.lessonSummary || '—'}</p>
+                      <p className="text-fg whitespace-pre-wrap">{entry.lessonSummary || '-'}</p>
                     </div>
 
                     <div className="space-y-1">

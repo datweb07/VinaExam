@@ -10,3 +10,8 @@ export const LANDING_VIEWPORT = {
   once: true,
   amount: 0.18,
 } as const;
+
+export const LANDING_SPRING = {
+  soft: { stiffness: 120, damping: 24, mass: 0.8 },
+  crisp: { stiffness: 220, damping: 26, mass: 0.6 },
+} as const;

@@ -178,7 +178,7 @@ export function GradeHistoryTab() {
                         <User className="h-3.5 w-3.5" aria-hidden="true" />
                         {isVi ? 'Người thực hiện' : 'By'}:{' '}
                         <strong className="font-medium text-fg-secondary">
-                          {log.changedByName || '—'}
+                          {log.changedByName || '-'}
                         </strong>
                       </span>
                       <span className="inline-flex items-center gap-1">
@@ -191,7 +191,7 @@ export function GradeHistoryTab() {
                   <div className="flex items-center gap-2 shrink-0">
                     <div className="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface px-3 py-1.5 text-ds-sm font-medium">
                       <span className="text-fg-secondary">
-                        {hasOld ? log.oldScore : '—'}
+                        {hasOld ? log.oldScore : '-'}
                       </span>
                       <ArrowRight className="h-3.5 w-3.5 text-fg-muted" aria-hidden="true" />
                       <span className="font-semibold text-fg">{log.newScore}</span>

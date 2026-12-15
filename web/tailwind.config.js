@@ -55,6 +55,8 @@ export default {
           DEFAULT: 'var(--info)',
           bg: 'var(--info-bg)',
         },
+        neon: 'var(--neon)',
+        'neon-ink': 'var(--neon-ink)',
       },
       borderRadius: {
         card: 'var(--radius-card)',

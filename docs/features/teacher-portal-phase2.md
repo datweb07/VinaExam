@@ -29,7 +29,7 @@
 2. **Số liệu thật & trạng thái trống trung thực:**
    - *Given* Giáo viên mới chưa có buổi dạy hôm nay hoặc chưa có điểm/bài nộp
    - *When* mở `/teacher`
-   - *Then* các chỉ số chưa có dữ liệu hiển thị `—` và các khối rỗng hiển thị `EmptyState` kèm nút hành động gợi ý (Xem lịch dạy / Tạo đề thi / Không gian lớp).
+   - *Then* các chỉ số chưa có dữ liệu hiển thị `-` và các khối rỗng hiển thị `EmptyState` kèm nút hành động gợi ý (Xem lịch dạy / Tạo đề thi / Không gian lớp).
 3. **Mobile-first 375px & WCAG AA:**
    - *Given* `Teacher` mở `/teacher` trên màn hình 375px ở cả Light và Dark mode
    - *When* thao tác điểm danh buổi hôm nay hoặc xem hàng đợi

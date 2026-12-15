@@ -5,7 +5,7 @@
 ## 1. User Stories
 
 - **US-TCH-001 (Điều hướng gom nhóm):** Là `Teacher`, tôi muốn thanh điều hướng bên trái được gom thành 6 nhóm rõ ràng (*Tổng quan*, *Lớp của tôi*, *Thi cử*, *Học viên*, *Báo cáo*, *Công cụ & Tài khoản*) với trạng thái thu gọn được lưu lại, để nhanh chóng chuyển giữa lịch dạy, điểm danh, sổ điểm, ngân hàng câu hỏi, đề thi và chấm bài.
-- **US-TCH-002 (Huy hiệu số trực tiếp):** Là `Teacher`, tôi muốn nhìn thấy ngay số lượng bài chờ chấm, kháng nghị, bài nghi gian lận, đơn xin nghỉ chờ duyệt và báo lỗi câu hỏi mở ngay trên thanh điều hướng — chỉ tính trên lớp/đề/câu hỏi thuộc phạm vi của tôi.
+- **US-TCH-002 (Huy hiệu số trực tiếp):** Là `Teacher`, tôi muốn nhìn thấy ngay số lượng bài chờ chấm, kháng nghị, bài nghi gian lận, đơn xin nghỉ chờ duyệt và báo lỗi câu hỏi mở ngay trên thanh điều hướng - chỉ tính trên lớp/đề/câu hỏi thuộc phạm vi của tôi.
 - **US-TCH-003 (Điều hướng di động 375px):** Là `Teacher` sử dụng điện thoại tại lớp học, tôi muốn có thanh điều hướng dưới (bottom nav) với 5 mục (*Hôm nay*, *Lớp*, *Chấm bài*, *Thi*, *Thêm*) để thao tác một tay nhanh chóng mà không bị tràn ngang.
 - **US-TCH-004 (Kiến trúc module hóa):** Là đội ngũ phát triển, tôi muốn tách `TeacherExamsPage` (1.596 dòng), `TeacherQuestionsPage` (1.154 dòng) và `ClassWorkspacePage` (684 dòng) thành các thư mục module nhỏ (`pages/teacher/exams/`, `pages/teacher/questions/`, `pages/teacher/workspace/`) giữ nguyên 100% hành vi và route cũ để sẵn sàng mở rộng ở Phase 1–7.
 
@@ -26,10 +26,10 @@
 ### Cấu trúc điều hướng Teacher (giữ nguyên toàn bộ route cũ)
 - **Tổng quan:** Hôm nay (`/teacher`)
 - **Lớp của tôi:** Lớp học (`/classes/workspace`), Lịch dạy (`/teacher/schedule`), Điểm danh (`/teacher/attendance`), Sổ điểm (`/teacher/gradebook`), Bài tập (`/teacher/assignments`), Sổ đầu bài (`/teacher/logbook`)
-- **Thi cử:** Ngân hàng câu hỏi (`/teacher/questions` — huy hiệu báo lỗi câu hỏi), Đề thi (`/teacher/exams`), Chấm bài & kháng nghị (`/teacher/grading` — huy hiệu tổng bài chờ chấm + kháng nghị + bài nghi gian lận)
-- **Học viên:** Danh sách & hồ sơ (`/teacher/students`), Cần chú ý (`/teacher/at-risk`), Liên lạc (`/teacher/communications` — huy hiệu đơn xin nghỉ chờ duyệt)
+- **Thi cử:** Ngân hàng câu hỏi (`/teacher/questions` - huy hiệu báo lỗi câu hỏi), Đề thi (`/teacher/exams`), Chấm bài & kháng nghị (`/teacher/grading` - huy hiệu tổng bài chờ chấm + kháng nghị + bài nghi gian lận)
+- **Học viên:** Danh sách & hồ sơ (`/teacher/students`), Cần chú ý (`/teacher/at-risk`), Liên lạc (`/teacher/communications` - huy hiệu đơn xin nghỉ chờ duyệt)
 - **Báo cáo:** Phân tích giảng dạy (`/teacher/analytics`)
-- **Công cụ & Tài khoản:** Trợ lý AI (`/ai` — kiểm tra quyền gói Max `ai.question_gen` / `ai.essay_assist`), Tài khoản (`/profile`)
+- **Công cụ & Tài khoản:** Trợ lý AI (`/ai` - kiểm tra quyền gói Max `ai.question_gen` / `ai.essay_assist`), Tài khoản (`/profile`)
 
 ## 3. Tiêu chí chấp nhận (Given / When / Then)
 

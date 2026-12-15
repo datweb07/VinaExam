@@ -586,7 +586,7 @@ export function EssayGradingWorkspace({
                           </span>
                           <Badge tone={item.requiresManualGrading ? 'warning' : 'success'}>
                             {item.requiresManualGrading
-                              ? `—/${item.maxPoints}`
+                              ? `-/${item.maxPoints}`
                               : `${item.earnedPoints ?? 0}/${item.maxPoints}`}
                           </Badge>
                         </div>
@@ -649,7 +649,7 @@ export function EssayGradingWorkspace({
                                 </div>
                                 <Badge tone={item.requiresManualGrading ? 'warning' : 'success'}>
                                   {item.requiresManualGrading
-                                    ? `—/${item.maxPoints}`
+                                    ? `-/${item.maxPoints}`
                                     : `${item.earnedPoints ?? 0}/${item.maxPoints}`}
                                 </Badge>
                               </button>

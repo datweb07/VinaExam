@@ -537,7 +537,7 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
   - `FillInTheBlank` / `Essay`: luôn trả `Options = []` (không bao giờ gửi `AcceptedAnswers` xuống client).
   - `Matching`: tách `Left => Right` thành `MatchingLeftItems` và `MatchingRightItems` (xáo trộn deterministic theo `HashCode.Combine(attemptId, questionId)`), `Options = []`. Frontend gửi JSON object `{"Left":"Right"}` khớp 100% `MatchingGradingStrategy`.
   - `Ordering`: xáo trộn deterministic `OrderingItems`, `Options = []`. Frontend gửi JSON array `["item1","item2"]` khớp 100% `OrderingGradingStrategy`.
-  - **Passage & Audio:** Tái sử dụng bảng `QuestionPassages` hiện có (đã có `Title`, `Content`, `AudioUrl`, `ImageUrl` — 0 migration) qua 1 truy vấn split duy nhất, truyền `AttemptPassageViewDto` gắn vào từng câu hỏi liên kết.
+  - **Passage & Audio:** Tái sử dụng bảng `QuestionPassages` hiện có (đã có `Title`, `Content`, `AudioUrl`, `ImageUrl` - 0 migration) qua 1 truy vấn split duy nhất, truyền `AttemptPassageViewDto` gắn vào từng câu hỏi liên kết.
 - **Công cụ làm bài & giới hạn nghe thuần client:** Cờ xem lại, ghi chú từng câu, gạch bỏ đáp án, cỡ chữ, tương phản cao, máy tính cơ bản (parser số học không dùng `eval`), và bộ đếm lượt nghe audio (`localStorage`, tối đa 2 lượt, chặn tua tiến) hoàn toàn tách biệt khỏi payload đáp án gửi lên `PUT /attempts/{id}/answers`.
 
 **Đánh đổi.** Giới hạn lượt nghe audio ở phía client có thể bị xóa nếu học viên xóa `localStorage`, nhưng tránh phải thêm bảng/endpoint ghi liên tục mỗi lần bấm play; nếu kỳ thi chuẩn hóa cao cần khóa cứng lượt nghe phía server sau này, có thể bổ sung bảng `AttemptMediaPlays` additive mà không đổi UI.

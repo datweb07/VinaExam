@@ -21,6 +21,7 @@ import { cn } from '../../lib/cn';
 import { Badge, Card, Progress } from '../ui';
 import { LANDING_DURATION, LANDING_EASE } from './motion';
 import { Reveal } from './Reveal';
+import { Tilt3D } from './VisualPrimitives';
 
 interface FeatureTabsProps {
   isEn: boolean;
@@ -221,11 +222,11 @@ export function FeatureTabs({ isEn }: FeatureTabsProps) {
                 </div>
 
                 {/* Right: Live Token-Built UI Mockup */}
-                <div className="lg:col-span-7">
+                <Tilt3D className="lg:col-span-7" intensity={4}>
                   {activeTab === 'exam' && <ExamMockup isEn={isEn} />}
                   {activeTab === 'classroom' && <ClassroomMockup isEn={isEn} />}
                   {activeTab === 'tuition' && <TuitionMockup isEn={isEn} />}
-                </div>
+                </Tilt3D>
               </m.div>
             </AnimatePresence>
           </RadixTabs.Content>

@@ -1200,7 +1200,7 @@ export function TeacherAssignmentsPage() {
                           </div>
                         </div>
                         <div className="text-fg-secondary">
-                          {vi ? 'Người thực hiện' : 'By'}: <span className="text-fg">{log.changedByName || '—'}</span>
+                          {vi ? 'Người thực hiện' : 'By'}: <span className="text-fg">{log.changedByName || '-'}</span>
                         </div>
                         {log.reason && (
                           <p className="text-fg">
@@ -1469,7 +1469,7 @@ export function TeacherAssignmentsPage() {
               disabled={classesQuery.isLoading || classes.length === 0}
               options={classes.map((c) => ({
                 value: c.id,
-                label: `${c.code} — ${c.name}`,
+                label: `${c.code} - ${c.name}`,
               }))}
             />
           </div>

@@ -1,6 +1,6 @@
 # Tính năng: Cổng Học viên (Student Portal) - Phase 1 (Nối UI cho Backend đã có)
 
-> **English Summary:** Wires existing VinaExam backend APIs into dedicated Student UI screens—My Schedule (`/student/schedule` with iCal export and Google/Apple Calendar guide), per-exam attempt summary (`my-summary` with strict `ResultPolicy` enforcement), class session progress and Contact Book acknowledgment in `ClassWorkspacePage`, full paginated Notifications page (`/student/notifications`), and GDPR / Decree 13 self-service personal data export & two-step account anonymization in `ProfilePage`—while tightening student enrollment scoping on `GET /classes` and `GET /sessions`.
+> **English Summary:** Wires existing VinaExam backend APIs into dedicated Student UI screens-My Schedule (`/student/schedule` with iCal export and Google/Apple Calendar guide), per-exam attempt summary (`my-summary` with strict `ResultPolicy` enforcement), class session progress and Contact Book acknowledgment in `ClassWorkspacePage`, full paginated Notifications page (`/student/notifications`), and GDPR / Decree 13 self-service personal data export & two-step account anonymization in `ProfilePage`-while tightening student enrollment scoping on `GET /classes` and `GET /sessions`.
 
 ## 1. User Stories
 

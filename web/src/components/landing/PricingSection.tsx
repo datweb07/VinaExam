@@ -114,7 +114,7 @@ export function PricingSection({
                     padding="lg"
                     className={cn(
                       'flex h-full flex-col justify-between space-y-6 bg-bg transition-all duration-200 hover:-translate-y-0.5',
-                      plan.popular ? 'border-2 border-accent' : 'hover:border-border-strong'
+                    plan.popular ? 'landing-neon-border border-2 border-accent landing-neon-glow' : 'hover:border-border-strong'
                     )}
                   >
                     <div className="space-y-4">

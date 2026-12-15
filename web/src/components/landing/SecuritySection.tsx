@@ -9,7 +9,7 @@ interface SecuritySectionProps {
 }
 
 export function SecuritySection({ isEn }: SecuritySectionProps) {
-  const media = LANDING_MEDIA.centerManager;
+  const media = LANDING_MEDIA.heroTeacher;
 
   const pillars = [
     {

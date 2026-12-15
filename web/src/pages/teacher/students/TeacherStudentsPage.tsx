@@ -320,7 +320,7 @@ export function TeacherStudentsPage() {
             placeholder={vi ? 'Chọn lớp...' : 'Choose a class...'}
             options={classes.map((c) => ({
               value: c.id,
-              label: `${c.code} — ${c.name} (${c.activeStudentCount}/${c.maxStudents})`,
+              label: `${c.code} - ${c.name} (${c.activeStudentCount}/${c.maxStudents})`,
             }))}
           />
         </div>
@@ -466,7 +466,7 @@ export function TeacherStudentsPage() {
                                 )}
                               </div>
                             ) : (
-                              <span>—</span>
+                              <span>-</span>
                             )}
                           </td>
                           <td className="px-4 py-3 text-ds-xs text-fg-secondary whitespace-nowrap">
@@ -707,7 +707,7 @@ export function TeacherStudentsPage() {
         title={vi ? 'Tạo mã tham gia lớp mới' : 'Create Class Join Code'}
         description={
           activeClass
-            ? `${activeClass.code} — ${activeClass.name}`
+            ? `${activeClass.code} - ${activeClass.name}`
             : undefined
         }
       >

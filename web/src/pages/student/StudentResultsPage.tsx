@@ -454,7 +454,7 @@ export function StudentResultsPage() {
                           {t(`studentResults.attStatus.${r.status}`, { defaultValue: r.status })}
                         </Badge>
                       </td>
-                      <td className="py-2 pl-3 text-fg-secondary">{r.note || '—'}</td>
+                      <td className="py-2 pl-3 text-fg-secondary">{r.note || '-'}</td>
                     </tr>
                   ))}
                 </tbody>

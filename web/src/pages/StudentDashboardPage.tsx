@@ -155,7 +155,7 @@ export function StudentDashboardPage() {
                 data.metrics.recentAverageScore10 !== null &&
                 data.metrics.recentAverageScore10 !== undefined
                   ? `${data.metrics.recentAverageScore10}/10`
-                  : '—'
+                  : '-'
               }
               icon={<TrendingUp className="h-4 w-4" />}
             />
@@ -170,7 +170,7 @@ export function StudentDashboardPage() {
                 data.metrics.attendanceRatePercent !== null &&
                 data.metrics.attendanceRatePercent !== undefined
                   ? `${data.metrics.attendanceRatePercent}%`
-                  : '—'
+                  : '-'
               }
               tone={
                 typeof data.metrics.attendanceRatePercent === 'number' &&

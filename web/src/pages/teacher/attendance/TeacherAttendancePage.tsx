@@ -423,7 +423,7 @@ export function TeacherAttendancePage() {
           hour: '2-digit',
           minute: '2-digit',
         });
-        const suffix = s.topicTitle ? ` — ${s.topicTitle}` : '';
+        const suffix = s.topicTitle ? ` - ${s.topicTitle}` : '';
         return {
           value: s.id,
           label: `${dateStr} ${timeStr}${suffix}`,
@@ -627,7 +627,7 @@ export function TeacherAttendancePage() {
                       </div>
                     </div>
 
-                    {/* 2x2 on 375px mobile, 4-col on sm+ — large 44px+ tap targets */}
+                    {/* 2x2 on 375px mobile, 4-col on sm+ - large 44px+ tap targets */}
                     <div
                       role="radiogroup"
                       aria-label={student.studentName}

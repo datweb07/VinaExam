@@ -377,7 +377,7 @@ export function TeacherCommunicationsPage() {
             placeholder={isVi ? 'Chọn một lớp...' : 'Choose a class...'}
             options={classes.map((c) => ({
               value: c.id,
-              label: `${c.code} — ${c.name}`,
+              label: `${c.code} - ${c.name}`,
             }))}
           />
         </div>

@@ -23,6 +23,17 @@ export const LANDING_FACTS = {
 } as const;
 
 export const LANDING_MEDIA = {
+  heroBackground: { src: '/landing/bg-hero.webp', width: 1920, height: 1080, altVi: 'Phòng thi tại trung tâm đào tạo', altEn: 'An examination room at a training center' },
+  dashboardPreview: { src: '/landing/dashboard-preview.webp', width: 1600, height: 1000, altVi: 'Bản xem trước bảng điều khiển VinaExam', altEn: 'VinaExam dashboard preview' },
+  roleTeacher: { src: '/landing/role-teacher.webp', width: 1200, height: 900, altVi: 'Giáo viên sử dụng nền tảng', altEn: 'A teacher using the platform' },
+  roleStudent: { src: '/landing/role-student.webp', width: 1200, height: 900, altVi: 'Học viên làm bài trên nền tảng', altEn: 'A student taking an exam on the platform' },
+  roleManager: { src: '/landing/role-manager.webp', width: 1200, height: 900, altVi: 'Quản lý trung tâm vận hành lớp học', altEn: 'A center manager coordinating classes' },
+  gallery1: { src: '/landing/gallery-1.webp', width: 1000, height: 700, altVi: 'Không gian lớp học', altEn: 'A classroom' },
+  gallery2: { src: '/landing/gallery-2.webp', width: 1000, height: 700, altVi: 'Học viên sử dụng máy tính', altEn: 'Students using computers' },
+  gallery3: { src: '/landing/gallery-3.webp', width: 1000, height: 700, altVi: 'Giáo viên hướng dẫn học viên', altEn: 'A teacher guiding students' },
+  gallery4: { src: '/landing/gallery-4.webp', width: 1000, height: 700, altVi: 'Phòng học tại trung tâm', altEn: 'A training center classroom' },
+  securityBackground: { src: '/landing/bg-security.webp', width: 1920, height: 1080, altVi: 'Không gian làm việc bảo mật', altEn: 'A secure working environment' },
+  ctaBackground: { src: '/landing/bg-cta.webp', width: 1920, height: 1000, altVi: 'Không gian học tập hiện đại', altEn: 'A modern learning environment' },
   heroTeacher: {
     src: '/landing/hero-teacher.webp',
     width: 960,

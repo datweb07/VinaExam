@@ -541,7 +541,7 @@ export function TeacherGradebookPage() {
             placeholder={vi ? 'Chọn lớp...' : 'Choose a class...'}
             options={classes.map((c) => ({
               value: c.id,
-              label: `${c.code} — ${c.name}`,
+              label: `${c.code} - ${c.name}`,
             }))}
           />
         </div>
@@ -1078,7 +1078,7 @@ export function TeacherGradebookPage() {
                                   ×{g.weight}
                                 </td>
                                 <td className="px-4 py-2.5 text-ds-xs text-fg-secondary max-w-xs truncate">
-                                  {g.comment || '—'}
+                                  {g.comment || '-'}
                                 </td>
                                 <td className="px-4 py-2.5 text-ds-xs text-fg-secondary whitespace-nowrap">
                                   {new Date(g.gradedAt).toLocaleString(intlLocale)}
@@ -1223,17 +1223,17 @@ export function TeacherGradebookPage() {
                       >
                         <td className="px-3 py-2 tabular-nums text-fg-secondary">{row.lineNumber}</td>
                         <td className="px-3 py-2 font-mono text-fg truncate max-w-[160px]">
-                          {row.rawIdentifier || '—'}
+                          {row.rawIdentifier || '-'}
                         </td>
                         <td className="px-3 py-2">
                           {row.matchedStudent ? (
                             <span className="font-medium text-fg">{row.matchedStudent.studentName}</span>
                           ) : (
-                            <span className="text-danger">—</span>
+                            <span className="text-danger">-</span>
                           )}
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">
-                          {row.score !== null ? row.score : row.rawScore || '—'}
+                          {row.score !== null ? row.score : row.rawScore || '-'}
                         </td>
                         <td className="px-3 py-2">
                           {row.error ? (

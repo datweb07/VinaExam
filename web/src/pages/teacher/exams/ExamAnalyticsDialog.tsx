@@ -316,7 +316,7 @@ export function ExamAnalyticsPanel({ examId }: ExamAnalyticsPanelProps) {
                                 </Button>
                               </div>
                             ) : (
-                              <span className="text-ds-xs text-fg-tertiary">—</span>
+                              <span className="text-ds-xs text-fg-tertiary">-</span>
                             )}
                           </td>
                         </tr>
@@ -595,7 +595,7 @@ export function ExamAnalyticsPanel({ examId }: ExamAnalyticsPanelProps) {
                 <div className="text-fg-secondary">
                   {isVi ? 'Đã rà soát lần cuối: ' : 'Last reviewed: '}
                   {new Date(evidenceQuery.data.reviewedAt).toLocaleString(intlLocale)}
-                  {evidenceQuery.data.reviewNotes && ` — ${evidenceQuery.data.reviewNotes}`}
+                  {evidenceQuery.data.reviewNotes && ` - ${evidenceQuery.data.reviewNotes}`}
                 </div>
               )}
             </div>

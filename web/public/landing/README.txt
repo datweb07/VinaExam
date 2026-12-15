@@ -1,7 +1,21 @@
-Đặt 3 ảnh thật (.webp) vào thư mục này để thay thế khung giữ chỗ trên Landing Page:
+VinaExam landing page media (local files only)
+Place files in this directory. Paths are centralized in web/src/config/landingFacts.ts (LANDING_MEDIA).
 
-1. hero-teacher.webp  (tỷ lệ 4:3, khuyến nghị 960x720)  - Giáo viên đang hướng dẫn lớp học
-2. student-exam.webp  (tỷ lệ 4:3, khuyến nghị 800x600)  - Học viên làm bài thi trên laptop
-3. center-manager.webp (tỷ lệ 10:7, khuyến nghị 800x560) - Quản lý trung tâm làm việc với máy tính
+bg-hero.webp - 1920x1080 - dark classroom or examination room, wide composition with safe space for copy.
+dashboard-preview.webp - 1600x1000 - VinaExam dashboard screenshot for the 3D product showcase.
+role-teacher.webp - 1200x900 - teacher creating an exam or reviewing class progress.
+role-student.webp - 1200x900 - student taking an online exam or viewing learning materials.
+role-manager.webp - 1200x900 - center manager reviewing operations on a computer.
+gallery-1.webp - 1000x700 - classroom interior or learning environment.
+gallery-2.webp - 1000x700 - students using computers for learning or exams.
+gallery-3.webp - 1000x700 - teacher supporting students in class.
+gallery-4.webp - 1000x700 - training center classroom or study space.
+bg-security.webp - 1920x1080 - calm, secure digital learning/work environment; dark-friendly image.
+bg-cta.webp - 1920x1000 - modern education or classroom scene suitable for a final call-to-action backdrop.
 
-Lưu ý: Ảnh được hiển thị theo màu nguyên bản, bo góc theo design token của hệ thống.
+Existing files retained:
+hero-teacher.webp - 960x720 - teacher guiding a classroom.
+student-exam.webp - 800x600 - student taking an exam on a laptop.
+center-manager.webp - 800x560 - center manager working at a computer.
+
+Large backgrounds include dark overlays. Missing files use a local gradient fallback.

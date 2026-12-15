@@ -15,7 +15,7 @@ export function ScrollProgressBar() {
     <m.div
       aria-hidden="true"
       style={{ scaleX }}
-      className="h-[2px] w-full origin-left bg-accent-solid"
+      className="h-[2px] w-full origin-left bg-gradient-to-r from-accent-solid via-blue-500 to-neon"
     />
   );
 }
