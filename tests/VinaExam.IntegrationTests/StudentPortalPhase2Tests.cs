@@ -80,7 +80,7 @@ public sealed class StudentPortalPhase2Tests(ApiFactory factory)
         var email = $"sp2-fresh-{suffix}@vinaexam.vn";
         var createRes = await adminClient.PostAsJsonAsync(
             new Uri("/api/v1/users", UriKind.Relative),
-            new CreateUserCommand(email, "Student@123", "Fresh Phase2 Student", UserRole.Student));
+            new CreateUserCommand(email, "Fresh Phase2 Student", "Student@123", UserRole.Student));
         createRes.StatusCode.Should().Be(HttpStatusCode.Created);
 
         var auth = await LoginAsync(email, "Student@123");

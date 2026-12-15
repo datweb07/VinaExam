@@ -50,7 +50,7 @@ public sealed class StudentPortalPhase1Tests(ApiFactory factory)
         var unenrolledEmail = $"sp1-unenrolled-{suffix}@vinaexam.vn";
         var createRes = await adminClient.PostAsJsonAsync(
             new Uri("/api/v1/users", UriKind.Relative),
-            new CreateUserCommand(unenrolledEmail, "Student@123", "Unenrolled Student", UserRole.Student));
+            new CreateUserCommand(unenrolledEmail, "Unenrolled Student", "Student@123", UserRole.Student));
         createRes.StatusCode.Should().Be(HttpStatusCode.Created);
 
         var studentAuth = await LoginAsync(unenrolledEmail, "Student@123");
