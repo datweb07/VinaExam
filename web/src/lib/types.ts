@@ -780,6 +780,99 @@ export interface StudentCertificateDto {
   verificationCode?: string | null;
 }
 
+export type PracticeMode = 'Study' | 'MockExam';
+export type PracticeSessionStatus = 'InProgress' | 'Completed';
+
+export interface PracticeSessionPaperDto {
+  sessionId: string;
+  mode: PracticeMode;
+  status: PracticeSessionStatus;
+  durationMinutes?: number | null;
+  startedAt: string;
+  totalQuestions: number;
+  questions: AttemptQuestionViewDto[];
+}
+
+export interface PracticeAnswerFeedbackDto {
+  questionId: string;
+  isCorrect: boolean;
+  correctOptionIds: string[];
+  explanation?: string | null;
+  answeredCount: number;
+  correctCount: number;
+}
+
+export interface PracticeTopicBreakdownDto {
+  topicId: string;
+  topicName: string;
+  total: number;
+  correct: number;
+  accuracyPercent: number;
+}
+
+export interface PracticeQuestionReviewDto {
+  questionId: string;
+  order: number;
+  content: string;
+  type: QuestionType;
+  topicName: string;
+  isCorrect: boolean;
+  selectedOptionIds: string[];
+  correctOptionIds: string[];
+  explanation?: string | null;
+}
+
+export interface PracticeSessionResultDto {
+  sessionId: string;
+  mode: PracticeMode;
+  totalQuestions: number;
+  answeredCount: number;
+  correctCount: number;
+  accuracyPercent: number;
+  completedAt: string;
+  byTopic: PracticeTopicBreakdownDto[];
+  questions: PracticeQuestionReviewDto[];
+}
+
+export interface PracticeSessionSummaryDto {
+  sessionId: string;
+  mode: PracticeMode;
+  status: PracticeSessionStatus;
+  totalQuestions: number;
+  answeredCount: number;
+  correctCount: number;
+  accuracyPercent: number;
+  startedAt: string;
+  completedAt?: string | null;
+}
+
+export interface StudentPracticeHistoryDto {
+  totalSessions: number;
+  totalQuestionsPracticed: number;
+  sessionsThisWeek: number;
+  currentStreakDays: number;
+  recentSessions: PracticeSessionSummaryDto[];
+}
+
+export interface StudentMistakeItemDto {
+  questionId: string;
+  subjectId: string;
+  subjectName: string;
+  topicId: string;
+  topicName: string;
+  difficulty: Difficulty;
+  type: QuestionType;
+  content: string;
+  explanation?: string | null;
+  wrongCount: number;
+  lastWrongAt: string;
+  personalNote?: string | null;
+  isMastered: boolean;
+  reviewStage: number;
+  nextReviewAt?: string | null;
+  isDueForReview: boolean;
+}
+
 export type ClassGroupStatus = 'Active' | 'Completed' | 'Cancelled';
 
 export interface ClassSessionProgressDto {

@@ -8,6 +8,7 @@ using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Onboarding;
 using VinaExam.Domain.Operations;
+using VinaExam.Domain.Practice;
 using VinaExam.Domain.Questions;
 using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
@@ -193,6 +194,10 @@ public interface IAppDbContext
     DbSet<UserPermissionGrant> UserPermissionGrants { get; }
 
     DbSet<RecurringBillingSchedule> RecurringBillingSchedules { get; }
+
+    DbSet<PracticeSession> PracticeSessions { get; }
+
+    DbSet<StudentMistakeNote> StudentMistakeNotes { get; }
 
     void ClearChangeTracker();
 

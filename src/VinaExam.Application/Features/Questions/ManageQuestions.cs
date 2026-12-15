@@ -20,7 +20,8 @@ public sealed record CreateQuestionCommand(
     IReadOnlyList<string>? Tags = null,
     string? MetadataJson = null,
     bool SubmitAsDraft = false,
-    Guid? PassageId = null) : IRequest<QuestionDto>;
+    Guid? PassageId = null,
+    bool IsPracticeEligible = false) : IRequest<QuestionDto>;
 
 internal sealed class CreateQuestionCommandValidator : AbstractValidator<CreateQuestionCommand>
 {
@@ -80,7 +81,8 @@ internal sealed class CreateQuestionCommandHandler(
             request.Tags,
             request.MetadataJson,
             approvalStatus,
-            request.PassageId);
+            request.PassageId,
+            request.IsPracticeEligible);
 
         dbContext.Questions.Add(question);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -116,7 +118,8 @@ internal sealed class CreateQuestionCommandHandler(
             q.ApprovalStatus,
             q.ReviewNotes,
             q.PassageId,
-            passageTitle);
+            passageTitle,
+            q.IsPracticeEligible);
 }
 
 public sealed record UpdateQuestionCommand(
@@ -130,7 +133,8 @@ public sealed record UpdateQuestionCommand(
     IReadOnlyList<QuestionOptionInput> Options,
     IReadOnlyList<string>? Tags = null,
     string? MetadataJson = null,
-    Guid? PassageId = null) : IRequest<QuestionDto>;
+    Guid? PassageId = null,
+    bool? IsPracticeEligible = null) : IRequest<QuestionDto>;
 
 internal sealed class UpdateQuestionCommandValidator : AbstractValidator<UpdateQuestionCommand>
 {
@@ -210,6 +214,10 @@ internal sealed class UpdateQuestionCommandHandler(
             request.Tags,
             request.MetadataJson,
             request.PassageId);
+        if (request.IsPracticeEligible.HasValue)
+        {
+            question.SetPracticeEligibility(request.IsPracticeEligible.Value);
+        }
         question.IncrementVersion();
 
         await dbContext.SaveChangesAsync(cancellationToken);

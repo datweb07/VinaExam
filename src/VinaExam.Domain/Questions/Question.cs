@@ -54,6 +54,9 @@ public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDel
 
     public QuestionPassage? Passage { get; private set; }
 
+    /// <summary>When true, approved questions not locked by an active/upcoming exam may appear in Student Practice mode.</summary>
+    public bool IsPracticeEligible { get; private set; }
+
     public Guid CreatedByTeacherId { get; private set; }
 
     public IReadOnlyCollection<QuestionOption> Options => _options.AsReadOnly();
@@ -106,7 +109,8 @@ public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDel
         IEnumerable<string>? tags = null,
         string? metadataJson = null,
         QuestionApprovalStatus approvalStatus = QuestionApprovalStatus.Approved,
-        Guid? passageId = null)
+        Guid? passageId = null,
+        bool isPracticeEligible = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentNullException.ThrowIfNull(options);
@@ -118,6 +122,7 @@ public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDel
             Difficulty = difficulty,
             Type = type,
             Content = content.Trim(),
+            IsPracticeEligible = isPracticeEligible,
             ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim(),
             Explanation = string.IsNullOrWhiteSpace(explanation) ? null : explanation.Trim(),
             TagsCsv = NormalizeTags(tags),
@@ -211,6 +216,11 @@ public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDel
         ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim();
 
     public void IncrementUsage() => UsageCount++;
+
+    public void SetPracticeEligibility(bool isEligible)
+    {
+        IsPracticeEligible = isEligible;
+    }
 
     private void ReplaceOptions(QuestionType type, IEnumerable<QuestionOptionInput> options)
     {

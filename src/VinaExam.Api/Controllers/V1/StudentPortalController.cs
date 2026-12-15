@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
 using VinaExam.Application.Common.Pagination;
+using VinaExam.Application.Features.Practice;
 using VinaExam.Application.Features.StudentPortal;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -77,4 +78,74 @@ public sealed class StudentPortalController(ISender sender) : ControllerBase
         Guid examId,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetStudentExamLobbyQuery(examId), cancellationToken));
+
+    // --- Phase 4: Safe Practice Mode & Mistake Notebook ---
+
+    public sealed record SubmitPracticeAnswerRequest(
+        Guid QuestionId,
+        IReadOnlyList<Guid>? SelectedOptionIds = null,
+        string? TextAnswer = null);
+
+    public sealed record CompletePracticeSessionRequest(IReadOnlyList<PracticeAnswerItemInput> Answers);
+
+    public sealed record UpdateMistakeNoteRequest(string? PersonalNote, bool IsMastered);
+
+    /// <summary>Starts a safe practice session (Study or MockExam) using only approved, practice-eligible, non-exam-locked questions.</summary>
+    [HttpPost("practice/sessions")]
+    [EnableRateLimiting(RateLimitSettings.ExamStartSubmitPolicyName)]
+    [ProducesResponseType<PracticeSessionPaperDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<PracticeSessionPaperDto>> StartPracticeSession(
+        [FromBody] StartPracticeSessionCommand command,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(command, cancellationToken);
+        return Created($"/api/v1/students/me/practice/sessions/{created.SessionId}", created);
+    }
+
+    /// <summary>Returns the student's practice history and gentle daily streak.</summary>
+    [HttpGet("practice/sessions")]
+    [ProducesResponseType<StudentPracticeHistoryDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentPracticeHistoryDto>> GetPracticeHistory(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentPracticeHistoryQuery(), cancellationToken));
+
+    /// <summary>Checks a single answer immediately in Study practice mode.</summary>
+    [HttpPost("practice/sessions/{sessionId:guid}/answer")]
+    [ProducesResponseType<PracticeAnswerFeedbackDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PracticeAnswerFeedbackDto>> SubmitPracticeAnswer(
+        Guid sessionId,
+        [FromBody] SubmitPracticeAnswerRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new SubmitPracticeAnswerCommand(sessionId, request.QuestionId, request.SelectedOptionIds, request.TextAnswer),
+            cancellationToken));
+
+    /// <summary>Completes a practice session, grades all answers, updates the mistake notebook, and returns topic breakdown.</summary>
+    [HttpPost("practice/sessions/{sessionId:guid}/complete")]
+    [ProducesResponseType<PracticeSessionResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PracticeSessionResultDto>> CompletePracticeSession(
+        Guid sessionId,
+        [FromBody] CompletePracticeSessionRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new CompletePracticeSessionCommand(sessionId, request.Answers), cancellationToken));
+
+    /// <summary>Returns the student's mistake notebook (auto-synced with reviewable exams and practice sessions).</summary>
+    [HttpGet("mistakes")]
+    [ProducesResponseType<IReadOnlyList<StudentMistakeItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<StudentMistakeItemDto>>> GetMistakes(
+        [FromQuery] Guid? subjectId,
+        [FromQuery] Guid? topicId,
+        [FromQuery] bool? isMastered,
+        [FromQuery] bool dueForReviewOnly = false,
+        CancellationToken cancellationToken = default) =>
+        Ok(await sender.Send(new GetStudentMistakesQuery(subjectId, topicId, isMastered, dueForReviewOnly), cancellationToken));
+
+    /// <summary>Updates personal note or mastered status for a mistake notebook item.</summary>
+    [HttpPut("mistakes/{questionId:guid}")]
+    [ProducesResponseType<StudentMistakeItemDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentMistakeItemDto>> UpdateMistakeNote(
+        Guid questionId,
+        [FromBody] UpdateMistakeNoteRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new UpdateMistakeNoteCommand(questionId, request.PersonalNote, request.IsMastered), cancellationToken));
 }
