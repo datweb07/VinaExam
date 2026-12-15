@@ -541,3 +541,22 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 - **Công cụ làm bài & giới hạn nghe thuần client:** Cờ xem lại, ghi chú từng câu, gạch bỏ đáp án, cỡ chữ, tương phản cao, máy tính cơ bản (parser số học không dùng `eval`), và bộ đếm lượt nghe audio (`localStorage`, tối đa 2 lượt, chặn tua tiến) hoàn toàn tách biệt khỏi payload đáp án gửi lên `PUT /attempts/{id}/answers`.
 
 **Đánh đổi.** Giới hạn lượt nghe audio ở phía client có thể bị xóa nếu học viên xóa `localStorage`, nhưng tránh phải thêm bảng/endpoint ghi liên tục mỗi lần bấm play; nếu kỳ thi chuẩn hóa cao cần khóa cứng lượt nghe phía server sau này, có thể bổ sung bảng `AttemptMediaPlays` additive mà không đổi UI.
+
+---
+
+## ADR-050: Bộ Luyện Tập An Toàn Không Lộ Đề (`IsPracticeEligible`, `PracticeSessions`, `StudentMistakeNotes`) (Student Portal Phase 4)
+
+**Trạng thái:** Đã chấp thuận (2026-12-15 - Student Portal Phase 4)
+
+**Bối cảnh.** Học viên cần chế độ tự luyện tập (Học / Mô phỏng thi) và sổ tay câu sai có lịch ôn lặp lại ngắt quãng. Rủi ro lớn nhất là lộ câu hỏi từ các kỳ thi chưa mở hoặc đang diễn ra, hoặc trộn dữ liệu luyện tập vào bảng `ExamAttempts` làm sai lệch sổ điểm và thống kê kỳ thi chính thức.
+
+**Quyết định.**
+- **Tách bảng hoàn toàn (Migration additive `AddStudentPortalPhase4Practice`):**
+  - Thêm cột `Questions.IsPracticeEligible` (`bool`, mặc định `false`) để giáo viên chủ động đánh dấu câu hỏi cho phép luyện tập.
+  - Thêm 2 bảng tenant-scoped (`ITenantEntity`): `PracticeSessions` (lưu lượt luyện tập riêng, tuyệt đối không ghi vào `ExamAttempts`) và `StudentMistakeNotes` (lưu sổ tay câu sai, ghi chú cá nhân, cờ `IsMastered` và lịch ôn lặp lại ngắt quãng `+1 / +3 / +7 / +14 / +30` ngày).
+- **Rào chắn 2 lớp chống lộ đề (`PracticePoolSafetyHelper`):**
+  1. Chỉ chọn câu hỏi có `ApprovalStatus == Approved && IsPracticeEligible == true`.
+  2. Loại trừ tuyệt đối mọi câu hỏi có `(TopicId, Difficulty)` nằm trong `ExamMatrixRules` của bất kỳ kỳ thi nào đã xuất bản nhưng chưa đóng (`EndsAt == null || EndsAt > now`) hoặc nằm trong `AttemptQuestions` của các kỳ thi chưa đóng.
+- **Thu thập sổ tay câu sai tôn trọng `ResultPolicy`:** Chỉ đồng bộ câu sai từ bài thi chính thức khi `exam.AreResultsVisibleToStudent(now) && exam.ShowCorrectAnswers`.
+
+**Đánh đổi.** Việc khóa theo `(TopicId, Difficulty)` của kỳ thi đang mở là phương án bảo thủ (fail-closed): nếu giáo viên bật luyện tập cho câu cùng chủ đề & độ khó với kỳ thi đang diễn ra, câu đó sẽ tạm ẩn khỏi luyện tập cho đến khi kỳ thi đóng. Đổi lại, loại bỏ hoàn toàn rủi ro lộ đề thi thật.

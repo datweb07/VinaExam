@@ -12,6 +12,7 @@ using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Onboarding;
 using VinaExam.Domain.Operations;
+using VinaExam.Domain.Practice;
 using VinaExam.Domain.Questions;
 using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
@@ -210,6 +211,10 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
     public DbSet<UserPermissionGrant> UserPermissionGrants => Set<UserPermissionGrant>();
 
     public DbSet<RecurringBillingSchedule> RecurringBillingSchedules => Set<RecurringBillingSchedule>();
+
+    public DbSet<PracticeSession> PracticeSessions => Set<PracticeSession>();
+
+    public DbSet<StudentMistakeNote> StudentMistakeNotes => Set<StudentMistakeNote>();
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 

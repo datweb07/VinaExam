@@ -111,7 +111,8 @@ internal sealed class GetQuestionsQueryHandler(IAppDbContext dbContext)
                 q.ApprovalStatus,
                 q.ReviewNotes,
                 q.PassageId,
-                q.Passage != null ? q.Passage.Title : null))
+                q.Passage != null ? q.Passage.Title : null,
+                q.IsPracticeEligible))
             .ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
     }
 }
@@ -148,7 +149,8 @@ internal sealed class GetQuestionByIdQueryHandler(IAppDbContext dbContext)
                 q.ApprovalStatus,
                 q.ReviewNotes,
                 q.PassageId,
-                q.Passage != null ? q.Passage.Title : null))
+                q.Passage != null ? q.Passage.Title : null,
+                q.IsPracticeEligible))
             .SingleOrDefaultAsync(cancellationToken)
         ?? throw NotFoundException.For<Question>(request.Id);
 }

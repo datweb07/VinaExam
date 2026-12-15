@@ -28,7 +28,8 @@ public sealed record QuestionDto(
     QuestionApprovalStatus ApprovalStatus = QuestionApprovalStatus.Approved,
     string? ReviewNotes = null,
     Guid? PassageId = null,
-    string? PassageTitle = null);
+    string? PassageTitle = null,
+    bool IsPracticeEligible = false);
 
 public sealed record QuestionVersionDto(
     Guid Id,
