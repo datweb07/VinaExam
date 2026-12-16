@@ -327,4 +327,134 @@ public sealed class StudentPortalPhase6Tests(ApiFactory factory)
             new { textContent = (string?)null, fileUrl = (string?)null });
         submitRes.StatusCode.Should().Be(HttpStatusCode.Created);
     }
+
+    [Fact]
+    public async Task StudentGroupAssignments_MinorSafeRoster_GroupSubmit_DuplicateBlocked_SharedGrade_AndIdor()
+    {
+        var adminAuth = await LoginAsync("admin@vinaexam.vn", "Admin@123");
+        var teacherAuth = await LoginAsync("teacher@vinaexam.vn", "Teacher@123");
+        var studentAAuth = await LoginAsync("student@vinaexam.vn", "Student@123");
+        using var adminClient = CreateClient(adminAuth.AccessToken);
+        using var teacherClient = CreateClient(teacherAuth.AccessToken);
+        using var studentAClient = CreateClient(studentAAuth.AccessToken);
+
+        var studentClasses = await studentAClient.GetFromJsonAsync<List<ClassGroupDto>>(
+            new Uri("/api/v1/classes", UriKind.Relative),
+            JsonOptions);
+        studentClasses.Should().NotBeNullOrEmpty();
+        var classId = studentClasses![0].Id;
+
+        // Create Student B (enrolled in same class & same study group) and Student C (outsider, not in class/group)
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var emailB = $"sp63-mate-{suffix}@vinaexam.vn";
+        var emailC = $"sp63-outsider-{suffix}@vinaexam.vn";
+
+        var createBRes = await adminClient.PostAsJsonAsync(
+            new Uri("/api/v1/users", UriKind.Relative),
+            new CreateUserCommand(emailB, "Teammate B", "Student@123", UserRole.Student));
+        createBRes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var userB = (await createBRes.Content.ReadFromJsonAsync<UserDto>(JsonOptions))!;
+
+        var createCRes = await adminClient.PostAsJsonAsync(
+            new Uri("/api/v1/users", UriKind.Relative),
+            new CreateUserCommand(emailC, "Outsider C", "Student@123", UserRole.Student));
+        createCRes.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // Enroll Student B into classId
+        var enrollB = await adminClient.PostAsJsonAsync(
+            new Uri($"/api/v1/classes/{classId}/enrollments", UriKind.Relative),
+            new { studentId = userB.Id });
+        enrollB.IsSuccessStatusCode.Should().BeTrue();
+
+        var studentBAuth = await LoginAsync(emailB, "Student@123");
+        var studentCAuth = await LoginAsync(emailC, "Student@123");
+        using var studentBClient = CreateClient(studentBAuth.AccessToken);
+        using var studentCClient = CreateClient(studentCAuth.AccessToken);
+
+        // Teacher creates a study group with Student A + Student B
+        var groupName = $"Alpha Team {suffix}";
+        var createGroupRes = await teacherClient.PostAsJsonAsync(
+            new Uri($"/api/v1/teachers/me/classes/{classId}/study-groups", UriKind.Relative),
+            new
+            {
+                name = groupName,
+                description = "Phase 6.3 group",
+                memberStudentIds = new[] { studentAAuth.User.Id, userB.Id },
+                leaderStudentId = studentAAuth.User.Id,
+            });
+        createGroupRes.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // 1. Student B sees group with full names only (no email in payload)
+        var groupsJson = await studentBClient.GetStringAsync(new Uri($"/api/v1/students/me/study-groups?classGroupId={classId}", UriKind.Relative));
+        groupsJson.Should().Contain(groupName);
+        groupsJson.Should().NotContain(emailB);
+        groupsJson.Should().NotContain("student@vinaexam.vn");
+
+        // Outsider C sees no groups
+        var outsiderGroups = await studentCClient.GetFromJsonAsync<List<StudentStudyGroupDto>>(
+            new Uri("/api/v1/students/me/study-groups", UriKind.Relative),
+            JsonOptions);
+        outsiderGroups.Should().NotContain(g => g.GroupName == groupName);
+
+        // 2. Teacher creates a group assignment (AllowResubmission = false)
+        var createAsgRes = await teacherClient.PostAsJsonAsync(
+            new Uri($"/api/v1/classes/{classId}/assignments", UriKind.Relative),
+            new
+            {
+                title = $"Group Project {suffix}",
+                description = "Work together.",
+                dueAt = DateTimeOffset.UtcNow.AddDays(5),
+                maxScore = 10m,
+                allowLateSubmission = true,
+                allowResubmission = false,
+            });
+        createAsgRes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var asg = (await createAsgRes.Content.ReadFromJsonAsync<AssignmentDto>(JsonOptions))!;
+
+        var setGroupRes = await teacherClient.PutAsJsonAsync(
+            new Uri($"/api/v1/teachers/me/assignments/{asg.Id}/group-mode", UriKind.Relative),
+            new { isGroupAssignment = true });
+        setGroupRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // 3. Outsider C cannot submit -> 403
+        var outsiderSub = await studentCClient.PostAsJsonAsync(
+            new Uri($"/api/v1/assignments/{asg.Id}/submissions", UriKind.Relative),
+            new { textContent = "Unauthorized submit", fileUrl = (string?)null });
+        outsiderSub.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // 4. Student A submits on behalf of the group -> 201
+        var subARes = await studentAClient.PostAsJsonAsync(
+            new Uri($"/api/v1/assignments/{asg.Id}/submissions", UriKind.Relative),
+            new { textContent = "Our group final report", fileUrl = (string?)null });
+        subARes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var subA = (await subARes.Content.ReadFromJsonAsync<AssignmentSubmissionDto>(JsonOptions))!;
+
+        // 5. Student B sees the group submission attributed to Student A
+        var detailB = await studentBClient.GetFromJsonAsync<StudentAssignmentItemDto>(
+            new Uri($"/api/v1/students/me/assignments/{asg.Id}", UriKind.Relative),
+            JsonOptions);
+        detailB.Should().NotBeNull();
+        detailB!.SubmissionStatus.Should().Be("Submitted");
+        detailB.StudyGroupName.Should().Be(groupName);
+        detailB.SubmittedByStudentName.Should().NotBeNullOrWhiteSpace();
+        detailB.CanSubmitOrResubmit.Should().BeFalse();
+
+        // 6. Duplicate submit by Student B is blocked with 409 Conflict
+        var dupRes = await studentBClient.PostAsJsonAsync(
+            new Uri($"/api/v1/assignments/{asg.Id}/submissions", UriKind.Relative),
+            new { textContent = "Duplicate attempt", fileUrl = (string?)null });
+        dupRes.StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // 7. Teacher grades Student A's submission -> Student B automatically gets the shared group score
+        var gradeRes = await teacherClient.PostAsJsonAsync(
+            new Uri($"/api/v1/assignments/submissions/{subA.Id}/grade", UriKind.Relative),
+            new { score = 9.5m, feedback = "Great teamwork!", publishImmediately = true });
+        gradeRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var gradedB = await studentBClient.GetFromJsonAsync<StudentAssignmentItemDto>(
+            new Uri($"/api/v1/students/me/assignments/{asg.Id}", UriKind.Relative),
+            JsonOptions);
+        gradedB!.Score.Should().Be(9.5m);
+        gradedB.Feedback.Should().Be("Great teamwork!");
+    }
 }

@@ -349,7 +349,11 @@ public sealed class AssignmentSubmission : Entity, ITenantEntity, IAuditableEnti
 
     public Guid? StudyGroupId { get; private set; }
 
+    public Guid? SubmittedByStudentId { get; private set; }
+
     public void SetStudyGroup(Guid? studyGroupId) => StudyGroupId = studyGroupId;
+
+    public void SetSubmittedBy(Guid? submittedByStudentId) => SubmittedByStudentId = submittedByStudentId;
 
     public string? TextContent { get; private set; }
 

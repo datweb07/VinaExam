@@ -352,43 +352,156 @@ internal sealed class SubmitAssignmentCommandHandler(
             .SingleOrDefaultAsync(a => a.Id == request.AssignmentId, cancellationToken)
             ?? throw NotFoundException.For<Assignment>(request.AssignmentId);
 
+        var isEnrolled = await dbContext.Enrollments
+            .AsNoTracking()
+            .AnyAsync(
+                e => e.ClassGroupId == assignment.ClassGroupId
+                    && e.StudentId == studentId
+                    && (e.Status == EnrollmentStatus.Active || e.Status == EnrollmentStatus.OnHold),
+                cancellationToken);
+        if (!isEnrolled)
+        {
+            throw new ForbiddenException("You must be enrolled in this class to submit this assignment.");
+        }
+
+        var now = timeProvider.GetUtcNow();
         var attachments = await dbContext.AssignmentSubmissionAttachments
             .Where(a => a.AssignmentId == request.AssignmentId && a.StudentId == studentId)
             .OrderBy(a => a.CreatedAt)
             .ToListAsync(cancellationToken);
 
-        var existing = await dbContext.AssignmentSubmissions
-            .SingleOrDefaultAsync(s => s.AssignmentId == request.AssignmentId && s.StudentId == studentId, cancellationToken);
+        var studentName = await dbContext.Users.AsNoTracking()
+            .Where(u => u.Id == studentId)
+            .Select(u => u.FullName)
+            .SingleAsync(cancellationToken);
 
         AssignmentSubmission submission;
-        if (existing is not null)
+
+        if (assignment.IsGroupAssignment)
         {
-            if (!assignment.AllowResubmission)
+            var myGroup = await (
+                from m in dbContext.ClassStudyGroupMembers.AsNoTracking()
+                join g in dbContext.ClassStudyGroups.AsNoTracking() on m.StudyGroupId equals g.Id
+                where m.StudentId == studentId && g.ClassGroupId == assignment.ClassGroupId
+                select new { g.Id, g.Name })
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new DomainException("You have not been assigned to a study group for this class yet.");
+
+            var memberIds = await dbContext.ClassStudyGroupMembers
+                .AsNoTracking()
+                .Where(m => m.StudyGroupId == myGroup.Id)
+                .Select(m => m.StudentId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            var groupSubs = await dbContext.AssignmentSubmissions
+                .Where(s => s.AssignmentId == assignment.Id && memberIds.Contains(s.StudentId))
+                .ToDictionaryAsync(s => s.StudentId, cancellationToken);
+
+            if (groupSubs.Values.Any(s => s.Status == AssignmentSubmissionStatus.Graded))
             {
-                throw new DomainException("Resubmission is disabled for this assignment.");
+                throw new DomainException("This group assignment has already been graded and cannot be resubmitted.");
             }
 
-            existing.Resubmit(
-                assignment.DueAt,
-                assignment.AllowLateSubmission,
-                timeProvider.GetUtcNow(),
-                request.TextContent,
-                request.FileUrl,
-                hasAttachments: attachments.Count > 0);
-            submission = existing;
+            if (groupSubs.Count > 0 && !assignment.AllowResubmission)
+            {
+                throw new ConflictException("Your study group has already submitted this assignment.");
+            }
+
+            // Include attachments already uploaded by any group member when checking hasAttachments
+            var hasGroupAttachments = attachments.Count > 0 || await dbContext.AssignmentSubmissionAttachments
+                .AsNoTracking()
+                .AnyAsync(a => a.AssignmentId == assignment.Id && memberIds.Contains(a.StudentId), cancellationToken);
+
+            AssignmentSubmission? callerSub = null;
+            foreach (var memberId in memberIds)
+            {
+                if (groupSubs.TryGetValue(memberId, out var existingMemberSub))
+                {
+                    existingMemberSub.Resubmit(
+                        assignment.DueAt,
+                        assignment.AllowLateSubmission,
+                        now,
+                        request.TextContent,
+                        request.FileUrl,
+                        hasAttachments: hasGroupAttachments);
+                    existingMemberSub.SetStudyGroup(myGroup.Id);
+                    existingMemberSub.SetSubmittedBy(studentId);
+                    if (memberId == studentId)
+                    {
+                        callerSub = existingMemberSub;
+                    }
+                }
+                else
+                {
+                    var createdMemberSub = AssignmentSubmission.Submit(
+                        assignment.Id,
+                        memberId,
+                        assignment.DueAt,
+                        assignment.AllowLateSubmission,
+                        now,
+                        request.TextContent,
+                        request.FileUrl,
+                        hasAttachments: hasGroupAttachments);
+                    createdMemberSub.SetStudyGroup(myGroup.Id);
+                    createdMemberSub.SetSubmittedBy(studentId);
+                    dbContext.AssignmentSubmissions.Add(createdMemberSub);
+                    if (memberId == studentId)
+                    {
+                        callerSub = createdMemberSub;
+                    }
+                }
+
+                if (memberId != studentId)
+                {
+                    dbContext.Notifications.Add(Notification.Create(
+                        memberId,
+                        NotificationType.AssignmentDue,
+                        $"Nhóm {myGroup.Name} đã nộp bài - {assignment.Title}",
+                        $"{studentName} đã nộp bài tập nhóm \"{assignment.Title}\" thay cho nhóm {myGroup.Name}.",
+                        now,
+                        "/student/assignments"));
+                }
+            }
+
+            submission = callerSub!;
         }
         else
         {
-            submission = AssignmentSubmission.Submit(
-                assignment.Id,
-                studentId,
-                assignment.DueAt,
-                assignment.AllowLateSubmission,
-                timeProvider.GetUtcNow(),
-                request.TextContent,
-                request.FileUrl,
-                hasAttachments: attachments.Count > 0);
-            dbContext.AssignmentSubmissions.Add(submission);
+            var existing = await dbContext.AssignmentSubmissions
+                .SingleOrDefaultAsync(s => s.AssignmentId == request.AssignmentId && s.StudentId == studentId, cancellationToken);
+
+            if (existing is not null)
+            {
+                if (!assignment.AllowResubmission)
+                {
+                    throw new DomainException("Resubmission is disabled for this assignment.");
+                }
+
+                existing.Resubmit(
+                    assignment.DueAt,
+                    assignment.AllowLateSubmission,
+                    now,
+                    request.TextContent,
+                    request.FileUrl,
+                    hasAttachments: attachments.Count > 0);
+                existing.SetSubmittedBy(studentId);
+                submission = existing;
+            }
+            else
+            {
+                submission = AssignmentSubmission.Submit(
+                    assignment.Id,
+                    studentId,
+                    assignment.DueAt,
+                    assignment.AllowLateSubmission,
+                    now,
+                    request.TextContent,
+                    request.FileUrl,
+                    hasAttachments: attachments.Count > 0);
+                submission.SetSubmittedBy(studentId);
+                dbContext.AssignmentSubmissions.Add(submission);
+            }
         }
 
         foreach (var att in attachments)
@@ -400,11 +513,6 @@ internal sealed class SubmitAssignmentCommandHandler(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
-
-        var studentName = await dbContext.Users.AsNoTracking()
-            .Where(u => u.Id == studentId)
-            .Select(u => u.FullName)
-            .SingleAsync(cancellationToken);
 
         var attachmentDtos = attachments
             .Select(a => new AssignmentAttachmentDto(
@@ -607,7 +715,44 @@ internal sealed class GradeAssignmentSubmissionCommandHandler(
                 $"Điểm bài tập đã được cập nhật - {assignment.Title}",
                 $"Điểm mới: {submission.Score}/{assignment.MaxScore}. Lý do: {request.ChangeReason}",
                 now,
-                "/classes/workspace"));
+                "/student/assignments"));
+        }
+
+        // Propagate group grade to all teammates in the same study group
+        if (assignment.IsGroupAssignment && submission.StudyGroupId.HasValue)
+        {
+            var teammateSubs = await dbContext.AssignmentSubmissions
+                .Where(s => s.AssignmentId == assignment.Id
+                    && s.StudyGroupId == submission.StudyGroupId.Value
+                    && s.Id != submission.Id)
+                .ToListAsync(cancellationToken);
+
+            foreach (var mateSub in teammateSubs)
+            {
+                var mateOldScore = mateSub.Score;
+                mateSub.Grade(
+                    request.Score,
+                    assignment.MaxScore,
+                    request.Feedback,
+                    teacherId,
+                    now,
+                    request.RubricScoresJson,
+                    latePenalty,
+                    publishNow);
+
+                dbContext.GradeChangeLogs.Add(GradeChangeLog.Record(
+                    "AssignmentSubmission",
+                    mateSub.Id,
+                    mateSub.StudentId,
+                    mateOldScore,
+                    mateSub.Score ?? 0m,
+                    assignment.MaxScore,
+                    teacherId,
+                    now,
+                    wasAlreadyPublished,
+                    string.IsNullOrWhiteSpace(request.ChangeReason) ? "Group grade synced" : request.ChangeReason,
+                    classGroupId: assignment.ClassGroupId));
+            }
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

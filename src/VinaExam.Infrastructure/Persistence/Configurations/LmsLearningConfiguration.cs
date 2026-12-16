@@ -65,6 +65,7 @@ internal sealed class AssignmentSubmissionConfiguration : IEntityTypeConfigurati
         builder.Property(s => s.IsGradePublished).HasDefaultValue(true);
         builder.Property(s => s.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.HasIndex(s => new { s.TenantId, s.AssignmentId, s.StudentId }).IsUnique();
+        builder.HasIndex(s => new { s.TenantId, s.AssignmentId, s.StudyGroupId });
     }
 }
 

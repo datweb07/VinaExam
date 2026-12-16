@@ -334,7 +334,23 @@ internal sealed class DownloadAssignmentAttachmentQueryHandler(
         var isStaff = currentUser.Role is UserRole.Teacher or UserRole.Admin;
         if (!isStaff && attachment.StudentId != userId)
         {
-            throw new ForbiddenException("You do not have permission to download this attachment.");
+            // Allow teammates in the same study group to download group-assignment attachments
+            var isTeammate = await (
+                from a in dbContext.Assignments.AsNoTracking()
+                join g in dbContext.ClassStudyGroups.AsNoTracking() on a.ClassGroupId equals g.ClassGroupId
+                join m1 in dbContext.ClassStudyGroupMembers.AsNoTracking() on g.Id equals m1.StudyGroupId
+                join m2 in dbContext.ClassStudyGroupMembers.AsNoTracking() on g.Id equals m2.StudyGroupId
+                where a.Id == attachment.AssignmentId
+                    && a.IsGroupAssignment
+                    && m1.StudentId == attachment.StudentId
+                    && m2.StudentId == userId
+                select g.Id)
+                .AnyAsync(cancellationToken);
+
+            if (!isTeammate)
+            {
+                throw new ForbiddenException("You do not have permission to download this attachment.");
+            }
         }
 
         var stream = await fileStorage.OpenReadAsync(attachment.StorageKey, cancellationToken)
