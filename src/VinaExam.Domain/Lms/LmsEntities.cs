@@ -201,6 +201,26 @@ public sealed class ClassGroup : Entity, ITenantEntity, IAuditableEntity, ISoftD
 
     public DateTimeOffset? DeletedAt { get; private set; }
 
+    public int AtRiskAbsenceThreshold { get; private set; } = 3;
+
+    public decimal AtRiskMinScore10 { get; private set; } = 5.0m;
+
+    public void UpdateAtRiskThresholds(int absenceThreshold, decimal minScore10)
+    {
+        if (absenceThreshold is < 1 or > 30)
+        {
+            throw new DomainException("AtRiskAbsenceThreshold must be between 1 and 30.");
+        }
+
+        if (minScore10 is < 0m or > 10m)
+        {
+            throw new DomainException("AtRiskMinScore10 must be between 0 and 10.");
+        }
+
+        AtRiskAbsenceThreshold = absenceThreshold;
+        AtRiskMinScore10 = minScore10;
+    }
+
     public static ClassGroup Create(
         Guid courseId,
         string code,

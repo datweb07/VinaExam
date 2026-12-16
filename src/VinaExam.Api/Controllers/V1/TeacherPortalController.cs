@@ -272,4 +272,182 @@ public sealed class TeacherPortalController(ISender sender) : ControllerBase
         var now = DateTimeOffset.UtcNow;
         return Ok(await sender.Send(new GetMyTeachingHoursQuery(year ?? now.Year, month ?? now.Month), cancellationToken));
     }
+
+    // --- Phase 6: At-Risk Students, Author-Only Private Notes (ADR-056), Batch Contact Book, Targeted Alerts & Report Cards (Pro) ---
+
+    public sealed record UpdateAtRiskThresholdsRequest(int AbsenceThreshold, decimal MinScore10);
+
+    public sealed record CreatePrivateNoteRequest(
+        Guid StudentId,
+        string Content,
+        Guid? ClassGroupId = null,
+        Guid? ClassSessionId = null,
+        string? TagsCsv = null);
+
+    public sealed record UpdatePrivateNoteRequest(string Content, string? TagsCsv = null);
+
+    public sealed record BatchContactBookRequest(
+        IReadOnlyList<Guid> StudentIds,
+        ContactBookCategory Category,
+        string TemplateContent,
+        bool VisibleToParent = true);
+
+    public sealed record SendTargetedNotificationRequest(
+        string AudienceGroup,
+        string Title,
+        string Message,
+        bool IncludeParents = true,
+        decimal? ScoreThreshold = null);
+
+    public sealed record GenerateReportCardsRequest(string PeriodLabel, string? DefaultRemark = null);
+
+    public sealed record UpdateReportCardRemarkRequest(string? TeacherRemark);
+
+    public sealed record PublishReportCardsRequest(string PeriodLabel, IReadOnlyList<Guid>? ReportCardIds = null);
+
+    /// <summary>Lists at-risk students across teacher's classes ranked by severity with explicit reasons (never shown to students/parents).</summary>
+    [HttpGet("at-risk-students")]
+    [ProducesResponseType<AtRiskOverviewDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AtRiskOverviewDto>> GetAtRiskStudents(
+        [FromQuery] Guid? classGroupId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetAtRiskStudentsQuery(classGroupId), cancellationToken));
+
+    /// <summary>Configures per-class at-risk absence and score thresholds.</summary>
+    [HttpPut("classes/{classGroupId:guid}/at-risk-thresholds")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdateAtRiskThresholds(
+        Guid classGroupId,
+        [FromBody] UpdateAtRiskThresholdsRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new UpdateClassAtRiskThresholdsCommand(classGroupId, request.AbsenceThreshold, request.MinScore10), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Lists private pedagogical notes authored strictly by the current user (ADR-056).</summary>
+    [HttpGet("private-notes")]
+    [ProducesResponseType<IReadOnlyList<TeacherPrivateNoteDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TeacherPrivateNoteDto>>> GetMyPrivateNotes(
+        [FromQuery] Guid? studentId,
+        [FromQuery] Guid? classGroupId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetMyPrivateNotesQuery(studentId, classGroupId), cancellationToken));
+
+    /// <summary>Creates an author-only private note about a student in teacher's class (ADR-056).</summary>
+    [HttpPost("private-notes")]
+    [ProducesResponseType<TeacherPrivateNoteDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<TeacherPrivateNoteDto>> CreatePrivateNote(
+        [FromBody] CreatePrivateNoteRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new CreateTeacherPrivateNoteCommand(request.StudentId, request.Content, request.ClassGroupId, request.ClassSessionId, request.TagsCsv),
+            cancellationToken);
+        return Created($"/api/v1/teachers/me/private-notes/{created.Id}", created);
+    }
+
+    /// <summary>Updates an author-only private note (ADR-056).</summary>
+    [HttpPut("private-notes/{noteId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdatePrivateNote(
+        Guid noteId,
+        [FromBody] UpdatePrivateNoteRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new UpdateTeacherPrivateNoteCommand(noteId, request.Content, request.TagsCsv), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Soft-deletes an author-only private note (ADR-056).</summary>
+    [HttpDelete("private-notes/{noteId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeletePrivateNote(Guid noteId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteTeacherPrivateNoteCommand(noteId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Creates contact book entries in batch using template variables ({{studentName}}, {{className}}).</summary>
+    [HttpPost("classes/{classGroupId:guid}/contact-book/batch")]
+    [ProducesResponseType<BatchContactBookResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<BatchContactBookResultDto>> BatchCreateContactBook(
+        Guid classGroupId,
+        [FromBody] BatchContactBookRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new BatchCreateContactBookCommand(classGroupId, request.StudentIds, request.Category, request.TemplateContent, request.VisibleToParent),
+            cancellationToken));
+
+    /// <summary>Previews recipients for a targeted class notification (All / AbsentLastSession / MissingAssignments / LowScore).</summary>
+    [HttpGet("classes/{classGroupId:guid}/targeted-notifications/preview")]
+    [ProducesResponseType<IReadOnlyList<TargetedRecipientDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TargetedRecipientDto>>> PreviewTargetedRecipients(
+        Guid classGroupId,
+        [FromQuery] string audienceGroup = "All",
+        [FromQuery] decimal? scoreThreshold = null,
+        CancellationToken cancellationToken = default) =>
+        Ok(await sender.Send(new PreviewTargetedRecipientsQuery(classGroupId, audienceGroup, scoreThreshold), cancellationToken));
+
+    /// <summary>Sends a targeted notification to a filtered group of students and optional linked parents (capped to prevent spam).</summary>
+    [HttpPost("classes/{classGroupId:guid}/targeted-notifications")]
+    [ProducesResponseType<SendTargetedNotificationResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<SendTargetedNotificationResultDto>> SendTargetedNotification(
+        Guid classGroupId,
+        [FromBody] SendTargetedNotificationRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new SendTargetedClassNotificationCommand(
+                classGroupId,
+                request.AudienceGroup,
+                request.Title,
+                request.Message,
+                request.IncludeParents,
+                request.ScoreThreshold),
+            cancellationToken));
+
+    /// <summary>Lists student report cards for a class (optionally filtered by period).</summary>
+    [HttpGet("classes/{classGroupId:guid}/report-cards")]
+    [ProducesResponseType<IReadOnlyList<StudentReportCardDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<StudentReportCardDto>>> GetClassReportCards(
+        Guid classGroupId,
+        [FromQuery] string? periodLabel,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetClassReportCardsQuery(classGroupId, periodLabel), cancellationToken));
+
+    /// <summary>Generates or refreshes draft student report cards for a class period (Pro: certificates.pdf).</summary>
+    [HttpPost("classes/{classGroupId:guid}/report-cards/generate")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<object>> GenerateClassReportCards(
+        Guid classGroupId,
+        [FromBody] GenerateReportCardsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var count = await sender.Send(new GenerateClassReportCardsCommand(classGroupId, request.PeriodLabel, request.DefaultRemark), cancellationToken);
+        return Ok(new { generatedCount = count });
+    }
+
+    /// <summary>Updates teacher remark on a student report card (Pro: certificates.pdf).</summary>
+    [HttpPut("report-cards/{reportCardId:guid}/remark")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdateReportCardRemark(
+        Guid reportCardId,
+        [FromBody] UpdateReportCardRemarkRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new UpdateReportCardRemarkCommand(reportCardId, request.TeacherRemark), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Publishes draft student report cards in batch and notifies students and linked parents (Pro: certificates.pdf).</summary>
+    [HttpPost("classes/{classGroupId:guid}/report-cards/publish")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<object>> PublishClassReportCards(
+        Guid classGroupId,
+        [FromBody] PublishReportCardsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var published = await sender.Send(new PublishClassReportCardsCommand(classGroupId, request.PeriodLabel, request.ReportCardIds), cancellationToken);
+        return Ok(new { publishedCount = published });
+    }
 }
