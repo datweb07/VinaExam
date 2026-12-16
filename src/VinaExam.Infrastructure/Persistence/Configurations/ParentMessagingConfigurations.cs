@@ -8,7 +8,7 @@ internal sealed class ParentTeacherThreadConfiguration : IEntityTypeConfiguratio
 {
     public void Configure(EntityTypeBuilder<ParentTeacherThread> builder)
     {
-        builder.ToTable("parent_teacher_threads");
+        builder.ToTable("ParentTeacherThreads");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Subject).HasMaxLength(200).IsRequired();
         builder.HasIndex(x => new { x.TenantId, x.ParentUserId, x.LastMessageAt });
@@ -21,7 +21,7 @@ internal sealed class ParentTeacherMessageConfiguration : IEntityTypeConfigurati
 {
     public void Configure(EntityTypeBuilder<ParentTeacherMessage> builder)
     {
-        builder.ToTable("parent_teacher_messages");
+        builder.ToTable("ParentTeacherMessages");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Body).HasMaxLength(4000).IsRequired();
         builder.HasOne<ParentTeacherThread>()
