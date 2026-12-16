@@ -4,6 +4,7 @@ using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Questions;
+using VinaExam.Domain.Users;
 
 namespace VinaExam.Application.Features.Questions;
 
@@ -22,14 +23,47 @@ public sealed record GetQuestionsQuery : PagedRequest, IRequest<PagedResult<Ques
     public QuestionApprovalStatus? ApprovalStatus { get; init; }
 
     public Guid? PassageId { get; init; }
+
+    public Guid? FolderId { get; init; }
+
+    public QuestionShareScope? ShareScope { get; init; }
+
+    public bool? IsPracticeEligible { get; init; }
 }
 
-internal sealed class GetQuestionsQueryHandler(IAppDbContext dbContext)
+internal sealed class GetQuestionsQueryHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser)
     : IRequestHandler<GetQuestionsQuery, PagedResult<QuestionDto>>
 {
     public async Task<PagedResult<QuestionDto>> Handle(GetQuestionsQuery request, CancellationToken cancellationToken)
     {
         var query = dbContext.Questions.AsNoTracking();
+
+        // ADR-054: Teachers see their own questions + shared (Subject / Tenant); Admins see all.
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var teacherId = currentUser.UserId ?? Guid.Empty;
+            query = query.Where(q =>
+                q.CreatedByTeacherId == teacherId
+                || q.ShareScope == QuestionShareScope.Tenant
+                || q.ShareScope == QuestionShareScope.Subject);
+        }
+
+        if (request.FolderId.HasValue)
+        {
+            query = query.Where(q => q.FolderId == request.FolderId.Value);
+        }
+
+        if (request.ShareScope.HasValue)
+        {
+            query = query.Where(q => q.ShareScope == request.ShareScope.Value);
+        }
+
+        if (request.IsPracticeEligible.HasValue)
+        {
+            query = query.Where(q => q.IsPracticeEligible == request.IsPracticeEligible.Value);
+        }
 
         if (request.SubjectId.HasValue)
         {
@@ -112,7 +146,11 @@ internal sealed class GetQuestionsQueryHandler(IAppDbContext dbContext)
                 q.ReviewNotes,
                 q.PassageId,
                 q.Passage != null ? q.Passage.Title : null,
-                q.IsPracticeEligible))
+                q.IsPracticeEligible,
+                q.FolderId,
+                q.ShareScope,
+                q.AudioUrl,
+                q.MaxAudioPlays))
             .ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
     }
 }
@@ -150,7 +188,11 @@ internal sealed class GetQuestionByIdQueryHandler(IAppDbContext dbContext)
                 q.ReviewNotes,
                 q.PassageId,
                 q.Passage != null ? q.Passage.Title : null,
-                q.IsPracticeEligible))
+                q.IsPracticeEligible,
+                q.FolderId,
+                q.ShareScope,
+                q.AudioUrl,
+                q.MaxAudioPlays))
             .SingleOrDefaultAsync(cancellationToken)
         ?? throw NotFoundException.For<Question>(request.Id);
 }

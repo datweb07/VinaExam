@@ -21,7 +21,11 @@ public sealed record CreateQuestionCommand(
     string? MetadataJson = null,
     bool SubmitAsDraft = false,
     Guid? PassageId = null,
-    bool IsPracticeEligible = false) : IRequest<QuestionDto>;
+    bool IsPracticeEligible = false,
+    Guid? FolderId = null,
+    QuestionShareScope ShareScope = QuestionShareScope.Private,
+    string? AudioUrl = null,
+    int MaxAudioPlays = 2) : IRequest<QuestionDto>;
 
 internal sealed class CreateQuestionCommandValidator : AbstractValidator<CreateQuestionCommand>
 {
@@ -82,7 +86,11 @@ internal sealed class CreateQuestionCommandHandler(
             request.MetadataJson,
             approvalStatus,
             request.PassageId,
-            request.IsPracticeEligible);
+            request.IsPracticeEligible,
+            request.FolderId,
+            request.ShareScope,
+            request.AudioUrl,
+            request.MaxAudioPlays);
 
         dbContext.Questions.Add(question);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -119,7 +127,11 @@ internal sealed class CreateQuestionCommandHandler(
             q.ReviewNotes,
             q.PassageId,
             passageTitle,
-            q.IsPracticeEligible);
+            q.IsPracticeEligible,
+            q.FolderId,
+            q.ShareScope,
+            q.AudioUrl,
+            q.MaxAudioPlays);
 }
 
 public sealed record UpdateQuestionCommand(
@@ -134,7 +146,11 @@ public sealed record UpdateQuestionCommand(
     IReadOnlyList<string>? Tags = null,
     string? MetadataJson = null,
     Guid? PassageId = null,
-    bool? IsPracticeEligible = null) : IRequest<QuestionDto>;
+    bool? IsPracticeEligible = null,
+    Guid? FolderId = null,
+    QuestionShareScope? ShareScope = null,
+    string? AudioUrl = null,
+    int? MaxAudioPlays = null) : IRequest<QuestionDto>;
 
 internal sealed class UpdateQuestionCommandValidator : AbstractValidator<UpdateQuestionCommand>
 {
@@ -218,6 +234,22 @@ internal sealed class UpdateQuestionCommandHandler(
         {
             question.SetPracticeEligibility(request.IsPracticeEligible.Value);
         }
+
+        if (request.FolderId.HasValue)
+        {
+            question.SetFolder(request.FolderId.Value == Guid.Empty ? null : request.FolderId.Value);
+        }
+
+        if (request.ShareScope.HasValue)
+        {
+            question.SetShareScope(request.ShareScope.Value);
+        }
+
+        if (request.AudioUrl is not null || request.MaxAudioPlays.HasValue)
+        {
+            question.SetAudio(request.AudioUrl ?? question.AudioUrl, request.MaxAudioPlays ?? question.MaxAudioPlays);
+        }
+
         question.IncrementVersion();
 
         await dbContext.SaveChangesAsync(cancellationToken);

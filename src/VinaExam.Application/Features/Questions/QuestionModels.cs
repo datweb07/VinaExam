@@ -29,7 +29,11 @@ public sealed record QuestionDto(
     string? ReviewNotes = null,
     Guid? PassageId = null,
     string? PassageTitle = null,
-    bool IsPracticeEligible = false);
+    bool IsPracticeEligible = false,
+    Guid? FolderId = null,
+    QuestionShareScope ShareScope = QuestionShareScope.Tenant,
+    string? AudioUrl = null,
+    int MaxAudioPlays = 2);
 
 public sealed record QuestionVersionDto(
     Guid Id,

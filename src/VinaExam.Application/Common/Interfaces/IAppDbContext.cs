@@ -221,6 +221,8 @@ public interface IAppDbContext
 
     DbSet<TeacherScheduleRequest> TeacherScheduleRequests { get; }
 
+    DbSet<QuestionFolder> QuestionFolders { get; }
+
     void ClearChangeTracker();
 
     void RestoreSoftDeleted(ISoftDeletable entity);

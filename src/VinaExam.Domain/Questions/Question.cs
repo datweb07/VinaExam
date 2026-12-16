@@ -57,6 +57,17 @@ public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDel
     /// <summary>When true, approved questions not locked by an active/upcoming exam may appear in Student Practice mode.</summary>
     public bool IsPracticeEligible { get; private set; }
 
+    public Guid? FolderId { get; private set; }
+
+    /// <summary>ADR-054: existing questions default to Tenant; new questions default to Private.</summary>
+    public QuestionShareScope ShareScope { get; private set; } = QuestionShareScope.Private;
+
+    /// <summary>ADR-055: optional standalone audio URL for listening questions.</summary>
+    public string? AudioUrl { get; private set; }
+
+    /// <summary>ADR-055: maximum allowed audio plays per exam attempt (default 2).</summary>
+    public int MaxAudioPlays { get; private set; } = 2;
+
     public Guid CreatedByTeacherId { get; private set; }
 
     public IReadOnlyCollection<QuestionOption> Options => _options.AsReadOnly();
@@ -110,7 +121,11 @@ public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDel
         string? metadataJson = null,
         QuestionApprovalStatus approvalStatus = QuestionApprovalStatus.Approved,
         Guid? passageId = null,
-        bool isPracticeEligible = false)
+        bool isPracticeEligible = false,
+        Guid? folderId = null,
+        QuestionShareScope shareScope = QuestionShareScope.Private,
+        string? audioUrl = null,
+        int maxAudioPlays = 2)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         ArgumentNullException.ThrowIfNull(options);
@@ -118,6 +133,10 @@ public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDel
         var question = new Question
         {
             SubjectId = subjectId,
+            FolderId = folderId,
+            ShareScope = shareScope,
+            AudioUrl = string.IsNullOrWhiteSpace(audioUrl) ? null : audioUrl.Trim(),
+            MaxAudioPlays = Math.Clamp(maxAudioPlays, 1, 10),
             TopicId = topicId,
             Difficulty = difficulty,
             Type = type,
@@ -220,6 +239,16 @@ public sealed class Question : Entity, ITenantEntity, IAuditableEntity, ISoftDel
     public void SetPracticeEligibility(bool isEligible)
     {
         IsPracticeEligible = isEligible;
+    }
+
+    public void SetShareScope(QuestionShareScope shareScope) => ShareScope = shareScope;
+
+    public void SetFolder(Guid? folderId) => FolderId = folderId;
+
+    public void SetAudio(string? audioUrl, int maxAudioPlays = 2)
+    {
+        AudioUrl = string.IsNullOrWhiteSpace(audioUrl) ? null : audioUrl.Trim();
+        MaxAudioPlays = Math.Clamp(maxAudioPlays, 1, 10);
     }
 
     private void ReplaceOptions(QuestionType type, IEnumerable<QuestionOptionInput> options)

@@ -9,6 +9,7 @@ using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Analytics;
 using VinaExam.Application.Features.Attempts;
 using VinaExam.Application.Features.Exams;
+using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Exams;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -407,4 +408,45 @@ public sealed class ExamsController(ISender sender) : ControllerBase
         Guid id,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new PublishExamResultsCommand(id), cancellationToken));
+
+    // --- Phase 5: Pre-Publish Checklist, Create From Template (Free) & Class Comparison (Pro) ---
+
+    public sealed record CreateFromTemplateRequest(
+        string Title,
+        DateTimeOffset? StartsAt = null,
+        DateTimeOffset? EndsAt = null,
+        Guid? AssignedClassGroupId = null);
+
+    /// <summary>Runs pre-publish validation checklist (points, pass score, approved pool, class assignments, schedule conflicts).</summary>
+    [HttpGet("{id:guid}/prepublish-checklist")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<ExamPrePublishChecklistDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ExamPrePublishChecklistDto>> GetPrePublishChecklist(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetExamPrePublishChecklistQuery(id), cancellationToken));
+
+    /// <summary>Creates a new draft exam cloned from an exam template.</summary>
+    [HttpPost("from-template/{templateId:guid}")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    public async Task<ActionResult<object>> CreateFromTemplate(
+        Guid templateId,
+        [FromBody] CreateFromTemplateRequest request,
+        CancellationToken cancellationToken)
+    {
+        var id = await sender.Send(
+            new CreateExamFromTemplateCommand(templateId, request.Title, request.StartsAt, request.EndsAt, request.AssignedClassGroupId),
+            cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id, version = "1" }, new { id });
+    }
+
+    /// <summary>Compares anonymized exam outcomes across classes assigned to the exam (Pro: analytics.item_analysis).</summary>
+    [HttpGet("{id:guid}/class-comparison")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<IReadOnlyList<ExamClassComparisonRowDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ExamClassComparisonRowDto>>> GetClassComparison(
+        Guid id,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetExamClassComparisonQuery(id), cancellationToken));
 }

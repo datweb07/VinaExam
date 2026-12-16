@@ -3726,6 +3726,10 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasDefaultValue("Approved");
 
+                    b.Property<string>("AudioUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasMaxLength(4000)
@@ -3757,6 +3761,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<Guid?>("FolderId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ImageUrl")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
@@ -3766,6 +3773,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("IsPracticeEligible")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("MaxAudioPlays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(2);
 
                     b.Property<string>("MetadataJson")
                         .HasMaxLength(4000)
@@ -3783,6 +3795,12 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("ReviewedByUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("ShareScope")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Tenant");
 
                     b.Property<Guid>("SubjectId")
                         .HasColumnType("uuid");
@@ -3826,7 +3844,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_Questions_TenantId_DeletedAt_Trash_Partial")
                         .HasFilter("\"IsDeleted\" = true");
 
+                    b.HasIndex("TenantId", "FolderId");
+
                     b.HasIndex("TenantId", "PassageId");
+
+                    b.HasIndex("TenantId", "ShareScope");
 
                     b.HasIndex("TenantId", "CreatedAt", "Id")
                         .IsDescending(false, true, true)
@@ -3840,6 +3862,62 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "SubjectId", "TopicId", "Difficulty", "ApprovalStatus");
 
                     b.ToTable("Questions", (string)null);
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Questions.QuestionFolder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<Guid>("OwnerTeacherId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ParentFolderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ShareScope")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Private");
+
+                    b.Property<Guid?>("SubjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "OwnerTeacherId");
+
+                    b.HasIndex("TenantId", "SubjectId");
+
+                    b.ToTable("QuestionFolders", (string)null);
                 });
 
             modelBuilder.Entity("VinaExam.Domain.Questions.QuestionIssueReport", b =>

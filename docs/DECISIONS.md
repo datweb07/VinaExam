@@ -612,3 +612,32 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
    - **Tuyệt đối không trả về đơn giá (`RatePerSession`, `MakeupBonusPerSession`) hay số tiền ước tính** và không bao giờ truy vấn bảng `TeacherPayRates`.
 
 **Đánh đổi.** Giáo viên không thấy trước số tiền ước tính trên ứng dụng (chỉ thấy số buổi/giờ thực tế để đối chiếu); đổi lại tách bạch hoàn toàn dữ liệu nhạy cảm về thù lao/nhân sự và loại bỏ rủi ro rò rỉ mức lương.
+
+---
+
+## ADR-054: Phạm Vi Chia Sẻ Ngân Hàng Câu Hỏi (`ShareScope`: Private / Subject / Tenant) (Teacher Portal Phase 5)
+
+**Trạng thái:** Đã chấp thuận (2026-12-16 - Teacher Portal Phase 5)
+
+**Bối cảnh.** Trước Phase 5, mọi câu hỏi trong tenant đều hiển thị chung cho mọi giáo viên. Khi quy mô trung tâm mở rộng, giáo viên cần không gian riêng tư để biên soạn câu hỏi cho bài kiểm tra sắp tới trước khi chia sẻ theo môn hoặc toàn trung tâm, nhưng tuyệt đối không được làm biến mất câu hỏi lịch sử của các trung tâm đang vận hành.
+
+**Quyết định.**
+1. Thêm cột additive `Questions.ShareScope` (`Private`, `Subject`, `Tenant`) với `DEFAULT 'Tenant'` ở tầng cơ sở dữ liệu (giữ 100% tương thích ngược cho toàn bộ câu hỏi đã tồn tại).
+2. Câu hỏi **tạo mới** mặc định `ShareScope = Private` (chỉ tác giả và Admin thấy); giáo viên chủ động chuyển sang `Subject` hoặc `Tenant` (kết hợp quy trình duyệt `approve`/`reject` hiện có).
+3. Chỉnh sửa câu hỏi đã dùng trong đề đã công bố tiếp tục đi qua cơ chế bất biến `QuestionVersion` (ADR-029) để không bao giờ làm sai lệch kết quả bài thi lịch sử.
+
+**Đánh đổi.** Giáo viên cần thêm 1 thao tác chuyển phạm vi chia sẻ khi muốn đồng nghiệp dùng chung câu hỏi mới tạo; đổi lại bảo vệ được tính bảo mật đề thi đang soạn thảo.
+
+---
+
+## ADR-055: Gắn Âm Thanh Cho Câu Nghe Lẻ (`Question.AudioUrl` + `MaxAudioPlays`) (Teacher Portal Phase 5)
+
+**Trạng thái:** Đã chấp thuận (2026-12-16 - Teacher Portal Phase 5)
+
+**Bối cảnh.** Ở ADR-049, hệ thống hỗ trợ âm thanh qua `QuestionPassages.AudioUrl` (phù hợp cho cụm nhiều câu hỏi chung 1 đoạn nghe). Tuy nhiên nhiều đề ngoại ngữ có câu nghe độc lập không gắn đoạn văn.
+
+**Quyết định.**
+- Thêm 2 cột additive trên `Questions`: `AudioUrl` (`varchar(1000)?`) và `MaxAudioPlays` (`int`, mặc định `2`, biên `1..10`).
+- Nhất quán với ADR-049: giới hạn số lượt nghe ở phòng thi áp dụng cùng cơ chế `localStorage` không cho tua tiến; khi câu hỏi gắn cả `Passage.AudioUrl` và `Question.AudioUrl`, hiển thị tương ứng theo từng thành phần.
+
+**Đánh đổi.** Không tạo bảng media riêng giúp schema gọn nhẹ và không thay đổi bộ chấm điểm.

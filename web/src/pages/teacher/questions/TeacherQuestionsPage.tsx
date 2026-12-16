@@ -1,13 +1,21 @@
 import {
+  AlertTriangle,
   BookOpen,
   Check,
   CheckCircle2,
+  Copy,
+  Download,
   Edit3,
+  Eye,
   FileQuestion,
+  FileSpreadsheet,
   Flag,
+  Folder,
   FolderPlus,
+  Headphones,
   History,
   ImagePlus,
+  Lock,
   Plus,
   Search,
   Trash2,
@@ -35,7 +43,7 @@ import {
 import { useLocale } from '../../../i18n/useLocale';
 import { extractErrorMessage } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
-import type { QuestionApprovalStatus, QuestionDto } from '../../../lib/types';
+import type { QuestionApprovalStatus } from '../../../lib/types';
 import { QuestionFormDialog } from './QuestionFormDialog';
 import {
   CreateSubjectDialog,
@@ -43,17 +51,25 @@ import {
   ImportErrorsPanel,
 } from './QuestionImportAndTaxonomyDialogs';
 import {
+  QuestionFoldersDialog,
+  QuestionReviewCandidatesDialog,
+  StudentPreviewDialog,
+} from './QuestionPhase5Dialogs';
+import {
   QuestionIssueReportsDialog,
   QuestionPassagesDialog,
   QuestionVersionsDialog,
 } from './QuestionVersionsIssuesPassagesDialogs';
-import type { ImportErrorItem } from './types';
+import type { ImportErrorItem, Phase5QuestionDto, QuestionShareScope } from './types';
 import { useTeacherQuestionsData } from './useTeacherQuestionsData';
+
+const ALL_FOLDERS_VALUE = '__all__';
 
 export function TeacherQuestionsPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const { to } = useLocale();
+  const { locale, to } = useLocale();
+  const isEn = locale === 'en';
   const [searchParams] = useSearchParams();
   const isAdmin = user?.role === 'Admin';
 
@@ -62,6 +78,9 @@ export function TeacherQuestionsPage() {
   const [difficultyFilter, setDifficultyFilter] = useState('');
   const [approvalFilter, setApprovalFilter] = useState<'' | QuestionApprovalStatus>('');
   const [tagFilter, setTagFilter] = useState('');
+  const [folderIdFilter, setFolderIdFilter] = useState('');
+  const [shareScopeFilter, setShareScopeFilter] = useState<'' | QuestionShareScope>('');
+  const [practiceFilter, setPracticeFilter] = useState<'' | 'true' | 'false'>('');
   const [search, setSearch] = useState(searchParams.get('q') ?? '');
   const [page, setPage] = useState(1);
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
@@ -70,53 +89,74 @@ export function TeacherQuestionsPage() {
   const [versionQuestionId, setVersionQuestionId] = useState<string | null>(null);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [passagesOpen, setPassagesOpen] = useState(false);
+  const [foldersDialogOpen, setFoldersDialogOpen] = useState(false);
+  const [reviewCandidatesOpen, setReviewCandidatesOpen] = useState(false);
+  const [previewQuestion, setPreviewQuestion] = useState<Phase5QuestionDto | null>(null);
   const [importErrors, setImportErrors] = useState<ImportErrorItem[]>([]);
   const [qDialogOpen, setQDialogOpen] = useState(false);
-  const [editingQuestion, setEditingQuestion] = useState<QuestionDto | null>(null);
-  const [deletingQuestion, setDeletingQuestion] = useState<QuestionDto | null>(null);
+  const [editingQuestion, setEditingQuestion] = useState<Phase5QuestionDto | null>(null);
+  const [deletingQuestion, setDeletingQuestion] = useState<Phase5QuestionDto | null>(null);
   const [subjectDialogOpen, setSubjectDialogOpen] = useState(false);
   const [topicDialogOpen, setTopicDialogOpen] = useState(false);
 
   const {
     subjects,
     activeSubject,
+    hasItemAnalysis,
+    isExportingCsv,
+    foldersQuery,
     questionsQuery,
     versionsQuery,
     issueReportsQuery,
     passagesQuery,
+    reviewCandidatesQuery,
     approveMutation,
     rejectMutation,
     bulkActionMutation,
+    bulkPracticeMutation,
+    duplicateQuestionMutation,
+    upsertFolderMutation,
+    deleteFolderMutation,
     updateIssueMutation,
     createPassageMutation,
+    updatePassageMutation,
+    deletePassageMutation,
     saveQuestionMutation,
     deleteQuestionMutation,
     createSubjectMutation,
     createTopicMutation,
     handleUploadImage,
     handleImport,
+    handleExportCsv,
+    handleDownloadImportTemplate,
   } = useTeacherQuestionsData({
     selectedSubjectId,
     difficultyFilter,
     approvalFilter,
     tagFilter,
     search,
+    folderIdFilter,
+    shareScopeFilter,
+    practiceFilter,
     page,
     selectedQuestionIds,
     versionQuestionId,
     issuesOpen,
     passagesOpen,
+    reviewCandidatesOpen,
     onBulkActionSuccess: () => setSelectedQuestionIds([]),
     onDeleteQuestionSuccess: () => setDeletingQuestion(null),
     onImportErrors: setImportErrors,
   });
+
+  const folders = foldersQuery.data ?? [];
 
   function openCreateQuestion() {
     setEditingQuestion(null);
     setQDialogOpen(true);
   }
 
-  function openEditQuestion(q: QuestionDto) {
+  function openEditQuestion(q: Phase5QuestionDto) {
     setEditingQuestion(q);
     setQDialogOpen(true);
   }
@@ -133,6 +173,15 @@ export function TeacherQuestionsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={<Folder className="h-4 w-4" />}
+            onClick={() => setFoldersDialogOpen(true)}
+            disabled={!activeSubject}
+          >
+            {isEn ? 'Manage Folders' : 'Thư mục'}
+          </Button>
           <Button
             variant="secondary"
             size="sm"
@@ -153,6 +202,19 @@ export function TeacherQuestionsPage() {
           <Button
             variant="secondary"
             size="sm"
+            leftIcon={hasItemAnalysis ? <AlertTriangle className="h-4 w-4" /> : <Lock className="h-3.5 w-3.5" />}
+            onClick={() => setReviewCandidatesOpen(true)}
+          >
+            {isEn ? 'Needs Review' : 'Câu cần xem lại'}
+            {!hasItemAnalysis && (
+              <span className="ml-1 rounded bg-warning-bg px-1.5 py-0.5 text-[10px] font-semibold text-warning">
+                Pro
+              </span>
+            )}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             leftIcon={<FolderPlus className="h-4 w-4" />}
             onClick={() => setSubjectDialogOpen(true)}
           >
@@ -163,6 +225,14 @@ export function TeacherQuestionsPage() {
               {t('questions.addTopic')}
             </Button>
           )}
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={<FileSpreadsheet className="h-4 w-4" />}
+            onClick={handleDownloadImportTemplate}
+          >
+            {isEn ? 'CSV Template' : 'Tải mẫu CSV'}
+          </Button>
           <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-pill border border-border bg-bg px-3.5 text-ds-xs font-medium text-fg hover:bg-surface-hover transition-colors">
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t('questions.importExcel')}</span>
@@ -176,6 +246,28 @@ export function TeacherQuestionsPage() {
               }}
             />
           </label>
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={hasItemAnalysis ? <Download className="h-4 w-4" /> : <Lock className="h-3.5 w-3.5" />}
+            disabled={!hasItemAnalysis}
+            loading={isExportingCsv}
+            title={
+              !hasItemAnalysis
+                ? isEn
+                  ? 'Pro feature (analytics.item_analysis)'
+                  : 'Tính năng Pro (analytics.item_analysis)'
+                : undefined
+            }
+            onClick={() => void handleExportCsv()}
+          >
+            {isEn ? 'Export CSV' : 'Xuất CSV'}
+            {!hasItemAnalysis && (
+              <span className="ml-1 rounded bg-warning-bg px-1.5 py-0.5 text-[10px] font-semibold text-warning">
+                Pro
+              </span>
+            )}
+          </Button>
           <Button
             variant="primary"
             size="sm"
@@ -192,73 +284,151 @@ export function TeacherQuestionsPage() {
 
       {/* Filter Bar */}
       <Card padding="sm">
-        <div className="flex flex-col md:flex-row md:items-center gap-3">
-          <div className="w-full md:w-64">
-            <Select
-              value={activeSubject?.id ?? ''}
-              onValueChange={(v) => {
-                setSelectedSubjectId(v);
-                setPage(1);
-              }}
-              options={subjects.map((s) => ({ value: s.id, label: `${s.code} - ${s.name}` }))}
-              placeholder={t('exams.teacher.subject')}
-            />
-          </div>
-          <div className="flex-1">
-            <Input
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder={t('questions.searchPlaceholder')}
-              leftIcon={<Search className="h-4 w-4" />}
-            />
-          </div>
-          <div className="w-full md:w-44">
-            <Input
-              value={tagFilter}
-              onChange={(e) => {
-                setTagFilter(e.target.value);
-                setPage(1);
-              }}
-              placeholder={t('questions.tagFilterPlaceholder')}
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(['', 'Easy', 'Medium', 'Hard'] as const).map((d) => (
-              <Chip
-                key={d || 'all'}
-                label={d ? t(`difficulty.${d}`) : t('common.all')}
-                selected={difficultyFilter === d}
-                onClick={() => {
-                  setDifficultyFilter(d);
+        <div className="space-y-3">
+          <div className="flex flex-col md:flex-row md:items-center gap-3">
+            <div className="w-full md:w-60">
+              <Select
+                value={activeSubject?.id ?? ''}
+                onValueChange={(v) => {
+                  setSelectedSubjectId(v);
+                  setFolderIdFilter('');
                   setPage(1);
                 }}
+                options={subjects.map((s) => ({ value: s.id, label: `${s.code} - ${s.name}` }))}
+                placeholder={t('exams.teacher.subject')}
               />
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(['', 'Draft', 'Approved', 'Rejected'] as const).map((st) => (
-              <Chip
-                key={st || 'all-approval'}
-                label={
-                  st === ''
-                    ? t('phase21.approvalAll')
-                    : st === 'Draft'
-                      ? t('phase21.approvalDraft')
-                      : st === 'Approved'
-                        ? t('phase21.approvalApproved')
-                        : t('phase21.approvalRejected')
-                }
-                selected={approvalFilter === st}
-                onClick={() => {
-                  setApprovalFilter(st);
+            </div>
+            <div className="w-full md:w-52">
+              <Select
+                value={folderIdFilter || ALL_FOLDERS_VALUE}
+                onValueChange={(v) => {
+                  setFolderIdFilter(v === ALL_FOLDERS_VALUE ? '' : v);
                   setPage(1);
                 }}
+                options={[
+                  { value: ALL_FOLDERS_VALUE, label: isEn ? 'All folders' : 'Tất cả thư mục' },
+                  ...folders.map((f) => ({ value: f.id, label: `${f.name} (${f.questionCount})` })),
+                ]}
+                placeholder={isEn ? 'Folder' : 'Thư mục'}
               />
-            ))}
+            </div>
+            <div className="flex-1">
+              <Input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder={t('questions.searchPlaceholder')}
+                leftIcon={<Search className="h-4 w-4" />}
+              />
+            </div>
+            <div className="w-full md:w-44">
+              <Input
+                value={tagFilter}
+                onChange={(e) => {
+                  setTagFilter(e.target.value);
+                  setPage(1);
+                }}
+                placeholder={t('questions.tagFilterPlaceholder')}
+              />
+            </div>
           </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['', 'Easy', 'Medium', 'Hard'] as const).map((d) => (
+                <Chip
+                  key={d || 'all'}
+                  label={d ? t(`difficulty.${d}`) : t('common.all')}
+                  selected={difficultyFilter === d}
+                  onClick={() => {
+                    setDifficultyFilter(d);
+                    setPage(1);
+                  }}
+                />
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['', 'Draft', 'Approved', 'Rejected'] as const).map((st) => (
+                <Chip
+                  key={st || 'all-approval'}
+                  label={
+                    st === ''
+                      ? t('phase21.approvalAll')
+                      : st === 'Draft'
+                        ? t('phase21.approvalDraft')
+                        : st === 'Approved'
+                          ? t('phase21.approvalApproved')
+                          : t('phase21.approvalRejected')
+                  }
+                  selected={approvalFilter === st}
+                  onClick={() => {
+                    setApprovalFilter(st);
+                    setPage(1);
+                  }}
+                />
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['', 'Private', 'Subject', 'Tenant'] as const).map((scope) => (
+                <Chip
+                  key={scope || 'all-scope'}
+                  label={
+                    scope === ''
+                      ? isEn
+                        ? 'Scope: All'
+                        : 'Chia sẻ: Tất cả'
+                      : scope === 'Private'
+                        ? isEn
+                          ? 'Private'
+                          : 'Riêng tư'
+                        : scope === 'Subject'
+                          ? isEn
+                            ? 'Subject'
+                            : 'Tổ bộ môn'
+                          : isEn
+                            ? 'Tenant'
+                            : 'Toàn trường'
+                  }
+                  selected={shareScopeFilter === scope}
+                  onClick={() => {
+                    setShareScopeFilter(scope);
+                    setPage(1);
+                  }}
+                />
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['', 'true', 'false'] as const).map((pf) => (
+                <Chip
+                  key={pf || 'all-practice'}
+                  label={
+                    pf === ''
+                      ? isEn
+                        ? 'Practice: All'
+                        : 'Luyện tập: Tất cả'
+                      : pf === 'true'
+                        ? isEn
+                          ? 'Practice: Yes'
+                          : 'Luyện tập: Có'
+                        : isEn
+                          ? 'Practice: No'
+                          : 'Luyện tập: Không'
+                  }
+                  selected={practiceFilter === pf}
+                  onClick={() => {
+                    setPracticeFilter(pf);
+                    setPage(1);
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+
           {selectedQuestionIds.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border-subtle">
               {isAdmin && (
@@ -271,6 +441,26 @@ export function TeacherQuestionsPage() {
                   {t('phase21.bulkApprove', { count: selectedQuestionIds.length })}
                 </Button>
               )}
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={bulkPracticeMutation.isPending}
+                onClick={() => bulkPracticeMutation.mutate(true)}
+              >
+                {isEn
+                  ? `Enable Practice (${selectedQuestionIds.length})`
+                  : `Bật luyện tập (${selectedQuestionIds.length})`}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={bulkPracticeMutation.isPending}
+                onClick={() => bulkPracticeMutation.mutate(false)}
+              >
+                {isEn
+                  ? `Disable Practice (${selectedQuestionIds.length})`
+                  : `Tắt luyện tập (${selectedQuestionIds.length})`}
+              </Button>
               <Button
                 size="sm"
                 variant="danger"
@@ -359,6 +549,40 @@ export function TeacherQuestionsPage() {
                               : t('phase21.approvalRejected')}
                         </Badge>
                       )}
+                      {q.shareScope && (
+                        <Badge
+                          tone={
+                            q.shareScope === 'Private'
+                              ? 'neutral'
+                              : q.shareScope === 'Subject'
+                                ? 'info'
+                                : 'success'
+                          }
+                        >
+                          {q.shareScope === 'Private'
+                            ? isEn
+                              ? 'Private'
+                              : 'Riêng tư'
+                            : q.shareScope === 'Subject'
+                              ? isEn
+                                ? 'Subject'
+                                : 'Tổ bộ môn'
+                              : isEn
+                                ? 'Tenant'
+                                : 'Toàn trường'}
+                        </Badge>
+                      )}
+                      {q.isPracticeEligible && (
+                        <Badge tone="success">{isEn ? 'Practice' : 'Luyện tập'}</Badge>
+                      )}
+                      {q.audioUrl && (
+                        <Badge tone="info">
+                          <span className="inline-flex items-center gap-1">
+                            <Headphones className="h-3 w-3" aria-hidden="true" />
+                            Audio
+                          </span>
+                        </Badge>
+                      )}
                       {q.passageTitle && <Badge tone="info">{q.passageTitle}</Badge>}
                       {typeof q.usageCount === 'number' && (
                         <Badge tone="neutral">{t('questions.usageCount', { count: q.usageCount })}</Badge>
@@ -381,6 +605,23 @@ export function TeacherQuestionsPage() {
                     >
                       {t('phase21.versions', { version: q.currentVersion ?? 1 })}
                     </Button>
+                    <IconButton
+                      aria-label={isEn ? 'Student Preview' : 'Xem trước học sinh'}
+                      title={isEn ? 'Student Preview' : 'Xem trước học sinh'}
+                      size="sm"
+                      onClick={() => setPreviewQuestion(q)}
+                    >
+                      <Eye className="h-4 w-4" />
+                    </IconButton>
+                    <IconButton
+                      aria-label={isEn ? 'Duplicate question' : 'Nhân bản câu hỏi'}
+                      title={isEn ? 'Duplicate question' : 'Nhân bản câu hỏi'}
+                      size="sm"
+                      disabled={duplicateQuestionMutation.isPending}
+                      onClick={() => duplicateQuestionMutation.mutate(q.id)}
+                    >
+                      <Copy className="h-4 w-4" />
+                    </IconButton>
                     {isAdmin && q.approvalStatus !== 'Approved' && (
                       <IconButton
                         aria-label={t('phase21.approve')}
@@ -444,6 +685,17 @@ export function TeacherQuestionsPage() {
                   />
                 )}
 
+                {q.audioUrl && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <audio controls src={q.audioUrl} className="w-full max-w-md h-9" />
+                    <span className="text-ds-xs text-fg-secondary">
+                      {isEn
+                        ? `Max ${q.maxAudioPlays ?? 2} plays`
+                        : `Tối đa ${q.maxAudioPlays ?? 2} lần phát`}
+                    </span>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap gap-2">
                   {q.options.map((opt) => (
                     <span
@@ -489,6 +741,7 @@ export function TeacherQuestionsPage() {
         onOpenChange={setQDialogOpen}
         editingQuestion={editingQuestion}
         activeSubject={activeSubject}
+        folders={folders}
         isSaving={saveQuestionMutation.isPending}
         onSave={async (payload) => {
           await saveQuestionMutation.mutateAsync(payload);
@@ -549,10 +802,48 @@ export function TeacherQuestionsPage() {
         onOpenChange={setPassagesOpen}
         isLoading={passagesQuery.isLoading}
         isCreating={createPassageMutation.isPending}
+        isUpdating={updatePassageMutation.isPending}
+        isDeleting={deletePassageMutation.isPending}
         passages={passagesQuery.data ?? []}
         onCreatePassage={async (payload) => {
           await createPassageMutation.mutateAsync(payload);
         }}
+        onUpdatePassage={async (payload) => {
+          await updatePassageMutation.mutateAsync(payload);
+        }}
+        onDeletePassage={async (id) => {
+          await deletePassageMutation.mutateAsync(id);
+        }}
+      />
+
+      <QuestionFoldersDialog
+        open={foldersDialogOpen}
+        onOpenChange={setFoldersDialogOpen}
+        isLoading={foldersQuery.isLoading}
+        isSaving={upsertFolderMutation.isPending}
+        isDeleting={deleteFolderMutation.isPending}
+        subjectId={activeSubject?.id}
+        folders={folders}
+        onSaveFolder={async (payload) => {
+          await upsertFolderMutation.mutateAsync(payload);
+        }}
+        onDeleteFolder={async (folderId) => {
+          await deleteFolderMutation.mutateAsync(folderId);
+          if (folderIdFilter === folderId) setFolderIdFilter('');
+        }}
+      />
+
+      <StudentPreviewDialog
+        question={previewQuestion}
+        onClose={() => setPreviewQuestion(null)}
+      />
+
+      <QuestionReviewCandidatesDialog
+        open={reviewCandidatesOpen}
+        onOpenChange={setReviewCandidatesOpen}
+        hasItemAnalysis={hasItemAnalysis}
+        isLoading={reviewCandidatesQuery.isLoading}
+        candidates={reviewCandidatesQuery.data ?? []}
       />
     </div>
   );

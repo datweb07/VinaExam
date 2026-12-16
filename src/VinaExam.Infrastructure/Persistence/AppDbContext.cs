@@ -238,6 +238,8 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<TeacherScheduleRequest> TeacherScheduleRequests => Set<TeacherScheduleRequest>();
 
+    public DbSet<QuestionFolder> QuestionFolders => Set<QuestionFolder>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public void ClearChangeTracker() => ChangeTracker.Clear();

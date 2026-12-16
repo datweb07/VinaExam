@@ -5,6 +5,59 @@ import type {
   QuestionType,
 } from '../../../lib/types';
 
+export type QuestionShareScope = 'Private' | 'Subject' | 'Tenant';
+
+export type Phase5QuestionDto = QuestionDto & {
+  folderId?: string | null;
+  shareScope?: QuestionShareScope;
+  audioUrl?: string | null;
+  maxAudioPlays?: number;
+  isPracticeEligible?: boolean;
+};
+
+export interface QuestionFolderDto {
+  id: string;
+  name: string;
+  subjectId?: string | null;
+  parentFolderId?: string | null;
+  ownerTeacherId: string;
+  shareScope: QuestionShareScope;
+  questionCount: number;
+  createdAt: string;
+}
+
+export interface UpsertFolderPayload {
+  folderId?: string | null;
+  name: string;
+  subjectId?: string | null;
+  shareScope: QuestionShareScope;
+}
+
+export interface DuplicateCandidateDto {
+  questionId: string;
+  content: string;
+  difficulty: Difficulty;
+  approvalStatus: QuestionApprovalStatus;
+}
+
+export interface BulkPracticeToggleResultDto {
+  updatedCount: number;
+  openExamWarningQuestionIds: string[];
+}
+
+export interface QuestionReviewCandidateDto {
+  questionId: string;
+  subjectId: string;
+  topicName: string;
+  difficulty: Difficulty;
+  contentPreview: string;
+  usageCount: number;
+  totalAttempts: number;
+  correctRatePercent?: number | null;
+  openIssueCount: number;
+  flagReason: string;
+}
+
 export interface OptionDraft {
   content: string;
   isCorrect: boolean;
@@ -22,7 +75,7 @@ export interface ImportQuestionsResponse {
 }
 
 export interface SaveQuestionPayload {
-  editingQuestion: QuestionDto | null;
+  editingQuestion: Phase5QuestionDto | null;
   subjectId: string | undefined;
   topicId: string | undefined;
   difficulty: Difficulty;
@@ -31,6 +84,11 @@ export interface SaveQuestionPayload {
   explanation: string;
   tags: string;
   options: OptionDraft[];
+  isPracticeEligible: boolean;
+  folderId: string | null;
+  shareScope: QuestionShareScope;
+  audioUrl: string;
+  maxAudioPlays: number;
 }
 
 export interface BulkActionPayload {
@@ -52,6 +110,15 @@ export interface CreatePassagePayload {
   title: string;
   content: string;
   audioUrl: string;
+}
+
+export interface UpdatePassagePayload {
+  id: string;
+  topicId: string;
+  title: string;
+  content: string;
+  audioUrl: string;
+  imageUrl?: string | null;
 }
 
 export function createDefaultOptions(): OptionDraft[] {
