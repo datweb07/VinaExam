@@ -4,9 +4,11 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
+using VinaExam.Application.Features.ParentPortal;
 using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
+using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Users;
@@ -273,6 +275,22 @@ internal sealed class GetClassSessionProgressQueryHandler(
             if (!isEnrolled)
             {
                 throw NotFoundException.For<ClassGroup>(request.ClassGroupId);
+            }
+        }
+        else if (currentUser.Role == UserRole.Parent)
+        {
+            var parentId = currentUser.UserId
+                ?? throw new UnauthorizedException("Authentication is required.");
+            var canAccess = await ParentScopeHelper.CanAccessClassAsync(
+                dbContext,
+                parentId,
+                request.ClassGroupId,
+                requireScheduleConsent: true,
+                includeCompleted: true,
+                cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You do not have access to this class.");
             }
         }
 
@@ -780,6 +798,11 @@ internal sealed class GetContactBookEntriesQueryHandler(
                 .Where(l => l.ParentId == (currentUser.UserId ?? Guid.Empty))
                 .Select(l => l.StudentId)
                 .ToListAsync(cancellationToken);
+            if (request.StudentId.HasValue)
+            {
+                linked = linked.Where(id => id == request.StudentId.Value).ToList();
+            }
+
             query = query.Where(c => linked.Contains(c.StudentId) && c.VisibleToParent);
         }
         else if (request.StudentId.HasValue)
@@ -911,6 +934,11 @@ internal sealed class AcknowledgeContactBookEntryCommandHandler(
             {
                 throw new ForbiddenException("You are not linked to this student.");
             }
+
+            if (!entry.VisibleToParent)
+            {
+                throw new ForbiddenException("This contact book entry is not visible to parents.");
+            }
         }
 
         entry.Acknowledge(timeProvider.GetUtcNow());
@@ -923,7 +951,8 @@ public sealed record GetStudentProfileSummaryQuery(Guid StudentId) : IRequest<St
 internal sealed class GetStudentProfileSummaryQueryHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
-    ITenantContext tenantContext) : IRequestHandler<GetStudentProfileSummaryQuery, StudentProfileSummaryDto>
+    ITenantContext tenantContext,
+    TimeProvider timeProvider) : IRequestHandler<GetStudentProfileSummaryQuery, StudentProfileSummaryDto>
 {
     public async Task<StudentProfileSummaryDto> Handle(GetStudentProfileSummaryQuery request, CancellationToken cancellationToken)
     {
@@ -933,14 +962,15 @@ internal sealed class GetStudentProfileSummaryQueryHandler(
             throw new ForbiddenException("You can only view your own student profile.");
         }
 
+        var shareGrades = true;
+        var shareAttendance = true;
+        var shareSchedule = true;
         if (currentUser.Role == UserRole.Parent)
         {
-            var linked = await dbContext.ParentStudentLinks
-                .AnyAsync(l => l.ParentId == callerId && l.StudentId == request.StudentId, cancellationToken);
-            if (!linked)
-            {
-                throw new ForbiddenException("You can only view linked children's profiles.");
-            }
+            var link = await ParentScopeHelper.RequireLinkedChildAsync(dbContext, callerId, request.StudentId, cancellationToken);
+            shareGrades = link.ShareGradesConsent;
+            shareAttendance = link.ShareAttendanceConsent;
+            shareSchedule = link.ShareScheduleConsent;
         }
 
         List<Guid>? teacherClassIds = null;
@@ -965,62 +995,96 @@ internal sealed class GetStudentProfileSummaryQueryHandler(
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw NotFoundException.For<User>(request.StudentId);
 
-        var enrollmentsQuery = dbContext.Enrollments
-            .AsNoTracking()
-            .Where(e => e.StudentId == student.Id);
-        if (teacherClassIds is not null)
+        List<StudentProfileClassDto> enrollments;
+        if (!shareSchedule)
         {
-            enrollmentsQuery = enrollmentsQuery.Where(e => teacherClassIds.Contains(e.ClassGroupId));
+            enrollments = [];
+        }
+        else
+        {
+            var enrollmentsQuery = dbContext.Enrollments
+                .AsNoTracking()
+                .Where(e => e.StudentId == student.Id);
+            if (teacherClassIds is not null)
+            {
+                enrollmentsQuery = enrollmentsQuery.Where(e => teacherClassIds.Contains(e.ClassGroupId));
+            }
+
+            enrollments = await enrollmentsQuery
+                .OrderByDescending(e => e.EnrolledAt)
+                .Select(e => new StudentProfileClassDto(
+                    e.Id,
+                    e.ClassGroupId,
+                    e.ClassGroup.Code,
+                    e.ClassGroup.Name,
+                    e.Status,
+                    e.HoldUntil,
+                    e.StatusReason,
+                    e.EnrolledAt))
+                .ToListAsync(cancellationToken);
         }
 
-        var enrollments = await enrollmentsQuery
-            .OrderByDescending(e => e.EnrolledAt)
-            .Select(e => new StudentProfileClassDto(
-                e.Id,
-                e.ClassGroupId,
-                e.ClassGroup.Code,
-                e.ClassGroup.Name,
-                e.Status,
-                e.HoldUntil,
-                e.StatusReason,
-                e.EnrolledAt))
-            .ToListAsync(cancellationToken);
-
-        var attendanceQuery = dbContext.AttendanceRecords
-            .AsNoTracking()
-            .Where(a => a.StudentId == student.Id);
-        if (teacherClassIds is not null)
+        int attended = 0;
+        int totalSessions = 0;
+        decimal rate = 0m;
+        if (shareAttendance)
         {
-            attendanceQuery = attendanceQuery.Where(a => teacherClassIds.Contains(a.ClassSession.ClassGroupId));
+            var attendanceQuery = dbContext.AttendanceRecords
+                .AsNoTracking()
+                .Where(a => a.StudentId == student.Id);
+            if (teacherClassIds is not null)
+            {
+                attendanceQuery = attendanceQuery.Where(a => teacherClassIds.Contains(a.ClassSession.ClassGroupId));
+            }
+
+            var attendanceStatuses = await attendanceQuery
+                .Select(a => a.Status)
+                .ToListAsync(cancellationToken);
+
+            totalSessions = attendanceStatuses.Count;
+            attended = attendanceStatuses.Count(s => s is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.Excused);
+            rate = totalSessions == 0 ? 100m : Math.Round(attended / (decimal)totalSessions * 100m, 1, MidpointRounding.AwayFromZero);
         }
 
-        var attendanceStatuses = await attendanceQuery
-            .Select(a => a.Status)
-            .ToListAsync(cancellationToken);
-
-        var attended = attendanceStatuses.Count(s => s is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.Excused);
-        var rate = attendanceStatuses.Count == 0 ? 100m : Math.Round(attended / (decimal)attendanceStatuses.Count * 100m, 1, MidpointRounding.AwayFromZero);
-
-        var attemptsQuery = dbContext.ExamAttempts
-            .AsNoTracking()
-            .Where(a => a.StudentId == student.Id && a.Status != AttemptStatus.InProgress);
-        if (teacherExamIds is not null)
+        List<StudentProfileAttemptDto> attempts;
+        if (!shareGrades)
         {
-            attemptsQuery = attemptsQuery.Where(a => teacherExamIds.Contains(a.ExamId));
+            attempts = [];
         }
+        else
+        {
+            var now = timeProvider.GetUtcNow();
+            var isNonStaff = currentUser.Role is UserRole.Student or UserRole.Parent;
+            var attemptsQuery = dbContext.ExamAttempts
+                .AsNoTracking()
+                .Where(a => a.StudentId == student.Id && a.Status != AttemptStatus.InProgress);
+            if (isNonStaff)
+            {
+                attemptsQuery = attemptsQuery.Where(a =>
+                    a.Exam.ResultsPublishedAt != null
+                    || a.Exam.ResultPolicy == ResultVisibilityPolicy.Immediate
+                    || (a.Exam.ResultPolicy == ResultVisibilityPolicy.AfterExamCloses
+                        && (a.Exam.EndsAt == null || a.Exam.EndsAt <= now)));
+            }
 
-        var attempts = await attemptsQuery
-            .OrderByDescending(a => a.SubmittedAt ?? a.CreatedAt)
-            .Take(20)
-            .Select(a => new StudentProfileAttemptDto(
-                a.Id,
-                a.ExamId,
-                a.Exam.Title,
-                a.Score ?? 0m,
-                a.MaxScore,
-                a.IsPassed ?? false,
-                a.SubmittedAt))
-            .ToListAsync(cancellationToken);
+            if (teacherExamIds is not null)
+            {
+                attemptsQuery = attemptsQuery.Where(a => teacherExamIds.Contains(a.ExamId));
+            }
+
+            attempts = await attemptsQuery
+                .OrderByDescending(a => a.SubmittedAt ?? a.CreatedAt)
+                .Take(20)
+                .Select(a => new StudentProfileAttemptDto(
+                    a.Id,
+                    a.ExamId,
+                    a.Exam.Title,
+                    a.Score ?? 0m,
+                    a.MaxScore,
+                    a.IsPassed ?? false,
+                    a.SubmittedAt))
+                .ToListAsync(cancellationToken);
+        }
 
         var cbQuery = dbContext.ContactBookEntries
             .AsNoTracking()
@@ -1059,7 +1123,7 @@ internal sealed class GetStudentProfileSummaryQueryHandler(
             student.FullName,
             student.Email,
             attended,
-            attendanceStatuses.Count,
+            totalSessions,
             rate,
             enrollments,
             attempts,

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
+using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Users;
 
@@ -76,7 +77,8 @@ public sealed record GetMyChildrenOverviewQuery : IRequest<IReadOnlyList<ChildOv
 
 internal sealed class GetMyChildrenOverviewQueryHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<GetMyChildrenOverviewQuery, IReadOnlyList<ChildOverviewDto>>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<GetMyChildrenOverviewQuery, IReadOnlyList<ChildOverviewDto>>
 {
     public async Task<IReadOnlyList<ChildOverviewDto>> Handle(
         GetMyChildrenOverviewQuery request,
@@ -141,9 +143,16 @@ internal sealed class GetMyChildrenOverviewQueryHandler(
             })
             .ToListAsync(cancellationToken);
 
+        var now = timeProvider.GetUtcNow();
         var exams = await dbContext.ExamAttempts
             .AsNoTracking()
-            .Where(a => studentIds.Contains(a.StudentId) && a.Status != AttemptStatus.InProgress)
+            .Where(a =>
+                studentIds.Contains(a.StudentId)
+                && a.Status != AttemptStatus.InProgress
+                && (a.Exam.ResultsPublishedAt != null
+                    || a.Exam.ResultPolicy == ResultVisibilityPolicy.Immediate
+                    || (a.Exam.ResultPolicy == ResultVisibilityPolicy.AfterExamCloses
+                        && (a.Exam.EndsAt == null || a.Exam.EndsAt <= now))))
             .OrderByDescending(a => a.SubmittedAt)
             .ThenByDescending(a => a.Id)
             .Take(perParentRowCap)

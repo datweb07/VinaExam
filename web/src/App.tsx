@@ -129,6 +129,42 @@ const PlatformDomainsAndBackupsPage = lazy(() =>
 const PublicStatusPage = lazy(() =>
   import('./pages/PublicStatusPage').then((m) => ({ default: m.PublicStatusPage }))
 );
+const ParentChildrenPage = lazy(() =>
+  import('./pages/parent/ParentChildrenPage').then((m) => ({ default: m.ParentChildrenPage }))
+);
+const ParentSchedulePage = lazy(() =>
+  import('./pages/parent/ParentSchedulePage').then((m) => ({ default: m.ParentSchedulePage }))
+);
+const ParentAttendancePage = lazy(() =>
+  import('./pages/parent/ParentAttendancePage').then((m) => ({ default: m.ParentAttendancePage }))
+);
+const ParentLeaveRequestsPage = lazy(() =>
+  import('./pages/parent/ParentLeaveRequestsPage').then((m) => ({ default: m.ParentLeaveRequestsPage }))
+);
+const ParentLearningPage = lazy(() =>
+  import('./pages/parent/ParentLearningPage').then((m) => ({ default: m.ParentLearningPage }))
+);
+const ParentResultsPage = lazy(() =>
+  import('./pages/parent/ParentResultsPage').then((m) => ({ default: m.ParentResultsPage }))
+);
+const ParentReportCardsPage = lazy(() =>
+  import('./pages/parent/ParentReportCardsPage').then((m) => ({ default: m.ParentReportCardsPage }))
+);
+const ParentContactBookPage = lazy(() =>
+  import('./pages/parent/ParentContactBookPage').then((m) => ({ default: m.ParentContactBookPage }))
+);
+const ParentNotificationsPage = lazy(() =>
+  import('./pages/parent/ParentNotificationsPage').then((m) => ({ default: m.ParentNotificationsPage }))
+);
+const ParentMessagesPage = lazy(() =>
+  import('./pages/parent/ParentMessagesPage').then((m) => ({ default: m.ParentMessagesPage }))
+);
+const ParentConferencesPage = lazy(() =>
+  import('./pages/parent/ParentConferencesPage').then((m) => ({ default: m.ParentConferencesPage }))
+);
+const ParentInvoicesPage = lazy(() =>
+  import('./pages/parent/ParentInvoicesPage').then((m) => ({ default: m.ParentInvoicesPage }))
+);
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
 const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
@@ -861,10 +897,98 @@ export function App() {
               }
             />
             <Route
+              path="parent/children"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentChildrenPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="parent/schedule"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentSchedulePage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="parent/attendance"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentAttendancePage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="parent/leave-requests"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentLeaveRequestsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="parent/learning"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentLearningPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="parent/results"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentResultsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="parent/report-cards"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentReportCardsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="parent/contact-book"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentContactBookPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="parent/notifications"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentNotificationsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="parent/messages"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentMessagesPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="parent/conferences"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentConferencesPage />
+                </RoleGuard>
+              }
+            />
+            <Route
               path="parent/invoices"
               element={
                 <RoleGuard allowedRoles={['Parent']}>
-                  <AdminInvoicesPage />
+                  <ParentInvoicesPage />
                 </RoleGuard>
               }
             />

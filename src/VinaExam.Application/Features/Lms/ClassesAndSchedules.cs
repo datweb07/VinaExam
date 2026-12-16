@@ -4,6 +4,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
+using VinaExam.Application.Features.ParentPortal;
 using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
@@ -41,7 +42,7 @@ public sealed record ClassSessionDto(
     bool HasSubstituteTeacher = false,
     string? CancelReason = null);
 
-public sealed record GetClassesQuery(Guid? CourseId, Guid? TeacherId) : IRequest<IReadOnlyList<ClassGroupDto>>;
+public sealed record GetClassesQuery(Guid? CourseId, Guid? TeacherId, Guid? StudentId = null) : IRequest<IReadOnlyList<ClassGroupDto>>;
 
 internal sealed class GetClassesQueryHandler(
     IAppDbContext dbContext,
@@ -72,6 +73,18 @@ internal sealed class GetClassesQueryHandler(
         {
             var teacherId = currentUser.UserId ?? Guid.Empty;
             var accessibleClassIds = await TeacherScopeHelper.GetAccessibleClassIdsAsync(dbContext, teacherId, cancellationToken);
+            query = query.Where(x => accessibleClassIds.Contains(x.Class.Id));
+        }
+        else if (currentUser.Role == UserRole.Parent)
+        {
+            var parentId = currentUser.UserId ?? Guid.Empty;
+            var accessibleClassIds = await ParentScopeHelper.GetAccessibleClassIdsAsync(
+                dbContext,
+                parentId,
+                request.StudentId,
+                requireScheduleConsent: true,
+                includeCompleted: false,
+                cancellationToken);
             query = query.Where(x => accessibleClassIds.Contains(x.Class.Id));
         }
 
@@ -277,7 +290,8 @@ public sealed record GetClassSessionsQuery(
     Guid? ClassroomId,
     Guid? TeacherId,
     DateTimeOffset? FromUtc,
-    DateTimeOffset? ToUtc) : IRequest<IReadOnlyList<ClassSessionDto>>;
+    DateTimeOffset? ToUtc,
+    Guid? StudentId = null) : IRequest<IReadOnlyList<ClassSessionDto>>;
 
 internal sealed class GetClassSessionsQueryHandler(
     IAppDbContext dbContext,
@@ -306,6 +320,18 @@ internal sealed class GetClassSessionsQueryHandler(
         {
             var teacherId = currentUser.UserId ?? Guid.Empty;
             query = query.Where(s => s.TeacherId == teacherId || s.SubstituteTeacherId == teacherId);
+        }
+        else if (currentUser.Role == UserRole.Parent)
+        {
+            var parentId = currentUser.UserId ?? Guid.Empty;
+            var accessibleClassIds = await ParentScopeHelper.GetAccessibleClassIdsAsync(
+                dbContext,
+                parentId,
+                request.StudentId,
+                requireScheduleConsent: true,
+                includeCompleted: false,
+                cancellationToken);
+            query = query.Where(s => accessibleClassIds.Contains(s.ClassGroupId));
         }
 
         if (request.ClassGroupId.HasValue)

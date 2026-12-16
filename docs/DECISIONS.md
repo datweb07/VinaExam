@@ -801,3 +801,21 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
   5. **Personal CLO Learning Goals (`StudentOutcomeGoals`):** Students set personal `TargetPercent` (1–100), optional `TargetDate`, and `PersonalPlan` per `LearningOutcome` in `StudentResultsPage` (CLO tab). No peer comparison.
   6. **Student Self-Study Groups (`StudentSelfStudyGroups`, `StudentSelfStudyGroupMembers`):** Separate from teacher-managed `ClassStudyGroups`. Students in a class can create a group (auto-generated join code), join by code, or leave. Strictly minor-safe per ADR-051: roster displays **full names only** (never email/phone); no free-form 1-to-1 chat.
 - **Consequences:** Six additive tenant-scoped tables + three additive columns on `ParentStudentLinks`; zero paid infrastructure; minimal Teacher/Parent touchpoints documented in `docs/features/student-portal-phase9.md`.
+
+---
+
+## ADR-066: Complete Parent Portal — Centralized Consent Scoping, Security Hardening & DB-Backed Parent–Teacher Messaging
+- **Date:** 2026-12-16
+- **Status:** Accepted
+- **Context:** Prior to this release, the Parent role only had a single overview page (`ParentDashboardPage`) and reused `AdminInvoicesPage` for tuition billing. An audit also revealed critical authorization and consent gaps on shared endpoints (`GET /classes`, `GET /sessions`, `GET /sessions/ical`, `GET /students/{id}/profile`, `POST /contact-book/{id}/acknowledge`, `GET /classes/{id}/announcements|materials|assignments|logbook|session-progress|discussions`, `GET /invoices/{id}/installments`, and `POST /invoices/{id}/refund-requests`).
+- **Decision:**
+  1. **Centralized `ParentScopeHelper` (`Application/Features/ParentPortal/ParentScopeHelper.cs`):** All Parent queries and shared LMS/Billing handlers resolve linked children, per-child consent flags (`ShareGradesConsent`, `ShareAttendanceConsent`, `ShareScheduleConsent`), and enrolled class IDs through one helper. Parent ID is always taken from `ICurrentUser`, never trusted from client parameters.
+  2. **End-to-End Consent & Publication Enforcement:**
+     - `ShareScheduleConsent` gates classes, sessions, iCal export, learning materials, announcements, and assignments.
+     - `ShareAttendanceConsent` gates attendance overview/history and redacts attendance figures on profile summaries and report cards.
+     - `ShareGradesConsent` gates exam results, assignment scores, and published report cards (both list and PDF download).
+     - Exam attempts obey `Exam.ResultPolicy` / `ResultsPublishedAt`; assignment scores obey `Assignment.AreGradesVisibleToStudent(now)` & `IsGradePublished`; report cards strictly require `Status == Published` and backend `certificates.pdf` entitlement on PDF export.
+  3. **IDOR & Role Boundary Hardening:** Fixed missing Parent scoping across Classes, Sessions, iCal, Class Announcements/Materials/Assignments/Logbook/SessionProgress/Discussions, Contact Book Acknowledge (`VisibleToParent == true` enforced server-side), Invoice Installments, and Refund Requests (blocked for Parent and Teacher).
+  4. **Parent–Teacher Two-Way Messaging (`parent_teacher_threads`, `parent_teacher_messages`):** Implemented as two tenant-scoped (`ITenantEntity`) tables with idempotent SQL migration (`docs/migrations/parent-portal-phase4.sql`) and React Query polling (15–20s) to preserve the **$0 infrastructure** model (no SignalR/Redis). Parents can only initiate threads with teachers of their linked children's enrolled classes.
+  5. **Dedicated Parent Portal Frontend:** Added `ParentChildContext` (multi-child switcher persisted per parent user), `ParentSidebarNav`, `ParentBottomNav`, dedicated `ParentInvoicesPage` (reusing `InvoiceDocumentView`, zero Admin controls), and full route coverage under `/parent/*` with 100% `vi.json`/`en.json` parity.
+- **Consequences:** Two additive tenant-scoped tables (`docs/migrations/parent-portal-phase4.sql`); zero new paid services or NuGet/npm packages; full compliance with `TenancyArchitectureTests`, `RateLimitingArchitectureTests`, and `localeParity.test.ts`.

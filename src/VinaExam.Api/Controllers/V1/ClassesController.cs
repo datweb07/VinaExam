@@ -58,8 +58,9 @@ public sealed class ClassesController(ISender sender) : ControllerBase
     public async Task<ActionResult<IReadOnlyList<ClassGroupDto>>> GetClasses(
         [FromQuery] Guid? courseId,
         [FromQuery] Guid? teacherId,
+        [FromQuery] Guid? studentId,
         CancellationToken cancellationToken) =>
-        Ok(await sender.Send(new GetClassesQuery(courseId, teacherId), cancellationToken));
+        Ok(await sender.Send(new GetClassesQuery(courseId, teacherId, studentId), cancellationToken));
 
     [HttpPost("classes")]
     [Authorize(Policy = Policies.AdminOnly)]
@@ -81,9 +82,10 @@ public sealed class ClassesController(ISender sender) : ControllerBase
         [FromQuery] Guid? teacherId,
         [FromQuery] DateTimeOffset? fromUtc,
         [FromQuery] DateTimeOffset? toUtc,
+        [FromQuery] Guid? studentId,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(
-            new GetClassSessionsQuery(classGroupId, classroomId, teacherId, fromUtc, toUtc),
+            new GetClassSessionsQuery(classGroupId, classroomId, teacherId, fromUtc, toUtc, studentId),
             cancellationToken));
 
     /// <summary>Schedules a single class session after checking classroom, teacher, and student conflicts.</summary>

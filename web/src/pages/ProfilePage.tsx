@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AccessibilitySettingsCard } from '../components/profile/AccessibilitySettingsCard';
 import { ParentConsentSettingsCard } from '../components/profile/ParentConsentSettingsCard';
+import { ParentLinkedChildrenCard } from '../components/profile/ParentLinkedChildrenCard';
 import { PersonalPrivacyCard } from '../components/profile/PersonalPrivacyCard';
 import {
   Avatar,
@@ -557,6 +558,8 @@ export function ProfilePage() {
       <AccessibilitySettingsCard />
 
       <ParentConsentSettingsCard />
+
+      <ParentLinkedChildrenCard />
 
       <PersonalPrivacyCard />
     </div>

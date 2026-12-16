@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
+using VinaExam.Application.Features.ParentPortal;
 using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
@@ -999,6 +1000,21 @@ internal sealed class GetClassDiscussionsQueryHandler(
                 throw new ForbiddenException("You do not have access to this class discussion.");
             }
         }
+        else if (currentUser.Role == UserRole.Parent)
+        {
+            var parentId = currentUser.UserId ?? Guid.Empty;
+            var canAccess = await ParentScopeHelper.CanAccessClassAsync(
+                dbContext,
+                parentId,
+                request.ClassGroupId,
+                requireScheduleConsent: true,
+                includeCompleted: false,
+                cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You do not have access to this class discussion.");
+            }
+        }
 
         var query = dbContext.ClassDiscussionPosts
             .AsNoTracking()
@@ -1042,6 +1058,11 @@ internal sealed class CreateClassDiscussionPostCommandHandler(
         CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+
+        if (currentUser.Role == UserRole.Parent)
+        {
+            throw new ForbiddenException("Parents cannot post in class discussions.");
+        }
 
         if (currentUser.Role == UserRole.Student)
         {
@@ -1315,6 +1336,25 @@ internal sealed class ResolveStudentLeaveRequestCommandHandler(
                 : request.ReviewNote,
             now,
             "/classes/workspace"));
+
+        var parentIds = await dbContext.ParentStudentLinks
+            .AsNoTracking()
+            .Where(l => l.StudentId == entity.StudentId)
+            .Select(l => l.ParentId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var parentId in parentIds)
+        {
+            dbContext.Notifications.Add(Notification.Create(
+                parentId,
+                NotificationType.System,
+                request.Approve ? "Đơn xin nghỉ của con đã được duyệt" : "Đơn xin nghỉ của con bị từ chối",
+                string.IsNullOrWhiteSpace(request.ReviewNote)
+                    ? (request.Approve ? "Giáo viên/trung tâm đã chấp thuận đơn xin nghỉ." : "Đơn xin nghỉ chưa được chấp thuận.")
+                    : request.ReviewNote,
+                now,
+                "/parent/leave-requests"));
+        }
 
         await dbContext.SaveChangesAsync(cancellationToken);
     }

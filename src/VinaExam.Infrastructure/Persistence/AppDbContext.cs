@@ -254,6 +254,10 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<ConferenceSlot> ConferenceSlots => Set<ConferenceSlot>();
 
+    public DbSet<ParentTeacherThread> ParentTeacherThreads => Set<ParentTeacherThread>();
+
+    public DbSet<ParentTeacherMessage> ParentTeacherMessages => Set<ParentTeacherMessage>();
+
     public DbSet<ClassStudyGroup> ClassStudyGroups => Set<ClassStudyGroup>();
 
     public DbSet<ClassStudyGroupMember> ClassStudyGroupMembers => Set<ClassStudyGroupMember>();

@@ -1479,6 +1479,9 @@ export interface ChildOverviewDto {
     isPassed: boolean;
     submittedAt?: string | null;
   }>;
+  shareGradesConsent?: boolean;
+  shareAttendanceConsent?: boolean;
+  shareScheduleConsent?: boolean;
 }
 
 export type NotificationType =
@@ -1779,4 +1782,282 @@ export interface TeacherScheduleRequestDto {
   adminNote?: string | null;
   createdAt: string;
   reviewedAt?: string | null;
+}
+
+// --- Parent Portal DTOs ---
+
+export interface ParentNavBadgesDto {
+  unreadNotificationsCount: number;
+  unacknowledgedContactBookCount: number;
+  unpaidInvoicesCount: number;
+  upcomingConferencesCount: number;
+  pendingLeaveRequestsCount: number;
+  unreadMessagesCount: number;
+}
+
+export interface ParentUpcomingSessionDto {
+  sessionId: string;
+  classGroupId: string;
+  className: string;
+  classroomName: string;
+  teacherName?: string | null;
+  topicTitle?: string | null;
+  startsAt: string;
+  endsAt: string;
+  status: string;
+  studentIds: string[];
+}
+
+export interface ParentUpcomingConferenceDto {
+  slotId: string;
+  teacherName: string;
+  studentId?: string | null;
+  studentName?: string | null;
+  startsAt: string;
+  endsAt: string;
+  meetingUrl?: string | null;
+  parentNote?: string | null;
+}
+
+export interface ParentDashboardDto {
+  children: ChildOverviewDto[];
+  upcomingSessions: ParentUpcomingSessionDto[];
+  upcomingConferences: ParentUpcomingConferenceDto[];
+  recentContactBook: ContactBookEntryDto[];
+  unreadNotificationsCount: number;
+  unacknowledgedContactBookCount: number;
+  unpaidInvoicesCount: number;
+  unpaidInvoicesTotal: number;
+  pendingLeaveRequestsCount: number;
+}
+
+export interface ParentAttendanceRecordDto {
+  id: string;
+  studentId: string;
+  studentName: string;
+  classGroupId: string;
+  className: string;
+  classSessionId: string;
+  sessionStartsAt: string;
+  sessionEndsAt: string;
+  topicTitle?: string | null;
+  teacherName?: string | null;
+  status: 'Present' | 'Absent' | 'Late' | 'Excused';
+  note?: string | null;
+  recordedAt: string;
+}
+
+export interface ParentAttendanceMonthlySummaryDto {
+  monthKey: string;
+  total: number;
+  present: number;
+  late: number;
+  absent: number;
+  excused: number;
+  attendanceRatePercent: number;
+}
+
+export interface ParentAttendanceOverviewDto {
+  consentRevoked: boolean;
+  totalSessions: number;
+  presentCount: number;
+  lateCount: number;
+  absentCount: number;
+  excusedCount: number;
+  attendanceRatePercent: number;
+  monthlyBreakdown: ParentAttendanceMonthlySummaryDto[];
+  records: ParentAttendanceRecordDto[];
+}
+
+export interface ConferenceSlotDto {
+  id: string;
+  teacherId: string;
+  teacherName: string;
+  classGroupId?: string | null;
+  className?: string | null;
+  startsAt: string;
+  endsAt: string;
+  meetingUrl?: string | null;
+  status: 'Available' | 'Booked' | 'Cancelled' | 'Completed';
+  bookedByParentId?: string | null;
+  bookedByParentName?: string | null;
+  bookedForStudentId?: string | null;
+  bookedForStudentName?: string | null;
+  parentNote?: string | null;
+  bookedAt?: string | null;
+}
+
+export interface ParentEnrolledClassDto {
+  classGroupId: string;
+  code: string;
+  name: string;
+  courseName: string;
+  teacherName: string;
+  studentId: string;
+  studentName: string;
+  enrollmentStatus: string;
+  startDate: string;
+  endDate?: string | null;
+}
+
+export interface ParentClassAnnouncementDto {
+  id: string;
+  classGroupId: string;
+  className: string;
+  authorName: string;
+  title: string;
+  content: string;
+  isPinned: boolean;
+  createdAt: string;
+}
+
+export interface ParentLearningMaterialDto {
+  id: string;
+  classGroupId: string;
+  className: string;
+  chapterName: string;
+  title: string;
+  type: string;
+  url: string;
+  description?: string | null;
+  createdAt: string;
+}
+
+export interface ParentAssignmentProgressDto {
+  assignmentId: string;
+  classGroupId: string;
+  className: string;
+  studentId: string;
+  studentName: string;
+  title: string;
+  description?: string | null;
+  dueAt: string;
+  maxScore: number;
+  submissionStatus: 'NotSubmitted' | 'Submitted' | 'Late' | 'Graded';
+  submittedAt?: string | null;
+  isOverdue: boolean;
+  publishedScore?: number | null;
+  publishedFeedback?: string | null;
+  gradeHiddenByConsent: boolean;
+  gradeNotYetPublished: boolean;
+}
+
+export interface ParentLearningOverviewDto {
+  scheduleConsentRevoked: boolean;
+  totalAssignments: number;
+  completedAssignments: number;
+  upcomingAssignments: number;
+  overdueAssignments: number;
+  gradedAssignments: number;
+  classes: ParentEnrolledClassDto[];
+  announcements: ParentClassAnnouncementDto[];
+  materials: ParentLearningMaterialDto[];
+  assignments: ParentAssignmentProgressDto[];
+}
+
+export interface ParentExamResultItemDto {
+  attemptId: string;
+  examId: string;
+  examTitle: string;
+  studentId: string;
+  studentName: string;
+  subjectName?: string | null;
+  classGroupId?: string | null;
+  className?: string | null;
+  score: number;
+  maxScore: number;
+  percent: number;
+  isPassed: boolean;
+  submittedAt: string;
+}
+
+export interface ParentExamResultsOverviewDto {
+  gradesConsentRevoked: boolean;
+  totalExams: number;
+  passedCount: number;
+  averagePercent: number;
+  results: ParentExamResultItemDto[];
+}
+
+export interface ParentReportCardDto {
+  id: string;
+  studentId: string;
+  studentName: string;
+  classGroupId: string;
+  classCode: string;
+  className: string;
+  periodLabel: string;
+  attendanceScore10?: number | null;
+  assignmentScore10?: number | null;
+  examScore10?: number | null;
+  progressScore10?: number | null;
+  finalScore10?: number | null;
+  attendanceRatePercent?: number | null;
+  teacherRemark?: string | null;
+  publishedAt: string;
+  attendanceHiddenByConsent: boolean;
+}
+
+export interface ParentReportCardsOverviewDto {
+  gradesConsentRevoked: boolean;
+  canDownloadPdf: boolean;
+  reportCards: ParentReportCardDto[];
+}
+
+export interface ParentContactBookItemDto {
+  id: string;
+  classGroupId: string;
+  className: string;
+  studentId: string;
+  studentName: string;
+  authorUserId: string;
+  authorName: string;
+  category: string;
+  content: string;
+  parentAcknowledgedAt?: string | null;
+  createdAt: string;
+}
+
+export interface ParentMessageRecipientDto {
+  teacherUserId: string;
+  teacherName: string;
+  studentId: string;
+  studentName: string;
+  classGroupId?: string | null;
+  className?: string | null;
+  roleLabel: string;
+}
+
+export type ParentThreadStatus = 'Open' | 'Resolved' | 'Closed';
+
+export interface ParentThreadSummaryDto {
+  id: string;
+  parentUserId: string;
+  parentName: string;
+  studentId: string;
+  studentName: string;
+  classGroupId?: string | null;
+  className?: string | null;
+  teacherUserId: string;
+  teacherName: string;
+  subject: string;
+  status: ParentThreadStatus;
+  lastMessageAt: string;
+  unreadCount: number;
+  createdAt: string;
+}
+
+export interface ParentThreadMessageDto {
+  id: string;
+  threadId: string;
+  senderUserId: string;
+  senderName: string;
+  senderRole: UserRole;
+  body: string;
+  sentAt: string;
+}
+
+export interface ParentThreadDetailDto {
+  thread: ParentThreadSummaryDto;
+  messages: ParentThreadMessageDto[];
 }

@@ -8,6 +8,7 @@ import {
   BookOpen,
   BookText,
   Building2,
+  CalendarCheck,
   CalendarClock,
   CalendarDays,
   CheckSquare,
@@ -64,8 +65,11 @@ import { useAuth } from '../lib/auth';
 import { cn } from '../lib/cn';
 import { applyTenantAccentColor } from '../lib/tenantBranding';
 import { useTheme } from '../lib/theme';
-import type { NotificationFeedResponse, UserRole } from '../lib/types';
+import type { NotificationFeedResponse, ParentNavBadgesDto, UserRole } from '../lib/types';
 import { AdminSidebarNav, type AdminNavGroup } from './admin/AdminSidebarNav';
+import { ParentBottomNav } from './parent/ParentBottomNav';
+import { ParentChildProvider } from './parent/ParentChildContext';
+import { ParentSidebarNav, type ParentNavGroup } from './parent/ParentSidebarNav';
 import { PlatformGlobalSearch } from './platform/PlatformGlobalSearch';
 import { StudentGlobalSearch } from './student/StudentGlobalSearch';
 import { PlatformSidebarNav, type PlatformNavGroup } from './platform/PlatformSidebarNav';
@@ -247,6 +251,14 @@ export function Layout() {
     refetchInterval: 60000,
   });
   const teacherBadges = teacherBadgesQuery.data;
+
+  const parentBadgesQuery = useQuery({
+    queryKey: ['parent-nav-badges', user?.id],
+    queryFn: async () => (await api.get<ParentNavBadgesDto>('/parents/me/nav-badges')).data,
+    enabled: user?.role === 'Parent',
+    refetchInterval: 60000,
+  });
+  const parentBadges = parentBadgesQuery.data;
 
   const tenantBrandQuery = useQuery({
     queryKey: ['public-tenant', user?.tenantSlug ?? 'default'],
@@ -1090,13 +1102,162 @@ export function Layout() {
     user?.role,
   ]);
 
+  const parentNavGroups = useMemo<ParentNavGroup[]>(() => {
+    if (user?.role !== 'Parent') return [];
+    return [
+      {
+        id: 'parent-family',
+        label: t('nav.parent.groupFamily'),
+        items: [
+          {
+            id: 'parent-overview',
+            label: t('nav.parent.overview'),
+            to: to('/parent'),
+            icon: <LayoutDashboard className="h-4 w-4" />,
+            end: true,
+          },
+          {
+            id: 'parent-children',
+            label: t('nav.parent.children'),
+            to: to('/parent/children'),
+            icon: <Users className="h-4 w-4" />,
+          },
+          {
+            id: 'parent-schedule',
+            label: t('nav.parent.schedule'),
+            to: to('/parent/schedule'),
+            icon: <CalendarDays className="h-4 w-4" />,
+          },
+          {
+            id: 'parent-attendance',
+            label: t('nav.parent.attendance'),
+            to: to('/parent/attendance'),
+            icon: <UserCheck className="h-4 w-4" />,
+          },
+          {
+            id: 'parent-leave-requests',
+            label: t('nav.parent.leaveRequests'),
+            to: to('/parent/leave-requests'),
+            icon: <CalendarClock className="h-4 w-4" />,
+            badgeCount: parentBadges?.pendingLeaveRequestsCount,
+            badgeTone: 'warning',
+          },
+        ],
+      },
+      {
+        id: 'parent-academics',
+        label: t('nav.parent.groupAcademics'),
+        items: [
+          {
+            id: 'parent-learning',
+            label: t('nav.parent.learning'),
+            to: to('/parent/learning'),
+            icon: <BookOpen className="h-4 w-4" />,
+          },
+          {
+            id: 'parent-results',
+            label: t('nav.parent.results'),
+            to: to('/parent/results'),
+            icon: <TrendingUp className="h-4 w-4" />,
+          },
+          {
+            id: 'parent-report-cards',
+            label: t('nav.parent.reportCards'),
+            to: to('/parent/report-cards'),
+            icon: <Award className="h-4 w-4" />,
+          },
+        ],
+      },
+      {
+        id: 'parent-communication',
+        label: t('nav.parent.groupCommunication'),
+        items: [
+          {
+            id: 'parent-contact-book',
+            label: t('nav.parent.contactBook'),
+            to: to('/parent/contact-book'),
+            icon: <ClipboardList className="h-4 w-4" />,
+            badgeCount: parentBadges?.unacknowledgedContactBookCount,
+            badgeTone: 'accent',
+          },
+          {
+            id: 'parent-messages',
+            label: t('nav.parent.messages'),
+            to: to('/parent/messages'),
+            icon: <MessageSquare className="h-4 w-4" />,
+            badgeCount: parentBadges?.unreadMessagesCount,
+            badgeTone: 'accent',
+          },
+          {
+            id: 'parent-conferences',
+            label: t('nav.parent.conferences'),
+            to: to('/parent/conferences'),
+            icon: <CalendarCheck className="h-4 w-4" />,
+            badgeCount: parentBadges?.upcomingConferencesCount,
+            badgeTone: 'accent',
+          },
+          {
+            id: 'parent-notifications',
+            label: t('nav.parent.notifications'),
+            to: to('/parent/notifications'),
+            icon: <Bell className="h-4 w-4" />,
+            badgeCount: notifQuery.data?.unreadCount ?? parentBadges?.unreadNotificationsCount,
+            badgeTone: 'danger',
+          },
+        ],
+      },
+      {
+        id: 'parent-account',
+        label: t('nav.parent.groupAccount'),
+        items: [
+          {
+            id: 'parent-invoices',
+            label: t('nav.parent.invoices'),
+            to: to('/parent/invoices'),
+            icon: <Receipt className="h-4 w-4" />,
+            badgeCount: parentBadges?.unpaidInvoicesCount,
+            badgeTone: 'danger',
+          },
+          {
+            id: 'parent-profile',
+            label: t('nav.profile'),
+            to: to('/profile'),
+            icon: <UserIcon className="h-4 w-4" />,
+          },
+          ...(import.meta.env.DEV
+            ? [
+                {
+                  id: 'parent-design-system',
+                  label: t('nav.designSystem'),
+                  to: to('/design-system'),
+                  icon: <Palette className="h-4 w-4" />,
+                },
+              ]
+            : []),
+        ],
+      },
+    ];
+  }, [
+    notifQuery.data?.unreadCount,
+    parentBadges?.pendingLeaveRequestsCount,
+    parentBadges?.unacknowledgedContactBookCount,
+    parentBadges?.unpaidInvoicesCount,
+    parentBadges?.unreadMessagesCount,
+    parentBadges?.unreadNotificationsCount,
+    parentBadges?.upcomingConferencesCount,
+    t,
+    to,
+    user?.role,
+  ]);
+
   const navItems = useMemo<NavItem[]>(() => {
     if (
       !user ||
       user.role === 'Admin' ||
       user.role === 'SuperAdmin' ||
       user.role === 'Student' ||
-      user.role === 'Teacher'
+      user.role === 'Teacher' ||
+      user.role === 'Parent'
     ) {
       return [];
     }
@@ -1214,6 +1375,10 @@ export function Layout() {
       return <TeacherSidebarNav groups={teacherNavGroups} compact={compact} onItemClick={onItemClick} />;
     }
 
+    if (user?.role === 'Parent') {
+      return <ParentSidebarNav groups={parentNavGroups} compact={compact} onItemClick={onItemClick} />;
+    }
+
     return (
       <nav aria-label="Main navigation" className="flex flex-col gap-1">
         {navItems.map((item) => {
@@ -1287,6 +1452,8 @@ export function Layout() {
             <PlatformGlobalSearch />
           ) : user?.role === 'Student' ? (
             <StudentGlobalSearch />
+          ) : user?.role === 'Parent' ? (
+            <div className="hidden md:flex flex-1" />
           ) : (
             <form onSubmit={handleGlobalSearch} className="hidden md:flex flex-1 max-w-md mx-4">
               <div className="relative w-full">
@@ -1572,10 +1739,16 @@ export function Layout() {
           <div
             className={cn(
               'mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8',
-              (user?.role === 'Student' || user?.role === 'Teacher') && 'pb-24 lg:pb-8'
+              (user?.role === 'Student' || user?.role === 'Teacher' || user?.role === 'Parent') && 'pb-24 lg:pb-8'
             )}
           >
-            <Outlet />
+            {user?.role === 'Parent' ? (
+              <ParentChildProvider>
+                <Outlet />
+              </ParentChildProvider>
+            ) : (
+              <Outlet />
+            )}
           </div>
         </main>
       </div>
@@ -1606,6 +1779,8 @@ export function Layout() {
           onOpenMore={() => setMobileMenuOpen(true)}
         />
       )}
+
+      {user?.role === 'Parent' && <ParentBottomNav badges={parentBadges} />}
     </div>
   );
 }

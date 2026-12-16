@@ -237,6 +237,10 @@ public interface IAppDbContext
 
     DbSet<ConferenceSlot> ConferenceSlots { get; }
 
+    DbSet<ParentTeacherThread> ParentTeacherThreads { get; }
+
+    DbSet<ParentTeacherMessage> ParentTeacherMessages { get; }
+
     DbSet<ClassStudyGroup> ClassStudyGroups { get; }
 
     DbSet<ClassStudyGroupMember> ClassStudyGroupMembers { get; }
