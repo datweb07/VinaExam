@@ -578,4 +578,50 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
         await sender.Send(new ResolveStudentEnrollmentRequestCommand(requestId, request.Approve, request.ReviewNote), cancellationToken);
         return NoContent();
     }
+
+    // --- Phase 8: Minimal Student/Parent self-service for Online Join (ADR-058), QR Check-In (ADR-059), Conferences (ADR-061) ---
+
+    public sealed record QrCheckInRequest(string Token);
+
+    public sealed record BookConferenceRequest(Guid StudentId, string? ParentNote = null);
+
+    [HttpPost("sessions/{sessionId:guid}/online-join")]
+    [Authorize(Policy = Policies.StudentOnly)]
+    [ProducesResponseType<StudentOnlineJoinResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentOnlineJoinResultDto>> JoinOnlineSession(
+        Guid sessionId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new StudentJoinOnlineSessionCommand(sessionId), cancellationToken));
+
+    [HttpPost("sessions/qr-check-in")]
+    [Authorize(Policy = Policies.StudentOnly)]
+    [ProducesResponseType<StudentQrCheckInResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentQrCheckInResultDto>> StudentQrCheckIn(
+        [FromBody] QrCheckInRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new StudentQrCheckInCommand(request.Token), cancellationToken));
+
+    [HttpGet("conferences/available")]
+    [Authorize(Policy = Policies.ParentOnly)]
+    [ProducesResponseType<IReadOnlyList<ConferenceSlotDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ConferenceSlotDto>>> GetParentConferenceSlots(
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetParentAvailableConferenceSlotsQuery(), cancellationToken));
+
+    [HttpPost("conferences/{slotId:guid}/book")]
+    [Authorize(Policy = Policies.ParentOnly)]
+    [ProducesResponseType<ConferenceSlotDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ConferenceSlotDto>> BookConferenceSlot(
+        Guid slotId,
+        [FromBody] BookConferenceRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new BookConferenceSlotCommand(slotId, request.StudentId, request.ParentNote), cancellationToken));
+
+    [HttpPost("conferences/{slotId:guid}/cancel")]
+    [Authorize(Policy = Policies.ParentOnly)]
+    [ProducesResponseType<ConferenceSlotDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ConferenceSlotDto>> CancelParentConferenceBooking(
+        Guid slotId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new CancelParentConferenceBookingCommand(slotId), cancellationToken));
 }

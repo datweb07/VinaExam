@@ -209,6 +209,10 @@ public sealed class Assignment : Entity, ITenantEntity, IAuditableEntity, ISoftD
 
     public bool IsArchived { get; private set; }
 
+    public bool IsGroupAssignment { get; private set; }
+
+    public void SetGroupAssignment(bool isGroup) => IsGroupAssignment = isGroup;
+
     public string? AttachmentsJson { get; private set; }
 
     public Guid CreatedByTeacherId { get; private set; }
@@ -342,6 +346,10 @@ public sealed class AssignmentSubmission : Entity, ITenantEntity, IAuditableEnti
     public Guid AssignmentId { get; private set; }
 
     public Guid StudentId { get; private set; }
+
+    public Guid? StudyGroupId { get; private set; }
+
+    public void SetStudyGroup(Guid? studyGroupId) => StudyGroupId = studyGroupId;
 
     public string? TextContent { get; private set; }
 

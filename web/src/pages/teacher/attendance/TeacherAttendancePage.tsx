@@ -7,14 +7,22 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  CloudUpload,
+  Copy,
   FileCheck2,
   History,
+  Link2,
+  QrCode,
+  RefreshCw,
+  RotateCcw,
   Save,
   ShieldAlert,
   Users,
+  Video,
+  WifiOff,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Badge,
@@ -23,17 +31,24 @@ import {
   Card,
   CardHeader,
   CardSkeleton,
+  Dialog,
   EmptyState,
   ErrorState,
   Input,
   Progress,
   Select,
+  Switch,
   Tabs,
   useToast,
 } from '../../../components/ui';
 import { useLocale } from '../../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
+import {
+  enqueueOfflineAttendance,
+  listQueuedOfflineAttendance,
+  syncQueuedOfflineAttendance,
+} from '../../../lib/offlineAttendanceQueue';
 import type { ClassGroupDto, ClassSessionDto } from '../../../lib/types';
 
 type AttendanceMarkStatus = 'Present' | 'Absent' | 'Late' | 'Excused';
@@ -95,6 +110,21 @@ interface ClassAttendanceHistoryDto {
 interface DraftMark {
   status: AttendanceMarkStatus;
   note: string;
+}
+
+interface SessionQrTokenDto {
+  sessionId: string;
+  token: string;
+  expiresAtUtc: string;
+  ttlSeconds: number;
+}
+
+interface SessionOnlineMeetingDto {
+  sessionId: string;
+  onlineMeetingUrl?: string | null;
+  onlineMeetingProvider?: string | null;
+  autoAttendanceOnJoin: boolean;
+  joinWindowMinutesBefore: number;
 }
 
 type DraftMap = Record<string, DraftMark>;
@@ -164,6 +194,27 @@ export function TeacherAttendancePage() {
   const [marks, setMarks] = useState<DraftMap>({});
   const [hasLocalDraft, setHasLocalDraft] = useState(false);
   const [lateEditReason, setLateEditReason] = useState('');
+
+  // ADR-060: Offline PWA sync state
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [queuedCount, setQueuedCount] = useState<number>(0);
+  const [isSyncingOffline, setIsSyncingOffline] = useState<boolean>(false);
+
+  // ADR-059: QR Attendance dialog state
+  const [qrDialogOpen, setQrDialogOpen] = useState(false);
+  const [qrTokenData, setQrTokenData] = useState<SessionQrTokenDto | null>(null);
+  const [qrAutoRotate, setQrAutoRotate] = useState(true);
+  const [qrSecondsLeft, setQrSecondsLeft] = useState(0);
+  const [qrImgFailed, setQrImgFailed] = useState(false);
+
+  // ADR-058: Online Meeting (Zoom/Meet) dialog state
+  const [meetingDialogOpen, setMeetingDialogOpen] = useState(false);
+  const [meetingUrl, setMeetingUrl] = useState('');
+  const [meetingProvider, setMeetingProvider] = useState('Zoom');
+  const [autoAttendanceOnJoin, setAutoAttendanceOnJoin] = useState(true);
+  const [joinWindowMinutesBefore, setJoinWindowMinutesBefore] = useState('15');
 
   // 1. Fetch teacher's classes
   const classesQuery = useQuery({
@@ -295,8 +346,226 @@ export function TeacherAttendancePage() {
     setHasLocalDraft(true);
   }
 
-  const saveMutation = useMutation({
+  const refreshOfflineQueueCount = useCallback(async () => {
+    const items = await listQueuedOfflineAttendance();
+    setQueuedCount(items.length);
+    return items.length;
+  }, []);
+
+  const syncOfflineQueue = useCallback(
+    async (silentIfEmpty = false) => {
+      const pending = await listQueuedOfflineAttendance();
+      setQueuedCount(pending.length);
+      if (pending.length === 0) {
+        if (!silentIfEmpty) {
+          toast({
+            tone: 'info',
+            title: isVi ? 'Không có bản ghi nào chờ đồng bộ' : 'No queued attendance to sync',
+          });
+        }
+        return;
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        toast({
+          tone: 'warning',
+          title: isVi ? 'Đang ngoại tuyến' : 'Currently offline',
+          description: isVi
+            ? 'Sẽ tự động đồng bộ khi có kết nối mạng.'
+            : 'Queued attendance will sync automatically when back online.',
+        });
+        return;
+      }
+
+      setIsSyncingOffline(true);
+      try {
+        const result = await syncQueuedOfflineAttendance(async (item) => {
+          await api.put(`/sessions/${item.sessionId}/attendance`, {
+            entries: item.entries,
+            lateEditReason: item.lateEditReason ?? null,
+          });
+        });
+        const remaining = await refreshOfflineQueueCount();
+        if (result.synced > 0) {
+          void queryClient.invalidateQueries({ queryKey: ['session-attendance'] });
+          void queryClient.invalidateQueries({ queryKey: ['class-attendance-history'] });
+        }
+        if (result.failed === 0 && result.synced > 0) {
+          toast({
+            tone: 'success',
+            title: isVi
+              ? `Đã đồng bộ ${result.synced} buổi điểm danh`
+              : `Synced ${result.synced} queued attendance record(s)`,
+          });
+        } else if (result.failed > 0) {
+          toast({
+            tone: 'warning',
+            title: isVi ? 'Đồng bộ một phần' : 'Partial sync completed',
+            description: isVi
+              ? `Thành công: ${result.synced}, còn chờ: ${remaining}`
+              : `Synced: ${result.synced}, remaining: ${remaining}`,
+          });
+        }
+      } finally {
+        setIsSyncingOffline(false);
+      }
+    },
+    [isVi, queryClient, refreshOfflineQueueCount, toast]
+  );
+
+  // Track browser online/offline events & auto-sync when connectivity returns
+  useEffect(() => {
+    void refreshOfflineQueueCount();
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      void syncOfflineQueue(true);
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [refreshOfflineQueueCount, syncOfflineQueue]);
+
+  // ADR-059: Generate / rotate QR check-in token
+  const qrTokenMutation = useMutation({
+    mutationFn: async (opts: { rotateSalt?: boolean } = {}) => {
+      if (!selectedSessionId) {
+        throw new Error(isVi ? 'Chưa chọn buổi học.' : 'No session selected.');
+      }
+      return (
+        await api.post<SessionQrTokenDto>(`/teachers/me/sessions/${selectedSessionId}/qr-token`, {
+          ttlSeconds: 90,
+          rotateSalt: Boolean(opts.rotateSalt),
+        })
+      ).data;
+    },
+    onSuccess: (data, vars) => {
+      setQrTokenData(data);
+      setQrImgFailed(false);
+      const secs = Math.max(0, Math.ceil((new Date(data.expiresAtUtc).getTime() - Date.now()) / 1000));
+      setQrSecondsLeft(secs);
+      if (vars?.rotateSalt) {
+        toast({
+          tone: 'success',
+          title: isVi ? 'Đã thu hồi mã QR cũ và tạo mã mới' : 'Revoked old QR codes and generated a fresh code',
+        });
+      }
+    },
+    onError: (err) => {
+      toast({
+        tone: 'danger',
+        title: isVi ? 'Không thể tạo mã QR điểm danh' : 'Failed to generate QR check-in code',
+        description: extractErrorMessage(err),
+      });
+    },
+  });
+
+  // Live 1s countdown while QR dialog is open
+  useEffect(() => {
+    if (!qrDialogOpen || !qrTokenData) return;
+    const tick = () => {
+      const secs = Math.max(0, Math.ceil((new Date(qrTokenData.expiresAtUtc).getTime() - Date.now()) / 1000));
+      setQrSecondsLeft(secs);
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [qrDialogOpen, qrTokenData]);
+
+  // Auto-rotate QR code every 60s while enabled and dialog is open
+  useEffect(() => {
+    if (!qrDialogOpen || !qrAutoRotate || !selectedSessionId) return;
+    const id = window.setInterval(() => {
+      if (!qrTokenMutation.isPending) {
+        qrTokenMutation.mutate({ rotateSalt: false });
+      }
+    }, 60_000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qrDialogOpen, qrAutoRotate, selectedSessionId]);
+
+  // ADR-058: Configure Zoom/Meet online meeting link
+  const onlineMeetingMutation = useMutation({
     mutationFn: async () => {
+      if (!selectedSessionId) {
+        throw new Error(isVi ? 'Chưa chọn buổi học.' : 'No session selected.');
+      }
+      const parsedMinutes = Number.parseInt(joinWindowMinutesBefore, 10);
+      const safeWindow = Number.isFinite(parsedMinutes) ? Math.min(120, Math.max(0, parsedMinutes)) : 15;
+      return (
+        await api.put<SessionOnlineMeetingDto>(`/teachers/me/sessions/${selectedSessionId}/online-meeting`, {
+          onlineMeetingUrl: meetingUrl.trim() || null,
+          onlineMeetingProvider: meetingUrl.trim() ? meetingProvider || null : null,
+          autoAttendanceOnJoin,
+          joinWindowMinutesBefore: safeWindow,
+        })
+      ).data;
+    },
+    onSuccess: (data) => {
+      setMeetingDialogOpen(false);
+      toast({
+        tone: 'success',
+        title: data.onlineMeetingUrl
+          ? isVi
+            ? 'Đã lưu liên kết phòng học trực tuyến'
+            : 'Online meeting link saved'
+          : isVi
+            ? 'Đã xóa liên kết phòng học trực tuyến'
+            : 'Online meeting link cleared',
+      });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-attendance-sessions', selectedClassId] });
+    },
+    onError: (err) => {
+      toast({
+        tone: 'danger',
+        title: isVi ? 'Không thể lưu liên kết phòng học' : 'Failed to save online meeting link',
+        description: extractErrorMessage(err),
+      });
+    },
+  });
+
+  function handleOpenQrDialog() {
+    if (!selectedSessionId) return;
+    setQrDialogOpen(true);
+    setQrTokenData(null);
+    setQrImgFailed(false);
+    qrTokenMutation.mutate({ rotateSalt: false });
+  }
+
+  function handleOpenMeetingDialog() {
+    if (!selectedSessionId) return;
+    const currentSession = sessions.find((s) => s.id === selectedSessionId);
+    setMeetingUrl(currentSession?.onlineMeetingUrl ?? '');
+    setMeetingProvider(currentSession?.onlineMeetingProvider ?? 'Zoom');
+    setAutoAttendanceOnJoin(true);
+    setJoinWindowMinutesBefore('15');
+    setMeetingDialogOpen(true);
+  }
+
+  const qrCheckInLink = useMemo(() => {
+    if (!qrTokenData) return '';
+    return `${window.location.origin}/${locale}/student/schedule?qr=${encodeURIComponent(qrTokenData.token)}`;
+  }, [locale, qrTokenData]);
+
+  const qrImageUrl = useMemo(() => {
+    if (!qrCheckInLink) return '';
+    return `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(qrCheckInLink)}`;
+  }, [qrCheckInLink]);
+
+  function copyText(text: string, label: string) {
+    if (!text) return;
+    void navigator.clipboard?.writeText(text);
+    toast({ tone: 'info', title: isVi ? `Đã sao chép ${label}` : `Copied ${label}` });
+  }
+
+  const saveMutation = useMutation({
+    mutationFn: async (): Promise<{ queuedOffline: boolean }> => {
       if (!sheet || !selectedSessionId) {
         throw new Error(isVi ? 'Chưa chọn buổi học.' : 'No session selected.');
       }
@@ -315,17 +584,54 @@ export function TeacherAttendancePage() {
           note: entry?.note?.trim() || null,
         };
       });
-      await api.put(`/sessions/${selectedSessionId}/attendance`, {
-        entries,
-        lateEditReason: sheet.isEditLocked ? lateEditReason.trim() : null,
-      });
+      const reasonValue = sheet.isEditLocked ? lateEditReason.trim() : undefined;
+      const sessionLabel = `${sheet.className} · ${new Date(sheet.startsAt).toLocaleString(intlLocale)}`;
+
+      const enqueueLocally = async () => {
+        await enqueueOfflineAttendance({
+          sessionId: selectedSessionId,
+          sessionLabel,
+          entries,
+          lateEditReason: reasonValue,
+        });
+        await refreshOfflineQueueCount();
+        return { queuedOffline: true };
+      };
+
+      if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        return await enqueueLocally();
+      }
+
+      try {
+        await api.put(`/sessions/${selectedSessionId}/attendance`, {
+          entries,
+          lateEditReason: reasonValue ?? null,
+        });
+        return { queuedOffline: false };
+      } catch (err) {
+        const hasResponse = Boolean((err as { response?: unknown })?.response);
+        if (!hasResponse) {
+          return await enqueueLocally();
+        }
+        throw err;
+      }
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       if (selectedSessionId) {
         clearDraft(selectedSessionId);
       }
       setHasLocalDraft(false);
       setLateEditReason('');
+      if (result.queuedOffline) {
+        toast({
+          tone: 'warning',
+          title: isVi ? 'Đã lưu điểm danh vào hàng đợi ngoại tuyến' : 'Attendance saved to offline queue',
+          description: isVi
+            ? 'Hệ thống sẽ tự động đồng bộ ngay khi có kết nối mạng.'
+            : 'It will automatically sync once your connection is restored.',
+        });
+        return;
+      }
       toast({
         tone: 'success',
         title: isVi ? 'Đã lưu điểm danh' : 'Attendance saved',
@@ -511,16 +817,36 @@ export function TeacherAttendancePage() {
                 </p>
               </div>
 
-              <Button
-                variant="secondary"
-                size="sm"
-                className="min-h-[40px] shrink-0"
-                leftIcon={<CheckCheck className="h-4 w-4" aria-hidden="true" />}
-                onClick={handleMarkAllPresent}
-                disabled={sheet.students.length === 0}
-              >
-                {isVi ? 'Có mặt tất cả' : 'Mark All Present'}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-[40px] shrink-0"
+                  leftIcon={<QrCode className="h-4 w-4" aria-hidden="true" />}
+                  onClick={handleOpenQrDialog}
+                >
+                  {isVi ? 'Điểm danh QR' : 'QR Check-in'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-[40px] shrink-0"
+                  leftIcon={<Video className="h-4 w-4" aria-hidden="true" />}
+                  onClick={handleOpenMeetingDialog}
+                >
+                  {isVi ? 'Link Zoom/Meet' : 'Zoom/Meet Link'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-[40px] shrink-0"
+                  leftIcon={<CheckCheck className="h-4 w-4" aria-hidden="true" />}
+                  onClick={handleMarkAllPresent}
+                  disabled={sheet.students.length === 0}
+                >
+                  {isVi ? 'Có mặt tất cả' : 'Mark All Present'}
+                </Button>
+              </div>
             </div>
 
             {/* Live Count Badges */}
@@ -956,6 +1282,61 @@ export function TeacherAttendancePage() {
         </p>
       </div>
 
+      {/* ADR-060: Offline PWA Sync Banner */}
+      {(!isOnline || queuedCount > 0) && (
+        <div
+          role="status"
+          className={cn(
+            'flex flex-col gap-3 rounded-card border px-4 py-3 sm:flex-row sm:items-center sm:justify-between',
+            !isOnline
+              ? 'border-warning/40 bg-warning-bg/50 text-fg'
+              : 'border-info/40 bg-info-bg/40 text-fg'
+          )}
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            {!isOnline ? (
+              <WifiOff className="h-5 w-5 shrink-0 text-warning mt-0.5" aria-hidden="true" />
+            ) : (
+              <CloudUpload className="h-5 w-5 shrink-0 text-info mt-0.5" aria-hidden="true" />
+            )}
+            <div className="min-w-0 text-ds-xs">
+              <p className="font-semibold text-fg">
+                {!isOnline
+                  ? isVi
+                    ? 'Đang ở chế độ ngoại tuyến (Offline)'
+                    : 'You are currently offline'
+                  : isVi
+                    ? `Có ${queuedCount} buổi điểm danh đang chờ đồng bộ`
+                    : `${queuedCount} queued attendance submission(s) pending sync`}
+              </p>
+              <p className="mt-0.5 text-fg-secondary">
+                {!isOnline
+                  ? isVi
+                    ? 'Điểm danh sẽ được lưu tạm trên thiết bị và tự động đồng bộ khi có mạng.'
+                    : 'Submissions will be saved locally and synced automatically once back online.'
+                  : isVi
+                    ? 'Nhấn đồng bộ ngay để gửi dữ liệu điểm danh ngoại tuyến lên máy chủ.'
+                    : 'Click Sync now to upload queued offline attendance records.'}
+              </p>
+            </div>
+          </div>
+
+          {queuedCount > 0 && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="min-h-[40px] shrink-0 self-start sm:self-center"
+              loading={isSyncingOffline}
+              disabled={!isOnline}
+              leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
+              onClick={() => void syncOfflineQueue(false)}
+            >
+              {isVi ? `Đồng bộ ngay (${queuedCount})` : `Sync now (${queuedCount})`}
+            </Button>
+          )}
+        </div>
+      )}
+
       {classesQuery.isError ? (
         <ErrorState
           title={isVi ? 'Không thể tải danh sách lớp' : 'Failed to load classes'}
@@ -983,6 +1364,204 @@ export function TeacherAttendancePage() {
           ]}
         />
       )}
+
+      {/* ADR-059: QR Attendance Check-in Dialog */}
+      <Dialog
+        open={qrDialogOpen}
+        onOpenChange={(open) => setQrDialogOpen(open)}
+        title={isVi ? 'Điểm danh bằng mã QR' : 'QR Attendance Check-in'}
+        description={
+          sheet
+            ? `${sheet.className}${sheet.topicTitle ? ` · ${sheet.topicTitle}` : ''}`
+            : undefined
+        }
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Badge tone={qrSecondsLeft <= 15 ? 'warning' : 'success'} icon={<Clock className="h-3.5 w-3.5" />}>
+              {qrTokenData
+                ? isVi
+                  ? `Hết hạn sau ${qrSecondsLeft}s`
+                  : `Expires in ${qrSecondsLeft}s`
+                : isVi
+                  ? 'Đang tạo mã...'
+                  : 'Generating code...'}
+            </Badge>
+
+            <Switch
+              checked={qrAutoRotate}
+              onCheckedChange={setQrAutoRotate}
+              label={isVi ? 'Tự động xoay mã (60s)' : 'Auto-rotate (60s)'}
+            />
+          </div>
+
+          {qrTokenMutation.isPending && !qrTokenData ? (
+            <CardSkeleton rows={4} />
+          ) : qrTokenData ? (
+            <>
+              <div className="flex flex-col items-center justify-center rounded-card border border-border bg-surface/50 p-4">
+                {!qrImgFailed && qrImageUrl ? (
+                  <img
+                    src={qrImageUrl}
+                    alt={isVi ? 'Mã QR điểm danh buổi học' : 'Session QR check-in code'}
+                    width={220}
+                    height={220}
+                    onError={() => setQrImgFailed(true)}
+                    className="h-[220px] w-[220px] rounded-control bg-white p-2 shadow-sm"
+                  />
+                ) : (
+                  <div className="flex h-[220px] w-[220px] flex-col items-center justify-center gap-2 rounded-control border border-dashed border-border bg-bg p-4 text-center text-ds-xs text-fg-secondary">
+                    <QrCode className="h-10 w-10 text-fg-secondary" aria-hidden="true" />
+                    <span>
+                      {isVi
+                        ? 'Không tải được ảnh QR. Hãy chia sẻ mã hoặc đường dẫn bên dưới.'
+                        : 'QR image unavailable. Share the code or check-in link below.'}
+                    </span>
+                  </div>
+                )}
+
+                <div className="mt-3 w-full space-y-2">
+                  <div className="rounded-control border border-border bg-bg px-3 py-2 text-center font-mono text-ds-sm font-semibold text-fg break-all select-all">
+                    {qrTokenData.token}
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<Link2 className="h-4 w-4" aria-hidden="true" />}
+                      onClick={() => copyText(qrCheckInLink, isVi ? 'liên kết điểm danh' : 'check-in link')}
+                    >
+                      {isVi ? 'Sao chép liên kết' : 'Copy check-in link'}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<Copy className="h-4 w-4" aria-hidden="true" />}
+                      onClick={() => copyText(qrTokenData.token, isVi ? 'mã QR' : 'QR token')}
+                    >
+                      {isVi ? 'Sao chép mã' : 'Copy token'}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={qrTokenMutation.isPending}
+                  leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
+                  onClick={() => qrTokenMutation.mutate({ rotateSalt: false })}
+                >
+                  {isVi ? 'Làm mới mã' : 'Refresh code'}
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  loading={qrTokenMutation.isPending}
+                  leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
+                  onClick={() => qrTokenMutation.mutate({ rotateSalt: true })}
+                >
+                  {isVi ? 'Thu hồi mã cũ' : 'Revoke old codes'}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <ErrorState
+              title={isVi ? 'Chưa có mã QR' : 'No QR code available'}
+              onRetry={() => qrTokenMutation.mutate({ rotateSalt: false })}
+              retryLabel={isVi ? 'Thử lại' : 'Retry'}
+            />
+          )}
+        </div>
+      </Dialog>
+
+      {/* ADR-058: Online Meeting (Zoom/Meet) Dialog */}
+      <Dialog
+        open={meetingDialogOpen}
+        onOpenChange={(open) => setMeetingDialogOpen(open)}
+        title={isVi ? 'Cấu hình phòng học trực tuyến' : 'Online Meeting Link (Zoom/Meet)'}
+        description={
+          isVi
+            ? 'Gắn đường dẫn Zoom/Google Meet để học sinh vào lớp trực tiếp và tự động ghi nhận chuyên cần.'
+            : 'Attach a Zoom or Google Meet URL so students can join online and be marked present automatically.'
+        }
+        size="md"
+      >
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onlineMeetingMutation.mutate();
+          }}
+        >
+          <Select
+            label={isVi ? 'Nền tảng' : 'Meeting provider'}
+            value={meetingProvider}
+            onValueChange={setMeetingProvider}
+            options={[
+              { value: 'Zoom', label: 'Zoom' },
+              { value: 'Google Meet', label: 'Google Meet' },
+              { value: 'Microsoft Teams', label: 'Microsoft Teams' },
+              { value: 'Other', label: isVi ? 'Khác' : 'Other' },
+            ]}
+          />
+
+          <Input
+            label={isVi ? 'Đường dẫn phòng học (URL)' : 'Meeting URL'}
+            type="url"
+            placeholder="https://meet.google.com/abc-defg-hij"
+            value={meetingUrl}
+            onChange={(e) => setMeetingUrl(e.target.value)}
+            hint={
+              isVi
+                ? 'Để trống nếu muốn gỡ liên kết phòng học trực tuyến khỏi buổi này.'
+                : 'Leave empty to remove the online meeting link from this session.'
+            }
+          />
+
+          <Switch
+            checked={autoAttendanceOnJoin}
+            onCheckedChange={setAutoAttendanceOnJoin}
+            label={isVi ? 'Tự động điểm danh khi học sinh vào lớp' : 'Auto-mark attendance on join'}
+            description={
+              isVi
+                ? 'Tự động ghi nhận Có mặt (hoặc Đi muộn sau 15 phút) khi học sinh bấm vào phòng học.'
+                : 'Automatically mark Present (or Late after 15 mins) when a student joins via the link.'
+            }
+          />
+
+          <Input
+            label={isVi ? 'Mở cửa vào lớp trước (phút)' : 'Join window before start (minutes)'}
+            type="number"
+            min={0}
+            max={120}
+            value={joinWindowMinutesBefore}
+            onChange={(e) => setJoinWindowMinutesBefore(e.target.value)}
+          />
+
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setMeetingDialogOpen(false)}
+            >
+              {isVi ? 'Hủy' : 'Cancel'}
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={onlineMeetingMutation.isPending}
+              leftIcon={<Video className="h-4 w-4" aria-hidden="true" />}
+            >
+              {isVi ? 'Lưu liên kết' : 'Save Meeting Link'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

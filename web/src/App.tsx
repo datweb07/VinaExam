@@ -195,6 +195,9 @@ const TeacherAtRiskPage = lazy(() =>
 const TeacherAnalyticsPage = lazy(() =>
   import('./pages/teacher/analytics/TeacherAnalyticsPage').then((m) => ({ default: m.TeacherAnalyticsPage }))
 );
+const TeacherAdvancedToolsPage = lazy(() =>
+  import('./pages/teacher/advanced/TeacherAdvancedToolsPage').then((m) => ({ default: m.TeacherAdvancedToolsPage }))
+);
 const TenantSignupPage = lazy(() => import('./pages/TenantSignupPage').then((m) => ({ default: m.TenantSignupPage })));
 const VerifySignupEmailPage = lazy(() => import('./pages/VerifySignupEmailPage').then((m) => ({ default: m.VerifySignupEmailPage })));
 
@@ -477,6 +480,14 @@ export function App() {
               element={
                 <RoleGuard allowedRoles={['Teacher', 'Admin']}>
                   <TeacherAnalyticsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="teacher/advanced"
+              element={
+                <RoleGuard allowedRoles={['Teacher', 'Admin']}>
+                  <TeacherAdvancedToolsPage />
                 </RoleGuard>
               }
             />

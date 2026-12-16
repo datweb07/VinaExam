@@ -447,6 +447,39 @@ public sealed class ClassSession : Entity, ITenantEntity, IAuditableEntity, ISof
         AttendanceUnlockedUntil = untilUtc.ToUniversalTime();
     }
 
+    public string? OnlineMeetingUrl { get; private set; }
+
+    public string? OnlineMeetingProvider { get; private set; }
+
+    public bool AutoAttendanceOnJoin { get; private set; } = true;
+
+    public int JoinWindowMinutesBefore { get; private set; } = 15;
+
+    public string? QrRotationSalt { get; private set; }
+
+    public void ConfigureOnlineMeeting(
+        string? meetingUrl,
+        string? provider,
+        bool autoAttendanceOnJoin = true,
+        int joinWindowMinutesBefore = 15)
+    {
+        if (joinWindowMinutesBefore is < 0 or > 120)
+        {
+            throw new DomainException("JoinWindowMinutesBefore must be between 0 and 120.");
+        }
+
+        OnlineMeetingUrl = string.IsNullOrWhiteSpace(meetingUrl) ? null : meetingUrl.Trim();
+        OnlineMeetingProvider = string.IsNullOrWhiteSpace(provider) ? null : provider.Trim();
+        AutoAttendanceOnJoin = autoAttendanceOnJoin;
+        JoinWindowMinutesBefore = joinWindowMinutesBefore;
+    }
+
+    public void RotateQrSalt(string salt)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(salt);
+        QrRotationSalt = salt.Trim();
+    }
+
     public bool IsAttendanceEditLocked(DateTimeOffset nowUtc, int windowDays)
     {
         if (AttendanceUnlockedUntil.HasValue && AttendanceUnlockedUntil.Value > nowUtc)

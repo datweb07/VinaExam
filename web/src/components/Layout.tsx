@@ -52,6 +52,7 @@ import {
   User as UserIcon,
   Users,
   Wallet,
+  Wrench,
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -1036,6 +1037,12 @@ export function Layout() {
         id: 'tools',
         label: t('nav.teacherGroups.tools'),
         items: [
+          {
+            id: 'teacher-advanced',
+            label: t('nav.teacher.advanced'),
+            to: to('/teacher/advanced'),
+            icon: <Wrench className="h-4 w-4" />,
+          },
           {
             id: 'teacher-ai',
             label: t('nav.teacher.aiAssistant'),

@@ -227,6 +227,18 @@ public interface IAppDbContext
 
     DbSet<StudentReportCard> StudentReportCards { get; }
 
+    DbSet<ClassTeachingAssistant> ClassTeachingAssistants { get; }
+
+    DbSet<ConferenceSlot> ConferenceSlots { get; }
+
+    DbSet<ClassStudyGroup> ClassStudyGroups { get; }
+
+    DbSet<ClassStudyGroupMember> ClassStudyGroupMembers { get; }
+
+    DbSet<LearningOutcome> LearningOutcomes { get; }
+
+    DbSet<LearningOutcomeMapping> LearningOutcomeMappings { get; }
+
     void ClearChangeTracker();
 
     void RestoreSoftDeleted(ISoftDeletable entity);
