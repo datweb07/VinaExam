@@ -5,8 +5,11 @@ import {
   Download,
   ExternalLink,
   Flag,
+  Lock,
+  Printer,
   SlidersHorizontal,
   Trophy,
+  Users,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +22,7 @@ import {
   CardSkeleton,
   Dialog,
   EmptyState,
+  ErrorState,
   Input,
   Select,
   StatCard,
@@ -36,6 +40,7 @@ import type {
   RegradeAction,
   RegradeRunDto,
 } from '../../../lib/types';
+import type { ExamClassComparisonRowDto } from './types';
 
 type LeaderboardRow = ExamStatisticsDto['leaderboard'][number];
 
@@ -76,6 +81,23 @@ export function ExamAnalyticsPanel({ examId }: ExamAnalyticsPanelProps) {
     queryKey: ['exam-item-analysis', examId],
     queryFn: async () => (await api.get<ExamItemAnalysisDto>(`/exams/${examId}/item-analysis`)).data,
     enabled: Boolean(examId),
+  });
+
+  const entitlementsQuery = useQuery({
+    queryKey: ['tenant-entitlements-exam-analytics'],
+    queryFn: async () =>
+      (await api.get<{ features?: string[] }>('/tenants/entitlements')).data,
+    staleTime: 60_000,
+  });
+  const hasClassComparisonAccess = (entitlementsQuery.data?.features ?? []).some(
+    (f) => f.toLowerCase() === 'analytics.item_analysis'
+  );
+
+  const classComparisonQuery = useQuery({
+    queryKey: ['exam-class-comparison', examId],
+    queryFn: async () =>
+      (await api.get<ExamClassComparisonRowDto[]>(`/exams/${examId}/class-comparison`)).data,
+    enabled: Boolean(examId) && hasClassComparisonAccess,
   });
 
   const evidenceQuery = useQuery({
@@ -174,14 +196,24 @@ export function ExamAnalyticsPanel({ examId }: ExamAnalyticsPanelProps) {
       <CardHeader
         title={`${t('exams.teacher.statsTitle')}: ${stats.examTitle}`}
         action={
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<Download className="h-3.5 w-3.5" />}
-            onClick={() => void handleExportCsv(stats.examId)}
-          >
-            {t('grading.exportCsv')}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<Printer className="h-3.5 w-3.5" />}
+              onClick={() => window.print()}
+            >
+              {isVi ? 'In / Xuất PDF' : 'Print / Export PDF Report'}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<Download className="h-3.5 w-3.5" />}
+              onClick={() => void handleExportCsv(stats.examId)}
+            >
+              {t('grading.exportCsv')}
+            </Button>
+          </div>
         }
       />
 
@@ -407,6 +439,104 @@ export function ExamAnalyticsPanel({ examId }: ExamAnalyticsPanelProps) {
                 ) : (
                   <EmptyState title={t('exams.teacher.noStatsYet')} />
                 ),
+            },
+            {
+              value: 'class-comparison',
+              label: isVi ? 'So sánh theo lớp (Pro)' : 'Class Comparison (Pro)',
+              icon: <Users className="h-4 w-4" />,
+              content: entitlementsQuery.isLoading ? (
+                <CardSkeleton rows={3} />
+              ) : !hasClassComparisonAccess ? (
+                <div className="rounded-card border border-border bg-surface/60 p-6 text-center space-y-2.5">
+                  <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+                    <Lock className="h-5 w-5" />
+                  </div>
+                  <div className="flex items-center justify-center gap-2">
+                    <h3 className="text-ds-base font-semibold text-fg">
+                      {isVi ? 'So sánh hiệu suất giữa các lớp' : 'Cross-Class Performance Comparison'}
+                    </h3>
+                    <Badge tone="info">Pro</Badge>
+                  </div>
+                  <p className="mx-auto max-w-md text-ds-sm text-fg-secondary">
+                    {isVi
+                      ? 'Tính năng so sánh tỷ lệ nộp bài, điểm trung bình/cao nhất/thấp nhất và tỷ lệ đạt giữa các lớp thuộc gói Pro (analytics.item_analysis).'
+                      : 'Compare submission turnout, average/highest/lowest scores, and pass rates across assigned classes with a Pro plan (analytics.item_analysis).'}
+                  </p>
+                </div>
+              ) : classComparisonQuery.isLoading ? (
+                <CardSkeleton rows={3} />
+              ) : classComparisonQuery.isError ? (
+                <ErrorState
+                  title={t('common.somethingWentWrong')}
+                  description={extractErrorMessage(classComparisonQuery.error)}
+                  onRetry={() => void classComparisonQuery.refetch()}
+                  retryLabel={t('common.retry')}
+                />
+              ) : (classComparisonQuery.data?.length ?? 0) === 0 ? (
+                <EmptyState
+                  icon={<Users className="h-5 w-5" />}
+                  title={
+                    isVi
+                      ? 'Chưa có dữ liệu lớp học để so sánh'
+                      : 'No assigned classes with comparison data yet'
+                  }
+                />
+              ) : (
+                <div className="overflow-x-auto rounded-card border border-border">
+                  <table className="w-full text-left text-ds-sm">
+                    <thead className="bg-surface border-b border-border text-ds-xs font-medium text-fg-secondary">
+                      <tr>
+                        <th className="px-4 py-2.5">{isVi ? 'Lớp học' : 'Class'}</th>
+                        <th className="px-4 py-2.5 text-right">{isVi ? 'Đã nộp / Sĩ số' : 'Submitted / Enrolled'}</th>
+                        <th className="px-4 py-2.5 text-right">{isVi ? 'Điểm TB' : 'Avg Score'}</th>
+                        <th className="px-4 py-2.5 text-right">{isVi ? 'Cao nhất / Thấp nhất' : 'High / Low'}</th>
+                        <th className="px-4 py-2.5 w-48">{isVi ? 'Tỷ lệ đạt' : 'Pass Rate'}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border-subtle">
+                      {classComparisonQuery.data?.map((row) => {
+                        const passRate = Math.max(0, Math.min(100, Math.round(row.passRatePercent)));
+                        return (
+                          <tr key={row.classGroupId} className="hover:bg-surface">
+                            <td className="px-4 py-2.5">
+                              <div className="font-medium text-fg">{row.className}</div>
+                              <div className="text-ds-xs font-mono text-fg-secondary">{row.classCode}</div>
+                            </td>
+                            <td className="px-4 py-2.5 text-right tabular-nums">
+                              <span className="font-semibold text-fg">{row.submittedStudents}</span>
+                              <span className="text-fg-secondary"> / {row.enrolledStudents}</span>
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
+                              {typeof row.averageScore === 'number' ? row.averageScore.toFixed(2) : '-'}
+                            </td>
+                            <td className="px-4 py-2.5 text-right tabular-nums text-fg-secondary">
+                              {typeof row.highestScore === 'number' ? row.highestScore : '-'} /{' '}
+                              {typeof row.lowestScore === 'number' ? row.lowestScore : '-'}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <div className="flex items-center gap-2">
+                                <div className="h-2 flex-1 overflow-hidden rounded-full bg-border-subtle">
+                                  <div
+                                    className={
+                                      passRate >= 50
+                                        ? 'h-full rounded-full bg-success transition-all'
+                                        : 'h-full rounded-full bg-warning transition-all'
+                                    }
+                                    style={{ width: `${passRate}%` }}
+                                  />
+                                </div>
+                                <span className="w-10 text-right text-ds-xs font-semibold tabular-nums text-fg">
+                                  {passRate}%
+                                </span>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ),
             },
           ]}
         />

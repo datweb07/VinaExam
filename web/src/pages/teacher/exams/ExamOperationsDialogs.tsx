@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -13,6 +13,7 @@ import {
   Input,
   useToast,
 } from '../../../components/ui';
+import { useLocale } from '../../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../../lib/api';
 import type {
   ClassGroupDto,
@@ -41,6 +42,8 @@ export function ExamOperationsDialogs({
   classes,
 }: ExamOperationsDialogsProps) {
   const { t } = useTranslation();
+  const { locale } = useLocale();
+  const isVi = locale === 'vi';
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -148,6 +151,24 @@ export function ExamOperationsDialogs({
             }}
             className="space-y-3 rounded-control border border-border bg-surface/50 p-3.5"
           >
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-border-subtle">
+              <span className="text-ds-xs font-medium text-fg-secondary">
+                {isVi ? 'Thiết lập nhanh' : 'Quick preset'}
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  setAccomMinutes(0);
+                  setAccomAttempts(1);
+                  setAccomReason('Makeup exam for absent student');
+                }}
+              >
+                {isVi ? 'Thi bù (+1 lượt)' : 'Makeup Attempt (+1 attempt)'}
+              </Button>
+            </div>
             <Input
               label={`${t('lms.studentLabel')} (UUID)`}
               required

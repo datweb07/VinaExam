@@ -8,6 +8,7 @@ using VinaExam.Api.Common;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Questions;
+using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Questions;
 
 namespace VinaExam.Api.Controllers.V1;
@@ -31,7 +32,12 @@ public sealed class QuestionsController(ISender sender) : ControllerBase
         IReadOnlyList<QuestionOptionInput> Options,
         IReadOnlyList<string>? Tags = null,
         string? MetadataJson = null,
-        Guid? PassageId = null);
+        Guid? PassageId = null,
+        bool? IsPracticeEligible = null,
+        Guid? FolderId = null,
+        QuestionShareScope? ShareScope = null,
+        string? AudioUrl = null,
+        int? MaxAudioPlays = null);
 
     public sealed record ApproveQuestionRequest(string? Notes = null);
 
@@ -91,7 +97,12 @@ public sealed class QuestionsController(ISender sender) : ControllerBase
                 request.Options,
                 request.Tags,
                 request.MetadataJson,
-                request.PassageId),
+                request.PassageId,
+                request.IsPracticeEligible,
+                request.FolderId,
+                request.ShareScope,
+                request.AudioUrl,
+                request.MaxAudioPlays),
             cancellationToken);
         return Ok(updated);
     }
@@ -222,4 +233,98 @@ public sealed class QuestionsController(ISender sender) : ControllerBase
         await sender.Send(new UpdateQuestionIssueReportCommand(reportId, request.Status, request.ResolutionNotes), cancellationToken);
         return NoContent();
     }
+
+    // --- Phase 5: Folders, Duplicate, Practice Bulk Toggle, Export (Pro), Review Candidates (Pro) ---
+
+    public sealed record UpsertFolderRequest(string Name, Guid? SubjectId = null, Guid? ParentFolderId = null, QuestionShareScope ShareScope = QuestionShareScope.Private);
+
+    public sealed record CheckDuplicatesRequest(Guid SubjectId, string Content);
+
+    public sealed record BulkPracticeRequest(IReadOnlyList<Guid> QuestionIds, bool IsPracticeEligible);
+
+    /// <summary>Lists question folders visible to the authenticated teacher.</summary>
+    [HttpGet("folders")]
+    [ProducesResponseType<IReadOnlyList<QuestionFolderDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<QuestionFolderDto>>> GetFolders(
+        [FromQuery] Guid? subjectId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetQuestionFoldersQuery(subjectId), cancellationToken));
+
+    /// <summary>Creates a question folder.</summary>
+    [HttpPost("folders")]
+    [ProducesResponseType<QuestionFolderDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<QuestionFolderDto>> CreateFolder(
+        [FromBody] UpsertFolderRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new UpsertQuestionFolderCommand(null, request.Name, request.SubjectId, request.ParentFolderId, request.ShareScope),
+            cancellationToken);
+        return Created($"/api/v1/questions/folders/{created.Id}", created);
+    }
+
+    /// <summary>Updates a question folder.</summary>
+    [HttpPut("folders/{folderId:guid}")]
+    [ProducesResponseType<QuestionFolderDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<QuestionFolderDto>> UpdateFolder(
+        Guid folderId,
+        [FromBody] UpsertFolderRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new UpsertQuestionFolderCommand(folderId, request.Name, request.SubjectId, request.ParentFolderId, request.ShareScope),
+            cancellationToken));
+
+    /// <summary>Deletes a question folder (detaching questions safely).</summary>
+    [HttpDelete("folders/{folderId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteFolder(Guid folderId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteQuestionFolderCommand(folderId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Duplicates a question into a private draft copy.</summary>
+    [HttpPost("{id:guid}/duplicate")]
+    [ProducesResponseType<QuestionDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<QuestionDto>> Duplicate(Guid id, CancellationToken cancellationToken)
+    {
+        var copy = await sender.Send(new DuplicateQuestionCommand(id), cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = copy.Id, version = "1" }, copy);
+    }
+
+    /// <summary>Checks for similar/duplicate questions in the same subject before creating.</summary>
+    [HttpPost("check-duplicates")]
+    [ProducesResponseType<IReadOnlyList<DuplicateCandidateDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<DuplicateCandidateDto>>> CheckDuplicates(
+        [FromBody] CheckDuplicatesRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new CheckDuplicateQuestionsQuery(request.SubjectId, request.Content), cancellationToken));
+
+    /// <summary>Bulk toggles IsPracticeEligible and warns if any question belongs to an open exam pool.</summary>
+    [HttpPost("bulk-practice")]
+    [ProducesResponseType<BulkPracticeToggleResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<BulkPracticeToggleResultDto>> BulkSetPractice(
+        [FromBody] BulkPracticeRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new BulkSetPracticeEligibilityCommand(request.QuestionIds, request.IsPracticeEligible), cancellationToken));
+
+    /// <summary>Exports visible questions to CSV (Pro feature: analytics.item_analysis).</summary>
+    [HttpGet("export")]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExportCsv(
+        [FromQuery] Guid? subjectId,
+        CancellationToken cancellationToken)
+    {
+        var (fileName, bytes) = await sender.Send(new ExportQuestionsCsvQuery(subjectId), cancellationToken);
+        return File(bytes, "text/csv; charset=utf-8", fileName);
+    }
+
+    /// <summary>Lists questions flagged for review (open issues, too easy, or too hard; Pro feature).</summary>
+    [HttpGet("review-candidates")]
+    [ProducesResponseType<IReadOnlyList<QuestionReviewCandidateDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<QuestionReviewCandidateDto>>> GetReviewCandidates(
+        [FromQuery] Guid? subjectId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetQuestionReviewCandidatesQuery(subjectId), cancellationToken));
 }

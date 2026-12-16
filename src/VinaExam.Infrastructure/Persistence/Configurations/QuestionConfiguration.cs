@@ -34,8 +34,18 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
             .HasDefaultValue(QuestionApprovalStatus.Approved)
             .ValueGeneratedNever();
         builder.Property(q => q.ReviewNotes).HasMaxLength(1000);
+        builder.Property(q => q.ShareScope)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired()
+            .HasDefaultValue(QuestionShareScope.Tenant)
+            .ValueGeneratedNever();
+        builder.Property(q => q.AudioUrl).HasMaxLength(1000);
+        builder.Property(q => q.MaxAudioPlays).HasDefaultValue(2);
 
         // Hot index for exam matrix generation: filter by (SubjectId, TopicId, Difficulty, ApprovalStatus).
+        builder.HasIndex(q => new { q.TenantId, q.FolderId });
+        builder.HasIndex(q => new { q.TenantId, q.ShareScope });
         builder.HasIndex(q => new { q.TenantId, q.SubjectId, q.TopicId, q.Difficulty });
         builder.HasIndex(q => new { q.TenantId, q.SubjectId, q.TopicId, q.Difficulty, q.ApprovalStatus });
         builder.HasIndex(q => new { q.TenantId, q.PassageId });
@@ -84,6 +94,24 @@ internal sealed class QuestionOptionConfiguration : IEntityTypeConfiguration<Que
         builder.Property(o => o.Content).HasMaxLength(1000).IsRequired();
 
         builder.HasIndex(o => new { o.TenantId, o.QuestionId, o.DisplayOrder });
+    }
+}
+
+internal sealed class QuestionFolderConfiguration : IEntityTypeConfiguration<QuestionFolder>
+{
+    public void Configure(EntityTypeBuilder<QuestionFolder> builder)
+    {
+        builder.ToTable("QuestionFolders");
+        builder.HasKey(f => f.Id);
+        builder.Property(f => f.Name).HasMaxLength(160).IsRequired();
+        builder.Property(f => f.ShareScope)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired()
+            .HasDefaultValue(QuestionShareScope.Private)
+            .ValueGeneratedNever();
+        builder.HasIndex(f => new { f.TenantId, f.OwnerTeacherId });
+        builder.HasIndex(f => new { f.TenantId, f.SubjectId });
     }
 }
 
