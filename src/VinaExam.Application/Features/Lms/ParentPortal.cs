@@ -67,7 +67,10 @@ public sealed record ChildOverviewDto(
     int AbsentCount,
     int LateCount,
     IReadOnlyList<ProgressGradeDto> ProgressGrades,
-    IReadOnlyList<ChildExamSummaryDto> RecentExams);
+    IReadOnlyList<ChildExamSummaryDto> RecentExams,
+    bool ShareGradesConsent = true,
+    bool ShareAttendanceConsent = true,
+    bool ShareScheduleConsent = true);
 
 public sealed record GetMyChildrenOverviewQuery : IRequest<IReadOnlyList<ChildOverviewDto>>;
 
@@ -85,7 +88,16 @@ internal sealed class GetMyChildrenOverviewQueryHandler(
             from l in dbContext.ParentStudentLinks.AsNoTracking()
             join s in dbContext.Users.AsNoTracking() on l.StudentId equals s.Id
             where l.ParentId == parentId
-            select new { l.StudentId, s.FullName, s.Email, l.Relationship })
+            select new
+            {
+                l.StudentId,
+                s.FullName,
+                s.Email,
+                l.Relationship,
+                l.StudentShareGradesConsent,
+                l.StudentShareAttendanceConsent,
+                l.StudentShareScheduleConsent,
+            })
             .ToListAsync(cancellationToken);
 
         if (links.Count == 0)
@@ -157,33 +169,44 @@ internal sealed class GetMyChildrenOverviewQueryHandler(
             var attMap = attendanceByStudent[link.StudentId]
                 .ToDictionary(a => a.Status, a => a.Count);
 
+            var shareGrades = link.StudentShareGradesConsent;
+            var shareAttendance = link.StudentShareAttendanceConsent;
+            var shareSchedule = link.StudentShareScheduleConsent;
+
             return new ChildOverviewDto(
                 link.StudentId,
                 link.FullName,
                 link.Email,
                 link.Relationship,
-                enrollmentsByStudent[link.StudentId].ToList(),
-                attMap.GetValueOrDefault(AttendanceStatus.Present),
-                attMap.GetValueOrDefault(AttendanceStatus.Absent),
-                attMap.GetValueOrDefault(AttendanceStatus.Late),
-                gradesByStudent[link.StudentId]
-                    .Take(20)
-                    .Select(g => new ProgressGradeDto(
-                        g.Id,
-                        g.ClassGroupId,
-                        g.StudentId,
-                        link.FullName,
-                        g.Title,
-                        g.Score,
-                        g.MaxScore,
-                        g.Weight,
-                        g.Comment,
-                        g.GradedAt))
-                    .ToList(),
-                examsByStudent[link.StudentId]
-                    .Take(10)
-                    .Select(e => new ChildExamSummaryDto(e.Id, e.ExamTitle, e.Score, e.MaxScore, e.IsPassed, e.SubmittedAt))
-                    .ToList());
+                shareSchedule ? enrollmentsByStudent[link.StudentId].ToList() : [],
+                shareAttendance ? attMap.GetValueOrDefault(AttendanceStatus.Present) : 0,
+                shareAttendance ? attMap.GetValueOrDefault(AttendanceStatus.Absent) : 0,
+                shareAttendance ? attMap.GetValueOrDefault(AttendanceStatus.Late) : 0,
+                shareGrades
+                    ? gradesByStudent[link.StudentId]
+                        .Take(20)
+                        .Select(g => new ProgressGradeDto(
+                            g.Id,
+                            g.ClassGroupId,
+                            g.StudentId,
+                            link.FullName,
+                            g.Title,
+                            g.Score,
+                            g.MaxScore,
+                            g.Weight,
+                            g.Comment,
+                            g.GradedAt))
+                        .ToList()
+                    : [],
+                shareGrades
+                    ? examsByStudent[link.StudentId]
+                        .Take(10)
+                        .Select(e => new ChildExamSummaryDto(e.Id, e.ExamTitle, e.Score, e.MaxScore, e.IsPassed, e.SubmittedAt))
+                        .ToList()
+                    : [],
+                shareGrades,
+                shareAttendance,
+                shareSchedule);
         }).ToList();
     }
 }

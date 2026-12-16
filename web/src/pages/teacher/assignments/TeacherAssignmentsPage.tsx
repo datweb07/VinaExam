@@ -42,6 +42,7 @@ import {
   Textarea,
   useToast,
 } from '../../../components/ui';
+import { TeacherExtensionRequestsPanel } from '../../../components/teacher/TeacherExtensionRequestsPanel';
 import { useLocale } from '../../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
@@ -1914,6 +1915,8 @@ export function TeacherAssignmentsPage() {
             : 'Manage class assignments, grade submissions in split-screen, and organize rubrics and feedback snippets.'}
         </p>
       </div>
+
+      <TeacherExtensionRequestsPanel />
 
       <Tabs
         value={activeTab}

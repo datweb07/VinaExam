@@ -20,6 +20,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ScheduleCalendar } from '../../components/ScheduleCalendar';
+import { StudentGoogleCalendarCard } from '../../components/student/StudentGoogleCalendarCard';
+import { StudentSessionNoteEditor } from '../../components/student/StudentSessionNoteEditor';
 import {
   Badge,
   Breadcrumb,
@@ -335,6 +337,8 @@ export function StudentSchedulePage() {
       </Card>
 
       {/* Highlights: Next Session & Upcoming Exam */}
+      <StudentGoogleCalendarCard />
+
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader
@@ -637,6 +641,8 @@ export function StudentSchedulePage() {
                 )}
               </div>
             )}
+
+            <StudentSessionNoteEditor sessionId={selectedSession.id} />
 
             <div className="flex flex-wrap justify-end gap-2 pt-2">
               {selectedSession.status !== 'Cancelled' && (

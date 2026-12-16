@@ -141,6 +141,11 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHasher, AspNetPasswordHasher>();
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddScoped<IGoogleTokenVerifier, GoogleTokenVerifier>();
+        services.AddHttpClient(VinaExam.Infrastructure.Calendar.GoogleCalendarSyncService.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
+        services.AddScoped<IGoogleCalendarSyncService, VinaExam.Infrastructure.Calendar.GoogleCalendarSyncService>();
         services.AddScoped<AuditableEntityInterceptor>();
         services.AddScoped<GoogleRolePromotionInterceptor>();
         services.AddScoped<TenantSaveChangesInterceptor>();

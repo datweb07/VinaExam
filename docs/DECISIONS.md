@@ -786,3 +786,18 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
      - `StudentPwaInstallBanner` listens for `beforeinstallprompt` (Chrome/Edge/Android) and shows a concise iOS Safari "Share → Add to Home Screen" hint when not in `standalone` mode; dismissible and mobile-first (`375px`).
   4. **Web Push (VAPID):** Deferred (no VAPID env vars or backend push tables added).
 - **Consequences:** Zero new backend infrastructure or env vars; production deployment only requires standard HTTPS and `Cache-Control: no-cache` on `/sw.js`.
+
+---
+
+## ADR-065: Student Portal Phase 9 — Extensions, Session Journal, Parent Consent, Free Google Calendar 2-Way Sync, CLO Goals & Self-Study Groups
+- **Date:** 2026-12-16
+- **Status:** Accepted
+- **Context:** Following Phases 6–8, the user explicitly approved implementing all six optional Phase 9 capabilities while staying **100% Free-tier** on Vercel (frontend) + Render (API) + Neon (PostgreSQL) and explicitly deferring a formal moderation policy for student self-study groups.
+- **Decision:**
+  1. **Assignment Extension Requests (`AssignmentExtensionRequests`):** Enrolled students request a new due date + reason (`Pending` → `Approved`/`Rejected`). Minimal Teacher approval queue added under `/api/v1/teachers/me/extension-requests` and `TeacherAssignmentsPage`. Approved extensions act as the student's effective due date for submission/late-penalty calculations and trigger an in-app notification.
+  2. **Personal Session Study Journal (`StudentSessionNotes`):** Strictly private per-session notes (`Content`, `KeyTakeaways`) keyed by `(TenantId, ClassSessionId, StudentId)`; never exposed to teachers, parents, or peers.
+  3. **Student-Consented Progress Sharing with Parents (`ParentStudentLinks` additive flags):** Adds `StudentShareGradesConsent`, `StudentShareAttendanceConsent`, `StudentShareScheduleConsent` (all default `true` for backward compatibility) + `ConsentUpdatedAt`. Students manage per-parent toggles in `ProfilePage`; `GetMyChildrenOverviewQueryHandler` enforces consent by redacting unconsented grade/attendance data.
+  4. **Two-Way Google Calendar Sync (`UserCalendarConnections`):** Uses **100% Free Google Calendar API v3 OAuth 2.0** (no paid scheduler/webhook service; user-initiated sync + pull of external busy events). Push uses idempotent `extendedProperties.private.vinaexamKey` so repeated syncs update rather than duplicate events. When `Google:ClientSecret` / `Google:CalendarRedirectUri` are unset, the UI gracefully falls back to existing `.ics` export.
+  5. **Personal CLO Learning Goals (`StudentOutcomeGoals`):** Students set personal `TargetPercent` (1–100), optional `TargetDate`, and `PersonalPlan` per `LearningOutcome` in `StudentResultsPage` (CLO tab). No peer comparison.
+  6. **Student Self-Study Groups (`StudentSelfStudyGroups`, `StudentSelfStudyGroupMembers`):** Separate from teacher-managed `ClassStudyGroups`. Students in a class can create a group (auto-generated join code), join by code, or leave. Strictly minor-safe per ADR-051: roster displays **full names only** (never email/phone); no free-form 1-to-1 chat.
+- **Consequences:** Six additive tenant-scoped tables + three additive columns on `ParentStudentLinks`; zero paid infrastructure; minimal Teacher/Parent touchpoints documented in `docs/features/student-portal-phase9.md`.

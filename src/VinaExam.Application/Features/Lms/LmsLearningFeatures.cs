@@ -468,6 +468,20 @@ internal sealed class SubmitAssignmentCommandHandler(
         }
         else
         {
+            // Honor any teacher-approved extension request for this student (Phase 9.1, ADR-065).
+            var approvedExtensionDueAt = await dbContext.AssignmentExtensionRequests
+                .AsNoTracking()
+                .Where(r => r.AssignmentId == assignment.Id
+                    && r.StudentId == studentId
+                    && r.Status == ExtensionRequestStatus.Approved)
+                .OrderByDescending(r => r.RequestedDueAt)
+                .Select(r => (DateTimeOffset?)r.RequestedDueAt)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            var effectiveDueAt = approvedExtensionDueAt.HasValue && approvedExtensionDueAt.Value > assignment.DueAt
+                ? approvedExtensionDueAt.Value
+                : assignment.DueAt;
+
             var existing = await dbContext.AssignmentSubmissions
                 .SingleOrDefaultAsync(s => s.AssignmentId == request.AssignmentId && s.StudentId == studentId, cancellationToken);
 
@@ -479,7 +493,7 @@ internal sealed class SubmitAssignmentCommandHandler(
                 }
 
                 existing.Resubmit(
-                    assignment.DueAt,
+                    effectiveDueAt,
                     assignment.AllowLateSubmission,
                     now,
                     request.TextContent,
@@ -493,7 +507,7 @@ internal sealed class SubmitAssignmentCommandHandler(
                 submission = AssignmentSubmission.Submit(
                     assignment.Id,
                     studentId,
-                    assignment.DueAt,
+                    effectiveDueAt,
                     assignment.AllowLateSubmission,
                     now,
                     request.TextContent,

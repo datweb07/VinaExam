@@ -380,4 +380,191 @@ public sealed class StudentPortalController(ISender sender) : ControllerBase
         await sender.Send(new SubmitClassFeedbackSurveyCommand(classId, request.Rating, request.Comment), cancellationToken);
         return NoContent();
     }
+
+    // --- Phase 9: Optional Student Portal Capabilities (ADR-065) ---
+
+    public sealed record CreateExtensionRequestBody(DateTimeOffset RequestedDueAt, string Reason);
+
+    public sealed record UpsertSessionNoteBody(string Content, string? KeyTakeaways = null);
+
+    public sealed record UpdateParentConsentBody(
+        bool ShareGradesConsent,
+        bool ShareAttendanceConsent,
+        bool ShareScheduleConsent);
+
+    public sealed record ConnectGoogleCalendarBody(string Code);
+
+    public sealed record UpsertOutcomeGoalBody(
+        decimal TargetPercent,
+        DateOnly? TargetDate = null,
+        string? PersonalPlan = null);
+
+    public sealed record CreateSelfStudyGroupBody(string Name, string? StudyGoal = null, int MaxMembers = 8);
+
+    public sealed record JoinSelfStudyGroupBody(string JoinCode);
+
+    /// <summary>Lists the student's own assignment extension requests (Phase 9.1).</summary>
+    [HttpGet("extension-requests")]
+    [ProducesResponseType<IReadOnlyList<AssignmentExtensionRequestDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<AssignmentExtensionRequestDto>>> GetMyExtensionRequests(
+        [FromQuery] Guid? assignmentId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentExtensionRequestsQuery(assignmentId), cancellationToken));
+
+    /// <summary>Submits a new assignment extension request for teacher approval (Phase 9.1).</summary>
+    [HttpPost("assignments/{assignmentId:guid}/extension-requests")]
+    [ProducesResponseType<AssignmentExtensionRequestDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<AssignmentExtensionRequestDto>> CreateExtensionRequest(
+        Guid assignmentId,
+        [FromBody] CreateExtensionRequestBody request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new CreateAssignmentExtensionRequestCommand(assignmentId, request.RequestedDueAt, request.Reason),
+            cancellationToken);
+        return Created($"/api/v1/students/me/extension-requests/{created.Id}", created);
+    }
+
+    /// <summary>Gets the student's private personal study note for a class session (Phase 9.2).</summary>
+    [HttpGet("sessions/{sessionId:guid}/note")]
+    [ProducesResponseType<StudentSessionNoteDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentSessionNoteDto>> GetSessionNote(
+        Guid sessionId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentSessionNoteQuery(sessionId), cancellationToken));
+
+    /// <summary>Creates or updates the student's private personal study note for a class session (Phase 9.2).</summary>
+    [HttpPut("sessions/{sessionId:guid}/note")]
+    [ProducesResponseType<StudentSessionNoteDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentSessionNoteDto>> UpsertSessionNote(
+        Guid sessionId,
+        [FromBody] UpsertSessionNoteBody request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new UpsertStudentSessionNoteCommand(sessionId, request.Content, request.KeyTakeaways), cancellationToken));
+
+    /// <summary>Lists linked parents and the student's progress sharing consent settings (Phase 9.3).</summary>
+    [HttpGet("parent-consents")]
+    [ProducesResponseType<IReadOnlyList<StudentParentConsentDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<StudentParentConsentDto>>> GetParentConsents(
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentParentConsentsQuery(), cancellationToken));
+
+    /// <summary>Updates progress sharing consent for a linked parent (Phase 9.3).</summary>
+    [HttpPut("parent-consents/{linkId:guid}")]
+    [ProducesResponseType<StudentParentConsentDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentParentConsentDto>> UpdateParentConsent(
+        Guid linkId,
+        [FromBody] UpdateParentConsentBody request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new UpdateStudentParentConsentCommand(
+                linkId,
+                request.ShareGradesConsent,
+                request.ShareAttendanceConsent,
+                request.ShareScheduleConsent),
+            cancellationToken));
+
+    /// <summary>Returns Google Calendar two-way sync connection status (Phase 9.4).</summary>
+    [HttpGet("google-calendar/status")]
+    [ProducesResponseType<StudentGoogleCalendarStatusDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentGoogleCalendarStatusDto>> GetGoogleCalendarStatus(
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentGoogleCalendarStatusQuery(), cancellationToken));
+
+    /// <summary>Builds a free Google OAuth 2.0 authorization URL for two-way calendar sync (Phase 9.4).</summary>
+    [HttpGet("google-calendar/auth-url")]
+    [ProducesResponseType<StudentGoogleCalendarAuthUrlDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentGoogleCalendarAuthUrlDto>> GetGoogleCalendarAuthUrl(
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentGoogleCalendarAuthUrlQuery(), cancellationToken));
+
+    /// <summary>Completes Google Calendar OAuth connection using the authorization code (Phase 9.4).</summary>
+    [HttpPost("google-calendar/connect")]
+    [ProducesResponseType<StudentGoogleCalendarStatusDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentGoogleCalendarStatusDto>> ConnectGoogleCalendar(
+        [FromBody] ConnectGoogleCalendarBody request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new ConnectStudentGoogleCalendarCommand(request.Code), cancellationToken));
+
+    /// <summary>Runs two-way sync: pushes upcoming sessions/deadlines and pulls external busy events (Phase 9.4).</summary>
+    [HttpPost("google-calendar/sync")]
+    [ProducesResponseType<StudentGoogleCalendarSyncResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentGoogleCalendarSyncResultDto>> SyncGoogleCalendar(
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new SyncStudentGoogleCalendarCommand(), cancellationToken));
+
+    /// <summary>Disconnects the student's Google Calendar integration (Phase 9.4).</summary>
+    [HttpDelete("google-calendar")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DisconnectGoogleCalendar(CancellationToken cancellationToken)
+    {
+        await sender.Send(new DisconnectStudentGoogleCalendarCommand(), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Lists the student's personal CLO learning goals (Phase 9.5).</summary>
+    [HttpGet("learning-outcome-goals")]
+    [ProducesResponseType<IReadOnlyList<StudentOutcomeGoalDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<StudentOutcomeGoalDto>>> GetOutcomeGoals(
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentOutcomeGoalsQuery(), cancellationToken));
+
+    /// <summary>Creates or updates a personal learning goal for a CLO (Phase 9.5).</summary>
+    [HttpPut("learning-outcome-goals/{outcomeId:guid}")]
+    [ProducesResponseType<StudentOutcomeGoalDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentOutcomeGoalDto>> UpsertOutcomeGoal(
+        Guid outcomeId,
+        [FromBody] UpsertOutcomeGoalBody request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new UpsertStudentOutcomeGoalCommand(outcomeId, request.TargetPercent, request.TargetDate, request.PersonalPlan),
+            cancellationToken));
+
+    /// <summary>Deletes a personal learning goal for a CLO (Phase 9.5).</summary>
+    [HttpDelete("learning-outcome-goals/{outcomeId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteOutcomeGoal(Guid outcomeId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteStudentOutcomeGoalCommand(outcomeId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Lists student-created self-study groups in an enrolled class (minor-safe full names only, Phase 9.6).</summary>
+    [HttpGet("classes/{classId:guid}/self-study-groups")]
+    [ProducesResponseType<IReadOnlyList<SelfStudyGroupDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<SelfStudyGroupDto>>> GetClassSelfStudyGroups(
+        Guid classId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetClassSelfStudyGroupsQuery(classId), cancellationToken));
+
+    /// <summary>Creates a new student self-study group in an enrolled class (Phase 9.6).</summary>
+    [HttpPost("classes/{classId:guid}/self-study-groups")]
+    [ProducesResponseType<SelfStudyGroupDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<SelfStudyGroupDto>> CreateSelfStudyGroup(
+        Guid classId,
+        [FromBody] CreateSelfStudyGroupBody request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new CreateSelfStudyGroupCommand(classId, request.Name, request.StudyGoal, request.MaxMembers),
+            cancellationToken);
+        return Created($"/api/v1/students/me/classes/{classId}/self-study-groups/{created.Id}", created);
+    }
+
+    /// <summary>Joins a student self-study group by join code (Phase 9.6).</summary>
+    [HttpPost("self-study-groups/join")]
+    [ProducesResponseType<SelfStudyGroupDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<SelfStudyGroupDto>> JoinSelfStudyGroup(
+        [FromBody] JoinSelfStudyGroupBody request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new JoinSelfStudyGroupByCodeCommand(request.JoinCode), cancellationToken));
+
+    /// <summary>Leaves a student self-study group (Phase 9.6).</summary>
+    [HttpDelete("self-study-groups/{groupId:guid}/leave")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> LeaveSelfStudyGroup(Guid groupId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new LeaveSelfStudyGroupCommand(groupId), cancellationToken);
+        return NoContent();
+    }
 }

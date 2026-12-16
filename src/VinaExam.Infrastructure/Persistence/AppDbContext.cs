@@ -262,6 +262,18 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<LearningOutcomeMapping> LearningOutcomeMappings => Set<LearningOutcomeMapping>();
 
+    public DbSet<AssignmentExtensionRequest> AssignmentExtensionRequests => Set<AssignmentExtensionRequest>();
+
+    public DbSet<StudentSessionNote> StudentSessionNotes => Set<StudentSessionNote>();
+
+    public DbSet<UserCalendarConnection> UserCalendarConnections => Set<UserCalendarConnection>();
+
+    public DbSet<StudentOutcomeGoal> StudentOutcomeGoals => Set<StudentOutcomeGoal>();
+
+    public DbSet<StudentSelfStudyGroup> StudentSelfStudyGroups => Set<StudentSelfStudyGroup>();
+
+    public DbSet<StudentSelfStudyGroupMember> StudentSelfStudyGroupMembers => Set<StudentSelfStudyGroupMember>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public void ClearChangeTracker() => ChangeTracker.Clear();

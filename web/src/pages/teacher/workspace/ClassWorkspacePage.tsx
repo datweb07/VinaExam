@@ -9,11 +9,13 @@ import {
   MessageCircle,
   MessageSquareText,
   Table2,
+  Users,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ClassDiscussionsPanel, ClassSelfServicePanel } from '../../../components/student/ClassSelfServiceTabs';
 import { StudentClassSyllabusTab } from '../../../components/student/StudentClassSyllabusTab';
+import { StudentSelfStudyGroupsTab } from '../../../components/student/StudentSelfStudyGroupsTab';
 import {
   Breadcrumb,
   Button,
@@ -202,6 +204,12 @@ export function ClassWorkspacePage() {
         label: t('studentResults.syllabusTab'),
         icon: <ListChecks className="h-4 w-4" />,
         content: <StudentClassSyllabusTab classGroupId={activeClassId} />,
+      });
+      tabs.push({
+        value: 'self-study-groups',
+        label: t('studentPhase9.selfStudyTab'),
+        icon: <Users className="h-4 w-4" />,
+        content: <StudentSelfStudyGroupsTab classGroupId={activeClassId} />,
       });
     }
 

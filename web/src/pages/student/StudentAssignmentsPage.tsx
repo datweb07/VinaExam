@@ -21,6 +21,7 @@ import {
   downloadSignedAttachment,
   formatBytes,
 } from '../../components/student/AssignmentSubmissionUploader';
+import { StudentExtensionRequestButton } from '../../components/student/StudentExtensionRequestModal';
 import {
   Badge,
   Breadcrumb,
@@ -38,7 +39,12 @@ import {
 } from '../../components/ui';
 import { useLocale } from '../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../lib/api';
-import type { AssignmentAttachmentDto, ClassGroupDto, StudentAssignmentItemDto } from '../../lib/types';
+import type {
+  AssignmentAttachmentDto,
+  AssignmentExtensionRequestDto,
+  ClassGroupDto,
+  StudentAssignmentItemDto,
+} from '../../lib/types';
 
 function statusTone(status: string): BadgeTone {
   if (status === 'Graded') return 'success';
@@ -115,6 +121,22 @@ export function StudentAssignmentsPage() {
     queryKey: ['student-assignments-classes'],
     queryFn: async () => (await api.get<ClassGroupDto[]>('/classes')).data,
   });
+
+  const extensionRequestsQuery = useQuery({
+    queryKey: ['student-extension-requests'],
+    queryFn: async () =>
+      (await api.get<AssignmentExtensionRequestDto[]>('/students/me/extension-requests')).data,
+  });
+
+  const extensionByAssignment = useMemo(() => {
+    const map = new Map<string, AssignmentExtensionRequestDto>();
+    for (const req of extensionRequestsQuery.data ?? []) {
+      if (!map.has(req.assignmentId)) {
+        map.set(req.assignmentId, req);
+      }
+    }
+    return map;
+  }, [extensionRequestsQuery.data]);
 
   const assignmentsQuery = useQuery({
     queryKey: ['student-all-assignments', classFilter, statusFilter],
@@ -535,6 +557,14 @@ export function StudentAssignmentsPage() {
                             ? t('studentLms.submitBtn')
                             : t('studentLms.resubmitBtn')}
                         </Button>
+                      )}
+                      {a.submissionStatus !== 'Graded' && (
+                        <StudentExtensionRequestButton
+                          assignmentId={a.assignmentId}
+                          assignmentTitle={a.title}
+                          currentDueAt={a.dueAt}
+                          existingRequest={extensionByAssignment.get(a.assignmentId)}
+                        />
                       )}
                     </div>
                   </div>

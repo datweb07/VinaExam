@@ -3,6 +3,7 @@ import { AlertCircle, Bell, Camera, CheckCircle2, KeyRound, Link2, Mail, Save, S
 import { FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AccessibilitySettingsCard } from '../components/profile/AccessibilitySettingsCard';
+import { ParentConsentSettingsCard } from '../components/profile/ParentConsentSettingsCard';
 import { PersonalPrivacyCard } from '../components/profile/PersonalPrivacyCard';
 import {
   Avatar,
@@ -554,6 +555,8 @@ export function ProfilePage() {
       </Card>
 
       <AccessibilitySettingsCard />
+
+      <ParentConsentSettingsCard />
 
       <PersonalPrivacyCard />
     </div>
