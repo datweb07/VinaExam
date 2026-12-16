@@ -14,6 +14,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { StudentOnboardingChecklist } from '../components/student/StudentOnboardingChecklist';
+import { StudentPwaInstallBanner } from '../components/student/StudentPwaInstallBanner';
 import {
   Badge,
   Button,
@@ -153,6 +154,7 @@ export function StudentDashboardPage() {
         </div>
       ) : (
         <>
+          <StudentPwaInstallBanner />
           <StudentOnboardingChecklist />
 
           {/* Student-centric Metrics (real data, honest empty states) */}

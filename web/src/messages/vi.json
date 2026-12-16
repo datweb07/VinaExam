@@ -578,6 +578,15 @@
     "markMastered": "Đánh dấu đã nắm",
     "unmarkMastered": "Ôn lại"
   },
+  "studentPwa": {
+    "installTitle": "Cài đặt VinaExam như ứng dụng",
+    "installDesc": "Mở nhanh từ màn hình chính và xem lại lịch học, tài liệu ngay cả khi mạng yếu.",
+    "iosSafariHint": "Trên iPhone/iPad: bấm nút Chia sẻ ở thanh Safari → chọn \"Thêm vào Màn hình chính\".",
+    "installBtn": "Cài đặt",
+    "dismissLabel": "Ẩn gợi ý cài đặt ứng dụng",
+    "offlineScheduleBanner": "Bạn đang xem bản lưu ngoại tuyến của lịch học (cập nhật lúc {{time}}).",
+    "offlineMaterialsBanner": "Bạn đang xem bản lưu ngoại tuyến của danh sách tài liệu đã xem (cập nhật lúc {{time}})."
+  },
   "studentSearch": {
     "triggerLabel": "Tìm kiếm nhanh (Ctrl+K)",
     "modalTitle": "Tìm kiếm toàn cục",
