@@ -853,10 +853,6 @@
     "anonymizeSuccess": "Your account has been anonymized and signed out."
   },
   "studentPortal": {
-    "placeholder": {
-      "title": "Module is being connected",
-      "description": "The student navigation shell and role guards are active. Live data and interactions for this section are enabled in the next phase."
-    },
     "modules": {
       "schedule": {
         "title": "My Schedule",

@@ -853,10 +853,6 @@
     "anonymizeSuccess": "Tài khoản của bạn đã được ẩn danh và đăng xuất."
   },
   "studentPortal": {
-    "placeholder": {
-      "title": "Phân hệ đang được kết nối dữ liệu",
-      "description": "Khung điều hướng và bảo vệ quyền truy cập học viên đã sẵn sàng. Tính năng chi tiết sẽ được kích hoạt ngay ở bước tiếp theo."
-    },
     "modules": {
       "schedule": {
         "title": "Lịch học của tôi",
