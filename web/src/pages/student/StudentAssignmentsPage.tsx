@@ -5,15 +5,22 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  Download,
   Eye,
   FileText,
   Hourglass,
+  Paperclip,
   Send,
   Users,
 } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AssignmentRubricView } from '../../components/student/AssignmentRubricView';
+import {
+  AssignmentSubmissionUploader,
+  downloadSignedAttachment,
+  formatBytes,
+} from '../../components/student/AssignmentSubmissionUploader';
 import {
   Badge,
   Breadcrumb,
@@ -31,7 +38,7 @@ import {
 } from '../../components/ui';
 import { useLocale } from '../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../lib/api';
-import type { ClassGroupDto, StudentAssignmentItemDto } from '../../lib/types';
+import type { AssignmentAttachmentDto, ClassGroupDto, StudentAssignmentItemDto } from '../../lib/types';
 
 function statusTone(status: string): BadgeTone {
   if (status === 'Graded') return 'success';
@@ -68,6 +75,22 @@ function formatDueCountdown(dueAtIso: string, t: (key: string, opts?: Record<str
   return { label: t('studentLms.dueCountdownMinutes', { minutes: Math.max(1, minutes) }), isPastDue: false, isUrgent };
 }
 
+function countWords(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).length;
+}
+
+function draftStorageKey(assignmentId: string): string {
+  return `vinaexam_assignment_draft_${assignmentId}`;
+}
+
+interface SavedDraft {
+  textContent: string;
+  fileUrl: string;
+  savedAt: string;
+}
+
 const STATUS_FILTERS = ['', 'DueSoon', 'NotSubmitted', 'Submitted', 'Late', 'AwaitingRelease', 'Graded'] as const;
 
 export function StudentAssignmentsPage() {
@@ -83,6 +106,10 @@ export function StudentAssignmentsPage() {
   const [submitTarget, setSubmitTarget] = useState<StudentAssignmentItemDto | null>(null);
   const [textContent, setTextContent] = useState('');
   const [fileUrl, setFileUrl] = useState('');
+  const [submitAttachments, setSubmitAttachments] = useState<AssignmentAttachmentDto[]>([]);
+  const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+  const [draftRestored, setDraftRestored] = useState(false);
 
   const classesQuery = useQuery({
     queryKey: ['student-assignments-classes'],
@@ -106,6 +133,30 @@ export function StudentAssignmentsPage() {
     queryFn: async () => (await api.get<StudentAssignmentItemDto>(`/students/me/assignments/${detailTargetId}`)).data,
   });
 
+  // Autosave text/fileUrl draft to localStorage while submit dialog is open
+  useEffect(() => {
+    if (!submitTarget) return;
+    const key = draftStorageKey(submitTarget.assignmentId);
+    const timer = window.setTimeout(() => {
+      try {
+        if (!textContent.trim() && !fileUrl.trim()) {
+          localStorage.removeItem(key);
+          setDraftSavedAt(null);
+          return;
+        }
+        const nowIso = new Date().toISOString();
+        const payload: SavedDraft = { textContent, fileUrl, savedAt: nowIso };
+        localStorage.setItem(key, JSON.stringify(payload));
+        setDraftSavedAt(nowIso);
+      } catch {
+        // Ignore quota/storage errors
+      }
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [submitTarget, textContent, fileUrl]);
+
+  const wordCount = useMemo(() => countWords(textContent), [textContent]);
+
   const submitMutation = useMutation({
     mutationFn: async () => {
       if (!submitTarget) return;
@@ -116,9 +167,19 @@ export function StudentAssignmentsPage() {
     },
     onSuccess: () => {
       const submittedId = submitTarget?.assignmentId;
+      if (submittedId) {
+        try {
+          localStorage.removeItem(draftStorageKey(submittedId));
+        } catch {
+          // ignore
+        }
+      }
       setSubmitTarget(null);
       setTextContent('');
       setFileUrl('');
+      setSubmitAttachments([]);
+      setDraftSavedAt(null);
+      setDraftRestored(false);
       void queryClient.invalidateQueries({ queryKey: ['student-all-assignments'] });
       if (submittedId) {
         void queryClient.invalidateQueries({ queryKey: ['student-assignment-detail', submittedId] });
@@ -133,13 +194,47 @@ export function StudentAssignmentsPage() {
 
   function openSubmitDialog(item: StudentAssignmentItemDto) {
     setSubmitTarget(item);
+    setSubmitAttachments(item.attachments ?? []);
+    setDraftRestored(false);
+    setDraftSavedAt(null);
+
+    try {
+      const raw = localStorage.getItem(draftStorageKey(item.assignmentId));
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<SavedDraft>;
+        if (parsed.textContent || parsed.fileUrl) {
+          setTextContent(parsed.textContent ?? '');
+          setFileUrl(parsed.fileUrl ?? '');
+          setDraftSavedAt(parsed.savedAt ?? null);
+          setDraftRestored(true);
+          return;
+        }
+      }
+    } catch {
+      // ignore corrupt draft
+    }
+
     setTextContent(item.myTextContent ?? '');
     setFileUrl(item.myFileUrl ?? '');
   }
 
+  function handleClearDraft() {
+    if (!submitTarget) return;
+    try {
+      localStorage.removeItem(draftStorageKey(submitTarget.assignmentId));
+    } catch {
+      // ignore
+    }
+    setTextContent(submitTarget.myTextContent ?? '');
+    setFileUrl(submitTarget.myFileUrl ?? '');
+    setDraftSavedAt(null);
+    setDraftRestored(false);
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!textContent.trim() && !fileUrl.trim()) return;
+    if (isUploadingAttachment) return;
+    if (!textContent.trim() && !fileUrl.trim() && submitAttachments.length === 0) return;
     submitMutation.mutate();
   }
 
@@ -191,6 +286,27 @@ export function StudentAssignmentsPage() {
             max: item.maxScore,
           })}
         </span>
+      </div>
+    );
+  }
+
+  function renderAttachmentChips(attachments?: AssignmentAttachmentDto[]) {
+    if (!attachments || attachments.length === 0) return null;
+    return (
+      <div className="flex flex-wrap gap-1.5">
+        {attachments.map((att) => (
+          <button
+            key={att.id}
+            type="button"
+            onClick={() => void downloadSignedAttachment(att)}
+            className="inline-flex items-center gap-1.5 rounded-control border border-border-subtle bg-surface/60 px-2.5 py-1 text-ds-xs text-fg hover:border-accent hover:text-accent transition-colors"
+          >
+            <Paperclip className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span className="max-w-[180px] truncate">{att.fileName}</span>
+            <span className="text-[11px] text-fg-secondary tabular-nums">({formatBytes(att.sizeBytes)})</span>
+            <Download className="h-3 w-3 shrink-0" aria-hidden="true" />
+          </button>
+        ))}
       </div>
     );
   }
@@ -382,6 +498,8 @@ export function StudentAssignmentsPage() {
                   </div>
                 )}
 
+                {renderAttachmentChips(a.attachments)}
+
                 {a.myFileUrl && (
                   <div className="text-ds-xs text-fg-secondary inline-flex items-center gap-1.5">
                     <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -492,14 +610,17 @@ export function StudentAssignmentsPage() {
               />
             )}
 
-            {(detailItem.myTextContent || detailItem.myFileUrl) && (
-              <div className="rounded-control border border-border-subtle bg-surface/40 p-3.5 space-y-2">
+            {(detailItem.myTextContent ||
+              detailItem.myFileUrl ||
+              (detailItem.attachments && detailItem.attachments.length > 0)) && (
+              <div className="rounded-control border border-border-subtle bg-surface/40 p-3.5 space-y-2.5">
                 <h3 className="text-ds-xs font-semibold uppercase tracking-wide text-fg-secondary">
                   {t('studentLms.mySubmissionSection')}
                 </h3>
                 {detailItem.myTextContent && (
                   <p className="text-ds-sm text-fg whitespace-pre-wrap">{detailItem.myTextContent}</p>
                 )}
+                {renderAttachmentChips(detailItem.attachments)}
                 {detailItem.myFileUrl && (
                   <div className="text-ds-xs text-fg-secondary inline-flex items-center gap-1.5">
                     <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -549,43 +670,93 @@ export function StudentAssignmentsPage() {
         description={submitTarget?.className}
         size="lg"
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {submitTarget?.rubricCriteriaJson && (
-            <AssignmentRubricView
-              rubricTitle={submitTarget.rubricTitle}
-              rubricCriteriaJson={submitTarget.rubricCriteriaJson}
-              rubricScoresJson={null}
-              isGradePublished={false}
+        {submitTarget && (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {submitTarget.rubricCriteriaJson && (
+              <AssignmentRubricView
+                rubricTitle={submitTarget.rubricTitle}
+                rubricCriteriaJson={submitTarget.rubricCriteriaJson}
+                rubricScoresJson={null}
+                isGradePublished={false}
+              />
+            )}
+
+            <div className="space-y-1.5">
+              <Textarea
+                label={t('studentLms.submissionTextLabel')}
+                rows={6}
+                value={textContent}
+                onChange={(e) => setTextContent(e.target.value)}
+                placeholder={t('studentLms.submissionTextPlaceholder')}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-ds-xs text-fg-secondary">
+                <span className="tabular-nums">
+                  {t('studentLms.wordCountLabel', { count: wordCount })}
+                </span>
+                <div className="flex items-center gap-2">
+                  {draftRestored && (
+                    <span className="text-accent">{t('studentLms.draftRestored')}</span>
+                  )}
+                  {draftSavedAt && (
+                    <span className="tabular-nums">
+                      {t('studentLms.draftSavedAt', {
+                        time: new Date(draftSavedAt).toLocaleTimeString(intlLocale, {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }),
+                      })}
+                    </span>
+                  )}
+                  {draftSavedAt && (
+                    <button
+                      type="button"
+                      onClick={handleClearDraft}
+                      className="text-fg-secondary underline hover:text-fg"
+                    >
+                      {t('studentLms.clearDraftBtn')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <AssignmentSubmissionUploader
+              assignmentId={submitTarget.assignmentId}
+              attachments={submitAttachments}
+              onAttachmentsChange={(next) => {
+                setSubmitAttachments(next);
+                void queryClient.invalidateQueries({ queryKey: ['student-all-assignments'] });
+              }}
+              onUploadingStateChange={setIsUploadingAttachment}
+              disabled={submitMutation.isPending}
             />
-          )}
-          <Textarea
-            label={t('studentLms.submissionTextLabel')}
-            rows={5}
-            value={textContent}
-            onChange={(e) => setTextContent(e.target.value)}
-            placeholder={t('studentLms.submissionTextPlaceholder')}
-          />
-          <Input
-            label={t('studentLms.attachmentUrlLabel')}
-            type="url"
-            placeholder="https://..."
-            value={fileUrl}
-            onChange={(e) => setFileUrl(e.target.value)}
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setSubmitTarget(null)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              type="submit"
-              variant="accent"
-              loading={submitMutation.isPending}
-              disabled={!textContent.trim() && !fileUrl.trim()}
-            >
-              {t('studentLms.submitBtn')}
-            </Button>
-          </div>
-        </form>
+
+            <Input
+              label={t('studentLms.attachmentUrlLabel')}
+              type="url"
+              placeholder="https://..."
+              value={fileUrl}
+              onChange={(e) => setFileUrl(e.target.value)}
+            />
+
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setSubmitTarget(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                variant="accent"
+                loading={submitMutation.isPending}
+                disabled={
+                  isUploadingAttachment ||
+                  (!textContent.trim() && !fileUrl.trim() && submitAttachments.length === 0)
+                }
+              >
+                {t('studentLms.submitBtn')}
+              </Button>
+            </div>
+          </form>
+        )}
       </Dialog>
     </div>
   );

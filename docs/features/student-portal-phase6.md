@@ -1,6 +1,6 @@
 # Student Portal — Phase 6: Teacher Feature Parity
 
-> **Status:** In progress (Batch 6.1 completed; Batches 6.2–6.6 pending)
+> **Status:** In progress (Batches 6.1–6.2 completed; Batches 6.3–6.6 pending)
 > **Scope:** Surface teacher-authored grading rubrics, late penalties, grade release policies, file/camera submissions, group assignments, session logbook/homework, published report cards, and Pro CLO/syllabus views to Students with strict privacy and entitlement boundaries.
 
 ---
@@ -36,3 +36,30 @@
 2. **Given** the teacher publishes grades (`POST /assignments/{id}/publish-grades`), **when** the student reloads the assignment detail, **then** `isGradePublished` is `true`, and final score, late penalty breakdown, rubric criterion scores, and feedback are displayed.
 3. **Given** an assignment with `GradeReleasePolicy = Scheduled` and `GradesPublishedAt` in the future, **when** the student checks the assignment before that timestamp, **then** `gradeVisibilityState` is `"Scheduled"` and score/feedback remain hidden until `now >= GradesPublishedAt`.
 4. **Given** Student B is not enrolled in Class A, **when** Student B requests `GET /students/me/assignments/{assignmentIdInClassA}`, **then** the API returns `404`.
+
+
+---
+
+## Batch 6.2 — Assignment Submissions: Real File Upload, Mobile Camera, Signed URLs & Draft Autosave
+
+### User Stories
+- As a **Student**, I can drag-and-drop files, pick files from my device, or capture a photo directly with my phone camera (`capture="environment"`), attach up to 5 files (max 10 MB each), preview/remove files before submission, and retry failed uploads without losing my work.
+- As a **Student**, I can write my text submission with a live word counter and automatic local draft saving (`localStorage`), so accidental refreshes or network drops do not lose my essay.
+- As a **Center Admin / Security Engineer**, uploaded student files are validated by extension + magic bytes, counted against `Tenant.MaxStorageBytes`, never served via public static URLs, and downloaded exclusively via authenticated short-lived (15 min) HMAC-SHA256 signed URLs bound to `(attachmentId, tenantId, userId)`.
+
+### Permission Matrix
+| Endpoint | Rate Limit | Student (Owner) | Other Student (IDOR) | Teacher / Admin | Parent |
+| --- | --- | --- | --- | --- | --- |
+| `POST /api/v1/students/me/assignments/{assignmentId}/attachments` | `upload` | 201 (enrolled, ungraded) | 404 (not enrolled) | 403 (`StudentOnly`) | 403 |
+| `DELETE /api/v1/students/me/assignments/{assignmentId}/attachments/{attachmentId}` | `api-default` | 204 (owner, ungraded) | 404 | 403 (`StudentOnly`) | 403 |
+| `GET /api/v1/assignments/attachments/{attachmentId}/download?exp=&sig=` | `api-default` | 200 (valid user-bound sig) | 403 (sig mismatch) | 200 (valid staff-bound sig) | 403 |
+
+### Migration
+- Additive table `AssignmentSubmissionAttachments` (`ITenantEntity`, `IAuditableEntity`, `IAuditLogged`), indexes `(TenantId, AssignmentId, StudentId)` and `(TenantId, SubmissionId)`.
+- Idempotent SQL exported to [`docs/migrations/student-portal-phase6-attachments.sql`](../migrations/student-portal-phase6-attachments.sql).
+
+### Acceptance Scenarios (Given / When / Then)
+1. **Given** an enrolled student uploads a valid PDF (`%PDF-`) ≤ 10 MB, **when** they re-upload the exact same file after a network retry, **then** SHA-256 idempotency returns the existing attachment without duplicating storage usage.
+2. **Given** a student uploads a spoofed `.pdf` containing Windows PE (`MZ`) bytes or a file > 10 MB or a 6th file, **when** the request reaches the API, **then** it is rejected with `422` (`FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, or `ASSIGNMENT_ATTACHMENT_LIMIT_EXCEEDED`).
+3. **Given** Student A obtains a signed download URL for their attachment, **when** Student B tries to call that URL with Student B's JWT, **then** HMAC validation fails and returns `403`.
+4. **Given** a student attaches a file with no text and no external URL, **when** they submit the assignment, **then** submission succeeds and links the attachment to the submission.

@@ -94,6 +94,7 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
         services.AddSingleton<ICacheService, MemoryCacheService>();
+        services.AddSingleton<ISignedAttachmentUrlService, SignedAttachmentUrlService>();
 
         services.AddOptions<PublicChatOptions>()
             .BindConfiguration(PublicChatOptions.SectionName)

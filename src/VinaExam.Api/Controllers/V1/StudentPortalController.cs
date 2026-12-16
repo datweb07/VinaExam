@@ -175,6 +175,58 @@ public sealed class StudentPortalController(ISender sender) : ControllerBase
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetStudentAssignmentDetailQuery(assignmentId), cancellationToken));
 
+    /// <summary>Uploads a private assignment submission attachment (max 5 files, 10 MB/file, whitelist enforced, tenant storage quota applied).</summary>
+    [HttpPost("assignments/{assignmentId:guid}/attachments")]
+    [EnableRateLimiting(RateLimitSettings.UploadPolicyName)]
+    [RequestSizeLimit(12 * 1024 * 1024)]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType<AssignmentAttachmentDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<AssignmentAttachmentDto>> UploadAssignmentAttachment(
+        Guid assignmentId,
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new ProblemDetails { Title = "File is required.", Status = StatusCodes.Status400BadRequest });
+        }
+
+        if (file.Length > AssignmentAttachmentValidator.MaxFileSizeBytes)
+        {
+            return UnprocessableEntity(new ProblemDetails
+            {
+                Title = "File exceeds the maximum allowed size of 10 MB.",
+                Status = StatusCodes.Status422UnprocessableEntity,
+                Extensions = { ["errorCode"] = VinaExam.Domain.Common.ErrorCodes.FileTooLarge },
+            });
+        }
+
+        await using var ms = new MemoryStream((int)file.Length);
+        await file.CopyToAsync(ms, cancellationToken);
+        var created = await sender.Send(
+            new UploadAssignmentAttachmentCommand(
+                assignmentId,
+                file.FileName,
+                file.ContentType ?? "application/octet-stream",
+                ms.ToArray()),
+            cancellationToken);
+        return Created(created.DownloadUrl, created);
+    }
+
+    /// <summary>Deletes a student's own assignment attachment before grading.</summary>
+    [HttpDelete("assignments/{assignmentId:guid}/attachments/{attachmentId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteAssignmentAttachment(
+        Guid assignmentId,
+        Guid attachmentId,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteAssignmentAttachmentCommand(assignmentId, attachmentId), cancellationToken);
+        return NoContent();
+    }
+
     /// <summary>Returns aggregated learning materials across all student classes with personal completion and favorite state.</summary>
     [HttpGet("materials")]
     [ProducesResponseType<IReadOnlyList<StudentMaterialItemDto>>(StatusCodes.Status200OK)]

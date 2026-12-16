@@ -178,6 +178,8 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<AssignmentSubmission> AssignmentSubmissions => Set<AssignmentSubmission>();
 
+    public DbSet<AssignmentSubmissionAttachment> AssignmentSubmissionAttachments => Set<AssignmentSubmissionAttachment>();
+
     public DbSet<GradebookWeightConfig> GradebookWeightConfigs => Set<GradebookWeightConfig>();
 
     public DbSet<Invoice> Invoices => Set<Invoice>();

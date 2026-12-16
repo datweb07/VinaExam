@@ -388,9 +388,10 @@ public sealed class AssignmentSubmission : Entity, ITenantEntity, IAuditableEnti
         bool allowLateSubmission,
         DateTimeOffset now,
         string? textContent,
-        string? fileUrl)
+        string? fileUrl,
+        bool hasAttachments = false)
     {
-        if (string.IsNullOrWhiteSpace(textContent) && string.IsNullOrWhiteSpace(fileUrl))
+        if (string.IsNullOrWhiteSpace(textContent) && string.IsNullOrWhiteSpace(fileUrl) && !hasAttachments)
         {
             throw new DomainException("Submission must include text content or an uploaded file.");
         }
@@ -417,14 +418,15 @@ public sealed class AssignmentSubmission : Entity, ITenantEntity, IAuditableEnti
         bool allowLateSubmission,
         DateTimeOffset now,
         string? textContent,
-        string? fileUrl)
+        string? fileUrl,
+        bool hasAttachments = false)
     {
         if (Status == AssignmentSubmissionStatus.Graded)
         {
             throw new DomainException("This assignment has already been graded and cannot be resubmitted.");
         }
 
-        if (string.IsNullOrWhiteSpace(textContent) && string.IsNullOrWhiteSpace(fileUrl))
+        if (string.IsNullOrWhiteSpace(textContent) && string.IsNullOrWhiteSpace(fileUrl) && !hasAttachments)
         {
             throw new DomainException("Submission must contain text content or an attachment.");
         }
@@ -467,6 +469,77 @@ public sealed class AssignmentSubmission : Entity, ITenantEntity, IAuditableEnti
     }
 
     public void PublishGrade() => IsGradePublished = true;
+}
+
+/// <summary>
+/// Private file attachment uploaded by a student for an assignment submission (draft or submitted).
+/// Served exclusively through authenticated short-lived signed download URLs.
+/// </summary>
+public sealed class AssignmentSubmissionAttachment : Entity, ITenantEntity, IAuditableEntity, IAuditLogged
+{
+    private AssignmentSubmissionAttachment()
+    {
+    }
+
+    public Guid TenantId { get; private set; }
+
+    public Guid AssignmentId { get; private set; }
+
+    public Guid StudentId { get; private set; }
+
+    public Guid? SubmissionId { get; private set; }
+
+    public string FileName { get; private set; } = string.Empty;
+
+    public string ContentType { get; private set; } = string.Empty;
+
+    public long SizeBytes { get; private set; }
+
+    public string StorageKey { get; private set; } = string.Empty;
+
+    public string Sha256Hash { get; private set; } = string.Empty;
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public Guid? CreatedBy { get; private set; }
+
+    public DateTimeOffset? UpdatedAt { get; private set; }
+
+    public Guid? UpdatedBy { get; private set; }
+
+    public static AssignmentSubmissionAttachment Create(
+        Guid assignmentId,
+        Guid studentId,
+        Guid? submissionId,
+        string fileName,
+        string contentType,
+        long sizeBytes,
+        string storageKey,
+        string sha256Hash)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(storageKey);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sha256Hash);
+        if (sizeBytes <= 0)
+        {
+            throw new DomainException("Attachment size must be greater than zero.");
+        }
+
+        return new AssignmentSubmissionAttachment
+        {
+            AssignmentId = assignmentId,
+            StudentId = studentId,
+            SubmissionId = submissionId,
+            FileName = fileName.Trim(),
+            ContentType = contentType.Trim(),
+            SizeBytes = sizeBytes,
+            StorageKey = storageKey.Trim(),
+            Sha256Hash = sha256Hash.Trim(),
+        };
+    }
+
+    public void AttachToSubmission(Guid submissionId) => SubmissionId = submissionId;
 }
 
 /// <summary>

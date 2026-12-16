@@ -45,22 +45,44 @@ internal sealed class CloudinaryFileStorageService : IFileStorageService
             ? $"tenants/{_tenantContext.CurrentTenantId.Value:N}"
             : "platform";
 
-        var uploadParams = new ImageUploadParams
+        var isImage = contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+        if (isImage)
+        {
+            var uploadParams = new ImageUploadParams
+            {
+                File = new FileDescription(fileName, content),
+                Folder = $"vinaexam/{tenantScope}/{folder}",
+                UseFilename = false,
+                UniqueFilename = true,
+            };
+
+            var result = await _cloudinary.UploadAsync(uploadParams, cancellationToken);
+            if (result.Error is not null || result.SecureUrl is null)
+            {
+                throw new DomainException($"Cloudinary upload failed: {result.Error?.Message ?? "unknown error"}.");
+            }
+
+            return new StoredFileResult(result.SecureUrl.ToString(), result.PublicId);
+        }
+
+        var rawParams = new RawUploadParams
         {
             File = new FileDescription(fileName, content),
             Folder = $"vinaexam/{tenantScope}/{folder}",
             UseFilename = false,
             UniqueFilename = true,
         };
-
-        var result = await _cloudinary.UploadAsync(uploadParams, cancellationToken);
-        if (result.Error is not null || result.SecureUrl is null)
+        var rawResult = await _cloudinary.UploadAsync(rawParams, "raw");
+        if (rawResult.Error is not null || rawResult.SecureUrl is null)
         {
-            throw new DomainException($"Cloudinary upload failed: {result.Error?.Message ?? "unknown error"}.");
+            throw new DomainException($"Cloudinary upload failed: {rawResult.Error?.Message ?? "unknown error"}.");
         }
 
-        return new StoredFileResult(result.SecureUrl.ToString(), result.PublicId);
+        return new StoredFileResult(rawResult.SecureUrl.ToString(), rawResult.PublicId);
     }
+
+    public Task<Stream?> OpenReadAsync(string publicId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<Stream?>(null);
 
     public async Task DeleteAsync(string publicId, CancellationToken cancellationToken = default)
     {

@@ -1,3 +1,4 @@
+using VinaExam.Application.Features.Lms;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 
@@ -105,5 +106,49 @@ public sealed class StudentLmsSelfServiceTests
         asg.ComputeLatePenalty(dueAt.AddHours(1), 8m).Should().Be(0.8m);
         asg.ComputeLatePenalty(dueAt.AddDays(2).AddMinutes(5), 8m).Should().Be(2.4m);
         asg.ComputeLatePenalty(dueAt.AddDays(15), 8m).Should().Be(8m);
+    }
+
+    [Fact]
+    public void AssignmentAttachmentValidator_ValidatesWhitelistMagicBytesAndSizeLimits()
+    {
+        var validPdf = "%PDF-1.7\nhello"u8.ToArray();
+        var (pdfName, pdfMime) = AssignmentAttachmentValidator.ValidateOrThrow("homework.pdf", validPdf);
+        pdfName.Should().Be("homework.pdf");
+        pdfMime.Should().Be("application/pdf");
+
+        var validPng = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00 };
+        var (_, pngMime) = AssignmentAttachmentValidator.ValidateOrThrow("photo.png", validPng);
+        pngMime.Should().Be("image/png");
+
+        var validTxt = "My essay answer"u8.ToArray();
+        var (_, txtMime) = AssignmentAttachmentValidator.ValidateOrThrow("notes.txt", validTxt);
+        txtMime.Should().Be("text/plain");
+
+        // Reject disallowed extension
+        var actExe = () => AssignmentAttachmentValidator.ValidateOrThrow("virus.exe", [0x4D, 0x5A, 0x00]);
+        actExe.Should().Throw<DomainException>().Which.ErrorCode.Should().Be(ErrorCodes.FileTypeNotAllowed);
+
+        // Reject spoofed PDF containing Windows PE (MZ) executable header
+        var actSpoof = () => AssignmentAttachmentValidator.ValidateOrThrow("fake.pdf", [0x4D, 0x5A, 0x90, 0x00, 0x03]);
+        actSpoof.Should().Throw<DomainException>().Which.ErrorCode.Should().Be(ErrorCodes.FileTypeNotAllowed);
+
+        // Reject file exceeding 10 MB
+        var oversized = new byte[AssignmentAttachmentValidator.MaxFileSizeBytes + 1];
+        oversized[0] = 0x25;
+        oversized[1] = 0x50;
+        oversized[2] = 0x44;
+        oversized[3] = 0x46;
+        oversized[4] = 0x2D;
+        var actTooBig = () => AssignmentAttachmentValidator.ValidateOrThrow("huge.pdf", oversized);
+        actTooBig.Should().Throw<DomainException>().Which.ErrorCode.Should().Be(ErrorCodes.FileTooLarge);
+    }
+
+    [Fact]
+    public void AssignmentSubmission_AllowsSubmittingWithAttachmentsOnly()
+    {
+        var dueAt = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        var sub = AssignmentSubmission.Submit(
+            Guid.NewGuid(), Guid.NewGuid(), dueAt, true, dueAt.AddHours(-1), null, null, hasAttachments: true);
+        sub.Status.Should().Be(AssignmentSubmissionStatus.Submitted);
     }
 }

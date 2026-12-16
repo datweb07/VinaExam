@@ -192,7 +192,8 @@ public sealed record AssignmentSubmissionDto(
     decimal LatePenaltyApplied = 0m,
     string? RubricScoresJson = null,
     bool IsGradePublished = true,
-    DateTimeOffset? GradedAt = null);
+    DateTimeOffset? GradedAt = null,
+    IReadOnlyList<AssignmentAttachmentDto>? Attachments = null);
 
 public sealed record GetClassAssignmentsQuery(Guid ClassGroupId) : IRequest<IReadOnlyList<AssignmentDto>>;
 
@@ -336,6 +337,8 @@ public sealed record SubmitAssignmentCommand(Guid AssignmentId, string? TextCont
 internal sealed class SubmitAssignmentCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
+    ISignedAttachmentUrlService signedUrlService,
     TimeProvider timeProvider) : IRequestHandler<SubmitAssignmentCommand, AssignmentSubmissionDto>
 {
     public async Task<AssignmentSubmissionDto> Handle(
@@ -343,10 +346,16 @@ internal sealed class SubmitAssignmentCommandHandler(
         CancellationToken cancellationToken)
     {
         var studentId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        var tenantId = tenantContext.GetRequiredTenantId();
         var assignment = await dbContext.Assignments
             .AsNoTracking()
             .SingleOrDefaultAsync(a => a.Id == request.AssignmentId, cancellationToken)
             ?? throw NotFoundException.For<Assignment>(request.AssignmentId);
+
+        var attachments = await dbContext.AssignmentSubmissionAttachments
+            .Where(a => a.AssignmentId == request.AssignmentId && a.StudentId == studentId)
+            .OrderBy(a => a.CreatedAt)
+            .ToListAsync(cancellationToken);
 
         var existing = await dbContext.AssignmentSubmissions
             .SingleOrDefaultAsync(s => s.AssignmentId == request.AssignmentId && s.StudentId == studentId, cancellationToken);
@@ -364,7 +373,8 @@ internal sealed class SubmitAssignmentCommandHandler(
                 assignment.AllowLateSubmission,
                 timeProvider.GetUtcNow(),
                 request.TextContent,
-                request.FileUrl);
+                request.FileUrl,
+                hasAttachments: attachments.Count > 0);
             submission = existing;
         }
         else
@@ -376,8 +386,17 @@ internal sealed class SubmitAssignmentCommandHandler(
                 assignment.AllowLateSubmission,
                 timeProvider.GetUtcNow(),
                 request.TextContent,
-                request.FileUrl);
+                request.FileUrl,
+                hasAttachments: attachments.Count > 0);
             dbContext.AssignmentSubmissions.Add(submission);
+        }
+
+        foreach (var att in attachments)
+        {
+            if (att.SubmissionId != submission.Id)
+            {
+                att.AttachToSubmission(submission.Id);
+            }
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -386,6 +405,16 @@ internal sealed class SubmitAssignmentCommandHandler(
             .Where(u => u.Id == studentId)
             .Select(u => u.FullName)
             .SingleAsync(cancellationToken);
+
+        var attachmentDtos = attachments
+            .Select(a => new AssignmentAttachmentDto(
+                a.Id,
+                a.FileName,
+                a.ContentType,
+                a.SizeBytes,
+                signedUrlService.CreateDownloadUrl(a.Id, tenantId, studentId),
+                a.CreatedAt))
+            .ToList();
 
         return new AssignmentSubmissionDto(
             submission.Id,
@@ -397,7 +426,12 @@ internal sealed class SubmitAssignmentCommandHandler(
             submission.Status,
             submission.SubmittedAt,
             submission.Score,
-            submission.Feedback);
+            submission.Feedback,
+            submission.LatePenaltyApplied,
+            submission.RubricScoresJson,
+            submission.IsGradePublished,
+            submission.GradedAt,
+            attachmentDtos);
     }
 }
 
@@ -407,16 +441,19 @@ public sealed record GetAssignmentSubmissionsQuery(Guid AssignmentId)
 internal sealed class GetAssignmentSubmissionsQueryHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
-    ITenantContext tenantContext)
+    ITenantContext tenantContext,
+    ISignedAttachmentUrlService signedUrlService)
     : IRequestHandler<GetAssignmentSubmissionsQuery, IReadOnlyList<AssignmentSubmissionDto>>
 {
     public async Task<IReadOnlyList<AssignmentSubmissionDto>> Handle(
         GetAssignmentSubmissionsQuery request,
         CancellationToken cancellationToken)
     {
+        var callerId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        var tenantId = tenantContext.GetRequiredTenantId();
+
         if (currentUser.Role == UserRole.Teacher)
         {
-            var teacherId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
             var classId = await dbContext.Assignments
                 .AsNoTracking()
                 .Where(a => a.Id == request.AssignmentId)
@@ -424,19 +461,20 @@ internal sealed class GetAssignmentSubmissionsQueryHandler(
                 .SingleOrDefaultAsync(cancellationToken)
                 ?? throw NotFoundException.For<Assignment>(request.AssignmentId);
 
-            var canAccess = await TeacherScopeHelper.CanAccessClassAsync(dbContext, teacherId, classId, cancellationToken);
+            var canAccess = await TeacherScopeHelper.CanAccessClassAsync(dbContext, callerId, classId, cancellationToken);
             if (!canAccess)
             {
                 throw new ForbiddenException("You can only view submissions for your own classes.");
             }
         }
 
-        return await (
+        var rows = await (
             from s in dbContext.AssignmentSubmissions.AsNoTracking()
             join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on s.StudentId equals u.Id
             where s.AssignmentId == request.AssignmentId
             orderby s.SubmittedAt
-            select new AssignmentSubmissionDto(
+            select new
+            {
                 s.Id,
                 s.AssignmentId,
                 s.StudentId,
@@ -450,8 +488,42 @@ internal sealed class GetAssignmentSubmissionsQueryHandler(
                 s.LatePenaltyApplied,
                 s.RubricScoresJson,
                 s.IsGradePublished,
-                s.GradedAt))
+                s.GradedAt,
+            })
             .ToListAsync(cancellationToken);
+
+        var attachmentsByStudent = (await dbContext.AssignmentSubmissionAttachments
+            .AsNoTracking()
+            .Where(a => a.AssignmentId == request.AssignmentId)
+            .OrderBy(a => a.CreatedAt)
+            .ToListAsync(cancellationToken))
+            .GroupBy(a => a.StudentId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<AssignmentAttachmentDto>)g.Select(a => new AssignmentAttachmentDto(
+                    a.Id,
+                    a.FileName,
+                    a.ContentType,
+                    a.SizeBytes,
+                    signedUrlService.CreateDownloadUrl(a.Id, tenantId, callerId),
+                    a.CreatedAt)).ToList());
+
+        return rows.Select(s => new AssignmentSubmissionDto(
+            s.Id,
+            s.AssignmentId,
+            s.StudentId,
+            s.FullName,
+            s.TextContent,
+            s.FileUrl,
+            s.Status,
+            s.SubmittedAt,
+            s.Score,
+            s.Feedback,
+            s.LatePenaltyApplied,
+            s.RubricScoresJson,
+            s.IsGradePublished,
+            s.GradedAt,
+            attachmentsByStudent.TryGetValue(s.StudentId, out var list) ? list : [])).ToList();
     }
 }
 
