@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using VinaExam.Application.Features.Auth;
+using VinaExam.Application.Features.StudentPortal;
 using VinaExam.Application.Features.Users;
 using VinaExam.Domain.Users;
 using VinaExam.IntegrationTests.Infrastructure;
@@ -103,5 +104,30 @@ public sealed class StudentPortalPhase7Tests(ApiFactory factory)
             new Uri("/api/v1/auth/me/accessibility", UriKind.Relative),
             new UpdateMyAccessibilityPreferenceCommand("xl", false, false, "normal", true));
         badRes.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
+    public async Task StudentOnboarding_ReturnsRealFlagsAndCenterContact_RejectsNonStudents_AndHidesCrmFields()
+    {
+        using var anon = CreateClient();
+        (await anon.GetAsync(new Uri("/api/v1/students/me/onboarding", UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var teacherAuth = await LoginAsync("teacher@vinaexam.vn", "Teacher@123");
+        using var teacherClient = CreateClient(teacherAuth.AccessToken);
+        (await teacherClient.GetAsync(new Uri("/api/v1/students/me/onboarding", UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var studentAuth = await LoginAsync("student@vinaexam.vn", "Student@123");
+        using var studentClient = CreateClient(studentAuth.AccessToken);
+
+        var rawJson = await studentClient.GetStringAsync(new Uri("/api/v1/students/me/onboarding", UriKind.Relative));
+        rawJson.Should().NotContain("internalTags");
+        rawJson.Should().NotContain("customerSuccessOwner");
+
+        var dto = JsonSerializer.Deserialize<StudentOnboardingStatusDto>(rawJson, JsonOptions);
+        dto.Should().NotBeNull();
+        dto!.CenterContact.Should().NotBeNull();
+        dto.CenterContact.CenterName.Should().NotBeNullOrWhiteSpace();
     }
 }

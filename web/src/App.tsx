@@ -145,6 +145,9 @@ const StudentSchedulePage = lazy(() =>
 const StudentNotificationsPage = lazy(() =>
   import('./pages/student/StudentNotificationsPage').then((m) => ({ default: m.StudentNotificationsPage }))
 );
+const StudentHelpPage = lazy(() =>
+  import('./pages/student/StudentHelpPage').then((m) => ({ default: m.StudentHelpPage }))
+);
 const StudentResultsPage = lazy(() =>
   import('./pages/student/StudentResultsPage').then((m) => ({ default: m.StudentResultsPage }))
 );
@@ -366,6 +369,14 @@ export function App() {
               element={
                 <RoleGuard allowedRoles={['Student']}>
                   <StudentNotificationsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="student/help"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <StudentHelpPage />
                 </RoleGuard>
               }
             />

@@ -986,6 +986,21 @@ export interface StudentClassLessonPlanDto {
   items: StudentLessonPlanItemDto[];
 }
 
+export interface StudentCenterContactDto {
+  centerName: string;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  address?: string | null;
+  website?: string | null;
+}
+
+export interface StudentOnboardingStatusDto {
+  hasJoinedClass: boolean;
+  hasConfiguredNotifications: boolean;
+  hasLinkedParent: boolean;
+  centerContact: StudentCenterContactDto;
+}
+
 export interface AssignmentAttachmentDto {
   id: string;
   fileName: string;

@@ -13,6 +13,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { StudentOnboardingChecklist } from '../components/student/StudentOnboardingChecklist';
 import {
   Badge,
   Button,
@@ -152,6 +153,8 @@ export function StudentDashboardPage() {
         </div>
       ) : (
         <>
+          <StudentOnboardingChecklist />
+
           {/* Student-centric Metrics (real data, honest empty states) */}
           <div className="grid gap-4 sm:grid-cols-3">
             <StatCard
