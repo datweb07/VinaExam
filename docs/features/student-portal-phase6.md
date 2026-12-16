@@ -1,6 +1,6 @@
 # Student Portal — Phase 6: Teacher Feature Parity
 
-> **Status:** In progress (Batches 6.1–6.5 completed; Batch 6.6 pending)
+> **Status:** Completed (Batches 6.1–6.6 all verified)
 > **Scope:** Surface teacher-authored grading rubrics, late penalties, grade release policies, file/camera submissions, group assignments, session logbook/homework, published report cards, and Pro CLO/syllabus views to Students with strict privacy and entitlement boundaries.
 
 ---
@@ -129,3 +129,28 @@
 
 ### Migration
 - None required.
+
+
+---
+
+## Batch 6.6 — Personal CLO Mastery & Opt-In Syllabus Sharing (ADR-063)
+
+### User Stories
+- As a **Student** in a Pro-plan organization (`analytics.clo_mapping`), I can view my personal Course Learning Outcomes attainment (`Achieved` / `NearTarget` / `NeedsImprovement` / `NoEvidence`) along with supporting evidence strictly from published assignment grades and reviewable exams — with zero peer comparison or ranking.
+- As a **Teacher** on Pro (`lms.lesson_plans`), I can opt in to share my class lesson plan with enrolled students via a compact toggle on `TeacherLogbookPage` (`ClassGroups.ShareLessonPlanWithStudents`, default `false`).
+- As a **Student**, once my teacher enables syllabus sharing, I can read the session-by-session course roadmap, real session progress, and linked unlocked materials inside `ClassWorkspacePage`.
+
+### Permission Matrix
+| Endpoint | Student (Enrolled) | Student (Unenrolled / IDOR) | Teacher / Admin | Parent |
+| --- | --- | --- | --- | --- |
+| `GET /api/v1/students/me/learning-outcomes` | 200 (Pro `analytics.clo_mapping`; own published evidence only) | 200 (only own enrolled classes) | 403 (`StudentOnly`) | 403 |
+| `GET /api/v1/students/me/classes/{classId}/lesson-plan` | 200 (Pro `lms.lesson_plans` & `ShareLessonPlanWithStudents = true`) | 404 (`RESOURCE_NOT_FOUND`) | 403 (`StudentOnly`) | 403 |
+| `PUT /api/v1/classes/{classId}/lesson-plan/sharing` | 403 | 403 | 204 (Pro `lms.lesson_plans`, class teacher/admin) | 403 |
+| `GET /api/v1/classes/{classId}/session-progress` | 200 (enrolled only — IDOR patched) | 404 (`RESOURCE_NOT_FOUND`) | 200 | 200 |
+
+### Minor Teacher-Side Change
+- `ClassGroup.ShareLessonPlanWithStudents` (default `false`) + `PUT /api/v1/classes/{classId}/lesson-plan/sharing` + checkbox toggle on `TeacherLogbookPage` (Lesson Plan tab).
+
+### Migration
+- Additive column `"ShareLessonPlanWithStudents" boolean NOT NULL DEFAULT false` on `"ClassGroups"`.
+- Idempotent SQL exported to [`docs/migrations/student-portal-phase6-lesson-plan-sharing.sql`](../migrations/student-portal-phase6-lesson-plan-sharing.sql).

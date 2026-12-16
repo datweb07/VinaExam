@@ -9,6 +9,7 @@ import {
   Eye,
   FileText,
   GraduationCap,
+  Target,
   TrendingUp,
   XCircle,
 } from 'lucide-react';
@@ -38,6 +39,7 @@ import type {
   StudentAttemptHistoryItemDto,
   StudentAttendanceOverviewDto,
   StudentClassGradesDto,
+  StudentLearningOutcomesOverviewDto,
   StudentProgressDto,
   StudentPublishedReportCardDto,
   SubjectDto,
@@ -62,6 +64,11 @@ export function StudentResultsPage() {
   const reportCardsQuery = useQuery({
     queryKey: ['student-published-report-cards'],
     queryFn: async () => (await api.get<StudentPublishedReportCardDto[]>('/students/me/report-cards')).data,
+  });
+
+  const cloQuery = useQuery({
+    queryKey: ['student-learning-outcomes'],
+    queryFn: async () => (await api.get<StudentLearningOutcomesOverviewDto>('/students/me/learning-outcomes')).data,
   });
 
   async function handleDownloadReportCardPdf(rc: StudentPublishedReportCardDto) {
@@ -599,6 +606,117 @@ export function StudentResultsPage() {
     </div>
   );
 
+  const cloTab = (
+    <div className="space-y-4">
+      {cloQuery.isError ? (
+        <ErrorState
+          title={t('common.somethingWentWrong')}
+          description={extractErrorMessage(cloQuery.error)}
+          onRetry={() => void cloQuery.refetch()}
+          retryLabel={t('common.retry')}
+        />
+      ) : cloQuery.isLoading ? (
+        <CardSkeleton rows={3} />
+      ) : !cloQuery.data?.hasProFeature ? (
+        <Card>
+          <EmptyState
+            icon={<Target className="h-5 w-5" />}
+            title={t('studentResults.cloProOnlyTitle')}
+            description={t('studentResults.cloProOnlyDesc')}
+          />
+        </Card>
+      ) : cloQuery.data.courses.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<Target className="h-5 w-5" />}
+            title={t('studentResults.noCloTitle')}
+            description={t('studentResults.noCloDesc')}
+          />
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          <p className="text-ds-xs text-fg-secondary">{t('studentResults.cloPrivacyNote')}</p>
+          {cloQuery.data.courses.map((course) => (
+            <Card key={course.classGroupId} padding="md" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-ds-base font-semibold text-fg">{course.courseName}</h2>
+                  <p className="text-ds-xs text-fg-secondary">
+                    {course.className} ({course.classCode})
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {course.outcomes.map((o) => {
+                  const tone =
+                    o.status === 'Achieved'
+                      ? 'success'
+                      : o.status === 'NearTarget'
+                        ? 'warning'
+                        : o.status === 'NeedsImprovement'
+                          ? 'danger'
+                          : 'neutral';
+                  return (
+                    <div
+                      key={o.outcomeId}
+                      className="rounded-control border border-border-subtle bg-surface/40 p-3 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge tone="neutral">{o.code}</Badge>
+                            <span className="text-ds-sm font-semibold text-fg">{o.title}</span>
+                          </div>
+                          {o.description && (
+                            <p className="mt-1 text-ds-xs text-fg-secondary">{o.description}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {o.attainmentPercent !== null && o.attainmentPercent !== undefined && (
+                            <span className="text-ds-sm font-semibold tabular-nums text-fg">
+                              {o.attainmentPercent}%
+                            </span>
+                          )}
+                          <Badge tone={tone}>
+                            {t(`studentResults.cloStatus.${o.status}`, { defaultValue: o.status })}
+                          </Badge>
+                        </div>
+                      </div>
+
+                      {o.attainmentPercent !== null && o.attainmentPercent !== undefined && (
+                        <Progress value={Math.min(100, Math.max(0, o.attainmentPercent))} />
+                      )}
+
+                      {o.evidences.length > 0 && (
+                        <div className="space-y-1 pt-1">
+                          <div className="text-[11px] font-medium text-fg-secondary">
+                            {t('studentResults.cloEvidencesLabel', { count: o.evidenceCount })}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {o.evidences.map((ev, idx) => (
+                              <span
+                                key={`${ev.targetId}_${idx}`}
+                                className="inline-flex items-center gap-1.5 rounded-control border border-border-subtle bg-bg px-2 py-0.5 text-[11px] text-fg"
+                              >
+                                <span className="max-w-[200px] truncate">{ev.title}</span>
+                                <span className="font-semibold tabular-nums text-accent">{ev.scorePercent}%</span>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <div>
@@ -641,6 +759,12 @@ export function StudentResultsPage() {
             label: t('studentResults.tabReportCards'),
             icon: <FileText className="h-4 w-4" />,
             content: reportCardsTab,
+          },
+          {
+            value: 'clo',
+            label: t('studentResults.tabClo'),
+            icon: <Target className="h-4 w-4" />,
+            content: cloTab,
           },
         ]}
       />

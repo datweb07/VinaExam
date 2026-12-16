@@ -746,3 +746,22 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 2. **Ánh xạ chuẩn đầu ra CLO/LO (Pro — `analytics.clo_mapping`):** Thêm bảng `LearningOutcomes` (theo `CourseId`: `Code`, `Title`, `Description`, `DisplayOrder`) và `LearningOutcomeMappings` (ánh xạ sang `Question` hoặc `Assignment` kèm trọng số `Weight`). Báo cáo mức đạt chuẩn đầu ra tổng hợp điểm trung bình thực tế từ kết quả trả lời câu hỏi và bài nộp bài tập theo từng CLO.
 
 **Đánh đổi.** Tách bảng `LearningOutcomeMappings` đa hình theo `(TargetType, TargetId)` giúp ánh xạ linh hoạt cả câu hỏi lẫn bài tập mà không cần thêm nhiều cột khóa ngoại vào `Questions` và `Assignments`.
+
+
+---
+
+## ADR-063: Student Personal CLO Mastery & Opt-In Syllabus Sharing (Student Portal Phase 6.6)
+- **Date:** 2026-12-16
+- **Status:** Accepted
+- **Context:** Teachers on Pro plans author Course Learning Outcomes (`analytics.clo_mapping`, ADR-062) and per-class Lesson Plans (`lms.lesson_plans`), while Students have no visibility into their personal outcome attainment or upcoming syllabus roadmap. Additionally, `GET /api/v1/classes/{id}/session-progress` previously checked tenant isolation without verifying student enrollment.
+- **Decision:**
+  1. **Personal CLO Mastery (`GET /api/v1/students/me/learning-outcomes`, Pro `analytics.clo_mapping`):**
+     - Computes each outcome's attainment strictly from the authenticated student's own **published** assignment submissions (`IsGradePublished && Assignment.AreGradesVisibleToStudent(now)`) and **reviewable** exam attempts (`Exam.AreResultsVisibleToStudent(now) && Exam.ShowCorrectAnswers`).
+     - Classifies attainment into `Achieved` (`>= 80%`), `NearTarget` (`60%–79.9%`), `NeedsImprovement` (`< 60%`), or `NoEvidence`.
+     - **No peer comparison, class ranking, or leaderboards** (consistent with ADR-051 minor safety).
+  2. **Opt-In Syllabus Sharing (`GET /api/v1/students/me/classes/{classId}/lesson-plan`, Pro `lms.lesson_plans`):**
+     - Adds additive column `ClassGroups.ShareLessonPlanWithStudents` (`bool`, default `false`) so existing classes never unexpectedly expose draft teacher plans.
+     - Teachers toggle sharing via `PUT /api/v1/classes/{classId}/lesson-plan/sharing` on `TeacherLogbookPage`.
+     - When Pro & enabled, enrolled students get a read-only roadmap combining `LessonPlanItems`, real session progress (`Completed`/`Planned`), and linked unlocked non-archived materials.
+  3. **IDOR Hardening:** `GetClassSessionProgressQueryHandler` now verifies active/on-hold/completed enrollment when the caller has role `Student`, returning `404` for unenrolled classes.
+- **Consequences:** Minimal additive Teacher change (1 toggle + 1 column); strict privacy and entitlement isolation preserved.

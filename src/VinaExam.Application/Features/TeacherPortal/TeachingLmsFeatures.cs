@@ -622,7 +622,40 @@ public sealed record ClassLessonPlanDto(
     int CompletedItems,
     int TaughtSessionsCount,
     int PlannedSessionsCount,
-    IReadOnlyList<LessonPlanItemDto> Items);
+    IReadOnlyList<LessonPlanItemDto> Items,
+    bool ShareLessonPlanWithStudents = false);
+
+public sealed record SetClassLessonPlanSharingCommand(
+    Guid ClassGroupId,
+    bool ShareWithStudents) : IRequest;
+
+internal sealed class SetClassLessonPlanSharingCommandHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    IEntitlementService entitlements) : IRequestHandler<SetClassLessonPlanSharingCommand>
+{
+    public async Task Handle(SetClassLessonPlanSharingCommand request, CancellationToken cancellationToken)
+    {
+        await entitlements.EnsureFeatureAsync("lms.lesson_plans", cancellationToken);
+        var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+
+        var classGroup = await dbContext.ClassGroups
+            .SingleOrDefaultAsync(c => c.Id == request.ClassGroupId, cancellationToken)
+            ?? throw NotFoundException.For<ClassGroup>(request.ClassGroupId);
+
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var canAccess = await TeacherScopeHelper.CanAccessClassAsync(dbContext, userId, request.ClassGroupId, cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You can only update lesson plan settings for your own classes.");
+            }
+        }
+
+        classGroup.SetShareLessonPlanWithStudents(request.ShareWithStudents);
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+}
 
 public sealed record GetClassLessonPlanQuery(Guid ClassGroupId) : IRequest<ClassLessonPlanDto>;
 
@@ -683,7 +716,8 @@ internal sealed class GetClassLessonPlanQueryHandler(
             items.Count(i => i.IsCompleted),
             taughtSessions,
             classGroup.Course.TotalSessions,
-            items);
+            items,
+            classGroup.ShareLessonPlanWithStudents);
     }
 }
 

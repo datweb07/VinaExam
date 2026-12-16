@@ -231,6 +231,8 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
         return Ok(new { id });
     }
 
+    public sealed record SetLessonPlanSharingRequest(bool ShareWithStudents);
+
     [HttpGet("classes/{classId:guid}/lesson-plan")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]
     [ProducesResponseType<ClassLessonPlanDto>(StatusCodes.Status200OK)]
@@ -238,6 +240,18 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
         Guid classId,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetClassLessonPlanQuery(classId), cancellationToken));
+
+    [HttpPut("classes/{classId:guid}/lesson-plan/sharing")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SetLessonPlanSharing(
+        Guid classId,
+        [FromBody] SetLessonPlanSharingRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new SetClassLessonPlanSharingCommand(classId, request.ShareWithStudents), cancellationToken);
+        return NoContent();
+    }
 
     [HttpPost("classes/{classId:guid}/lesson-plan")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]

@@ -96,6 +96,7 @@ interface ClassLessonPlanDto {
   taughtSessionsCount: number;
   plannedSessionsCount: number;
   items: LessonPlanItemDto[];
+  shareLessonPlanWithStudents?: boolean;
 }
 
 type ScheduleRequestType = 'Leave' | 'Reschedule';
@@ -419,6 +420,32 @@ export function TeacherLogbookPage() {
       toast({
         tone: 'danger',
         title: isVi ? 'Không thể cập nhật trạng thái hoàn thành' : 'Could not update completion status',
+        description: extractErrorMessage(err),
+      });
+    },
+  });
+
+  const toggleShareLessonPlanMutation = useMutation({
+    mutationFn: async (shareWithStudents: boolean) => {
+      await api.put(`/classes/${selectedClassId}/lesson-plan/sharing`, { shareWithStudents });
+    },
+    onSuccess: (_, shareWithStudents) => {
+      void queryClient.invalidateQueries({ queryKey: ['class-lesson-plan', selectedClassId] });
+      toast({
+        tone: 'success',
+        title: shareWithStudents
+          ? isVi
+            ? 'Đã bật chia sẻ lộ trình khóa học cho học sinh'
+            : 'Course roadmap shared with students'
+          : isVi
+            ? 'Đã tắt chia sẻ lộ trình khóa học'
+            : 'Course roadmap sharing disabled',
+      });
+    },
+    onError: (err) => {
+      toast({
+        tone: 'danger',
+        title: isVi ? 'Không thể cập nhật cài đặt chia sẻ' : 'Could not update sharing setting',
         description: extractErrorMessage(err),
       });
     },
@@ -1035,6 +1062,20 @@ export function TeacherLogbookPage() {
                 <CardHeader
                   title={isVi ? 'Tiến độ giảng dạy' : 'Teaching Progress'}
                   description={lessonPlanData.className}
+                  action={
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-ds-xs font-medium text-fg">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-border-subtle accent-accent"
+                        checked={Boolean(lessonPlanData.shareLessonPlanWithStudents)}
+                        disabled={toggleShareLessonPlanMutation.isPending}
+                        onChange={(e) => toggleShareLessonPlanMutation.mutate(e.target.checked)}
+                      />
+                      <span>
+                        {isVi ? 'Chia sẻ kế hoạch bài giảng với học sinh' : 'Share lesson plan with students'}
+                      </span>
+                    </label>
+                  }
                 />
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
