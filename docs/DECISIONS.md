@@ -656,3 +656,93 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 3. Không có bất kỳ endpoint nào của `Student`, `Parent`, `Admin` hay `StudentProfileSummary` trả về dữ liệu từ `TeacherPrivateNotes`.
 
 **Đánh đổi.** Khi giáo viên nghỉ việc hoặc bàn giao lớp, ghi chú cá nhân không tự động chuyển sang giáo viên kế nhiệm (giáo viên cần ghi thông tin bàn giao chính thức vào Sổ liên lạc hoặc Sổ đầu bài); đổi lại bảo đảm tuyệt đối quyền riêng tư sư phạm và an toàn dữ liệu trẻ vị thành niên.
+
+---
+
+## ADR-057: Vai Trò Trợ Giảng (TA) Phân Quyền Hạt Mịn Theo Lớp (`ClassTeachingAssistant`) (Teacher Portal Phase 8)
+
+**Trạng thái:** Đã chấp thuận (2026-12-16 - Teacher Portal Phase 8)
+
+**Bối cảnh.** Nhiều trung tâm có Trợ giảng (TA) hỗ trợ giáo viên chính điểm danh, quản lý tài liệu, kiểm duyệt hỏi đáp hoặc hỗ trợ chấm bài tập, nhưng không được phép tự ý sửa bảng điểm tổng kết hay thay đổi cấu hình trọng số/lương của lớp. Nếu thêm một `UserRole` toàn cục mới sẽ phải sửa đồng loạt JWT claims, phân quyền sidebar và báo cáo ở toàn bộ hệ thống.
+
+**Quyết định.**
+1. Giữ nguyên tập `UserRole` hiện có; tạo bảng `ClassTeachingAssistants` (`ITenantEntity`, `ISoftDeletable`, `IAuditLogged`) gán một tài khoản `Teacher` làm trợ giảng cho một `ClassGroup` cụ thể với 6 cờ quyền hạt mịn: `CanTakeAttendance`, `CanGradeAssignments`, `CanManageMaterials`, `CanViewRoster`, `CanModerateDiscussions`, `CanEditGradebook`.
+2. Mở rộng `TeacherScopeHelper` để `GetAccessibleClassIdsAsync` / `CanAccessClassAsync` bao gồm các lớp mà người dùng đang là TA hoạt động (`IsActive = true`), đồng thời bổ sung `HasClassPermissionAsync` để kiểm tra từng quyền ghi (Giáo viên chính và Admin mặc định có toàn quyền).
+3. Phân gói: thuộc gói **Pro** (`lms.teaching_assistants`).
+
+**Đánh đổi.** Trợ giảng cần có tài khoản vai trò `Teacher` trong trung tâm; đổi lại giữ kiến trúc xác thực gọn nhẹ, không phá vỡ phân quyền hiện có và cho phép một người vừa là giáo viên chính ở lớp A vừa là trợ giảng ở lớp B.
+
+---
+
+## ADR-058: Liên Kết Lớp Trực Tuyến (Zoom/Meet) Kèm Điểm Danh Tự Động Bằng Tracked Join-Link (Teacher Portal Phase 8)
+
+**Trạng thái:** Đã chấp thuận (2026-12-16 - Teacher Portal Phase 8)
+
+**Bối cảnh.** Các trung tâm dạy trực tuyến qua Zoom/Google Meet/MS Teams muốn học viên bấm vào phòng học ngay trên VinaExam và tự động ghi nhận điểm danh mà không phải trả phí gói Zoom Business/Enterprise hay cấu hình Google Workspace Webhook phức tạp.
+
+**Quyết định.**
+1. Bổ sung các cột additive trên `ClassSessions`: `OnlineMeetingUrl` (`varchar(1000)?`), `OnlineMeetingProvider` (`varchar(32)?`), `AutoAttendanceOnJoin` (`bool`, mặc định `true`), `JoinWindowMinutesBefore` (`int`, mặc định `15`).
+2. Học viên vào lớp qua endpoint theo dõi `POST /api/v1/lms/sessions/{sessionId}/online-join` (kiểm tra đã ghi danh vào lớp và trong khung giờ hợp lệ `[StartsAt - JoinWindowMinutesBefore, EndsAt]`): nếu `AutoAttendanceOnJoin = true` và chưa có bản ghi điểm danh trước đó, hệ thống tự động ghi `AttendanceRecord` (`Present` nếu vào trong vòng 15 phút đầu, `Late` nếu sau 15 phút), tuyệt đối không ghi đè điểm danh do giáo viên đã chấm và không thay đổi `ClassSession.Status` (giữ nguyên nguyên tắc tách biệt lương ADR-052).
+3. Phân gói: thuộc gói **Free** (`lms.core`).
+
+**Đánh đổi.** Tracked Join-Link xác nhận thời điểm học viên bấm vào phòng học chứ không đo tổng số phút ngồi trong Zoom; giáo viên vẫn có thể điều chỉnh lại trạng thái điểm danh ngay trong màn hình điểm danh.
+
+---
+
+## ADR-059: Điểm Danh Bằng Mã QR Động Có Chữ Ký HMAC-SHA256 & Hết Hạn Ngắn (Teacher Portal Phase 8)
+
+**Trạng thái:** Đã chấp thuận (2026-12-16 - Teacher Portal Phase 8)
+
+**Bối cảnh.** Với lớp đông học viên tại phòng học, điểm danh thủ công mất nhiều thời gian đầu giờ. Cần cơ chế chiếu mã QR lên màn hình để học viên tự quét/nhập mã điểm danh nhưng phải chống chụp ảnh gửi cho bạn vắng mặt.
+
+**Quyết định.**
+1. Thêm cột additive `ClassSessions.QrRotationSalt` (`varchar(64)?`) để giáo viên có thể thu hồi tức thì toàn bộ mã QR cũ của buổi học.
+2. Endpoint `POST /api/v1/teachers/me/sessions/{sessionId}/qr-token` phát mã token động không cần lưu bảng tạm: `base64url(tenantId|sessionId|expiresUnix|salt).hmacSha256`, thời hạn mặc định 90 giây (cấu hình 30–300 giây), giao diện giáo viên tự động xoay mã mới trước khi hết hạn và hiển thị mã QR SVG + mã ngắn 8 ký tự dự phòng.
+3. Endpoint học viên `POST /api/v1/lms/sessions/qr-check-in` xác thực chữ ký, tenant, hạn dùng, salt và ghi danh hợp lệ; ghi nhận `Present`/`Late` idempotent và không làm thay đổi trạng thái buổi học tính lương (ADR-052).
+4. Phân gói: thuộc gói **Free** (`lms.core`).
+
+**Đánh đổi.** Học viên cần thiết bị có kết nối mạng và đăng nhập tài khoản của mình khi quét mã; giáo viên vẫn luôn giữ quyền điểm danh tay cho học viên không mang điện thoại.
+
+---
+
+## ADR-060: Chế Độ Ngoại Tuyến / PWA Cho Điểm Danh (IndexedDB Sync Queue + Service Worker) (Teacher Portal Phase 8)
+
+**Trạng thái:** Đã chấp thuận (2026-12-16 - Teacher Portal Phase 8)
+
+**Bối cảnh.** Nhiều phòng học có sóng Wi-Fi/4G chập chờn khiến thao tác điểm danh trên điện thoại của giáo viên dễ bị mất dữ liệu hoặc lỗi mạng giữa chừng.
+
+**Quyết định.**
+1. Bổ sung Service Worker nhẹ ([sw.js](file:///d:/VinaExam/web/public/sw.js)) kết hợp `site.webmanifest` sẵn có: chiến lược Network-First cho điều hướng và Stale-While-Revalidate cho tài nguyên tĩnh; **tuyệt đối không cache** JWT token, API bảo mật hay dữ liệu bài thi đang làm.
+2. Xây dựng hàng đợi ngoại tuyến trên **IndexedDB** (`web/src/lib/offlineAttendanceQueue.ts`): khi thiết bị mất mạng hoặc gọi `PUT /classes/sessions/{id}/attendance` thất bại do lỗi mạng, bản ghi điểm danh (kèm `lateEditReason`, `queuedAt`) được lưu an toàn vào IndexedDB và tự động đồng bộ theo thứ tự FIFO ngay khi sự kiện `online` kích hoạt hoặc khi giáo viên bấm "Đồng bộ ngay".
+3. Phân gói: thuộc gói **Free** (`lms.core`).
+
+**Đánh đổi.** Khi đồng bộ muộn vượt quá cửa sổ khóa sửa 7 ngày (ADR-052), server vẫn áp dụng quy tắc bắt buộc `lateEditReason` để bảo vệ tính toàn vẹn dữ liệu.
+
+---
+
+## ADR-061: Đặt Lịch Họp Phụ Huynh (Parent-Teacher Conference Booking) (Teacher Portal Phase 8)
+
+**Trạng thái:** Đã chấp thuận (2026-12-16 - Teacher Portal Phase 8)
+
+**Bối cảnh.** Giáo viên và phụ huynh thường phải hẹn lịch trao đổi 1–1 qua nhiều tin nhắn rời rạc, dễ trùng giờ và không lưu vết trao đổi học tập.
+
+**Quyết định.**
+1. Tạo bảng `ConferenceSlots` (`ITenantEntity`, `ISoftDeletable`, `IAuditLogged`) lưu khung giờ họp do giáo viên mở (`TeacherId`, `ClassGroupId?`, `StartsAt`, `EndsAt`, `LocationOrMeetingUrl`, `Status`: `Open`/`Booked`/`Cancelled`/`Completed`, `BookedByParentUserId?`, `StudentId?`, `ParentNote?`, `TeacherSummary?`).
+2. Phụ huynh chỉ thấy và đặt được các khung giờ mở thuộc lớp con mình đang học (xác minh qua `ParentStudentLinks` + `Enrollments`); mỗi khung giờ chỉ cho phép 1 phụ huynh đặt; khi đặt/hủy tự động gửi thông báo in-app cho hai bên.
+3. Phân gói: thuộc gói **Free** (`lms.core`).
+
+**Đánh đổi.** Không tự động đồng bộ 2 chiều với Google Calendar ở giai đoạn này (hỗ trợ gắn link Zoom/Meet và xuất lịch iCal sẵn có).
+
+---
+
+## ADR-062: Bài Tập Nhóm (Group Assignments) & Ánh Xạ Chuẩn Đầu Ra Học Tập (CLO/LO) (Teacher Portal Phase 8)
+
+**Trạng thái:** Đã chấp thuận (2026-12-16 - Teacher Portal Phase 8)
+
+**Bối cảnh.** Nhiều môn học yêu cầu làm bài tập theo nhóm (1 đại diện nộp bài, chấm điểm chung hoặc điều chỉnh cá nhân) và các trung tâm chuẩn hóa chương trình (đại học/chứng chỉ/IELTS) cần theo dõi tỷ lệ đạt chuẩn đầu ra (Course Learning Outcomes — CLO/LO) xuyên suốt câu hỏi thi và bài tập.
+
+**Quyết định.**
+1. **Bài tập nhóm (Free — `lms.core`):** Thêm bảng `ClassStudyGroups` và `ClassStudyGroupMembers` (`ITenantEntity`, `ISoftDeletable`), thêm cột additive `Assignments.IsGroupAssignment` (`bool`, mặc định `false`) và `AssignmentSubmissions.StudyGroupId` (`Guid?`). Khi giáo viên chấm bài nhóm có tùy chọn `ApplyToAllGroupMembers = true` để tự động đồng bộ điểm/nhận xét cho toàn bộ thành viên trong nhóm kèm ghi `GradeChangeLog`.
+2. **Ánh xạ chuẩn đầu ra CLO/LO (Pro — `analytics.clo_mapping`):** Thêm bảng `LearningOutcomes` (theo `CourseId`: `Code`, `Title`, `Description`, `DisplayOrder`) và `LearningOutcomeMappings` (ánh xạ sang `Question` hoặc `Assignment` kèm trọng số `Weight`). Báo cáo mức đạt chuẩn đầu ra tổng hợp điểm trung bình thực tế từ kết quả trả lời câu hỏi và bài nộp bài tập theo từng CLO.
+
+**Đánh đổi.** Tách bảng `LearningOutcomeMappings` đa hình theo `(TargetType, TargetId)` giúp ánh xạ linh hoạt cả câu hỏi lẫn bài tập mà không cần thêm nhiều cột khóa ngoại vào `Questions` và `Assignments`.

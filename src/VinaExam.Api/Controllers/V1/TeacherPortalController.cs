@@ -472,4 +472,264 @@ public sealed class TeacherPortalController(ISender sender) : ControllerBase
         var (fileName, bytes) = await sender.Send(new ExportTeacherAnalyticsCsvQuery(classGroupId), cancellationToken);
         return File(bytes, "text/csv; charset=utf-8", fileName);
     }
+
+    // --- Phase 8: Teaching Assistants (ADR-057), Online Meeting (ADR-058), QR Attendance (ADR-059), Conferences (ADR-061), Group Assignments & CLO Mapping (ADR-062) ---
+
+    public sealed record UpsertTaRequest(
+        Guid UserId,
+        bool CanTakeAttendance = true,
+        bool CanGradeAssignments = false,
+        bool CanManageMaterials = true,
+        bool CanViewRoster = true,
+        bool CanModerateDiscussions = true,
+        bool CanEditGradebook = false,
+        bool IsActive = true);
+
+    public sealed record ConfigureOnlineMeetingRequest(
+        string? OnlineMeetingUrl,
+        string? OnlineMeetingProvider,
+        bool AutoAttendanceOnJoin = true,
+        int JoinWindowMinutesBefore = 15);
+
+    public sealed record GenerateQrTokenRequest(int TtlSeconds = 90, bool RotateSalt = false);
+
+    public sealed record CreateConferenceSlotRequest(
+        Guid? ClassGroupId,
+        DateTimeOffset StartsAt,
+        DateTimeOffset EndsAt,
+        string? LocationOrMeetingUrl = null,
+        string? Notes = null);
+
+    public sealed record UpdateConferenceSlotRequest(string Action, string? SummaryOrReason = null);
+
+    public sealed record CreateStudyGroupRequest(
+        string Name,
+        string? Description,
+        IReadOnlyList<Guid> StudentIds,
+        Guid? LeaderStudentId = null);
+
+    public sealed record ToggleGroupModeRequest(bool IsGroupAssignment);
+
+    public sealed record GradeGroupAssignmentRequest(
+        Guid StudyGroupId,
+        decimal Score,
+        string? Feedback = null,
+        string? Reason = null);
+
+    public sealed record CreateLearningOutcomeRequest(
+        string Code,
+        string Title,
+        string? Description = null,
+        int DisplayOrder = 0);
+
+    public sealed record MapLearningOutcomeRequest(
+        LearningOutcomeTargetType TargetType,
+        Guid TargetId,
+        decimal Weight = 1.0m);
+
+    /// <summary>Lists Teaching Assistants and candidate Teacher users for a class (Pro: lms.teaching_assistants).</summary>
+    [HttpGet("classes/{classGroupId:guid}/teaching-assistants")]
+    [ProducesResponseType<ClassTeachingAssistantOverviewDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ClassTeachingAssistantOverviewDto>> GetClassTeachingAssistants(
+        Guid classGroupId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetClassTeachingAssistantsQuery(classGroupId), cancellationToken));
+
+    /// <summary>Assigns or updates a Teaching Assistant with granular per-class permissions (Pro).</summary>
+    [HttpPut("classes/{classGroupId:guid}/teaching-assistants")]
+    [ProducesResponseType<ClassTeachingAssistantDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ClassTeachingAssistantDto>> UpsertClassTeachingAssistant(
+        Guid classGroupId,
+        [FromBody] UpsertTaRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new UpsertClassTeachingAssistantCommand(
+                classGroupId,
+                request.UserId,
+                request.CanTakeAttendance,
+                request.CanGradeAssignments,
+                request.CanManageMaterials,
+                request.CanViewRoster,
+                request.CanModerateDiscussions,
+                request.CanEditGradebook,
+                request.IsActive),
+            cancellationToken));
+
+    /// <summary>Removes a Teaching Assistant from a class.</summary>
+    [HttpDelete("classes/{classGroupId:guid}/teaching-assistants/{taRecordId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RemoveClassTeachingAssistant(
+        Guid classGroupId,
+        Guid taRecordId,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new RemoveClassTeachingAssistantCommand(classGroupId, taRecordId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Configures Zoom/Meet online meeting link and auto-attendance on join for a session (ADR-058).</summary>
+    [HttpPut("sessions/{sessionId:guid}/online-meeting")]
+    [ProducesResponseType<SessionOnlineMeetingDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<SessionOnlineMeetingDto>> ConfigureSessionOnlineMeeting(
+        Guid sessionId,
+        [FromBody] ConfigureOnlineMeetingRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new ConfigureSessionOnlineMeetingCommand(
+                sessionId,
+                request.OnlineMeetingUrl,
+                request.OnlineMeetingProvider,
+                request.AutoAttendanceOnJoin,
+                request.JoinWindowMinutesBefore),
+            cancellationToken));
+
+    /// <summary>Generates a rotating HMAC-SHA256 signed QR attendance token for a session (ADR-059).</summary>
+    [HttpPost("sessions/{sessionId:guid}/qr-token")]
+    [ProducesResponseType<SessionQrTokenDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<SessionQrTokenDto>> GenerateSessionQrToken(
+        Guid sessionId,
+        [FromBody] GenerateQrTokenRequest? request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new GenerateSessionQrTokenCommand(sessionId, request?.TtlSeconds ?? 90, request?.RotateSalt ?? false),
+            cancellationToken));
+
+    /// <summary>Lists parent-teacher conference slots managed by the authenticated teacher (ADR-061).</summary>
+    [HttpGet("conferences")]
+    [ProducesResponseType<IReadOnlyList<ConferenceSlotDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ConferenceSlotDto>>> GetMyConferenceSlots(
+        [FromQuery] Guid? classGroupId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetTeacherConferenceSlotsQuery(classGroupId), cancellationToken));
+
+    /// <summary>Creates an available parent-teacher conference slot (ADR-061).</summary>
+    [HttpPost("conferences")]
+    [ProducesResponseType<ConferenceSlotDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<ConferenceSlotDto>> CreateConferenceSlot(
+        [FromBody] CreateConferenceSlotRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new CreateConferenceSlotCommand(
+                request.ClassGroupId,
+                request.StartsAt,
+                request.EndsAt,
+                request.LocationOrMeetingUrl,
+                request.Notes),
+            cancellationToken);
+        return Created($"/api/v1/teachers/me/conferences/{created.Id}", created);
+    }
+
+    /// <summary>Completes (with summary) or cancels a conference slot (notifying booked parent).</summary>
+    [HttpPost("conferences/{slotId:guid}/status")]
+    [ProducesResponseType<ConferenceSlotDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ConferenceSlotDto>> UpdateConferenceSlotStatus(
+        Guid slotId,
+        [FromBody] UpdateConferenceSlotRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new UpdateConferenceSlotCommand(slotId, request.Action, request.SummaryOrReason), cancellationToken));
+
+    /// <summary>Lists student study groups inside a class for group assignments (ADR-062).</summary>
+    [HttpGet("classes/{classGroupId:guid}/study-groups")]
+    [ProducesResponseType<IReadOnlyList<ClassStudyGroupDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ClassStudyGroupDto>>> GetClassStudyGroups(
+        Guid classGroupId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetClassStudyGroupsQuery(classGroupId), cancellationToken));
+
+    /// <summary>Creates a student study group inside a class.</summary>
+    [HttpPost("classes/{classGroupId:guid}/study-groups")]
+    [ProducesResponseType<ClassStudyGroupDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<ClassStudyGroupDto>> CreateClassStudyGroup(
+        Guid classGroupId,
+        [FromBody] CreateStudyGroupRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new CreateClassStudyGroupCommand(classGroupId, request.Name, request.Description, request.StudentIds, request.LeaderStudentId),
+            cancellationToken);
+        return Created($"/api/v1/teachers/me/study-groups/{created.Id}", created);
+    }
+
+    /// <summary>Deletes a student study group.</summary>
+    [HttpDelete("study-groups/{studyGroupId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteClassStudyGroup(Guid studyGroupId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteClassStudyGroupCommand(studyGroupId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Toggles group assignment mode on an assignment.</summary>
+    [HttpPut("assignments/{assignmentId:guid}/group-mode")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ToggleAssignmentGroupMode(
+        Guid assignmentId,
+        [FromBody] ToggleGroupModeRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new ToggleAssignmentGroupModeCommand(assignmentId, request.IsGroupAssignment), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Applies a group grade and feedback to all members of a study group with audit logging.</summary>
+    [HttpPost("assignments/{assignmentId:guid}/grade-group")]
+    [ProducesResponseType<GradeGroupAssignmentResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<GradeGroupAssignmentResultDto>> GradeGroupAssignment(
+        Guid assignmentId,
+        [FromBody] GradeGroupAssignmentRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new GradeGroupAssignmentCommand(assignmentId, request.StudyGroupId, request.Score, request.Feedback, request.Reason),
+            cancellationToken));
+
+    /// <summary>Lists course Learning Outcomes (CLO/LO) with mappings and calculated attainment (Pro: analytics.clo_mapping).</summary>
+    [HttpGet("courses/{courseId:guid}/learning-outcomes")]
+    [ProducesResponseType<CourseLearningOutcomesOverviewDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<CourseLearningOutcomesOverviewDto>> GetCourseLearningOutcomes(
+        Guid courseId,
+        [FromQuery] Guid? classGroupId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetCourseLearningOutcomesQuery(courseId, classGroupId), cancellationToken));
+
+    /// <summary>Creates a Course Learning Outcome (CLO/LO) (Pro).</summary>
+    [HttpPost("courses/{courseId:guid}/learning-outcomes")]
+    [ProducesResponseType<LearningOutcomeSummaryDto>(StatusCodes.Status201Created)]
+    public async Task<ActionResult<LearningOutcomeSummaryDto>> CreateLearningOutcome(
+        Guid courseId,
+        [FromBody] CreateLearningOutcomeRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await sender.Send(
+            new CreateLearningOutcomeCommand(courseId, request.Code, request.Title, request.Description, request.DisplayOrder),
+            cancellationToken);
+        return Created($"/api/v1/teachers/me/learning-outcomes/{created.Id}", created);
+    }
+
+    /// <summary>Deletes a Course Learning Outcome and its mappings (Pro).</summary>
+    [HttpDelete("learning-outcomes/{learningOutcomeId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteLearningOutcome(Guid learningOutcomeId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteLearningOutcomeCommand(learningOutcomeId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Maps a Question or Assignment to a Learning Outcome (Pro).</summary>
+    [HttpPost("learning-outcomes/{learningOutcomeId:guid}/mappings")]
+    [ProducesResponseType<LearningOutcomeMappingDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<LearningOutcomeMappingDto>> MapLearningOutcome(
+        Guid learningOutcomeId,
+        [FromBody] MapLearningOutcomeRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new MapLearningOutcomeCommand(learningOutcomeId, request.TargetType, request.TargetId, request.Weight), cancellationToken));
+
+    /// <summary>Removes a Learning Outcome mapping (Pro).</summary>
+    [HttpDelete("learning-outcomes/mappings/{mappingId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UnmapLearningOutcome(Guid mappingId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new UnmapLearningOutcomeCommand(mappingId), cancellationToken);
+        return NoContent();
+    }
 }

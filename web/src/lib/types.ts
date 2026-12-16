@@ -518,6 +518,8 @@ export interface ClassSessionDto {
   isMakeup?: boolean;
   hasSubstituteTeacher?: boolean;
   cancelReason?: string | null;
+  onlineMeetingUrl?: string | null;
+  onlineMeetingProvider?: string | null;
 }
 
 export interface StudentExamAttemptBriefDto {

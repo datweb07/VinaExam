@@ -142,6 +142,7 @@
       "atRisk": "Needs Attention",
       "communications": "Communications",
       "analytics": "Teaching Analytics",
+      "advanced": "Advanced Tools",
       "aiAssistant": "AI Assistant",
       "profile": "Account",
       "aiMaxOnlyTooltip": "AI Assistant is available on the organization's Max plan."

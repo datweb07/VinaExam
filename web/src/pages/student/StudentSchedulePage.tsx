@@ -1,19 +1,23 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   CalendarClock,
   CalendarDays,
   CalendarPlus,
+  CheckCircle2,
   ClipboardCheck,
   Clock,
   Copy,
   Download,
+  ExternalLink,
   MapPin,
+  QrCode,
   User,
+  Video,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ScheduleCalendar } from '../../components/ScheduleCalendar';
 import {
   Badge,
@@ -26,6 +30,7 @@ import {
   Dialog,
   EmptyState,
   ErrorState,
+  Input,
   useToast,
 } from '../../components/ui';
 import { useLocale } from '../../i18n/useLocale';
@@ -38,17 +43,101 @@ import type {
   TenantHolidayDto,
 } from '../../lib/types';
 
+interface StudentQrCheckInResultDto {
+  sessionId: string;
+  className: string;
+  attendanceStatus: string;
+  alreadyMarked: boolean;
+}
+
+interface StudentOnlineJoinResultDto {
+  sessionId: string;
+  onlineMeetingUrl: string;
+  provider?: string | null;
+  attendanceStatus: string;
+  autoMarkedNow: boolean;
+}
+
 export function StudentSchedulePage() {
   const { t } = useTranslation();
   const { locale, to } = useLocale();
   const { toast } = useToast();
+  const [searchParams] = useSearchParams();
 
-  const intlLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
+  const isVi = locale === 'vi';
+  const intlLocale = isVi ? 'vi-VN' : 'en-US';
 
   const [classFilter, setClassFilter] = useState<string>('');
   const [selectedSession, setSelectedSession] = useState<ClassSessionDto | null>(null);
   const [icalDialogOpen, setIcalDialogOpen] = useState(false);
   const [downloadingIcal, setDownloadingIcal] = useState(false);
+  const [qrToken, setQrToken] = useState<string>(() => searchParams.get('qr') ?? '');
+  const [qrResult, setQrResult] = useState<StudentQrCheckInResultDto | null>(null);
+  const [joiningSessionId, setJoiningSessionId] = useState<string | null>(null);
+
+  const qrQueryParam = searchParams.get('qr') ?? '';
+  useEffect(() => {
+    if (qrQueryParam) {
+      setQrToken(qrQueryParam);
+    }
+  }, [qrQueryParam]);
+
+  const qrCheckInMutation = useMutation({
+    mutationFn: async (token: string) =>
+      (await api.post<StudentQrCheckInResultDto>('/sessions/qr-check-in', { token })).data,
+    onSuccess: (data) => {
+      setQrResult(data);
+      toast({
+        tone: 'success',
+        title: data.alreadyMarked
+          ? isVi
+            ? 'Bạn đã điểm danh buổi học này trước đó'
+            : 'Attendance already recorded for this session'
+          : isVi
+            ? 'Điểm danh QR thành công'
+            : 'QR check-in successful',
+        description: `${data.className} · ${data.attendanceStatus}`,
+      });
+    },
+    onError: (err) => {
+      toast({
+        tone: 'danger',
+        title: isVi ? 'Điểm danh QR thất bại' : 'QR check-in failed',
+        description: extractErrorMessage(err),
+      });
+    },
+  });
+
+  const onlineJoinMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      setJoiningSessionId(sessionId);
+      return (await api.post<StudentOnlineJoinResultDto>(`/sessions/${sessionId}/online-join`)).data;
+    },
+    onSuccess: (data) => {
+      if (data.onlineMeetingUrl) {
+        window.open(data.onlineMeetingUrl, '_blank', 'noopener,noreferrer');
+      }
+      toast({
+        tone: 'success',
+        title: isVi ? 'Đang mở lớp học trực tuyến' : 'Opening online classroom',
+        description: data.autoMarkedNow
+          ? isVi
+            ? `Đã tự động điểm danh: ${data.attendanceStatus}`
+            : `Attendance auto-marked: ${data.attendanceStatus}`
+          : data.provider ?? undefined,
+      });
+    },
+    onError: (err) => {
+      toast({
+        tone: 'danger',
+        title: isVi ? 'Không thể vào lớp trực tuyến' : 'Unable to join online session',
+        description: extractErrorMessage(err),
+      });
+    },
+    onSettled: () => {
+      setJoiningSessionId(null);
+    },
+  });
 
   const classesQuery = useQuery({
     queryKey: ['student-schedule-classes'],
@@ -159,6 +248,52 @@ export function StudentSchedulePage() {
         </Button>
       </div>
 
+      {/* ADR-059: Compact QR Attendance Check-in */}
+      <Card padding="sm">
+        <form
+          className="flex flex-col gap-3 sm:flex-row sm:items-end"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (qrToken.trim()) {
+              qrCheckInMutation.mutate(qrToken.trim());
+            }
+          }}
+        >
+          <div className="flex-1 min-w-0">
+            <Input
+              label={isVi ? 'Điểm danh bằng mã QR' : 'QR Check-in'}
+              placeholder={isVi ? 'Dán mã QR từ giáo viên...' : 'Paste QR token from teacher...'}
+              value={qrToken}
+              onChange={(e) => setQrToken(e.target.value)}
+            />
+          </div>
+          <Button
+            type="submit"
+            variant="primary"
+            size="md"
+            className="min-h-[40px] shrink-0"
+            disabled={!qrToken.trim()}
+            loading={qrCheckInMutation.isPending}
+            leftIcon={<QrCode className="h-4 w-4" aria-hidden="true" />}
+          >
+            {isVi ? 'Điểm danh' : 'Check in'}
+          </Button>
+        </form>
+        {qrResult && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-ds-xs">
+            <Badge tone="success" icon={<CheckCircle2 className="h-3.5 w-3.5" />}>
+              {qrResult.attendanceStatus}
+            </Badge>
+            <span className="font-medium text-fg">{qrResult.className}</span>
+            {qrResult.alreadyMarked && (
+              <span className="text-fg-secondary">
+                ({isVi ? 'Đã ghi nhận trước đó' : 'Already marked'})
+              </span>
+            )}
+          </div>
+        )}
+      </Card>
+
       {/* Highlights: Next Session & Upcoming Exam */}
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
@@ -221,6 +356,18 @@ export function StudentSchedulePage() {
                     {nextSession.teacherName}
                   </span>
                 )}
+              </div>
+              <div className="pt-1">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={joiningSessionId === nextSession.id}
+                  leftIcon={<Video className="h-4 w-4" aria-hidden="true" />}
+                  rightIcon={<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={() => onlineJoinMutation.mutate(nextSession.id)}
+                >
+                  {isVi ? 'Vào lớp trực tuyến' : 'Join online'}
+                </Button>
               </div>
             </div>
           ) : (
@@ -403,7 +550,19 @@ export function StudentSchedulePage() {
               )}
             </dl>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              {selectedSession.status !== 'Cancelled' && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={joiningSessionId === selectedSession.id}
+                  leftIcon={<Video className="h-4 w-4" aria-hidden="true" />}
+                  rightIcon={<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={() => onlineJoinMutation.mutate(selectedSession.id)}
+                >
+                  {isVi ? 'Vào lớp trực tuyến' : 'Join online'}
+                </Button>
+              )}
               <Link to={to('/classes/workspace')}>
                 <Button variant="secondary" size="sm">
                   {t('nav.student.classes')}

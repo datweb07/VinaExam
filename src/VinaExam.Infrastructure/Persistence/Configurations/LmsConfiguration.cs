@@ -98,6 +98,11 @@ internal sealed class ClassSessionConfiguration : IEntityTypeConfiguration<Class
             .HasDefaultValue(ClassSessionStatus.Scheduled).ValueGeneratedNever();
         builder.Property(s => s.IsMakeup).HasDefaultValue(false);
         builder.Property(s => s.CancelReason).HasMaxLength(500);
+        builder.Property(s => s.OnlineMeetingUrl).HasMaxLength(1000);
+        builder.Property(s => s.OnlineMeetingProvider).HasMaxLength(32);
+        builder.Property(s => s.AutoAttendanceOnJoin).HasDefaultValue(true);
+        builder.Property(s => s.JoinWindowMinutesBefore).HasDefaultValue(15);
+        builder.Property(s => s.QrRotationSalt).HasMaxLength(64);
 
         // Hot indexes for ScheduleConflictDetector range queries & tenant-wide schedule views.
         builder.HasIndex(s => new { s.TenantId, s.ClassroomId, s.StartsAt, s.EndsAt });

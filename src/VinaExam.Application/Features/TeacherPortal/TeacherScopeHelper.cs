@@ -4,6 +4,16 @@ using VinaExam.Domain.Lms;
 
 namespace VinaExam.Application.Features.TeacherPortal;
 
+public enum ClassTaCapability
+{
+    TakeAttendance = 0,
+    GradeAssignments = 1,
+    ManageMaterials = 2,
+    ViewRoster = 3,
+    ModerateDiscussions = 4,
+    EditGradebook = 5,
+}
+
 /// <summary>
 /// Centralized data-scoping helper enforcing that Teacher users only access their own
 /// classes (owned or assigned/substitute sessions), exams (created or assigned to their classes),
@@ -29,13 +39,25 @@ internal static class TeacherScopeHelper
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        if (sessionClassIds.Count == 0)
+        var taClassIds = await dbContext.ClassTeachingAssistants
+            .AsNoTracking()
+            .Where(ta => ta.UserId == teacherId && ta.IsActive)
+            .Select(ta => ta.ClassGroupId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        if (sessionClassIds.Count == 0 && taClassIds.Count == 0)
         {
             return ownedClassIds;
         }
 
         var set = new HashSet<Guid>(ownedClassIds);
         foreach (var id in sessionClassIds)
+        {
+            set.Add(id);
+        }
+
+        foreach (var id in taClassIds)
         {
             set.Add(id);
         }
@@ -76,12 +98,72 @@ internal static class TeacherScopeHelper
             return true;
         }
 
-        return await dbContext.ClassSessions
+        var hasSession = await dbContext.ClassSessions
             .AsNoTracking()
             .AnyAsync(
                 s => s.ClassGroupId == classGroupId
                     && (s.TeacherId == teacherId || s.SubstituteTeacherId == teacherId),
                 cancellationToken);
+        if (hasSession)
+        {
+            return true;
+        }
+
+        return await dbContext.ClassTeachingAssistants
+            .AsNoTracking()
+            .AnyAsync(ta => ta.ClassGroupId == classGroupId && ta.UserId == teacherId && ta.IsActive, cancellationToken);
+    }
+
+    public static async Task<bool> HasClassPermissionAsync(
+        IAppDbContext dbContext,
+        Guid userId,
+        bool isAdmin,
+        Guid classGroupId,
+        ClassTaCapability capability,
+        CancellationToken cancellationToken)
+    {
+        if (isAdmin)
+        {
+            return true;
+        }
+
+        var ownsClass = await dbContext.ClassGroups
+            .AsNoTracking()
+            .AnyAsync(c => c.Id == classGroupId && c.TeacherId == userId, cancellationToken);
+        if (ownsClass)
+        {
+            return true;
+        }
+
+        var hasSession = await dbContext.ClassSessions
+            .AsNoTracking()
+            .AnyAsync(
+                s => s.ClassGroupId == classGroupId
+                    && (s.TeacherId == userId || s.SubstituteTeacherId == userId),
+                cancellationToken);
+        if (hasSession)
+        {
+            return true;
+        }
+
+        var ta = await dbContext.ClassTeachingAssistants
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.ClassGroupId == classGroupId && x.UserId == userId && x.IsActive, cancellationToken);
+        if (ta is null)
+        {
+            return false;
+        }
+
+        return capability switch
+        {
+            ClassTaCapability.TakeAttendance => ta.CanTakeAttendance,
+            ClassTaCapability.GradeAssignments => ta.CanGradeAssignments,
+            ClassTaCapability.ManageMaterials => ta.CanManageMaterials,
+            ClassTaCapability.ViewRoster => ta.CanViewRoster,
+            ClassTaCapability.ModerateDiscussions => ta.CanModerateDiscussions,
+            ClassTaCapability.EditGradebook => ta.CanEditGradebook,
+            _ => false,
+        };
     }
 
     public static async Task<bool> CanAccessStudentAsync(

@@ -60,6 +60,8 @@ internal sealed class EntitlementService(
         {
             features.Add("grading.rubrics");
             features.Add("lms.lesson_plans");
+            features.Add("lms.teaching_assistants");
+            features.Add("analytics.clo_mapping");
         }
 
         var effectiveMaxUsers = tenant.MaxUsers;
