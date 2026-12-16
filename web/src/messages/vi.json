@@ -101,6 +101,7 @@
       "practice": "Luyện tập",
       "certificates": "Chứng chỉ",
       "notifications": "Thông báo",
+      "help": "Trợ giúp & Hướng dẫn",
       "aiAssistant": "Trợ lý AI",
       "aiMaxOnlyTooltip": "Trợ lý AI khả dụng ở gói Max của trung tâm."
     },
@@ -564,6 +565,74 @@
     "masteredBadge": "Đã nắm",
     "markMastered": "Đánh dấu đã nắm",
     "unmarkMastered": "Ôn lại"
+  },
+  "studentOnboarding": {
+    "title": "Bắt đầu nhanh cho học viên mới",
+    "subtitle": "Hoàn thành 4 bước cơ bản để sẵn sàng học tập và làm bài thi trực tuyến.",
+    "openHelpCenter": "Trung tâm trợ giúp",
+    "dismissLabel": "Ẩn danh sách hướng dẫn",
+    "stepJoinClassTitle": "Tham gia lớp học",
+    "stepJoinClassDesc": "Nhập mã lớp do trung tâm cấp hoặc mở Không gian lớp học.",
+    "stepJoinClassCta": "Mở lớp học",
+    "stepDeviceTitle": "Kiểm tra thiết bị & âm thanh",
+    "stepDeviceDesc": "Kiểm tra kết nối mạng, lưu nháp ngoại tuyến và loa nghe trước khi thi.",
+    "stepDeviceCta": "Kiểm tra ngay",
+    "stepNotificationsTitle": "Cài đặt thông báo & tiếp cận",
+    "stepNotificationsDesc": "Chọn loại thông báo và cỡ chữ phù hợp với bạn trong Hồ sơ.",
+    "stepNotificationsCta": "Cấu hình",
+    "stepParentTitle": "Liên kết phụ huynh",
+    "stepParentDesc": "Tạo mã liên kết trong Hồ sơ nếu phụ huynh cần theo dõi tiến độ.",
+    "stepParentCta": "Tạo mã",
+    "deviceCheckDialogTitle": "Kiểm tra nhanh thiết bị trước giờ thi",
+    "deviceCheckDialogDesc": "Đảm bảo trình duyệt hỗ trợ lưu bài tự động và phát âm thanh rõ ràng.",
+    "checkNetwork": "Kết nối mạng",
+    "checkOfflineDrafts": "Lưu nháp ngoại tuyến (IndexedDB)",
+    "checkAudio": "Loa / tai nghe cho câu hỏi Nghe",
+    "statusOk": "Sẵn sàng",
+    "statusOffline": "Đang mất mạng",
+    "statusLimited": "Hạn chế",
+    "playTestSoundBtn": "Phát âm thanh thử",
+    "audioTestedBtn": "Đã phát thử",
+    "confirmDeviceReadyBtn": "Xác nhận thiết bị sẵn sàng"
+  },
+  "studentHelp": {
+    "title": "Trung tâm trợ giúp học viên",
+    "subtitle": "Hướng dẫn chi tiết đúng theo cơ chế hoạt động thực tế của hệ thống.",
+    "contactCenterTitle": "Liên hệ trung tâm",
+    "contactCenterDesc": "Thông tin hỗ trợ chính thức từ trung tâm đào tạo của bạn.",
+    "centerNameLabel": "Trung tâm",
+    "emailLabel": "Email hỗ trợ",
+    "phoneLabel": "Điện thoại",
+    "addressLabel": "Địa chỉ",
+    "websiteLabel": "Trang web",
+    "noContactDetailsYet": "Trung tâm chưa cập nhật email hoặc số điện thoại liên hệ.",
+    "topics": {
+      "takingExams": {
+        "title": "Cách vào thi & chuẩn bị trước giờ làm bài",
+        "body": "1. Vào mục Bài thi (/student/exams) và chọn kỳ thi đang mở để vào Sảnh chờ thi.\n2. Tại sảnh chờ, hệ thống tự đối chiếu giờ máy chủ, hiển thị thời lượng làm bài (bao gồm thời gian cộng thêm nếu bạn có cấu hình accommodations) và quy định vào muộn.\n3. Khi bấm Bắt đầu làm bài, đồng hồ đếm ngược chạy theo giờ máy chủ. Bạn có thể dùng công cụ đổi cỡ chữ, tương phản cao, ghi chú câu hỏi và đánh dấu câu cần xem lại.",
+        "cta": "Mở danh sách bài thi"
+      },
+      "offlineRecovery": {
+        "title": "Mất mạng giữa chừng khi đang thi thì sao?",
+        "body": "Mọi đáp án bạn chọn hoặc nhập đều được tự động lưu định kỳ lên máy chủ và lưu dự phòng ngay trong bộ nhớ trình duyệt (IndexedDB).\n• Nếu mạng bị gián đoạn, hệ thống sẽ báo trạng thái đang chờ đồng bộ và tự gửi lại ngay khi có mạng — bạn không bị mất bài làm.\n• Đồng hồ làm bài luôn tính theo giờ máy chủ để đảm bảo công bằng. Khi hết giờ, máy chủ sẽ tự động thu bài với các đáp án đã đồng bộ gần nhất.",
+        "cta": ""
+      },
+      "gradeAppeals": {
+        "title": "Cách xem kết quả và gửi kháng nghị điểm",
+        "body": "Kết quả bài thi và đáp án đúng chỉ hiển thị theo Chính sách công bố kết quả (ResultPolicy) mà giáo viên cài đặt (ngay sau khi nộp, sau khi đóng kỳ thi, hoặc ẩn).\nKhi kết quả đã được mở, bạn có thể mở trang chi tiết bài làm từ mục Kết quả (/student/results) và gửi yêu cầu kháng nghị kèm lý do cụ thể cho câu hỏi cần xem xét lại.",
+        "cta": "Xem kết quả học tập"
+      },
+      "tuitionVietQr": {
+        "title": "Thanh toán học phí qua mã VietQR",
+        "body": "Mở mục Học phí (/student/invoices) để xem các hóa đơn học phí hiện có.\nMỗi hóa đơn chưa thanh toán hiển thị mã VietQR cùng số tài khoản, số tiền và nội dung chuyển khoản chuẩn. Vui lòng giữ nguyên nội dung chuyển khoản để trung tâm đối soát và xác nhận thanh toán chính xác.",
+        "cta": "Xem hóa đơn học phí"
+      },
+      "leaveRequests": {
+        "title": "Xin nghỉ học & đề xuất học bù",
+        "body": "Truy cập Không gian lớp học (/classes/workspace), chọn lớp học của bạn và mở tab \"Xin nghỉ & Tự phục vụ\".\nTại đây bạn có thể gửi đơn xin nghỉ kèm lý do và khung giờ học bù mong muốn, đồng thời theo dõi trạng thái duyệt từ giáo viên/trung tâm.",
+        "cta": "Mở không gian lớp học"
+      }
+    }
   },
   "accessibility": {
     "title": "Tiếp cận & hiển thị cá nhân",

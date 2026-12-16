@@ -36,6 +36,12 @@ public sealed class StudentPortalController(ISender sender) : ControllerBase
     public async Task<ActionResult<StudentDashboardDto>> GetDashboard(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetStudentDashboardQuery(), cancellationToken));
 
+    /// <summary>Returns first-time onboarding checklist status and organization contact details for the student.</summary>
+    [HttpGet("onboarding")]
+    [ProducesResponseType<StudentOnboardingStatusDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentOnboardingStatusDto>> GetOnboardingStatus(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentOnboardingStatusQuery(), cancellationToken));
+
     /// <summary>Returns server-paginated exam attempt history for the current student, respecting ResultPolicy.</summary>
     [HttpGet("attempts")]
     [ProducesResponseType<PagedResult<StudentAttemptHistoryItemDto>>(StatusCodes.Status200OK)]

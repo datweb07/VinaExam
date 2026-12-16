@@ -101,6 +101,7 @@
       "practice": "Practice",
       "certificates": "Certificates",
       "notifications": "Notifications",
+      "help": "Help & Guides",
       "aiAssistant": "AI Assistant",
       "aiMaxOnlyTooltip": "AI Assistant is available on the organization's Max plan."
     },
@@ -564,6 +565,74 @@
     "masteredBadge": "Mastered",
     "markMastered": "Mark mastered",
     "unmarkMastered": "Review again"
+  },
+  "studentOnboarding": {
+    "title": "Quick start for new students",
+    "subtitle": "Complete these 4 steps to get ready for classes and online exams.",
+    "openHelpCenter": "Help Center",
+    "dismissLabel": "Hide onboarding checklist",
+    "stepJoinClassTitle": "Join a class",
+    "stepJoinClassDesc": "Enter a class join code from your center or open Class Workspace.",
+    "stepJoinClassCta": "Open classes",
+    "stepDeviceTitle": "Check device & audio",
+    "stepDeviceDesc": "Verify network, offline draft storage, and audio playback before exams.",
+    "stepDeviceCta": "Run check",
+    "stepNotificationsTitle": "Set notification & display preferences",
+    "stepNotificationsDesc": "Choose notification types and comfortable font size in Profile.",
+    "stepNotificationsCta": "Configure",
+    "stepParentTitle": "Link a parent account",
+    "stepParentDesc": "Generate a link code in Profile if a parent needs progress access.",
+    "stepParentCta": "Link code",
+    "deviceCheckDialogTitle": "Quick pre-exam device check",
+    "deviceCheckDialogDesc": "Ensure your browser supports offline autosave and clear audio playback.",
+    "checkNetwork": "Network connection",
+    "checkOfflineDrafts": "Offline draft storage (IndexedDB)",
+    "checkAudio": "Speakers / headphones for listening questions",
+    "statusOk": "Ready",
+    "statusOffline": "Offline",
+    "statusLimited": "Limited",
+    "playTestSoundBtn": "Play test sound",
+    "audioTestedBtn": "Sound played",
+    "confirmDeviceReadyBtn": "Mark device ready"
+  },
+  "studentHelp": {
+    "title": "Student Help Center",
+    "subtitle": "Step-by-step guides aligned with how VinaExam works.",
+    "contactCenterTitle": "Contact your center",
+    "contactCenterDesc": "Official support details from your learning center.",
+    "centerNameLabel": "Center",
+    "emailLabel": "Support email",
+    "phoneLabel": "Phone",
+    "addressLabel": "Address",
+    "websiteLabel": "Website",
+    "noContactDetailsYet": "Your center has not published contact email or phone details yet.",
+    "topics": {
+      "takingExams": {
+        "title": "How to enter and prepare for an exam",
+        "body": "1. Open Exams (/student/exams) and select an available exam to enter the Pre-Exam Lobby.\n2. The lobby syncs with server time, shows your allowed duration (including any extra-time accommodations), and explains late-entry cutoffs.\n3. Once you start, the countdown is anchored to server time. You can adjust font size, high contrast, personal notes, and flag questions for review.",
+        "cta": "Go to Exams"
+      },
+      "offlineRecovery": {
+        "title": "What happens if my internet disconnects during an exam?",
+        "body": "All selected and typed answers are autosaved periodically to the server and queued locally in your browser (IndexedDB).\n• If your connection drops, the exam bar shows pending sync and automatically retries once you are back online — your answers are preserved.\n• Exam timers always follow server time for fairness. When time expires, the server automatically submits your latest synced answers.",
+        "cta": ""
+      },
+      "gradeAppeals": {
+        "title": "Viewing results and submitting grade appeals",
+        "body": "Exam scores and correct answers follow the teacher's configured Result Policy (immediate, after exam closes, or hidden).\nOnce results are visible, open your attempt result from Results (/student/results) to submit a grade appeal with a clear explanation.",
+        "cta": "Go to Results"
+      },
+      "tuitionVietQr": {
+        "title": "Paying tuition with VietQR",
+        "body": "Open Tuition (/student/invoices) to view your invoices.\nUnpaid invoices display a VietQR code with the bank account, amount, and exact transfer reference. Keep the transfer memo unchanged so your center can reconcile your payment accurately.",
+        "cta": "Go to Invoices"
+      },
+      "leaveRequests": {
+        "title": "Requesting leave and makeup sessions",
+        "body": "Open Class Workspace (/classes/workspace), select your class, and switch to the \"Leave & Self-Service\" tab.\nSubmit your reason and preferred makeup schedule, and track approval status from your teacher or center admin.",
+        "cta": "Open Class Workspace"
+      }
+    }
   },
   "accessibility": {
     "title": "Accessibility & Display",
