@@ -5,6 +5,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
+using VinaExam.Application.Features.ParentPortal;
 using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
@@ -27,21 +28,87 @@ public sealed record ClassAnnouncementDto(
 
 public sealed record GetClassAnnouncementsQuery(Guid ClassGroupId) : IRequest<IReadOnlyList<ClassAnnouncementDto>>;
 
+internal static class ClassAccessGuard
+{
+    public static async Task EnsureCanReadClassContentAsync(
+        IAppDbContext dbContext,
+        ICurrentUser currentUser,
+        Guid classGroupId,
+        CancellationToken cancellationToken)
+    {
+        var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        if (currentUser.Role == UserRole.Student)
+        {
+            var enrolled = await dbContext.Enrollments
+                .AsNoTracking()
+                .AnyAsync(
+                    e => e.ClassGroupId == classGroupId
+                        && e.StudentId == userId
+                        && (e.Status == EnrollmentStatus.Active
+                            || e.Status == EnrollmentStatus.OnHold
+                            || e.Status == EnrollmentStatus.Completed),
+                    cancellationToken);
+            if (!enrolled)
+            {
+                throw new ForbiddenException("You do not have access to this class.");
+            }
+        }
+        else if (currentUser.Role == UserRole.Parent)
+        {
+            var canAccess = await ParentScopeHelper.CanAccessClassAsync(
+                dbContext,
+                userId,
+                classGroupId,
+                requireScheduleConsent: true,
+                includeCompleted: true,
+                cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You do not have access to this class.");
+            }
+        }
+        else if (currentUser.Role == UserRole.Teacher)
+        {
+            var canAccess = await TeacherScopeHelper.CanAccessClassAsync(dbContext, userId, classGroupId, cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You do not have access to this class.");
+            }
+        }
+    }
+}
+
 internal sealed class GetClassAnnouncementsQueryHandler(
     IAppDbContext dbContext,
-    ITenantContext tenantContext)
+    ICurrentUser currentUser,
+    ITenantContext tenantContext,
+    TimeProvider timeProvider)
     : IRequestHandler<GetClassAnnouncementsQuery, IReadOnlyList<ClassAnnouncementDto>>
 {
     public async Task<IReadOnlyList<ClassAnnouncementDto>> Handle(
         GetClassAnnouncementsQuery request,
-        CancellationToken cancellationToken) =>
-        await (
-            from a in dbContext.ClassAnnouncements.AsNoTracking()
-            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on a.AuthorUserId equals u.Id
-            where a.ClassGroupId == request.ClassGroupId
-            orderby a.IsPinned descending, a.CreatedAt descending
-            select new ClassAnnouncementDto(a.Id, a.ClassGroupId, u.FullName, a.Title, a.Content, a.IsPinned, a.CreatedAt))
+        CancellationToken cancellationToken)
+    {
+        await ClassAccessGuard.EnsureCanReadClassContentAsync(dbContext, currentUser, request.ClassGroupId, cancellationToken);
+        var isNonStaff = currentUser.Role is UserRole.Student or UserRole.Parent;
+        var now = timeProvider.GetUtcNow();
+
+        var query = from a in dbContext.ClassAnnouncements.AsNoTracking()
+                    join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on a.AuthorUserId equals u.Id
+                    where a.ClassGroupId == request.ClassGroupId
+                    select new { a, AuthorName = u.FullName };
+
+        if (isNonStaff)
+        {
+            query = query.Where(x => !x.a.IsArchived && (x.a.ScheduledPublishAt == null || x.a.ScheduledPublishAt <= now));
+        }
+
+        return await query
+            .OrderByDescending(x => x.a.IsPinned)
+            .ThenByDescending(x => x.a.CreatedAt)
+            .Select(x => new ClassAnnouncementDto(x.a.Id, x.a.ClassGroupId, x.AuthorName, x.a.Title, x.a.Content, x.a.IsPinned, x.a.CreatedAt))
             .ToListAsync(cancellationToken);
+    }
 }
 
 public sealed record CreateClassAnnouncementCommand(
@@ -101,19 +168,35 @@ public sealed record LearningMaterialDto(
 
 public sealed record GetLearningMaterialsQuery(Guid ClassGroupId) : IRequest<IReadOnlyList<LearningMaterialDto>>;
 
-internal sealed class GetLearningMaterialsQueryHandler(IAppDbContext dbContext)
+internal sealed class GetLearningMaterialsQueryHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider)
     : IRequestHandler<GetLearningMaterialsQuery, IReadOnlyList<LearningMaterialDto>>
 {
     public async Task<IReadOnlyList<LearningMaterialDto>> Handle(
         GetLearningMaterialsQuery request,
-        CancellationToken cancellationToken) =>
-        await dbContext.LearningMaterials
+        CancellationToken cancellationToken)
+    {
+        await ClassAccessGuard.EnsureCanReadClassContentAsync(dbContext, currentUser, request.ClassGroupId, cancellationToken);
+        var isNonStaff = currentUser.Role is UserRole.Student or UserRole.Parent;
+        var now = timeProvider.GetUtcNow();
+
+        var query = dbContext.LearningMaterials
             .AsNoTracking()
-            .Where(m => m.ClassGroupId == request.ClassGroupId)
+            .Where(m => m.ClassGroupId == request.ClassGroupId);
+
+        if (isNonStaff)
+        {
+            query = query.Where(m => !m.IsArchived && (m.UnlockAt == null || m.UnlockAt <= now));
+        }
+
+        return await query
             .OrderBy(m => m.ChapterName)
             .ThenByDescending(m => m.CreatedAt)
             .Select(m => new LearningMaterialDto(m.Id, m.ClassGroupId, m.ChapterName, m.Title, m.Type, m.Url, m.Description, m.CreatedAt))
             .ToListAsync(cancellationToken);
+    }
 }
 
 public sealed record CreateLearningMaterialCommand(
@@ -206,19 +289,33 @@ internal sealed class GetClassAssignmentsQueryHandler(
         GetClassAssignmentsQuery request,
         CancellationToken cancellationToken)
     {
+        await ClassAccessGuard.EnsureCanReadClassContentAsync(dbContext, currentUser, request.ClassGroupId, cancellationToken);
         var now = timeProvider.GetUtcNow();
-        var assignments = await dbContext.Assignments
+        var isStudent = currentUser.Role == UserRole.Student;
+        var isParent = currentUser.Role == UserRole.Parent;
+        var isNonStaff = isStudent || isParent;
+
+        var assignmentsQuery = dbContext.Assignments
             .AsNoTracking()
-            .Where(a => a.ClassGroupId == request.ClassGroupId)
+            .Where(a => a.ClassGroupId == request.ClassGroupId);
+
+        if (isNonStaff)
+        {
+            assignmentsQuery = assignmentsQuery.Where(a => !a.IsArchived);
+        }
+
+        var assignments = await assignmentsQuery
             .OrderByDescending(a => a.DueAt)
             .ToListAsync(cancellationToken);
 
         var ids = assignments.Select(a => a.Id).ToList();
-        var submissions = await dbContext.AssignmentSubmissions
-            .AsNoTracking()
-            .Where(s => ids.Contains(s.AssignmentId))
-            .Select(s => new { s.AssignmentId, s.StudentId, s.Status, s.Score, s.IsGradePublished })
-            .ToListAsync(cancellationToken);
+        var submissions = isParent || ids.Count == 0
+            ? []
+            : await dbContext.AssignmentSubmissions
+                .AsNoTracking()
+                .Where(s => ids.Contains(s.AssignmentId))
+                .Select(s => new { s.AssignmentId, s.StudentId, s.Status, s.Score, s.IsGradePublished })
+                .ToListAsync(cancellationToken);
 
         var rubricIds = assignments.Where(a => a.RubricId.HasValue).Select(a => a.RubricId!.Value).Distinct().ToList();
         var rubrics = rubricIds.Count == 0
@@ -228,11 +325,9 @@ internal sealed class GetClassAssignmentsQueryHandler(
                 .Where(r => rubricIds.Contains(r.Id))
                 .ToDictionaryAsync(r => r.Id, r => (r.Title, r.CriteriaJson), cancellationToken);
 
-        var isStudent = currentUser.Role == UserRole.Student;
-
         return assignments.Select(a =>
         {
-            var mine = currentUser.UserId.HasValue
+            var mine = isStudent && currentUser.UserId.HasValue
                 ? submissions.FirstOrDefault(s => s.AssignmentId == a.Id && s.StudentId == currentUser.UserId.Value)
                 : null;
             var visibleToStudent = !isStudent || (a.AreGradesVisibleToStudent(now) && (mine?.IsGradePublished ?? true));
@@ -246,16 +341,16 @@ internal sealed class GetClassAssignmentsQueryHandler(
                 a.DueAt,
                 a.MaxScore,
                 a.AllowLateSubmission,
-                submissions.Count(s => s.AssignmentId == a.Id),
-                mine?.Status ?? AssignmentSubmissionStatus.NotSubmitted,
-                visibleToStudent ? mine?.Score : null,
+                isNonStaff ? 0 : submissions.Count(s => s.AssignmentId == a.Id),
+                isParent ? null : (mine?.Status ?? AssignmentSubmissionStatus.NotSubmitted),
+                isParent ? null : (visibleToStudent ? mine?.Score : null),
                 a.LatePenaltyPercentPerDay,
                 a.AllowResubmission,
                 a.RubricId,
                 a.GradeReleasePolicy,
                 a.GradesPublishedAt,
                 rubricInfo.Title,
-                rubricInfo.CriteriaJson);
+                isNonStaff ? null : rubricInfo.CriteriaJson);
         }).ToList();
     }
 }
@@ -1047,6 +1142,7 @@ public sealed record ExportSessionsICalQuery(Guid? ClassGroupId = null) : IReque
 
 internal sealed class ExportSessionsICalQueryHandler(
     IAppDbContext dbContext,
+    ICurrentUser currentUser,
     ITenantContext tenantContext)
     : IRequestHandler<ExportSessionsICalQuery, (string FileName, byte[] Content)>
 {
@@ -1066,6 +1162,36 @@ internal sealed class ExportSessionsICalQueryHandler(
         var brandSlug = tenantInfo?.Slug ?? "vinaexam";
 
         var query = dbContext.ClassSessions.AsNoTracking();
+        if (currentUser.Role == UserRole.Student)
+        {
+            var studentId = currentUser.UserId ?? Guid.Empty;
+            var enrolledClassIds = await dbContext.Enrollments
+                .AsNoTracking()
+                .Where(e =>
+                    e.StudentId == studentId
+                    && (e.Status == EnrollmentStatus.Active || e.Status == EnrollmentStatus.OnHold))
+                .Select(e => e.ClassGroupId)
+                .ToListAsync(cancellationToken);
+            query = query.Where(s => enrolledClassIds.Contains(s.ClassGroupId));
+        }
+        else if (currentUser.Role == UserRole.Teacher)
+        {
+            var teacherId = currentUser.UserId ?? Guid.Empty;
+            query = query.Where(s => s.TeacherId == teacherId || s.SubstituteTeacherId == teacherId);
+        }
+        else if (currentUser.Role == UserRole.Parent)
+        {
+            var parentId = currentUser.UserId ?? Guid.Empty;
+            var accessibleClassIds = await ParentScopeHelper.GetAccessibleClassIdsAsync(
+                dbContext,
+                parentId,
+                studentIdFilter: null,
+                requireScheduleConsent: true,
+                includeCompleted: false,
+                cancellationToken);
+            query = query.Where(s => accessibleClassIds.Contains(s.ClassGroupId));
+        }
+
         if (request.ClassGroupId.HasValue)
         {
             query = query.Where(s => s.ClassGroupId == request.ClassGroupId.Value);

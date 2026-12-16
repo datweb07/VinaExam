@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
+using VinaExam.Application.Features.ParentPortal;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
@@ -416,7 +417,7 @@ internal sealed class GetClassLogbookQueryHandler(
             .SingleOrDefaultAsync(c => c.Id == request.ClassGroupId, cancellationToken)
             ?? throw NotFoundException.For<ClassGroup>(request.ClassGroupId);
 
-        var isStudent = currentUser.Role == UserRole.Student;
+        var isNonStaff = currentUser.Role is UserRole.Student or UserRole.Parent;
         if (currentUser.Role == UserRole.Teacher)
         {
             var canAccess = await TeacherScopeHelper.CanAccessClassAsync(dbContext, userId, request.ClassGroupId, cancellationToken);
@@ -425,7 +426,7 @@ internal sealed class GetClassLogbookQueryHandler(
                 throw new ForbiddenException("You can only view logbooks for your own classes.");
             }
         }
-        else if (isStudent)
+        else if (currentUser.Role == UserRole.Student)
         {
             var enrolled = await dbContext.Enrollments
                 .AsNoTracking()
@@ -433,6 +434,20 @@ internal sealed class GetClassLogbookQueryHandler(
             if (!enrolled)
             {
                 throw new ForbiddenException("You are not enrolled in this class.");
+            }
+        }
+        else if (currentUser.Role == UserRole.Parent)
+        {
+            var canAccess = await ParentScopeHelper.CanAccessClassAsync(
+                dbContext,
+                userId,
+                request.ClassGroupId,
+                requireScheduleConsent: true,
+                includeCompleted: false,
+                cancellationToken);
+            if (!canAccess)
+            {
+                throw new ForbiddenException("You do not have access to this class logbook.");
             }
         }
 
@@ -451,7 +466,7 @@ internal sealed class GetClassLogbookQueryHandler(
                 .Where(l => sessionIds.Contains(l.ClassSessionId))
                 .ToDictionaryAsync(l => l.ClassSessionId, cancellationToken);
 
-        var attendanceRows = isStudent || sessionIds.Count == 0
+        var attendanceRows = isNonStaff || sessionIds.Count == 0
             ? []
             : await (
                 from a in dbContext.AttendanceRecords.AsNoTracking()
@@ -466,13 +481,13 @@ internal sealed class GetClassLogbookQueryHandler(
         foreach (var s in sessions)
         {
             logbooks.TryGetValue(s.Id, out var lb);
-            if (isStudent && (lb is null || !lb.ShareHomeworkWithStudents))
+            if (isNonStaff && (lb is null || !lb.ShareHomeworkWithStudents))
             {
                 continue;
             }
 
             var att = attBySession.GetValueOrDefault(s.Id, []);
-            var absentNames = isStudent
+            var absentNames = isNonStaff
                 ? (IReadOnlyList<string>)[]
                 : att.Where(a => a.Status == AttendanceStatus.Absent).Select(a => a.StudentName).OrderBy(n => n).ToList();
 
@@ -488,12 +503,12 @@ internal sealed class GetClassLogbookQueryHandler(
                 lb?.TopicTaught,
                 lb?.LessonSummary,
                 lb?.HomeworkAssigned,
-                isStudent ? null : lb?.GeneralRemarks,
+                isNonStaff ? null : lb?.GeneralRemarks,
                 lb?.ShareHomeworkWithStudents ?? true,
                 lb?.LoggedAt,
                 absentNames,
-                isStudent ? 0 : att.Count(a => a.Status is AttendanceStatus.Present or AttendanceStatus.Late),
-                isStudent ? 0 : absentNames.Count));
+                isNonStaff ? 0 : att.Count(a => a.Status is AttendanceStatus.Present or AttendanceStatus.Late),
+                isNonStaff ? 0 : absentNames.Count));
         }
 
         return result;

@@ -29,6 +29,11 @@ internal sealed class GetInvoicesQueryHandler(
                     join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on inv.StudentId equals u.Id
                     select new { Invoice = inv, StudentName = u.FullName };
 
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            throw new ForbiddenException("Teachers cannot access student invoices.");
+        }
+
         if (currentUser.Role == UserRole.Student && currentUser.UserId.HasValue)
         {
             query = query.Where(x => x.Invoice.StudentId == currentUser.UserId.Value);
@@ -40,6 +45,11 @@ internal sealed class GetInvoicesQueryHandler(
                 .Where(l => l.ParentId == currentUser.UserId.Value)
                 .Select(l => l.StudentId)
                 .ToListAsync(cancellationToken);
+            if (request.StudentId.HasValue)
+            {
+                childIds = childIds.Where(id => id == request.StudentId.Value).ToList();
+            }
+
             query = query.Where(x => childIds.Contains(x.Invoice.StudentId));
         }
         else if (request.StudentId.HasValue)
@@ -162,6 +172,11 @@ internal sealed class GetInvoiceByIdQueryHandler(
             .Include(i => i.LedgerEntries)
             .SingleOrDefaultAsync(i => i.Id == request.Id, cancellationToken)
             ?? throw NotFoundException.For<Invoice>(request.Id);
+
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            throw new ForbiddenException("Teachers cannot view student invoices.");
+        }
 
         if (currentUser.Role == UserRole.Student && currentUser.UserId != invoice.StudentId)
         {

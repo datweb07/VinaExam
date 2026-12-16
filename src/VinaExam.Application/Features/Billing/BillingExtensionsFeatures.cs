@@ -9,6 +9,7 @@ using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Billing;
 using VinaExam.Domain.Common;
+using VinaExam.Domain.Users;
 
 namespace VinaExam.Application.Features.Billing;
 
@@ -25,13 +26,44 @@ public sealed record InvoiceInstallmentDto(
 
 public sealed record GetInvoiceInstallmentsQuery(Guid InvoiceId) : IRequest<IReadOnlyList<InvoiceInstallmentDto>>;
 
-internal sealed class GetInvoiceInstallmentsQueryHandler(IAppDbContext dbContext)
+internal sealed class GetInvoiceInstallmentsQueryHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser)
     : IRequestHandler<GetInvoiceInstallmentsQuery, IReadOnlyList<InvoiceInstallmentDto>>
 {
     public async Task<IReadOnlyList<InvoiceInstallmentDto>> Handle(
         GetInvoiceInstallmentsQuery request,
-        CancellationToken cancellationToken) =>
-        await dbContext.InvoiceInstallments
+        CancellationToken cancellationToken)
+    {
+        var invoice = await dbContext.Invoices
+            .AsNoTracking()
+            .Where(i => i.Id == request.InvoiceId)
+            .Select(i => new { i.Id, i.StudentId })
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw NotFoundException.For<Invoice>(request.InvoiceId);
+
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            throw new ForbiddenException("Teachers cannot view invoice installments.");
+        }
+
+        if (currentUser.Role == UserRole.Student && currentUser.UserId != invoice.StudentId)
+        {
+            throw new ForbiddenException("You can only view installments for your own invoices.");
+        }
+
+        if (currentUser.Role == UserRole.Parent)
+        {
+            var isChild = currentUser.UserId.HasValue && await dbContext.ParentStudentLinks.AnyAsync(
+                l => l.ParentId == currentUser.UserId.Value && l.StudentId == invoice.StudentId,
+                cancellationToken);
+            if (!isChild)
+            {
+                throw new ForbiddenException("You can only view installments for your linked children's invoices.");
+            }
+        }
+
+        return await dbContext.InvoiceInstallments
             .AsNoTracking()
             .Where(i => i.InvoiceId == request.InvoiceId)
             .OrderBy(i => i.InstallmentNumber)
@@ -44,6 +76,7 @@ internal sealed class GetInvoiceInstallmentsQueryHandler(IAppDbContext dbContext
                 i.Status,
                 i.PaidAt))
             .ToListAsync(cancellationToken);
+    }
 }
 
 public sealed record CreateInstallmentPlanCommand(
@@ -300,10 +333,20 @@ internal sealed class SubmitRefundApprovalRequestCommandHandler(
         CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        if (currentUser.Role is UserRole.Parent or UserRole.Teacher)
+        {
+            throw new ForbiddenException("You are not authorized to submit refund requests.");
+        }
+
         var invoice = await dbContext.Invoices
             .AsNoTracking()
             .SingleOrDefaultAsync(i => i.Id == request.InvoiceId, cancellationToken)
             ?? throw NotFoundException.For<Invoice>(request.InvoiceId);
+
+        if (currentUser.Role == UserRole.Student && invoice.StudentId != userId)
+        {
+            throw new ForbiddenException("You can only submit refund requests for your own invoices.");
+        }
 
         if (request.Amount > invoice.PaidAmount - invoice.RefundedAmount)
         {
