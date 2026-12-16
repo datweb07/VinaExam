@@ -565,6 +565,32 @@
     "markMastered": "Mark mastered",
     "unmarkMastered": "Review again"
   },
+  "accessibility": {
+    "title": "Accessibility & Display",
+    "description": "Customize font size, line height, contrast, and keyboard shortcuts. Saved to your account and pre-applied in exams and practice.",
+    "fontScaleLabel": "Global font size",
+    "fontScale": {
+      "sm": "Small",
+      "md": "Default",
+      "lg": "Large"
+    },
+    "lineHeightLabel": "Line spacing",
+    "lineHeight": {
+      "normal": "Normal",
+      "relaxed": "Relaxed",
+      "loose": "Loose"
+    },
+    "highContrastLabel": "High contrast mode",
+    "highContrastDesc": "Increases text and border contrast for readability in both light and dark themes.",
+    "reducedMotionLabel": "Reduce motion",
+    "reducedMotionDesc": "Disables non-essential transitions and animations across the app.",
+    "keyboardShortcutsLabel": "Enable exam keyboard shortcuts",
+    "keyboardShortcutsDesc": "Allow keys 1–4, Alt+Left/Right, and F for faster navigation during exams.",
+    "saveBtn": "Save preferences",
+    "resetDefaultsBtn": "Reset to defaults",
+    "savedSuccess": "Accessibility preferences saved.",
+    "resetSuccess": "Accessibility preferences reset to defaults."
+  },
   "studentLms": {
     "assignmentStatus": {
       "DueSoon": "Due soon",

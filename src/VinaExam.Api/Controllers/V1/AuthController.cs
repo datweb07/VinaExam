@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Common;
 using VinaExam.Application.Features.Auth;
+using VinaExam.Application.Features.Users;
 
 namespace VinaExam.Api.Controllers.V1;
 
@@ -135,6 +136,27 @@ public sealed class AuthController(ISender sender) : ControllerBase
     [ProducesResponseType<AuthUserDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<AuthUserDto>> UpdateProfile(
         [FromBody] UpdateProfileCommand command,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(command, cancellationToken));
+
+    /// <summary>Returns the authenticated user's saved accessibility preferences.</summary>
+    [HttpGet("me/accessibility")]
+    [Authorize]
+    [EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
+    [ProducesResponseType<UserAccessibilityPreferenceDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<UserAccessibilityPreferenceDto>> GetAccessibilityPreferences(
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetMyAccessibilityPreferenceQuery(), cancellationToken));
+
+    /// <summary>Updates the authenticated user's accessibility preferences (font scale, contrast, reduced motion, line height, shortcuts).</summary>
+    [HttpPut("me/accessibility")]
+    [Authorize]
+    [EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
+    [ProducesResponseType<UserAccessibilityPreferenceDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<UserAccessibilityPreferenceDto>> UpdateAccessibilityPreferences(
+        [FromBody] UpdateMyAccessibilityPreferenceCommand command,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(command, cancellationToken));
 

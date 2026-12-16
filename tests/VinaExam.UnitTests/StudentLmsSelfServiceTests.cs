@@ -2,6 +2,7 @@ using VinaExam.Application.Features.Lms;
 using VinaExam.Application.Features.StudentPortal;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
+using VinaExam.Domain.Users;
 
 namespace VinaExam.UnitTests;
 
@@ -240,5 +241,24 @@ public sealed class StudentLmsSelfServiceTests
         cls.ShareLessonPlanWithStudents.Should().BeTrue();
         cls.SetShareLessonPlanWithStudents(false);
         cls.ShareLessonPlanWithStudents.Should().BeFalse();
+    }
+
+    [Fact]
+    public void UserAccessibilityPreference_ValidatesFontScaleAndLineHeight()
+    {
+        var pref = UserAccessibilityPreference.Create(
+            Guid.NewGuid(), "LG", true, true, "Loose", false);
+
+        pref.FontScale.Should().Be("lg");
+        pref.LineHeight.Should().Be("loose");
+        pref.HighContrast.Should().BeTrue();
+        pref.ReducedMotion.Should().BeTrue();
+        pref.KeyboardShortcutsEnabled.Should().BeFalse();
+
+        var badScale = () => pref.Update("huge", false, false, "normal", true);
+        badScale.Should().Throw<DomainException>();
+
+        var badLh = () => pref.Update("md", false, false, "ultra", true);
+        badLh.Should().Throw<DomainException>();
     }
 }

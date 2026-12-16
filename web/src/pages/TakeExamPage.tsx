@@ -33,6 +33,7 @@ import {
 } from '../components/ui';
 import { ExamAutosaveController } from '../hooks/useExamAutosave';
 import { useLocale } from '../i18n/useLocale';
+import { useAccessibility } from '../lib/accessibility';
 import { api, extractErrorMessage } from '../lib/api';
 import { cn } from '../lib/cn';
 import type { AttemptPaperDto, AttemptResultDto, QuestionType } from '../lib/types';
@@ -70,10 +71,16 @@ export function TakeExamPage() {
       return {};
     }
   });
+  const { prefs: a11yPrefs } = useAccessibility();
   const [struckOptions, setStruckOptions] = useState<Record<string, boolean>>({});
   const [questionNotes, setQuestionNotes] = useState<Record<string, string>>({});
-  const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
-  const [highContrast, setHighContrast] = useState(false);
+  const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>(a11yPrefs.fontScale);
+  const [highContrast, setHighContrast] = useState(a11yPrefs.highContrast);
+
+  useEffect(() => {
+    setFontScale(a11yPrefs.fontScale);
+    setHighContrast(a11yPrefs.highContrast);
+  }, [a11yPrefs.fontScale, a11yPrefs.highContrast]);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
@@ -343,7 +350,7 @@ export function TakeExamPage() {
 
   // Keyboard shortcuts: Alt+ArrowLeft / Alt+ArrowRight (nav), Alt+F (flag), 1-4 (choice).
   useEffect(() => {
-    if (!activeQuestion || submissionReceipt || reviewOpen) return;
+    if (!a11yPrefs.keyboardShortcutsEnabled || !activeQuestion || submissionReceipt || reviewOpen) return;
     function onKeyDown(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement | null)?.tagName;
       const inEditable = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -374,7 +381,7 @@ export function TakeExamPage() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeQuestion, questions.length, reviewOpen, submissionReceipt, toggleFlag, toggleOption]);
+  }, [a11yPrefs.keyboardShortcutsEnabled, activeQuestion, questions.length, reviewOpen, submissionReceipt, toggleFlag, toggleOption]);
 
   // Post-Submission Receipt Screen (strictly respects ResultPolicy)
   if (submissionReceipt) {

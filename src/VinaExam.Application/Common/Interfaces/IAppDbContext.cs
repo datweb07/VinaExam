@@ -79,6 +79,8 @@ public interface IAppDbContext
 
     DbSet<User> Users { get; }
 
+    DbSet<UserAccessibilityPreference> UserAccessibilityPreferences { get; }
+
     DbSet<UserExternalLogin> UserExternalLogins { get; }
 
     DbSet<GoogleLoginNonce> GoogleLoginNonces { get; }

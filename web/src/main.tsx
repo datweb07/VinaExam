@@ -7,6 +7,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider, TooltipProvider } from './components/ui';
 import './i18n';
 import './index.css';
+import { AccessibilityProvider } from './lib/accessibility';
 import { shouldRetryQuery } from './lib/api';
 import { AuthProvider } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
@@ -26,7 +27,9 @@ createRoot(document.getElementById('root')!).render(
             <QueryClientProvider client={queryClient}>
               <BrowserRouter>
                 <AuthProvider>
-                  <App />
+                  <AccessibilityProvider>
+                    <App />
+                  </AccessibilityProvider>
                 </AuthProvider>
               </BrowserRouter>
             </QueryClientProvider>
