@@ -578,6 +578,15 @@
     "markMastered": "Mark mastered",
     "unmarkMastered": "Review again"
   },
+  "studentPwa": {
+    "installTitle": "Install VinaExam as an app",
+    "installDesc": "Launch faster from your home screen and view your schedule and materials list even when offline.",
+    "iosSafariHint": "On iPhone/iPad: tap Share in Safari → choose \"Add to Home Screen\".",
+    "installBtn": "Install",
+    "dismissLabel": "Dismiss app install prompt",
+    "offlineScheduleBanner": "Viewing offline cached schedule (last updated at {{time}}).",
+    "offlineMaterialsBanner": "Viewing offline cached materials list (last updated at {{time}})."
+  },
   "studentSearch": {
     "triggerLabel": "Quick search (Ctrl+K)",
     "modalTitle": "Global Search",

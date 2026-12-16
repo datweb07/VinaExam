@@ -14,6 +14,7 @@ import {
   QrCode,
   User,
   Video,
+  WifiOff,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -35,6 +36,8 @@ import {
 } from '../../components/ui';
 import { useLocale } from '../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { readStudentOfflineCache, saveStudentOfflineCache } from '../../lib/studentOfflineCache';
 import type {
   ClassGroupDto,
   ClassSessionDto,
@@ -62,6 +65,7 @@ interface StudentOnlineJoinResultDto {
 export function StudentSchedulePage() {
   const { t } = useTranslation();
   const { locale, to } = useLocale();
+  const { user } = useAuth();
   const { toast } = useToast();
   const [searchParams] = useSearchParams();
 
@@ -183,7 +187,25 @@ export function StudentSchedulePage() {
   });
 
   const classes = classesQuery.data ?? [];
-  const sessions = sessionsQuery.data ?? [];
+
+  // Save full schedule to safe offline cache when loaded (ADR-064)
+  useEffect(() => {
+    if (!classFilter && sessionsQuery.data && user?.id) {
+      saveStudentOfflineCache(user.tenantId, user.id, 'schedule', sessionsQuery.data);
+    }
+  }, [classFilter, sessionsQuery.data, user?.id, user?.tenantId]);
+
+  const offlineScheduleFallback = useMemo(() => {
+    if (!sessionsQuery.isError || !user?.id) return null;
+    const cached = readStudentOfflineCache<ClassSessionDto[]>(user.tenantId, user.id, 'schedule');
+    if (!cached) return null;
+    const filtered = classFilter
+      ? cached.data.filter((s) => s.classGroupId === classFilter)
+      : cached.data;
+    return { savedAt: cached.savedAt, data: filtered };
+  }, [sessionsQuery.isError, user?.id, user?.tenantId, classFilter]);
+
+  const sessions = sessionsQuery.data ?? offlineScheduleFallback?.data ?? [];
 
   const nextSession = useMemo(() => {
     const now = Date.now();
@@ -466,7 +488,21 @@ export function StudentSchedulePage() {
       )}
 
       {/* Calendar View */}
-      {sessionsQuery.isError ? (
+      {offlineScheduleFallback && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-control border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-ds-xs text-fg"
+        >
+          <WifiOff className="h-4 w-4 text-warning shrink-0" aria-hidden="true" />
+          <span>
+            {t('studentPwa.offlineScheduleBanner', {
+              time: new Date(offlineScheduleFallback.savedAt).toLocaleString(intlLocale),
+            })}
+          </span>
+        </div>
+      )}
+
+      {sessionsQuery.isError && !offlineScheduleFallback ? (
         <ErrorState
           title={t('common.somethingWentWrong')}
           description={extractErrorMessage(sessionsQuery.error)}

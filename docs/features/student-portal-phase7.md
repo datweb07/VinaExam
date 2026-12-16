@@ -1,6 +1,6 @@
 # Student Portal — Phase 7: Personalization, Accessibility, Onboarding, Search & PWA
 
-> **Status:** In progress (Batches 7.1–7.4 completed; Batch 7.5 pending)
+> **Status:** Completed (Batches 7.1–7.5 all verified)
 
 ---
 
@@ -79,3 +79,14 @@
 ### Migration
 - Additive table `UserNotificationSettings` (`ITenantEntity`, unique index `(TenantId, UserId)`).
 - Idempotent SQL exported to [`docs/migrations/student-portal-phase7-notification-quiet-hours.sql`](../migrations/student-portal-phase7-notification-quiet-hours.sql).
+
+
+---
+
+## Batch 7.5 — PWA Install (A2HS) & Safe Offline Read Cache (ADR-064)
+
+### User Stories
+- As a **Student on mobile/desktop**, I can install VinaExam to my home screen via a dismissible banner (`beforeinstallprompt` on Chrome/Edge/Android, Safari hint on iOS) and see a friendly bilingual offline page when disconnected.
+- As a **Student**, I can view my previously loaded class schedule (`StudentSchedulePage`) and viewed materials list (`StudentMaterialsPage`) even when offline, with a clear timestamped offline banner.
+- As a **Security Engineer**, `sw.js` (`vinaexam-shell-v2`) strictly skips all `/api/*` and `Authorization` requests, never caches exam papers, answer keys, tokens, or grades, preserves Teacher Offline Attendance (`offlineAttendanceQueue.ts`), and wipes student offline caches automatically on `logout()`.
+- **Web Push (VAPID):** Deferred per ADR-064 (no backend push infrastructure or VAPID env vars required).

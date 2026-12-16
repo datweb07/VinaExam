@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, ExternalLink, FolderOpen, Search, Star } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { CheckCircle2, ExternalLink, FolderOpen, Search, Star, WifiOff } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Badge,
@@ -18,14 +18,18 @@ import {
 } from '../../components/ui';
 import { useLocale } from '../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import { cn } from '../../lib/cn';
+import { readStudentOfflineCache, saveStudentOfflineCache } from '../../lib/studentOfflineCache';
 import type { ClassGroupDto, MaterialType, StudentMaterialItemDto } from '../../lib/types';
 
 export function StudentMaterialsPage() {
   const { t } = useTranslation();
-  const { to } = useLocale();
+  const { locale, to } = useLocale();
+  const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const intlLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
 
   const [classFilter, setClassFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState<'' | MaterialType>('');
@@ -66,7 +70,32 @@ export function StudentMaterialsPage() {
   });
 
   const classes = classesQuery.data ?? [];
-  const materials = materialsQuery.data ?? [];
+
+  // Save full materials list to safe offline cache when loaded (ADR-064)
+  useEffect(() => {
+    if (!classFilter && !typeFilter && !favoritesOnly && !search.trim() && materialsQuery.data && user?.id) {
+      saveStudentOfflineCache(user.tenantId, user.id, 'materials', materialsQuery.data);
+    }
+  }, [classFilter, typeFilter, favoritesOnly, search, materialsQuery.data, user?.id, user?.tenantId]);
+
+  const offlineMaterialsFallback = useMemo(() => {
+    if (!materialsQuery.isError || !user?.id) return null;
+    const cached = readStudentOfflineCache<StudentMaterialItemDto[]>(user.tenantId, user.id, 'materials');
+    if (!cached) return null;
+    let filtered = cached.data;
+    if (classFilter) filtered = filtered.filter((m) => m.classGroupId === classFilter);
+    if (typeFilter) filtered = filtered.filter((m) => m.type === typeFilter);
+    if (favoritesOnly) filtered = filtered.filter((m) => m.isFavorite);
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      filtered = filtered.filter(
+        (m) => m.title.toLowerCase().includes(q) || m.chapterName.toLowerCase().includes(q)
+      );
+    }
+    return { savedAt: cached.savedAt, data: filtered };
+  }, [materialsQuery.isError, user?.id, user?.tenantId, classFilter, typeFilter, favoritesOnly, search]);
+
+  const materials = materialsQuery.data ?? offlineMaterialsFallback?.data ?? [];
   const completedCount = useMemo(() => materials.filter((m) => m.isCompleted).length, [materials]);
   const pct = materials.length > 0 ? Math.round((completedCount / materials.length) * 100) : 0;
 
@@ -146,7 +175,21 @@ export function StudentMaterialsPage() {
         </div>
       </div>
 
-      {materialsQuery.isError ? (
+      {offlineMaterialsFallback && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-control border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-ds-xs text-fg"
+        >
+          <WifiOff className="h-4 w-4 text-warning shrink-0" aria-hidden="true" />
+          <span>
+            {t('studentPwa.offlineMaterialsBanner', {
+              time: new Date(offlineMaterialsFallback.savedAt).toLocaleString(intlLocale),
+            })}
+          </span>
+        </div>
+      )}
+
+      {materialsQuery.isError && !offlineMaterialsFallback ? (
         <ErrorState
           title={t('common.somethingWentWrong')}
           description={extractErrorMessage(materialsQuery.error)}

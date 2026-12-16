@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VinaExam — Ngoại tuyến / Offline</title>
+    <style>
+      :root {
+        --bg: #fdfbfd;
+        --card: #ffffff;
+        --fg: #1b171f;
+        --muted: #5b5560;
+        --border: #e5e1e8;
+        --accent: #134bce;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0a070a;
+          --card: #161219;
+          --fg: #f7f4f9;
+          --muted: #b5aebc;
+          --border: #2c2632;
+          --accent: #6b97f7;
+        }
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        font-family: Inter, system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--fg);
+      }
+      .card {
+        max-width: 420px;
+        width: 100%;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 24px;
+        text-align: center;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 1.25rem;
+      }
+      p {
+        margin: 0 0 16px;
+        font-size: 0.9rem;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+      button {
+        background: var(--accent);
+        color: #ffffff;
+        border: none;
+        border-radius: 10px;
+        padding: 10px 18px;
+        font-size: 0.9rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>Bạn đang ngoại tuyến / You are offline</h1>
+      <p>
+        Không có kết nối Internet. Vui lòng kiểm tra Wi-Fi hoặc 4G rồi thử tải lại.
+        Nếu bạn đang làm bài thi, đáp án vẫn được giữ an toàn trong trình duyệt.
+      </p>
+      <p>
+        No internet connection detected. Please reconnect and reload. Any in-progress exam answers remain safely queued locally.
+      </p>
+      <button type="button" onclick="window.location.reload()">Thử lại / Retry</button>
+    </main>
+  </body>
+</html>

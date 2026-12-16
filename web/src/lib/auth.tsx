@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { api, getStoredAuth, setStoredAuth } from './api';
+import { clearAllStudentOfflineCaches } from './studentOfflineCache';
 import type { AuthResponse, AuthUser } from './types';
 
 interface AuthContextValue {
@@ -43,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await api.post('/auth/logout', { refreshToken: stored.refreshToken }).catch(() => {});
     }
     setStoredAuth(null);
+    clearAllStudentOfflineCaches();
     setUser(null);
   }
 

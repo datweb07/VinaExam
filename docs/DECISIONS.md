@@ -765,3 +765,24 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
      - When Pro & enabled, enrolled students get a read-only roadmap combining `LessonPlanItems`, real session progress (`Completed`/`Planned`), and linked unlocked non-archived materials.
   3. **IDOR Hardening:** `GetClassSessionProgressQueryHandler` now verifies active/on-hold/completed enrollment when the caller has role `Student`, returning `404` for unenrolled classes.
 - **Consequences:** Minimal additive Teacher change (1 toggle + 1 column); strict privacy and entitlement isolation preserved.
+
+
+---
+
+## ADR-064: Student PWA Install (A2HS) & Safe Offline Read Cache (Student Portal Phase 7.5)
+- **Date:** 2026-12-16
+- **Status:** Accepted
+- **Context:** Students access VinaExam heavily on mobile devices and occasionally experience unstable connectivity while checking class schedules or previously viewed material lists. Per ADR-060, `web/public/sw.js` already provides a lightweight shell for Teacher Offline Attendance (`offlineAttendanceQueue.ts`). Web Push (VAPID) is explicitly deferred in this release to avoid push infrastructure/key overhead.
+- **Decision:**
+  1. **Service Worker Hard Rules (`web/public/sw.js`, `vinaexam-shell-v2`):**
+     - Precaches static shell only (`/`, `/offline.html`, `/site.webmanifest`, app icons).
+     - **NEVER** caches `/api/*` requests, requests with an `Authorization` header, JWT tokens, exam papers, answer keys, or grade/score payloads.
+     - Falls back to cached `/` (SPA shell) and then standalone `/offline.html` on offline navigation.
+     - Preserves Teacher Offline Attendance (`offlineAttendanceQueue.ts`) untouched.
+  2. **Scoped Safe Offline Read Cache (`web/src/lib/studentOfflineCache.ts`):**
+     - Persists only non-sensitive student schedule (`ClassSessionDto[]`) and viewed learning materials list (`StudentMaterialItemDto[]`) in `localStorage`, scoped by `tenantId` and `userId`, with a `savedAt` timestamp.
+     - **Cleared automatically on `logout()`** (`auth.tsx`) to protect shared devices.
+  3. **Install Prompt (A2HS):**
+     - `StudentPwaInstallBanner` listens for `beforeinstallprompt` (Chrome/Edge/Android) and shows a concise iOS Safari "Share → Add to Home Screen" hint when not in `standalone` mode; dismissible and mobile-first (`375px`).
+  4. **Web Push (VAPID):** Deferred (no VAPID env vars or backend push tables added).
+- **Consequences:** Zero new backend infrastructure or env vars; production deployment only requires standard HTTPS and `Cache-Control: no-cache` on `/sw.js`.
