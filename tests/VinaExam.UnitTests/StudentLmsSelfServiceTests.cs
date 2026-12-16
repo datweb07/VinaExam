@@ -199,4 +199,21 @@ public sealed class StudentLmsSelfServiceTests
             || n.Contains("Present", StringComparison.OrdinalIgnoreCase)
             || n.Contains("Private", StringComparison.OrdinalIgnoreCase));
     }
+
+    [Fact]
+    public void StudentReportCard_StartsAsDraftAndTransitionsToPublished()
+    {
+        var now = new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero);
+        var rc = StudentReportCard.CreateDraft(
+            Guid.NewGuid(), Guid.NewGuid(), "HK1 2026", 9.0m, 8.5m, 8.0m, 8.8m, 8.5m, 95m, Guid.NewGuid(), "Good progress");
+
+        rc.Status.Should().Be(ReportCardStatus.Draft);
+        rc.PublishedAt.Should().BeNull();
+
+        var publisherId = Guid.NewGuid();
+        rc.Publish(publisherId, now);
+        rc.Status.Should().Be(ReportCardStatus.Published);
+        rc.PublishedAt.Should().Be(now);
+        rc.PublishedByUserId.Should().Be(publisherId);
+    }
 }

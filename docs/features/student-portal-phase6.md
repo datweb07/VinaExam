@@ -1,6 +1,6 @@
 # Student Portal — Phase 6: Teacher Feature Parity
 
-> **Status:** In progress (Batches 6.1–6.4 completed; Batches 6.5–6.6 pending)
+> **Status:** In progress (Batches 6.1–6.5 completed; Batch 6.6 pending)
 > **Scope:** Surface teacher-authored grading rubrics, late penalties, grade release policies, file/camera submissions, group assignments, session logbook/homework, published report cards, and Pro CLO/syllabus views to Students with strict privacy and entitlement boundaries.
 
 ---
@@ -107,6 +107,25 @@
 
 ### Minor Teacher-Side Change
 - `UpsertSessionLogbookCommandHandler` (`TeachingLmsFeatures.cs`): sends an in-app notification (`NotificationType.AssignmentDue`, link `/student/schedule`) to active/on-hold students in the class only when transitioning from unshared/empty homework to shared non-empty homework.
+
+### Migration
+- None required.
+
+
+---
+
+## Batch 6.5 — Published Report Cards & Branded PDF Export
+
+### User Stories
+- As a **Student**, I can view all published term report cards for my classes (weighted scores, attendance rate, final score, teacher remarks) under the "Report Cards" tab in `StudentResultsPage`.
+- As a **Student** in a Pro-plan organization (`certificates.pdf`), I can download a branded A4 PDF report card displaying my center's name, brand accent color, and logo.
+- As a **Teacher / Admin**, Draft report cards are strictly hidden from students (never listed and return `404` on `/pdf`), and students can never access another student's report card.
+
+### Permission Matrix
+| Endpoint | Rate Limit | Student (Owner, Published) | Student (Draft or Other Student) | Teacher / Admin / Parent |
+| --- | --- | --- | --- | --- |
+| `GET /api/v1/students/me/report-cards` | `api-default` | 200 (own Published cards only) | Drafts excluded | 403 (`StudentOnly`) |
+| `GET /api/v1/students/me/report-cards/{id}/pdf` | `heavy-export` | 200 PDF (Pro `certificates.pdf`) / 403 (Free) | 404 (`RESOURCE_NOT_FOUND`) | 403 (`StudentOnly`) |
 
 ### Migration
 - None required.

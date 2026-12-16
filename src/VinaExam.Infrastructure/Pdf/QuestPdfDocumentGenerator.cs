@@ -189,4 +189,128 @@ internal sealed class QuestPdfDocumentGenerator : IPdfDocumentGenerator
             });
         }).GeneratePdf();
     }
+
+    public byte[] GenerateStudentReportCardPdf(StudentReportCardDocumentModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+
+        var brandAccent = NormalizeHexColor(model.TenantAccentColor, "#134BCE");
+        const string brandInk = "#0A070A";
+        const string brandSecondary = "#5B5560";
+        const string brandBorder = "#DAD6DC";
+        const string brandSurface = "#F5F3F6";
+
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(40);
+                page.PageColor(Colors.White);
+                page.DefaultTextStyle(x => x.FontSize(11).FontColor(brandInk));
+
+                page.Header().Column(col =>
+                {
+                    col.Item().Row(row =>
+                    {
+                        if (model.TenantLogoBytes is { Length: > 0 })
+                        {
+                            row.ConstantItem(44).Height(44).PaddingRight(10).Image(model.TenantLogoBytes).FitArea();
+                        }
+
+                        row.RelativeItem().Column(h =>
+                        {
+                            h.Item().Text(model.TenantName.ToUpperInvariant())
+                                .FontSize(18).Bold().FontColor(brandAccent);
+                            h.Item().Text("PHIẾU ĐIỂM HỌC TẬP / STUDENT REPORT CARD")
+                                .FontSize(11).SemiBold().FontColor(brandSecondary);
+                        });
+                    });
+                    col.Item().PaddingTop(8).LineHorizontal(1.5f).LineColor(brandAccent);
+                });
+
+                page.Content().PaddingVertical(22).Column(col =>
+                {
+                    col.Spacing(14);
+
+                    col.Item().Column(info =>
+                    {
+                        info.Spacing(3);
+                        info.Item().Text(model.StudentName).FontSize(20).Bold().FontColor(brandInk);
+                        info.Item().Text($"{model.ClassName} ({model.ClassCode}) · {model.PeriodLabel}")
+                            .FontSize(11).FontColor(brandSecondary);
+                    });
+
+                    col.Item().Table(table =>
+                    {
+                        table.ColumnsDefinition(columns =>
+                        {
+                            columns.RelativeColumn(2);
+                            columns.RelativeColumn(1);
+                        });
+
+                        void AddRow(string label, string value, bool highlight = false)
+                        {
+                            table.Cell().BorderBottom(0.5f).BorderColor(brandBorder).PaddingVertical(8)
+                                .Text(label).SemiBold().FontColor(highlight ? brandInk : brandSecondary);
+                            var valCell = table.Cell().BorderBottom(0.5f).BorderColor(brandBorder).PaddingVertical(8)
+                                .AlignRight().Text(value);
+                            if (highlight)
+                            {
+                                valCell.Bold().FontSize(13).FontColor(brandAccent);
+                            }
+                        }
+
+                        AddRow("Chuyên cần / Attendance", $"{model.AttendanceScore10:0.##} / 10 ({model.AttendanceRatePercent:0.#}%)");
+                        AddRow("Bài tập / Assignments", $"{model.AssignmentScore10:0.##} / 10");
+                        AddRow("Kiểm tra / Exams", $"{model.ExamScore10:0.##} / 10");
+                        AddRow("Điểm quá trình / Progress", $"{model.ProgressScore10:0.##} / 10");
+                        AddRow("Điểm tổng kết / Final Score", $"{model.FinalScore10:0.##} / 10", highlight: true);
+                    });
+
+                    if (!string.IsNullOrWhiteSpace(model.TeacherRemark))
+                    {
+                        col.Item().Background(brandSurface).Border(1).BorderColor(brandBorder)
+                            .Padding(12).Column(box =>
+                            {
+                                box.Item().Text("Nhận xét của giáo viên / Teacher Remarks")
+                                    .SemiBold().FontSize(10).FontColor(brandAccent);
+                                box.Item().PaddingTop(4).Text(model.TeacherRemark)
+                                    .FontSize(10.5f).FontColor(brandInk);
+                            });
+                    }
+                });
+
+                page.Footer().AlignCenter().Text(text =>
+                {
+                    text.Span($"{model.TenantName} · Công bố lúc / Published: {model.PublishedAtUtc:yyyy-MM-dd HH:mm} UTC")
+                        .FontSize(8.5f).FontColor(brandSecondary);
+                });
+            });
+        }).GeneratePdf();
+    }
+
+    private static string NormalizeHexColor(string? raw, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return fallback;
+        }
+
+        var trimmed = raw.Trim();
+        if (trimmed.Length == 7 && trimmed[0] == '#')
+        {
+            for (var i = 1; i < 7; i++)
+            {
+                if (!Uri.IsHexDigit(trimmed[i]))
+                {
+                    return fallback;
+                }
+            }
+
+            return trimmed;
+        }
+
+        return fallback;
+    }
 }

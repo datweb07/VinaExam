@@ -72,6 +72,31 @@ public sealed class StudentPortalController(ISender sender) : ControllerBase
     public async Task<ActionResult<IReadOnlyList<StudentCertificateDto>>> GetCertificates(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetStudentCertificatesQuery(), cancellationToken));
 
+    /// <summary>Returns published report cards for the authenticated student (Draft report cards are never returned).</summary>
+    [HttpGet("report-cards")]
+    [ProducesResponseType<IReadOnlyList<StudentPublishedReportCardDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<StudentPublishedReportCardDto>>> GetMyReportCards(
+        [FromQuery] Guid? classGroupId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentPublishedReportCardsQuery(classGroupId), cancellationToken));
+
+    /// <summary>Downloads a branded PDF for a published report card belonging to the authenticated student (Pro: certificates.pdf).</summary>
+    [HttpGet("report-cards/{reportCardId:guid}/pdf")]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
+    [Produces("application/pdf")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> DownloadMyReportCardPdf(
+        Guid reportCardId,
+        CancellationToken cancellationToken)
+    {
+        var pdf = await sender.Send(new DownloadStudentReportCardPdfQuery(reportCardId), cancellationToken);
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["Cache-Control"] = "private, no-store";
+        return File(pdf.Content, "application/pdf", pdf.FileName);
+    }
+
     /// <summary>Returns pre-exam lobby instructions, personal accommodations, and server time for clock check.</summary>
     [HttpGet("exams/{examId:guid}/lobby")]
     [ProducesResponseType<StudentExamLobbyDto>(StatusCodes.Status200OK)]
