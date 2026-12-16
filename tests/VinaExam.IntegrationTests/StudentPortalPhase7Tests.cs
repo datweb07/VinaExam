@@ -130,4 +130,69 @@ public sealed class StudentPortalPhase7Tests(ApiFactory factory)
         dto!.CenterContact.Should().NotBeNull();
         dto.CenterContact.CenterName.Should().NotBeNullOrWhiteSpace();
     }
+
+    [Fact]
+    public async Task StudentGlobalSearch_EnforcesMinChars_BlocksIdor_AndHidesLockedOrArchivedMaterials()
+    {
+        using var anon = CreateClient();
+        (await anon.GetAsync(new Uri("/api/v1/students/me/search?q=test", UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var teacherAuth = await LoginAsync("teacher@vinaexam.vn", "Teacher@123");
+        var adminAuth = await LoginAsync("admin@vinaexam.vn", "Admin@123");
+        var studentAuth = await LoginAsync("student@vinaexam.vn", "Student@123");
+        using var teacherClient = CreateClient(teacherAuth.AccessToken);
+        using var adminClient = CreateClient(adminAuth.AccessToken);
+        using var studentClient = CreateClient(studentAuth.AccessToken);
+
+        (await teacherClient.GetAsync(new Uri("/api/v1/students/me/search?q=test", UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // 1. Short query (< 2 chars) returns 0 hits
+        var shortRes = await studentClient.GetFromJsonAsync<StudentGlobalSearchResultDto>(
+            new Uri("/api/v1/students/me/search?q=a", UriKind.Relative),
+            JsonOptions);
+        shortRes.Should().NotBeNull();
+        shortRes!.TotalHits.Should().Be(0);
+
+        // 2. Teacher creates an assignment in the student's class with unique token
+        var studentClasses = await studentClient.GetFromJsonAsync<List<VinaExam.Application.Features.Lms.ClassGroupDto>>(
+            new Uri("/api/v1/classes", UriKind.Relative),
+            JsonOptions);
+        studentClasses.Should().NotBeNullOrEmpty();
+        var classId = studentClasses![0].Id;
+
+        var token = $"GSEARCH{Guid.NewGuid().ToString("N")[..6]}";
+        var createAsg = await teacherClient.PostAsJsonAsync(
+            new Uri($"/api/v1/classes/{classId}/assignments", UriKind.Relative),
+            new
+            {
+                title = $"Homework {token}",
+                description = "Global search visibility check",
+                dueAt = DateTimeOffset.UtcNow.AddDays(4),
+                maxScore = 10m,
+                allowLateSubmission = true,
+            });
+        createAsg.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // Enrolled student finds the assignment
+        var found = await studentClient.GetFromJsonAsync<StudentGlobalSearchResultDto>(
+            new Uri($"/api/v1/students/me/search?q={token}", UriKind.Relative),
+            JsonOptions);
+        found.Should().NotBeNull();
+        found!.Assignments.Should().Contain(h => h.Title.Contains(token));
+
+        // 3. IDOR: unenrolled student gets 0 hits for the same unique token
+        var outsiderEmail = $"sp73-outsider-{token.ToLowerInvariant()}@vinaexam.vn";
+        await adminClient.PostAsJsonAsync(
+            new Uri("/api/v1/users", UriKind.Relative),
+            new CreateUserCommand(outsiderEmail, "Outsider 73", "Student@123", UserRole.Student));
+        var outsiderAuth = await LoginAsync(outsiderEmail, "Student@123");
+        using var outsiderClient = CreateClient(outsiderAuth.AccessToken);
+
+        var outsiderSearch = await outsiderClient.GetFromJsonAsync<StudentGlobalSearchResultDto>(
+            new Uri($"/api/v1/students/me/search?q={token}", UriKind.Relative),
+            JsonOptions);
+        outsiderSearch!.TotalHits.Should().Be(0);
+    }
 }

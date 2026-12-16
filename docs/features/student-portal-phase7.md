@@ -1,6 +1,6 @@
 # Student Portal — Phase 7: Personalization, Accessibility, Onboarding, Search & PWA
 
-> **Status:** In progress (Batches 7.1–7.2 completed; Batches 7.3–7.5 pending)
+> **Status:** In progress (Batches 7.1–7.3 completed; Batches 7.4–7.5 pending)
 
 ---
 
@@ -38,6 +38,23 @@
 | Endpoint | Rate Limit | Student | Teacher / Admin / Parent | Anonymous |
 | --- | --- | --- | --- | --- |
 | `GET /api/v1/students/me/onboarding` | `api-default` | 200 (real status flags + public tenant contact only; excludes internal CRM fields) | 403 (`StudentOnly`) | 401 |
+
+### Migration
+- None required.
+
+
+---
+
+## Batch 7.3 — Global Student Search (`Ctrl/Cmd+K`)
+
+### User Stories
+- As a **Student**, I can press `Ctrl/Cmd+K` (or click the top search trigger on desktop/mobile) to search across my own enrolled classes, assignments, unlocked materials, assigned published exams, personal notifications, and invoices with grouped results and full keyboard navigation (`↑/↓/Enter/Esc`).
+- As a **Security Engineer**, search strictly scopes every group to the authenticated student's JWT `userId`, requires at least 2 characters, caps results per group (`1..10`, default `5`), excludes archived/locked (`UnlockAt > now`) materials, and never exposes unpublished grades or other students' data.
+
+### Permission Matrix
+| Endpoint | Rate Limit | Student | Teacher / Admin / Parent | Anonymous |
+| --- | --- | --- | --- | --- |
+| `GET /api/v1/students/me/search?q=&limitPerGroup=5` | `api-default` | 200 (own data only; `< 2` chars returns empty) | 403 (`StudentOnly`) | 401 |
 
 ### Migration
 - None required.

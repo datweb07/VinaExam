@@ -67,6 +67,7 @@ import { useTheme } from '../lib/theme';
 import type { NotificationFeedResponse, UserRole } from '../lib/types';
 import { AdminSidebarNav, type AdminNavGroup } from './admin/AdminSidebarNav';
 import { PlatformGlobalSearch } from './platform/PlatformGlobalSearch';
+import { StudentGlobalSearch } from './student/StudentGlobalSearch';
 import { PlatformSidebarNav, type PlatformNavGroup } from './platform/PlatformSidebarNav';
 import { StudentBottomNav } from './student/StudentBottomNav';
 import { StudentSidebarNav, type StudentNavGroup } from './student/StudentSidebarNav';
@@ -1284,6 +1285,8 @@ export function Layout() {
           {/* Center: Global Search */}
           {user?.role === 'SuperAdmin' ? (
             <PlatformGlobalSearch />
+          ) : user?.role === 'Student' ? (
+            <StudentGlobalSearch />
           ) : (
             <form onSubmit={handleGlobalSearch} className="hidden md:flex flex-1 max-w-md mx-4">
               <div className="relative w-full">

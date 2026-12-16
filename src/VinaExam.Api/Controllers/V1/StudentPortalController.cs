@@ -42,6 +42,15 @@ public sealed class StudentPortalController(ISender sender) : ControllerBase
     public async Task<ActionResult<StudentOnboardingStatusDto>> GetOnboardingStatus(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetStudentOnboardingStatusQuery(), cancellationToken));
 
+    /// <summary>Searches across the authenticated student's own classes, assignments, unlocked materials, exams, notifications, and invoices (min 2 chars).</summary>
+    [HttpGet("search")]
+    [ProducesResponseType<StudentGlobalSearchResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentGlobalSearchResultDto>> SearchMyPortal(
+        [FromQuery] string? q,
+        [FromQuery] int limitPerGroup = 5,
+        CancellationToken cancellationToken = default) =>
+        Ok(await sender.Send(new SearchStudentPortalQuery(q, limitPerGroup), cancellationToken));
+
     /// <summary>Returns server-paginated exam attempt history for the current student, respecting ResultPolicy.</summary>
     [HttpGet("attempts")]
     [ProducesResponseType<PagedResult<StudentAttemptHistoryItemDto>>(StatusCodes.Status200OK)]
