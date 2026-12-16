@@ -908,6 +908,23 @@ export interface StudentSessionHomeworkDto {
   recordedAt: string;
 }
 
+export interface StudentPublishedReportCardDto {
+  id: string;
+  classGroupId: string;
+  classCode: string;
+  className: string;
+  periodLabel: string;
+  attendanceScore10: number;
+  assignmentScore10: number;
+  examScore10: number;
+  progressScore10: number;
+  finalScore10: number;
+  attendanceRatePercent: number;
+  teacherRemark?: string | null;
+  publishedAt: string;
+  canDownloadPdf: boolean;
+}
+
 export interface AssignmentAttachmentDto {
   id: string;
   fileName: string;

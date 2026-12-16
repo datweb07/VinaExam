@@ -545,4 +545,95 @@ public sealed class StudentPortalPhase6Tests(ApiFactory factory)
             JsonOptions);
         outsiderList.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task StudentReportCards_HidesDrafts_BlocksIdor_AndExportsBrandedPdfWhenPublished()
+    {
+        using var anon = CreateClient();
+        (await anon.GetAsync(new Uri("/api/v1/students/me/report-cards", UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var teacherAuth = await LoginAsync("teacher@vinaexam.vn", "Teacher@123");
+        var adminAuth = await LoginAsync("admin@vinaexam.vn", "Admin@123");
+        var studentAuth = await LoginAsync("student@vinaexam.vn", "Student@123");
+        using var teacherClient = CreateClient(teacherAuth.AccessToken);
+        using var adminClient = CreateClient(adminAuth.AccessToken);
+        using var studentClient = CreateClient(studentAuth.AccessToken);
+
+        (await teacherClient.GetAsync(new Uri("/api/v1/students/me/report-cards", UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var studentClasses = await studentClient.GetFromJsonAsync<List<ClassGroupDto>>(
+            new Uri("/api/v1/classes", UriKind.Relative),
+            JsonOptions);
+        studentClasses.Should().NotBeNullOrEmpty();
+        var classId = studentClasses![0].Id;
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var periodLabel = $"Term-6.5-{suffix}";
+
+        // 1. Teacher generates Draft report cards for the class (requires Pro certificates.pdf)
+        var genRes = await teacherClient.PostAsJsonAsync(
+            new Uri($"/api/v1/teachers/me/classes/{classId}/report-cards/generate", UriKind.Relative),
+            new { periodLabel });
+        if (genRes.StatusCode == HttpStatusCode.Forbidden || genRes.StatusCode == HttpStatusCode.PaymentRequired)
+        {
+            // Tenant is on Free plan without certificates.pdf -> PDF download must also be blocked
+            var pdfBlocked = await studentClient.GetAsync(
+                new Uri($"/api/v1/students/me/report-cards/{Guid.NewGuid()}/pdf", UriKind.Relative));
+            pdfBlocked.StatusCode.Should().BeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.PaymentRequired);
+            return;
+        }
+
+        genRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var teacherCards = await teacherClient.GetFromJsonAsync<List<VinaExam.Application.Features.TeacherPortal.StudentReportCardDto>>(
+            new Uri($"/api/v1/teachers/me/classes/{classId}/report-cards?periodLabel={Uri.EscapeDataString(periodLabel)}", UriKind.Relative),
+            JsonOptions);
+        var myDraftCard = teacherCards!.First(c => c.StudentId == studentAuth.User.Id);
+
+        // 2. BEFORE PUBLISH: Draft report card must NOT appear in list, and PDF endpoint must return 404
+        var studentBefore = await studentClient.GetFromJsonAsync<List<StudentPublishedReportCardDto>>(
+            new Uri($"/api/v1/students/me/report-cards?classGroupId={classId}", UriKind.Relative),
+            JsonOptions);
+        studentBefore.Should().NotContain(c => c.PeriodLabel == periodLabel);
+
+        var draftPdfRes = await studentClient.GetAsync(
+            new Uri($"/api/v1/students/me/report-cards/{myDraftCard.Id}/pdf", UriKind.Relative));
+        draftPdfRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // 3. Teacher publishes report cards
+        var pubRes = await teacherClient.PostAsJsonAsync(
+            new Uri($"/api/v1/teachers/me/classes/{classId}/report-cards/publish", UriKind.Relative),
+            new { periodLabel });
+        pubRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 4. AFTER PUBLISH: student sees card and downloads valid PDF (%PDF-)
+        var studentAfter = await studentClient.GetFromJsonAsync<List<StudentPublishedReportCardDto>>(
+            new Uri($"/api/v1/students/me/report-cards?classGroupId={classId}", UriKind.Relative),
+            JsonOptions);
+        studentAfter.Should().Contain(c => c.Id == myDraftCard.Id && c.PeriodLabel == periodLabel);
+
+        var pubPdfRes = await studentClient.GetAsync(
+            new Uri($"/api/v1/students/me/report-cards/{myDraftCard.Id}/pdf", UriKind.Relative));
+        pubPdfRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        pubPdfRes.Content.Headers.ContentType?.MediaType.Should().Be("application/pdf");
+        var pdfBytes = await pubPdfRes.Content.ReadAsByteArrayAsync();
+        pdfBytes.Length.Should().BeGreaterThan(100);
+        pdfBytes[0].Should().Be((byte)'%');
+        pdfBytes[1].Should().Be((byte)'P');
+        pdfBytes[2].Should().Be((byte)'D');
+        pdfBytes[3].Should().Be((byte)'F');
+
+        // 5. IDOR: another student cannot download Student A's published report card PDF -> 404
+        var outsiderEmail = $"sp65-other-{suffix}@vinaexam.vn";
+        await adminClient.PostAsJsonAsync(
+            new Uri("/api/v1/users", UriKind.Relative),
+            new CreateUserCommand(outsiderEmail, "Other 65", "Student@123", UserRole.Student));
+        var outsiderAuth = await LoginAsync(outsiderEmail, "Student@123");
+        using var outsiderClient = CreateClient(outsiderAuth.AccessToken);
+
+        var idorPdfRes = await outsiderClient.GetAsync(
+            new Uri($"/api/v1/students/me/report-cards/{myDraftCard.Id}/pdf", UriKind.Relative));
+        idorPdfRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
 }

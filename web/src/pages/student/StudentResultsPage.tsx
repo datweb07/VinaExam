@@ -5,7 +5,9 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Download,
   Eye,
+  FileText,
   GraduationCap,
   TrendingUp,
   XCircle,
@@ -27,6 +29,7 @@ import {
   Pagination,
   Progress,
   Tabs,
+  useToast,
 } from '../../components/ui';
 import { useLocale } from '../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../lib/api';
@@ -36,22 +39,58 @@ import type {
   StudentAttendanceOverviewDto,
   StudentClassGradesDto,
   StudentProgressDto,
+  StudentPublishedReportCardDto,
   SubjectDto,
 } from '../../lib/types';
 
 export function StudentResultsPage() {
   const { t } = useTranslation();
   const { locale, to } = useLocale();
+  const { toast } = useToast();
   const intlLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
 
   const [page, setPage] = useState(1);
   const [subjectFilter, setSubjectFilter] = useState('');
+  const [downloadingCardId, setDownloadingCardId] = useState<string | null>(null);
 
   const subjectsQuery = useQuery({
     queryKey: ['student-results-subjects'],
     queryFn: async () => (await api.get<SubjectDto[]>('/subjects')).data,
     staleTime: 300_000,
   });
+
+  const reportCardsQuery = useQuery({
+    queryKey: ['student-published-report-cards'],
+    queryFn: async () => (await api.get<StudentPublishedReportCardDto[]>('/students/me/report-cards')).data,
+  });
+
+  async function handleDownloadReportCardPdf(rc: StudentPublishedReportCardDto) {
+    setDownloadingCardId(rc.id);
+    try {
+      const response = await api.get<Blob>(`/students/me/report-cards/${rc.id}/pdf`, {
+        responseType: 'blob',
+      });
+      const blobUrl = URL.createObjectURL(response.data);
+      try {
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `report-card-${rc.classCode}-${rc.periodLabel}.pdf`.replace(/[^a-zA-Z0-9._-]/g, '_');
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+      }
+    } catch (err) {
+      toast({
+        tone: 'danger',
+        title: t('common.somethingWentWrong'),
+        description: extractErrorMessage(err),
+      });
+    } finally {
+      setDownloadingCardId(null);
+    }
+  }
 
   const attemptsQuery = useQuery({
     queryKey: ['student-attempts-history', page, subjectFilter],
@@ -466,6 +505,100 @@ export function StudentResultsPage() {
     </div>
   );
 
+  const reportCardsTab = (
+    <div className="space-y-4">
+      {reportCardsQuery.isError ? (
+        <ErrorState
+          title={t('common.somethingWentWrong')}
+          description={extractErrorMessage(reportCardsQuery.error)}
+          onRetry={() => void reportCardsQuery.refetch()}
+          retryLabel={t('common.retry')}
+        />
+      ) : reportCardsQuery.isLoading ? (
+        <CardSkeleton rows={3} />
+      ) : (reportCardsQuery.data ?? []).length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<FileText className="h-5 w-5" />}
+            title={t('studentResults.noReportCardsTitle')}
+            description={t('studentResults.noReportCardsDesc')}
+          />
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          {(reportCardsQuery.data ?? []).map((rc) => (
+            <Card key={rc.id} padding="md" className="space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="info">{rc.className}</Badge>
+                    <Badge tone="neutral">{rc.periodLabel}</Badge>
+                  </div>
+                  <p className="text-ds-xs text-fg-secondary tabular-nums">
+                    {t('studentResults.reportCardPublishedAt', {
+                      time: new Date(rc.publishedAt).toLocaleString(intlLocale),
+                    })}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Badge tone="success">
+                    {t('studentResults.reportCardFinalScore')}: {rc.finalScore10}/10
+                  </Badge>
+                  {rc.canDownloadPdf ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={downloadingCardId === rc.id}
+                      leftIcon={<Download className="h-3.5 w-3.5" />}
+                      onClick={() => void handleDownloadReportCardPdf(rc)}
+                    >
+                      {t('studentResults.downloadReportCardPdf')}
+                    </Button>
+                  ) : (
+                    <Badge tone="neutral">{t('studentResults.pdfProOnlyHint')}</Badge>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                <div className="rounded-control border border-border-subtle bg-surface/40 p-2.5">
+                  <div className="text-[11px] text-fg-secondary">{t('studentResults.reportCardAttendanceRate')}</div>
+                  <div className="mt-0.5 text-ds-sm font-semibold text-fg tabular-nums">
+                    {rc.attendanceScore10}/10 ({rc.attendanceRatePercent}%)
+                  </div>
+                </div>
+                <div className="rounded-control border border-border-subtle bg-surface/40 p-2.5">
+                  <div className="text-[11px] text-fg-secondary">{t('nav.student.assignments')}</div>
+                  <div className="mt-0.5 text-ds-sm font-semibold text-fg tabular-nums">{rc.assignmentScore10}/10</div>
+                </div>
+                <div className="rounded-control border border-border-subtle bg-surface/40 p-2.5">
+                  <div className="text-[11px] text-fg-secondary">{t('nav.student.exams')}</div>
+                  <div className="mt-0.5 text-ds-sm font-semibold text-fg tabular-nums">{rc.examScore10}/10</div>
+                </div>
+                <div className="rounded-control border border-border-subtle bg-surface/40 p-2.5">
+                  <div className="text-[11px] text-fg-secondary">{t('studentResults.tabProgress')}</div>
+                  <div className="mt-0.5 text-ds-sm font-semibold text-fg tabular-nums">{rc.progressScore10}/10</div>
+                </div>
+                <div className="rounded-control border border-accent/30 bg-accent/5 p-2.5">
+                  <div className="text-[11px] text-fg-secondary">{t('studentResults.reportCardFinalScore')}</div>
+                  <div className="mt-0.5 text-ds-sm font-bold text-accent tabular-nums">{rc.finalScore10}/10</div>
+                </div>
+              </div>
+
+              {rc.teacherRemark && (
+                <div className="rounded-control border border-border-subtle bg-surface/50 px-3.5 py-2.5 text-ds-xs text-fg">
+                  <span className="font-semibold">{t('studentResults.reportCardTeacherRemark')}: </span>
+                  <span className="text-fg-secondary whitespace-pre-wrap">{rc.teacherRemark}</span>
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <div>
@@ -502,6 +635,12 @@ export function StudentResultsPage() {
             label: t('studentResults.tabGradesAttendance'),
             icon: <BarChart3 className="h-4 w-4" />,
             content: gradesAndAttendanceTab,
+          },
+          {
+            value: 'report-cards',
+            label: t('studentResults.tabReportCards'),
+            icon: <FileText className="h-4 w-4" />,
+            content: reportCardsTab,
           },
         ]}
       />

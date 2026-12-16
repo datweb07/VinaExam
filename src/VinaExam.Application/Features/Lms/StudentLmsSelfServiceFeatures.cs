@@ -111,6 +111,151 @@ internal sealed class GetStudentHomeworkQueryHandler(
     }
 }
 
+// ---------------------------------------------------------------------------
+// 1c. Published Student Report Cards + Branded PDF Export (Pro: certificates.pdf)
+// ---------------------------------------------------------------------------
+
+public sealed record StudentPublishedReportCardDto(
+    Guid Id,
+    Guid ClassGroupId,
+    string ClassCode,
+    string ClassName,
+    string PeriodLabel,
+    decimal AttendanceScore10,
+    decimal AssignmentScore10,
+    decimal ExamScore10,
+    decimal ProgressScore10,
+    decimal FinalScore10,
+    decimal AttendanceRatePercent,
+    string? TeacherRemark,
+    DateTimeOffset PublishedAt,
+    bool CanDownloadPdf);
+
+public sealed record StudentReportCardPdfResultDto(
+    byte[] Content,
+    string FileName);
+
+public sealed record GetStudentPublishedReportCardsQuery(
+    Guid? ClassGroupId = null) : IRequest<IReadOnlyList<StudentPublishedReportCardDto>>;
+
+internal sealed class GetStudentPublishedReportCardsQueryHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    IEntitlementService entitlements) : IRequestHandler<GetStudentPublishedReportCardsQuery, IReadOnlyList<StudentPublishedReportCardDto>>
+{
+    public async Task<IReadOnlyList<StudentPublishedReportCardDto>> Handle(
+        GetStudentPublishedReportCardsQuery request,
+        CancellationToken cancellationToken)
+    {
+        var studentId = currentUser.UserId
+            ?? throw new UnauthorizedException("Authenticated student identity is required.");
+
+        var entitlementSnapshot = await entitlements.GetCurrentEntitlementsAsync(cancellationToken);
+        var canDownloadPdf = entitlementSnapshot.Features.Contains("certificates.pdf", StringComparer.OrdinalIgnoreCase);
+
+        var query =
+            from rc in dbContext.StudentReportCards.AsNoTracking()
+            join c in dbContext.ClassGroups.AsNoTracking() on rc.ClassGroupId equals c.Id
+            where rc.StudentId == studentId
+                && rc.Status == ReportCardStatus.Published
+            select new { rc, c };
+
+        if (request.ClassGroupId.HasValue)
+        {
+            query = query.Where(x => x.rc.ClassGroupId == request.ClassGroupId.Value);
+        }
+
+        return await query
+            .OrderByDescending(x => x.rc.PublishedAt ?? x.rc.UpdatedAt ?? x.rc.CreatedAt)
+            .Select(x => new StudentPublishedReportCardDto(
+                x.rc.Id,
+                x.rc.ClassGroupId,
+                x.c.Code,
+                x.c.Name,
+                x.rc.PeriodLabel,
+                x.rc.AttendanceScore10,
+                x.rc.AssignmentScore10,
+                x.rc.ExamScore10,
+                x.rc.ProgressScore10,
+                x.rc.FinalScore10,
+                x.rc.AttendanceRatePercent,
+                x.rc.TeacherRemark,
+                x.rc.PublishedAt ?? x.rc.CreatedAt,
+                canDownloadPdf))
+            .ToListAsync(cancellationToken);
+    }
+}
+
+public sealed record DownloadStudentReportCardPdfQuery(
+    Guid ReportCardId) : IRequest<StudentReportCardPdfResultDto>;
+
+internal sealed class DownloadStudentReportCardPdfQueryHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    ITenantContext tenantContext,
+    IEntitlementService entitlements,
+    IPdfDocumentGenerator pdfGenerator) : IRequestHandler<DownloadStudentReportCardPdfQuery, StudentReportCardPdfResultDto>
+{
+    public async Task<StudentReportCardPdfResultDto> Handle(
+        DownloadStudentReportCardPdfQuery request,
+        CancellationToken cancellationToken)
+    {
+        var studentId = currentUser.UserId
+            ?? throw new UnauthorizedException("Authenticated student identity is required.");
+        var tenantId = tenantContext.GetRequiredTenantId();
+
+        // Enforce Pro entitlement for PDF export
+        await entitlements.EnsureFeatureAsync("certificates.pdf", cancellationToken);
+
+        // Strictly require ownership AND Published status; never expose Drafts or other students' cards
+        var row = await (
+            from rc in dbContext.StudentReportCards.AsNoTracking()
+            join c in dbContext.ClassGroups.AsNoTracking() on rc.ClassGroupId equals c.Id
+            join u in dbContext.Users.AsNoTracking() on rc.StudentId equals u.Id
+            where rc.Id == request.ReportCardId
+                && rc.StudentId == studentId
+                && rc.Status == ReportCardStatus.Published
+            select new
+            {
+                rc,
+                ClassCode = c.Code,
+                ClassName = c.Name,
+                StudentName = u.FullName,
+            })
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException($"Published report card '{request.ReportCardId}' was not found.");
+
+        var tenant = await dbContext.Tenants
+            .AsNoTracking()
+            .Where(t => t.Id == tenantId)
+            .Select(t => new { t.Name, t.AccentColor, t.LogoUrl })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var pdfBytes = pdfGenerator.GenerateStudentReportCardPdf(new StudentReportCardDocumentModel(
+            tenant?.Name ?? "VinaExam",
+            tenant?.AccentColor,
+            TenantLogoBytes: null,
+            row.StudentName,
+            row.ClassName,
+            row.ClassCode,
+            row.rc.PeriodLabel,
+            row.rc.AttendanceScore10,
+            row.rc.AssignmentScore10,
+            row.rc.ExamScore10,
+            row.rc.ProgressScore10,
+            row.rc.FinalScore10,
+            row.rc.AttendanceRatePercent,
+            row.rc.TeacherRemark,
+            row.rc.PublishedAt ?? row.rc.CreatedAt));
+
+        var safeCode = new string(row.ClassCode.Where(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_').ToArray());
+        var safePeriod = new string(row.rc.PeriodLabel.Where(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_').ToArray());
+        var fileName = $"report-card-{(string.IsNullOrEmpty(safeCode) ? "class" : safeCode)}-{(string.IsNullOrEmpty(safePeriod) ? "term" : safePeriod)}.pdf";
+
+        return new StudentReportCardPdfResultDto(pdfBytes, fileName);
+    }
+}
+
 public sealed record StudentAssignmentItemDto(
     Guid AssignmentId,
     Guid ClassGroupId,
