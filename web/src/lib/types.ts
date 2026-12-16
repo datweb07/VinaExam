@@ -1001,6 +1001,25 @@ export interface StudentOnboardingStatusDto {
   centerContact: StudentCenterContactDto;
 }
 
+export interface StudentSearchHitDto {
+  category: 'class' | 'assignment' | 'material' | 'exam' | 'notification' | 'invoice' | string;
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  linkUrl: string;
+}
+
+export interface StudentGlobalSearchResultDto {
+  query: string;
+  totalHits: number;
+  classes: StudentSearchHitDto[];
+  assignments: StudentSearchHitDto[];
+  materials: StudentSearchHitDto[];
+  exams: StudentSearchHitDto[];
+  notifications: StudentSearchHitDto[];
+  invoices: StudentSearchHitDto[];
+}
+
 export interface AssignmentAttachmentDto {
   id: string;
   fileName: string;

@@ -566,6 +566,24 @@
     "markMastered": "Đánh dấu đã nắm",
     "unmarkMastered": "Ôn lại"
   },
+  "studentSearch": {
+    "triggerLabel": "Tìm kiếm nhanh (Ctrl+K)",
+    "modalTitle": "Tìm kiếm toàn cục",
+    "placeholder": "Tìm lớp, bài tập, tài liệu, bài thi...",
+    "inputPlaceholder": "Nhập từ khóa (tối thiểu 2 ký tự)...",
+    "minCharsHint": "Nhập ít nhất 2 ký tự để tìm trong lớp học, bài tập, tài liệu, bài thi, thông báo và hóa đơn của bạn.",
+    "searching": "Đang tìm kiếm...",
+    "noResults": "Không tìm thấy kết quả nào cho \"{{query}}\".",
+    "keyboardHint": "Dùng phím ↑/↓ để chọn, Enter để mở, Esc để đóng.",
+    "groups": {
+      "classes": "Lớp học",
+      "assignments": "Bài tập",
+      "materials": "Tài liệu học tập",
+      "exams": "Bài thi",
+      "notifications": "Thông báo",
+      "invoices": "Hóa đơn học phí"
+    }
+  },
   "studentOnboarding": {
     "title": "Bắt đầu nhanh cho học viên mới",
     "subtitle": "Hoàn thành 4 bước cơ bản để sẵn sàng học tập và làm bài thi trực tuyến.",

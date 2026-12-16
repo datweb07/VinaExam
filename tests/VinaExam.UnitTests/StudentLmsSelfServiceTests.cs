@@ -261,4 +261,15 @@ public sealed class StudentLmsSelfServiceTests
         var badLh = () => pref.Update("md", false, false, "ultra", true);
         badLh.Should().Throw<DomainException>();
     }
+
+    [Fact]
+    public void StudentSearchQueryValidator_EnforcesMinTwoCharsAndMaxLength()
+    {
+        StudentSearchQueryValidator.NormalizeQuery(null).Should().BeNull();
+        StudentSearchQueryValidator.NormalizeQuery("   ").Should().BeNull();
+        StudentSearchQueryValidator.NormalizeQuery("a").Should().BeNull();
+        StudentSearchQueryValidator.NormalizeQuery("  ab  ").Should().Be("ab");
+        StudentSearchQueryValidator.NormalizeQuery(new string('x', 120))!.Length
+            .Should().Be(StudentSearchQueryValidator.MaxQueryLength);
+    }
 }
