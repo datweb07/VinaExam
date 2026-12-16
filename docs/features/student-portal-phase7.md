@@ -1,6 +1,6 @@
 # Student Portal — Phase 7: Personalization, Accessibility, Onboarding, Search & PWA
 
-> **Status:** In progress (Batches 7.1–7.3 completed; Batches 7.4–7.5 pending)
+> **Status:** In progress (Batches 7.1–7.4 completed; Batch 7.5 pending)
 
 ---
 
@@ -58,3 +58,24 @@
 
 ### Migration
 - None required.
+
+
+---
+
+## Batch 7.4 — Enhanced Notifications (Quiet Hours, Grouping & Cross-Tab/Device Sync)
+
+### User Stories
+- As a **Student**, I can set account-level quiet hours (`QuietHoursEnabled`, `QuietHoursStart`, `QuietHoursEnd`) without per-class clutter, and manage per-type preferences in my Profile.
+- As a **Student**, notifications in `StudentNotificationsPage` are grouped by category with collapsible headers and a one-click "Mark group read" action (`POST /api/v1/notifications/read-by-type/{type}`).
+- As a **Student**, read states automatically stay in sync across browser tabs (`BroadcastChannel` + `storage` event) and devices (`visibilitychange` + `refetchOnWindowFocus`).
+
+### Permission Matrix
+| Endpoint | Rate Limit | Authenticated User (Self) | Anonymous |
+| --- | --- | --- | --- |
+| `GET /api/v1/notifications/quiet-hours` | `api-default` | 200 (JWT `userId` only) | 401 |
+| `PUT /api/v1/notifications/quiet-hours` | `api-default` | 200 (validates `HH:mm`; 422 on invalid) | 401 |
+| `POST /api/v1/notifications/read-by-type/{type}` | `api-default` | 204 (caller's unread items of `type` only) | 401 |
+
+### Migration
+- Additive table `UserNotificationSettings` (`ITenantEntity`, unique index `(TenantId, UserId)`).
+- Idempotent SQL exported to [`docs/migrations/student-portal-phase7-notification-quiet-hours.sql`](../migrations/student-portal-phase7-notification-quiet-hours.sql).
