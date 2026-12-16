@@ -1020,6 +1020,96 @@ export interface StudentGlobalSearchResultDto {
   invoices: StudentSearchHitDto[];
 }
 
+// --- Phase 9: Optional Student Portal DTOs (ADR-065) ---
+
+export type ExtensionRequestStatus = 'Pending' | 'Approved' | 'Rejected';
+
+export interface AssignmentExtensionRequestDto {
+  id: string;
+  assignmentId: string;
+  assignmentTitle: string;
+  classGroupId: string;
+  className: string;
+  studentId: string;
+  studentName: string;
+  originalDueAt: string;
+  requestedDueAt: string;
+  reason: string;
+  status: ExtensionRequestStatus;
+  teacherNote?: string | null;
+  createdAt: string;
+  resolvedAt?: string | null;
+}
+
+export interface StudentSessionNoteDto {
+  classSessionId: string;
+  content: string;
+  keyTakeaways?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface StudentParentConsentDto {
+  linkId: string;
+  parentFullName: string;
+  relationship: string;
+  shareGradesConsent: boolean;
+  shareAttendanceConsent: boolean;
+  shareScheduleConsent: boolean;
+  consentUpdatedAt?: string | null;
+}
+
+export interface ExternalCalendarEventDto {
+  externalEventId: string;
+  summary: string;
+  startsAt: string;
+  endsAt: string;
+  isAllDay: boolean;
+  htmlLink?: string | null;
+}
+
+export interface StudentGoogleCalendarStatusDto {
+  isServerConfigured: boolean;
+  isConnected: boolean;
+  externalAccountEmail?: string | null;
+  lastSyncedAt?: string | null;
+  lastSyncSummary?: string | null;
+}
+
+export interface StudentGoogleCalendarSyncResultDto {
+  pushedEventsCount: number;
+  externalEvents: ExternalCalendarEventDto[];
+  syncedAt: string;
+}
+
+export interface StudentOutcomeGoalDto {
+  id: string;
+  learningOutcomeId: string;
+  targetPercent: number;
+  targetDate?: string | null;
+  personalPlan?: string | null;
+  updatedAt: string;
+}
+
+export interface SelfStudyGroupMemberDto {
+  studentId: string;
+  fullName: string;
+  isLeader: boolean;
+  joinedAt: string;
+}
+
+export interface SelfStudyGroupDto {
+  id: string;
+  classGroupId: string;
+  name: string;
+  studyGoal?: string | null;
+  joinCode?: string | null;
+  maxMembers: number;
+  isMember: boolean;
+  isLeader: boolean;
+  members: SelfStudyGroupMemberDto[];
+  createdAt: string;
+}
+
 export interface AssignmentAttachmentDto {
   id: string;
   fileName: string;

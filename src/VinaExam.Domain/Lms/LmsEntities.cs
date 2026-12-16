@@ -785,6 +785,14 @@ public sealed class ParentStudentLink : Entity, ITenantEntity, IAuditableEntity
 
     public string Relationship { get; private set; } = "Parent";
 
+    public bool StudentShareGradesConsent { get; private set; } = true;
+
+    public bool StudentShareAttendanceConsent { get; private set; } = true;
+
+    public bool StudentShareScheduleConsent { get; private set; } = true;
+
+    public DateTimeOffset? ConsentUpdatedAt { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public Guid? CreatedBy { get; private set; }
@@ -805,6 +813,21 @@ public sealed class ParentStudentLink : Entity, ITenantEntity, IAuditableEntity
             ParentId = parentId,
             StudentId = studentId,
             Relationship = string.IsNullOrWhiteSpace(relationship) ? "Parent" : relationship.Trim(),
+            StudentShareGradesConsent = true,
+            StudentShareAttendanceConsent = true,
+            StudentShareScheduleConsent = true,
         };
+    }
+
+    public void UpdateStudentConsent(
+        bool shareGrades,
+        bool shareAttendance,
+        bool shareSchedule,
+        DateTimeOffset now)
+    {
+        StudentShareGradesConsent = shareGrades;
+        StudentShareAttendanceConsent = shareAttendance;
+        StudentShareScheduleConsent = shareSchedule;
+        ConsentUpdatedAt = now;
     }
 }

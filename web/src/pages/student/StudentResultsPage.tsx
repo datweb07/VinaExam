@@ -13,7 +13,7 @@ import {
   TrendingUp,
   XCircle,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ScoreTrendChart } from '../../components/student/ScoreTrendChart';
@@ -32,6 +32,7 @@ import {
   Tabs,
   useToast,
 } from '../../components/ui';
+import { StudentOutcomeGoalBadge } from '../../components/student/StudentOutcomeGoalBadge';
 import { useLocale } from '../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../lib/api';
 import type {
@@ -40,6 +41,7 @@ import type {
   StudentAttendanceOverviewDto,
   StudentClassGradesDto,
   StudentLearningOutcomesOverviewDto,
+  StudentOutcomeGoalDto,
   StudentProgressDto,
   StudentPublishedReportCardDto,
   SubjectDto,
@@ -70,6 +72,19 @@ export function StudentResultsPage() {
     queryKey: ['student-learning-outcomes'],
     queryFn: async () => (await api.get<StudentLearningOutcomesOverviewDto>('/students/me/learning-outcomes')).data,
   });
+
+  const outcomeGoalsQuery = useQuery({
+    queryKey: ['student-outcome-goals'],
+    queryFn: async () => (await api.get<StudentOutcomeGoalDto[]>('/students/me/learning-outcome-goals')).data,
+  });
+
+  const goalByOutcomeId = useMemo(() => {
+    const map = new Map<string, StudentOutcomeGoalDto>();
+    for (const g of outcomeGoalsQuery.data ?? []) {
+      map.set(g.learningOutcomeId, g);
+    }
+    return map;
+  }, [outcomeGoalsQuery.data]);
 
   async function handleDownloadReportCardPdf(rc: StudentPublishedReportCardDto) {
     setDownloadingCardId(rc.id);
@@ -687,6 +702,14 @@ export function StudentResultsPage() {
                       {o.attainmentPercent !== null && o.attainmentPercent !== undefined && (
                         <Progress value={Math.min(100, Math.max(0, o.attainmentPercent))} />
                       )}
+
+                      <StudentOutcomeGoalBadge
+                        outcomeId={o.outcomeId}
+                        outcomeCode={o.code}
+                        outcomeTitle={o.title}
+                        currentPercent={o.attainmentPercent}
+                        goal={goalByOutcomeId.get(o.outcomeId)}
+                      />
 
                       {o.evidences.length > 0 && (
                         <div className="space-y-1 pt-1">

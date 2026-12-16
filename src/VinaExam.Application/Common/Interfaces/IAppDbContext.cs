@@ -245,6 +245,18 @@ public interface IAppDbContext
 
     DbSet<LearningOutcomeMapping> LearningOutcomeMappings { get; }
 
+    DbSet<AssignmentExtensionRequest> AssignmentExtensionRequests { get; }
+
+    DbSet<StudentSessionNote> StudentSessionNotes { get; }
+
+    DbSet<UserCalendarConnection> UserCalendarConnections { get; }
+
+    DbSet<StudentOutcomeGoal> StudentOutcomeGoals { get; }
+
+    DbSet<StudentSelfStudyGroup> StudentSelfStudyGroups { get; }
+
+    DbSet<StudentSelfStudyGroupMember> StudentSelfStudyGroupMembers { get; }
+
     void ClearChangeTracker();
 
     void RestoreSoftDeleted(ISoftDeletable entity);

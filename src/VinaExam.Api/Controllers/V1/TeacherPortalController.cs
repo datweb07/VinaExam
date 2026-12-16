@@ -732,4 +732,36 @@ public sealed class TeacherPortalController(ISender sender) : ControllerBase
         await sender.Send(new UnmapLearningOutcomeCommand(mappingId), cancellationToken);
         return NoContent();
     }
+
+    // --- Minimal Phase 9.1 Approval Queue: Assignment Extension Requests (ADR-065) ---
+
+    public sealed record ResolveExtensionRequestBody(
+        bool Approve,
+        string? TeacherNote = null,
+        DateTimeOffset? ApprovedDueAt = null);
+
+    /// <summary>Lists student assignment extension requests for classes taught by the teacher (Phase 9.1).</summary>
+    [HttpGet("extension-requests")]
+    [ProducesResponseType<IReadOnlyList<VinaExam.Application.Features.StudentPortal.AssignmentExtensionRequestDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<VinaExam.Application.Features.StudentPortal.AssignmentExtensionRequestDto>>> GetExtensionRequests(
+        [FromQuery] ExtensionRequestStatus? status,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new VinaExam.Application.Features.StudentPortal.GetTeacherExtensionRequestsQuery(status),
+            cancellationToken));
+
+    /// <summary>Approves or rejects a student's assignment extension request (Phase 9.1).</summary>
+    [HttpPost("extension-requests/{requestId:guid}/resolve")]
+    [ProducesResponseType<VinaExam.Application.Features.StudentPortal.AssignmentExtensionRequestDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<VinaExam.Application.Features.StudentPortal.AssignmentExtensionRequestDto>> ResolveExtensionRequest(
+        Guid requestId,
+        [FromBody] ResolveExtensionRequestBody request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(
+            new VinaExam.Application.Features.StudentPortal.ResolveAssignmentExtensionRequestCommand(
+                requestId,
+                request.Approve,
+                request.TeacherNote,
+                request.ApprovedDueAt),
+            cancellationToken));
 }
