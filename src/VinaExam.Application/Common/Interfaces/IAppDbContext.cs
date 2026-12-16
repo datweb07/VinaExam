@@ -95,6 +95,8 @@ public interface IAppDbContext
 
     DbSet<NotificationPreference> NotificationPreferences { get; }
 
+    DbSet<UserNotificationSetting> UserNotificationSettings { get; }
+
     DbSet<OutboxMessage> OutboxMessages { get; }
 
     DbSet<Subject> Subjects { get; }

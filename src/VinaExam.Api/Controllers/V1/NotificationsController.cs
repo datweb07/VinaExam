@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Common;
 using VinaExam.Application.Features.Notifications;
+using VinaExam.Domain.Notifications;
 
 namespace VinaExam.Api.Controllers.V1;
 
@@ -46,6 +47,30 @@ public sealed class NotificationsController(ISender sender) : ControllerBase
         await sender.Send(new MarkAllNotificationsReadCommand(), cancellationToken);
         return NoContent();
     }
+
+    /// <summary>Marks all unread notifications of a specific type as read for the authenticated user.</summary>
+    [HttpPost("read-by-type/{type}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> MarkTypeRead(NotificationType type, CancellationToken cancellationToken)
+    {
+        await sender.Send(new MarkNotificationTypeReadCommand(type), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Gets the user's account-level notification quiet hours.</summary>
+    [HttpGet("quiet-hours")]
+    [ProducesResponseType<NotificationQuietHoursDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<NotificationQuietHoursDto>> GetQuietHours(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetNotificationQuietHoursQuery(), cancellationToken));
+
+    /// <summary>Updates the user's account-level notification quiet hours.</summary>
+    [HttpPut("quiet-hours")]
+    [ProducesResponseType<NotificationQuietHoursDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<NotificationQuietHoursDto>> UpdateQuietHours(
+        [FromBody] UpdateNotificationQuietHoursCommand command,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(command, cancellationToken));
 
     /// <summary>Gets the user's in-app and email notification preferences.</summary>
     [HttpGet("preferences")]

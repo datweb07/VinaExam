@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using VinaExam.Application.Features.Auth;
+using VinaExam.Application.Features.Notifications;
 using VinaExam.Application.Features.StudentPortal;
 using VinaExam.Application.Features.Users;
 using VinaExam.Domain.Users;
@@ -194,5 +195,43 @@ public sealed class StudentPortalPhase7Tests(ApiFactory factory)
             new Uri($"/api/v1/students/me/search?q={token}", UriKind.Relative),
             JsonOptions);
         outsiderSearch!.TotalHits.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task NotificationQuietHours_AndMarkTypeRead_AreScopedPerUser()
+    {
+        using var anon = CreateClient();
+        (await anon.GetAsync(new Uri("/api/v1/notifications/quiet-hours", UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var studentAuth = await LoginAsync("student@vinaexam.vn", "Student@123");
+        using var studentClient = CreateClient(studentAuth.AccessToken);
+
+        var initial = await studentClient.GetFromJsonAsync<NotificationQuietHoursDto>(
+            new Uri("/api/v1/notifications/quiet-hours", UriKind.Relative),
+            JsonOptions);
+        initial.Should().NotBeNull();
+
+        var putRes = await studentClient.PutAsJsonAsync(
+            new Uri("/api/v1/notifications/quiet-hours", UriKind.Relative),
+            new UpdateNotificationQuietHoursCommand(true, "21:30", "06:30"));
+        putRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var updated = await studentClient.GetFromJsonAsync<NotificationQuietHoursDto>(
+            new Uri("/api/v1/notifications/quiet-hours", UriKind.Relative),
+            JsonOptions);
+        updated!.QuietHoursEnabled.Should().BeTrue();
+        updated.QuietHoursStart.Should().Be("21:30");
+        updated.QuietHoursEnd.Should().Be("06:30");
+
+        var badRes = await studentClient.PutAsJsonAsync(
+            new Uri("/api/v1/notifications/quiet-hours", UriKind.Relative),
+            new UpdateNotificationQuietHoursCommand(true, "99:00", "06:30"));
+        badRes.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+
+        var markTypeRes = await studentClient.PostAsync(
+            new Uri("/api/v1/notifications/read-by-type/AssignmentDue", UriKind.Relative),
+            content: null);
+        markTypeRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 }

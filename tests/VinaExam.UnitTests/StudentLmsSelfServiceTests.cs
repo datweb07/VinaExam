@@ -2,6 +2,7 @@ using VinaExam.Application.Features.Lms;
 using VinaExam.Application.Features.StudentPortal;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
+using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Users;
 
 namespace VinaExam.UnitTests;
@@ -271,5 +272,26 @@ public sealed class StudentLmsSelfServiceTests
         StudentSearchQueryValidator.NormalizeQuery("  ab  ").Should().Be("ab");
         StudentSearchQueryValidator.NormalizeQuery(new string('x', 120))!.Length
             .Should().Be(StudentSearchQueryValidator.MaxQueryLength);
+    }
+
+    [Fact]
+    public void UserNotificationSetting_ValidatesQuietHoursAndHandlesOvernightWindows()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var overnight = UserNotificationSetting.Create(Guid.NewGuid(), true, "22:00", "07:00", now);
+        overnight.IsQuietAt(new TimeOnly(23, 30)).Should().BeTrue();
+        overnight.IsQuietAt(new TimeOnly(2, 15)).Should().BeTrue();
+        overnight.IsQuietAt(new TimeOnly(7, 0)).Should().BeFalse();
+        overnight.IsQuietAt(new TimeOnly(14, 0)).Should().BeFalse();
+
+        var daytime = UserNotificationSetting.Create(Guid.NewGuid(), true, "12:00", "14:00", now);
+        daytime.IsQuietAt(new TimeOnly(13, 0)).Should().BeTrue();
+        daytime.IsQuietAt(new TimeOnly(15, 0)).Should().BeFalse();
+
+        var disabled = UserNotificationSetting.Create(Guid.NewGuid(), false, "22:00", "07:00", now);
+        disabled.IsQuietAt(new TimeOnly(23, 30)).Should().BeFalse();
+
+        var bad = () => UserNotificationSetting.Create(Guid.NewGuid(), true, "25:99", "07:00", now);
+        bad.Should().Throw<DomainException>();
     }
 }

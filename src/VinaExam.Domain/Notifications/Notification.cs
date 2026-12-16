@@ -133,6 +133,89 @@ public sealed class NotificationPreference : Entity, ITenantEntity
 }
 
 /// <summary>
+/// Per-user account-level notification quiet hours (Phase 7.4).
+/// </summary>
+public sealed class UserNotificationSetting : Entity, ITenantEntity
+{
+    private UserNotificationSetting()
+    {
+    }
+
+    public Guid TenantId { get; private set; }
+
+    public Guid UserId { get; private set; }
+
+    public bool QuietHoursEnabled { get; private set; }
+
+    public string QuietHoursStart { get; private set; } = "22:00";
+
+    public string QuietHoursEnd { get; private set; } = "07:00";
+
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    public static UserNotificationSetting Create(
+        Guid userId,
+        bool quietHoursEnabled,
+        string quietHoursStart,
+        string quietHoursEnd,
+        DateTimeOffset now)
+    {
+        var setting = new UserNotificationSetting { UserId = userId };
+        setting.Update(quietHoursEnabled, quietHoursStart, quietHoursEnd, now);
+        return setting;
+    }
+
+    public void Update(
+        bool quietHoursEnabled,
+        string quietHoursStart,
+        string quietHoursEnd,
+        DateTimeOffset now)
+    {
+        var start = ValidateTimeString(quietHoursStart, nameof(quietHoursStart));
+        var end = ValidateTimeString(quietHoursEnd, nameof(quietHoursEnd));
+
+        QuietHoursEnabled = quietHoursEnabled;
+        QuietHoursStart = start;
+        QuietHoursEnd = end;
+        UpdatedAt = now;
+    }
+
+    public bool IsQuietAt(TimeOnly localTime)
+    {
+        if (!QuietHoursEnabled)
+        {
+            return false;
+        }
+
+        if (!TimeOnly.TryParseExact(QuietHoursStart, "HH:mm", out var start)
+            || !TimeOnly.TryParseExact(QuietHoursEnd, "HH:mm", out var end))
+        {
+            return false;
+        }
+
+        if (start == end)
+        {
+            return false;
+        }
+
+        return start < end
+            ? localTime >= start && localTime < end
+            : localTime >= start || localTime < end;
+    }
+
+    private static string ValidateTimeString(string? raw, string paramName)
+    {
+        var trimmed = (raw ?? string.Empty).Trim();
+        if (!TimeOnly.TryParseExact(trimmed, "HH:mm", out var parsed))
+        {
+            throw new DomainException($"Invalid time format for {paramName}. Expected HH:mm (24-hour).");
+        }
+
+        return parsed.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    }
+}
+
+/// <summary>
 /// Transactional Outbox entry persisted atomically with domain changes and processed
 /// asynchronously by a background worker (e.g., for reliable email delivery).
 /// </summary>
