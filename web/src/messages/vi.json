@@ -565,6 +565,32 @@
     "markMastered": "Đánh dấu đã nắm",
     "unmarkMastered": "Ôn lại"
   },
+  "accessibility": {
+    "title": "Tiếp cận & hiển thị cá nhân",
+    "description": "Tùy chỉnh cỡ chữ, giãn dòng, độ tương phản và phím tắt. Lưu theo tài khoản và tự động áp dụng khi làm bài thi & luyện tập.",
+    "fontScaleLabel": "Cỡ chữ toàn ứng dụng",
+    "fontScale": {
+      "sm": "Nhỏ",
+      "md": "Mặc định",
+      "lg": "Lớn"
+    },
+    "lineHeightLabel": "Độ giãn dòng",
+    "lineHeight": {
+      "normal": "Tiêu chuẩn",
+      "relaxed": "Thoáng",
+      "loose": "Rộng"
+    },
+    "highContrastLabel": "Chế độ tương phản cao",
+    "highContrastDesc": "Tăng độ đậm viền và chữ để dễ đọc hơn ở cả nền sáng và nền tối.",
+    "reducedMotionLabel": "Giảm chuyển động",
+    "reducedMotionDesc": "Tắt các hiệu ứng chuyển cảnh và hoạt ảnh không cần thiết.",
+    "keyboardShortcutsLabel": "Bật phím tắt khi làm bài",
+    "keyboardShortcutsDesc": "Cho phép dùng phím số 1–4, Alt+←/→ và phím F để điều hướng nhanh khi thi.",
+    "saveBtn": "Lưu tùy chọn",
+    "resetDefaultsBtn": "Khôi phục mặc định",
+    "savedSuccess": "Đã lưu tùy chọn tiếp cận cho tài khoản.",
+    "resetSuccess": "Đã khôi phục tùy chọn tiếp cận về mặc định."
+  },
   "studentLms": {
     "assignmentStatus": {
       "DueSoon": "Sắp hết hạn",

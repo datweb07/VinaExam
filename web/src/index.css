@@ -132,6 +132,58 @@
   }
 }
 
+/* Phase 7.1: Account-level accessibility preferences */
+html[data-font-scale='sm'] {
+  font-size: 93.75%;
+}
+
+html[data-font-scale='md'] {
+  font-size: 100%;
+}
+
+html[data-font-scale='lg'] {
+  font-size: 112.5%;
+}
+
+html[data-line-height='normal'] body {
+  line-height: 1.5;
+}
+
+html[data-line-height='relaxed'] body {
+  line-height: 1.7;
+}
+
+html[data-line-height='loose'] body {
+  line-height: 1.9;
+}
+
+html.high-contrast {
+  --text: #000000;
+  --text-secondary: #1f1b24;
+  --border: #3d3744;
+  --border-subtle: #665f6e;
+  --accent: #0b3bb5;
+}
+
+html.dark.high-contrast {
+  --bg: #000000;
+  --surface: #121016;
+  --text: #ffffff;
+  --text-secondary: #e2dce8;
+  --border: #a39bab;
+  --border-subtle: #787080;
+  --accent: #8fb4ff;
+}
+
+html.reduced-motion *,
+html.reduced-motion *::before,
+html.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
 /* Subtle academic dot-grid texture for Hero background (opacity <= 6%, token-based) */
 .landing-dot-grid {
   background-image: radial-gradient(currentColor 1px, transparent 1px);

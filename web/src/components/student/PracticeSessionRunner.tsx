@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAccessibility } from '../../lib/accessibility';
 import { api, extractErrorMessage } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import type {
@@ -19,6 +20,7 @@ import type {
   PracticeSessionResultDto,
   QuestionType,
 } from '../../lib/types';
+import { ExamToolbar } from '../exam/ExamToolbar';
 import { PassageSplitPane } from '../exam/PassageSplitPane';
 import { QuestionRenderer } from '../exam/QuestionRenderer';
 import { Badge, Button, Card, CardHeader, Progress, useToast } from '../ui';
@@ -36,8 +38,17 @@ export function PracticeSessionRunner({
 }: PracticeSessionRunnerProps) {
   const { t } = useTranslation();
   const { toast } = useToast();
+  const { prefs: a11yPrefs } = useAccessibility();
 
+  const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>(a11yPrefs.fontScale);
+  const [highContrast, setHighContrast] = useState(a11yPrefs.highContrast);
+  const [questionNotes, setQuestionNotes] = useState<Record<string, string>>({});
   const [currentIndex, setCurrentIndex] = useState(0);
+
+  useEffect(() => {
+    setFontScale(a11yPrefs.fontScale);
+    setHighContrast(a11yPrefs.highContrast);
+  }, [a11yPrefs.fontScale, a11yPrefs.highContrast]);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [textAnswers, setTextAnswers] = useState<Record<string, string>>({});
   const [struckOptions, setStruckOptions] = useState<Record<string, boolean>>({});
@@ -251,22 +262,46 @@ export function PracticeSessionRunner({
       </Card>
 
       {activeQuestion && (
-        <div className={cn('grid gap-5 items-start', activeQuestion.passage && 'lg:grid-cols-2')}>
+        <div
+          className={cn(
+            'grid gap-5 items-start',
+            activeQuestion.passage && 'lg:grid-cols-2',
+            highContrast && 'high-contrast'
+          )}
+        >
           {activeQuestion.passage && (
             <PassageSplitPane
               passage={activeQuestion.passage}
               attemptId={paper.sessionId}
-              fontSizeClass="text-ds-sm"
+              fontSizeClass={fontScale === 'lg' ? 'text-ds-lg' : fontScale === 'sm' ? 'text-ds-xs' : 'text-ds-sm'}
             />
           )}
 
-          <Card padding="lg" className="space-y-5">
+          <Card
+            padding="lg"
+            className={cn(
+              'space-y-5',
+              fontScale === 'lg' ? 'text-ds-lg' : fontScale === 'sm' ? 'text-ds-xs' : 'text-ds-sm'
+            )}
+          >
             <CardHeader
               title={`${t('exams.take.questionNumber', { number: activeQuestion.order })} / ${paper.questions.length}`}
               action={
-                <Badge tone="neutral">
-                  {t(`questionType.${activeQuestion.type}`, { defaultValue: activeQuestion.type })}
-                </Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <ExamToolbar
+                    fontScale={fontScale}
+                    onFontScaleChange={setFontScale}
+                    highContrast={highContrast}
+                    onToggleHighContrast={() => setHighContrast((v) => !v)}
+                    noteValue={questionNotes[activeQuestion.questionId] ?? ''}
+                    onNoteChange={(val) =>
+                      setQuestionNotes((prev) => ({ ...prev, [activeQuestion.questionId]: val }))
+                    }
+                  />
+                  <Badge tone="neutral">
+                    {t(`questionType.${activeQuestion.type}`, { defaultValue: activeQuestion.type })}
+                  </Badge>
+                </div>
               }
             />
 
