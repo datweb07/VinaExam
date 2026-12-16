@@ -379,7 +379,7 @@ public sealed class StudentPortalPhase6Tests(ApiFactory factory)
             {
                 name = groupName,
                 description = "Phase 6.3 group",
-                memberStudentIds = new[] { studentAAuth.User.Id, userB.Id },
+                studentIds = new[] { studentAAuth.User.Id, userB.Id },
                 leaderStudentId = studentAAuth.User.Id,
             });
         createGroupRes.StatusCode.Should().Be(HttpStatusCode.Created);
