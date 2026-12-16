@@ -252,6 +252,9 @@
   },
   "studentSchedule": {
     "addToCalendar": "Thêm vào lịch",
+    "lessonContentTitle": "Nội dung buổi học",
+    "homeworkAssignedTitle": "Bài tập về nhà",
+    "noLogbookYet": "Giáo viên chưa chia sẻ sổ đầu bài hoặc bài tập về nhà cho buổi học này.",
     "nextSessionTitle": "Buổi học kế tiếp",
     "noUpcomingSession": "Bạn chưa có buổi học sắp tới nào.",
     "upcomingExamTitle": "Bài thi sắp tới",
@@ -321,6 +324,9 @@
     "emptyDescription": "Các thông báo về kỳ thi, bài tập, lịch học và học phí sẽ xuất hiện tại đây."
   },
   "studentDashboard": {
+    "recentHomeworkTitle": "Bài tập về nhà gần đây",
+    "noRecentHomeworkTitle": "Chưa có bài tập về nhà mới",
+    "noRecentHomeworkDesc": "Bài tập về nhà giáo viên chia sẻ từ sổ đầu bài các buổi học gần đây sẽ hiện tại đây.",
     "joinClassLabel": "Mã tham gia lớp",
     "joinClassPlaceholder": "VD: AB12CD34",
     "joinClassBtn": "Tham gia lớp",

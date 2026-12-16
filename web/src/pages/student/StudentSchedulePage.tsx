@@ -40,6 +40,7 @@ import type {
   ClassSessionDto,
   ExamSummaryDto,
   PagedResult,
+  StudentSessionHomeworkDto,
   TenantHolidayDto,
 } from '../../lib/types';
 
@@ -157,6 +158,23 @@ export function StudentSchedulePage() {
   const holidaysQuery = useQuery({
     queryKey: ['student-schedule-holidays'],
     queryFn: async () => (await api.get<TenantHolidayDto[]>('/holidays')).data,
+  });
+
+  const selectedSessionHasStarted = Boolean(
+    selectedSession && new Date(selectedSession.startsAt).getTime() <= Date.now()
+  );
+
+  const sessionHomeworkQuery = useQuery({
+    queryKey: ['student-session-homework', selectedSession?.id],
+    enabled: Boolean(selectedSession?.id && selectedSessionHasStarted),
+    queryFn: async () => {
+      const list = (
+        await api.get<StudentSessionHomeworkDto[]>(
+          `/students/me/homework?sessionId=${selectedSession!.id}&limit=1`
+        )
+      ).data;
+      return list[0] ?? null;
+    },
   });
 
   const examsQuery = useQuery({
@@ -549,6 +567,40 @@ export function StudentSchedulePage() {
                 </div>
               )}
             </dl>
+
+            {selectedSessionHasStarted && selectedSession.status !== 'Cancelled' && (
+              <div className="space-y-2.5 border-t border-border-subtle pt-3">
+                {sessionHomeworkQuery.isLoading ? (
+                  <CardSkeleton rows={2} />
+                ) : sessionHomeworkQuery.data ? (
+                  <>
+                    <div className="rounded-control border border-border-subtle bg-surface/50 p-3 space-y-1">
+                      <div className="text-ds-xs font-semibold text-fg">
+                        {t('studentSchedule.lessonContentTitle')}
+                      </div>
+                      <div className="text-ds-xs font-medium text-accent">
+                        {sessionHomeworkQuery.data.topicTaught}
+                      </div>
+                      <p className="text-ds-xs text-fg-secondary whitespace-pre-wrap">
+                        {sessionHomeworkQuery.data.lessonSummary}
+                      </p>
+                    </div>
+                    {sessionHomeworkQuery.data.homeworkAssigned && (
+                      <div className="rounded-control border border-accent/30 bg-accent/5 p-3 space-y-1">
+                        <div className="text-ds-xs font-semibold text-fg">
+                          {t('studentSchedule.homeworkAssignedTitle')}
+                        </div>
+                        <p className="text-ds-xs text-fg-secondary whitespace-pre-wrap">
+                          {sessionHomeworkQuery.data.homeworkAssigned}
+                        </p>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-ds-xs text-fg-secondary">{t('studentSchedule.noLogbookYet')}</p>
+                )}
+              </div>
+            )}
 
             <div className="flex flex-wrap justify-end gap-2 pt-2">
               {selectedSession.status !== 'Cancelled' && (

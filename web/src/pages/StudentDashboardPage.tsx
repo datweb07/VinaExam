@@ -30,7 +30,7 @@ import {
 import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import type { StudentDashboardDto } from '../lib/types';
+import type { StudentDashboardDto, StudentSessionHomeworkDto } from '../lib/types';
 
 function todoTone(tone: string): BadgeTone {
   if (tone === 'danger') return 'danger';
@@ -51,6 +51,11 @@ export function StudentDashboardPage() {
   const dashboardQuery = useQuery({
     queryKey: ['student-dashboard'],
     queryFn: async () => (await api.get<StudentDashboardDto>('/students/me/dashboard')).data,
+  });
+
+  const recentHomeworkQuery = useQuery({
+    queryKey: ['student-dashboard-homework'],
+    queryFn: async () => (await api.get<StudentSessionHomeworkDto[]>('/students/me/homework?limit=5')).data,
   });
 
   const joinClassMutation = useMutation({
@@ -286,6 +291,59 @@ export function StudentDashboardPage() {
               </div>
             </Card>
           </div>
+
+          {/* Recent Homework from Session Logbooks */}
+          <Card>
+            <CardHeader
+              title={t('studentDashboard.recentHomeworkTitle')}
+              action={
+                <Link
+                  to={to('/student/schedule')}
+                  className="inline-flex items-center gap-1 text-ds-xs font-medium text-accent hover:underline"
+                >
+                  {t('common.viewAll')}
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              }
+            />
+            <div className="mt-4">
+              {recentHomeworkQuery.isLoading ? (
+                <CardSkeleton rows={2} />
+              ) : (recentHomeworkQuery.data ?? []).filter((h) => h.homeworkAssigned).length === 0 ? (
+                <EmptyState
+                  icon={<BookOpen className="h-5 w-5" />}
+                  title={t('studentDashboard.noRecentHomeworkTitle')}
+                  description={t('studentDashboard.noRecentHomeworkDesc')}
+                />
+              ) : (
+                <div className="divide-y divide-border-subtle">
+                  {(recentHomeworkQuery.data ?? [])
+                    .filter((h) => h.homeworkAssigned)
+                    .map((hw) => (
+                      <div key={hw.sessionId} className="py-2.5 first:pt-0 last:pb-0 space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Badge tone="info">{hw.className}</Badge>
+                            <span className="text-ds-sm font-medium text-fg truncate">
+                              {hw.topicTaught}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-fg-secondary tabular-nums shrink-0">
+                            {new Date(hw.startsAt).toLocaleDateString(intlLocale, {
+                              day: '2-digit',
+                              month: '2-digit',
+                            })}
+                          </span>
+                        </div>
+                        <p className="text-ds-xs text-fg-secondary whitespace-pre-wrap line-clamp-2">
+                          {hw.homeworkAssigned}
+                        </p>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+          </Card>
 
           <div className="grid gap-6 lg:grid-cols-2">
             {/* Recent Results */}

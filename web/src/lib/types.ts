@@ -895,6 +895,19 @@ export interface StudentStudyGroupDto {
   members: StudentStudyGroupMemberDto[];
 }
 
+export interface StudentSessionHomeworkDto {
+  sessionId: string;
+  classGroupId: string;
+  classCode: string;
+  className: string;
+  startsAt: string;
+  endsAt: string;
+  topicTaught: string;
+  lessonSummary: string;
+  homeworkAssigned?: string | null;
+  recordedAt: string;
+}
+
 export interface AssignmentAttachmentDto {
   id: string;
   fileName: string;

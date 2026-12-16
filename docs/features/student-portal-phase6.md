@@ -1,6 +1,6 @@
 # Student Portal — Phase 6: Teacher Feature Parity
 
-> **Status:** In progress (Batches 6.1–6.3 completed; Batches 6.4–6.6 pending)
+> **Status:** In progress (Batches 6.1–6.4 completed; Batches 6.5–6.6 pending)
 > **Scope:** Surface teacher-authored grading rubrics, late penalties, grade release policies, file/camera submissions, group assignments, session logbook/homework, published report cards, and Pro CLO/syllabus views to Students with strict privacy and entitlement boundaries.
 
 ---
@@ -89,3 +89,24 @@
 2. **Given** a group assignment with `AllowResubmission = false`, **when** Student A submits, **then** both A and B have submissions linked to `StudyGroupId` with `SubmittedByStudentName = A`, Student B receives an in-app notification, and a duplicate submission attempt by Student B returns `409 Conflict`.
 3. **Given** the teacher grades Student A's submission, **then** the shared score is automatically propagated to Student B's submission.
 4. **Given** Student C is not in Group 1, **when** Student C calls `GET /students/me/study-groups` or attempts to download Group 1's attachment, **then** Group 1 is never exposed and attachment download returns `403`.
+
+
+---
+
+## Batch 6.4 — Session Logbook & Shared Homework
+
+### User Stories
+- As a **Student**, I can view the taught topic, lesson summary, and assigned homework inside past session details on `StudentSchedulePage` whenever the teacher has enabled `ShareHomeworkWithStudents`.
+- As a **Student**, I see a "Recent homework" widget on `StudentDashboardPage` summarizing recent shared homework across my enrolled classes.
+- As a **Student**, I receive an in-app notification when a teacher publishes shared homework for a session (without duplicate spam on minor edits).
+
+### Permission Matrix
+| Endpoint | Student (Enrolled) | Student (Outsider / IDOR) | Teacher / Admin / Parent |
+| --- | --- | --- | --- |
+| `GET /api/v1/students/me/homework?classGroupId=&sessionId=&limit=` | 200 (occurred sessions with `ShareHomeworkWithStudents = true` only; `GeneralRemarks` & `AbsentStudentNames` never projected) | 200 (empty for unenrolled classes/sessions) | 403 (`StudentOnly`) |
+
+### Minor Teacher-Side Change
+- `UpsertSessionLogbookCommandHandler` (`TeachingLmsFeatures.cs`): sends an in-app notification (`NotificationType.AssignmentDue`, link `/student/schedule`) to active/on-hold students in the class only when transitioning from unshared/empty homework to shared non-empty homework.
+
+### Migration
+- None required.
