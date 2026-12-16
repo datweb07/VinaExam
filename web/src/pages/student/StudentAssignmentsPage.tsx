@@ -290,6 +290,58 @@ export function StudentAssignmentsPage() {
     );
   }
 
+  function renderGroupInfo(item: StudentAssignmentItemDto) {
+    if (!item.isGroupAssignment) return null;
+    if (!item.studyGroupId || !item.studyGroupName) {
+      return (
+        <div className="flex items-start gap-2 rounded-control border border-warning/30 bg-warning/10 px-3 py-2 text-ds-xs text-fg">
+          <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
+          <span>{t('studentLms.groupNotAssignedNotice')}</span>
+        </div>
+      );
+    }
+
+    return (
+      <div className="rounded-control border border-border-subtle bg-surface/50 px-3 py-2.5 space-y-1.5 text-ds-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-fg">
+            <Users className="h-3.5 w-3.5 text-accent shrink-0" aria-hidden="true" />
+            {t('studentLms.groupPanelTitle', { name: item.studyGroupName })}
+          </span>
+          {item.submittedByStudentName && item.submittedAt && (
+            <span className="text-fg-secondary tabular-nums">
+              {t('studentLms.groupSubmittedBy', {
+                name: item.submittedByStudentName,
+                time: new Date(item.submittedAt).toLocaleString(intlLocale),
+              })}
+            </span>
+          )}
+        </div>
+        {item.studyGroupMembers && item.studyGroupMembers.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {item.studyGroupMembers.map((mem, idx) => (
+              <span
+                key={`${mem.fullName}_${idx}`}
+                className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-bg px-2 py-0.5 text-[11px] text-fg"
+              >
+                <span>{mem.fullName}</span>
+                {mem.isLeader && (
+                  <span className="font-medium text-accent">({t('studentLms.groupLeaderTag')})</span>
+                )}
+                {mem.isMe && (
+                  <span className="text-fg-secondary">· {t('studentLms.groupYouTag')}</span>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
+        {item.submissionStatus !== 'NotSubmitted' && item.allowResubmission === false && (
+          <p className="text-[11px] text-fg-secondary">{t('studentLms.groupAlreadySubmittedLocked')}</p>
+        )}
+      </div>
+    );
+  }
+
   function renderAttachmentChips(attachments?: AssignmentAttachmentDto[]) {
     if (!attachments || attachments.length === 0) return null;
     return (
@@ -488,6 +540,7 @@ export function StudentAssignmentsPage() {
                   </div>
                 </div>
 
+                {renderGroupInfo(a)}
                 {renderGradeReleaseBanner(a)}
                 {renderLatePenaltyBanner(a)}
 
@@ -579,6 +632,7 @@ export function StudentAssignmentsPage() {
               </div>
             )}
 
+            {renderGroupInfo(detailItem)}
             {renderGradeReleaseBanner(detailItem)}
 
             {detailItem.isGradePublished && detailItem.score !== null && detailItem.score !== undefined && (
@@ -672,6 +726,12 @@ export function StudentAssignmentsPage() {
       >
         {submitTarget && (
           <form onSubmit={handleSubmit} className="space-y-4">
+            {submitTarget.isGroupAssignment && submitTarget.studyGroupName && (
+              <div className="flex items-start gap-2 rounded-control border border-border-subtle bg-surface/60 px-3 py-2 text-ds-xs text-fg-secondary">
+                <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                <span>{t('studentLms.groupSubmitNotice', { name: submitTarget.studyGroupName })}</span>
+              </div>
+            )}
             {submitTarget.rubricCriteriaJson && (
               <AssignmentRubricView
                 rubricTitle={submitTarget.rubricTitle}

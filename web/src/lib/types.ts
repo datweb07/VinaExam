@@ -878,6 +878,23 @@ export interface StudentMistakeItemDto {
   isDueForReview: boolean;
 }
 
+export interface StudentStudyGroupMemberDto {
+  fullName: string;
+  isLeader: boolean;
+  isMe: boolean;
+}
+
+export interface StudentStudyGroupDto {
+  studyGroupId: string;
+  classGroupId: string;
+  classCode: string;
+  className: string;
+  groupName: string;
+  description?: string | null;
+  isLeader: boolean;
+  members: StudentStudyGroupMemberDto[];
+}
+
 export interface AssignmentAttachmentDto {
   id: string;
   fileName: string;
@@ -919,6 +936,9 @@ export interface StudentAssignmentItemDto {
   isGroupAssignment?: boolean;
   studyGroupId?: string | null;
   attachments?: AssignmentAttachmentDto[];
+  studyGroupName?: string | null;
+  studyGroupMembers?: StudentStudyGroupMemberDto[] | null;
+  submittedByStudentName?: string | null;
 }
 
 export interface StudentMaterialItemDto {

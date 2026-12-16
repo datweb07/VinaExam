@@ -157,6 +157,14 @@ public sealed class StudentPortalController(ISender sender) : ControllerBase
 
     public sealed record SubmitClassFeedbackRequest(int Rating, string? Comment);
 
+    /// <summary>Returns the authenticated student's study groups and teammates (full names only, minor-safe per ADR-051).</summary>
+    [HttpGet("study-groups")]
+    [ProducesResponseType<IReadOnlyList<StudentStudyGroupDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<StudentStudyGroupDto>>> GetMyStudyGroups(
+        [FromQuery] Guid? classGroupId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentStudyGroupsQuery(classGroupId), cancellationToken));
+
     /// <summary>Returns aggregated assignments across all classes the student is enrolled in.</summary>
     [HttpGet("assignments")]
     [ProducesResponseType<IReadOnlyList<StudentAssignmentItemDto>>(StatusCodes.Status200OK)]

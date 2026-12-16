@@ -14,6 +14,27 @@ namespace VinaExam.Application.Features.Lms;
 // 1. Aggregated Assignments Across All Student Classes
 // ---------------------------------------------------------------------------
 
+/// <summary>
+/// Minor-safe (ADR-051) study group member representation: exposes full name and leader flag ONLY (no email/phone).
+/// </summary>
+public sealed record StudentStudyGroupMemberDto(
+    string FullName,
+    bool IsLeader,
+    bool IsMe);
+
+public sealed record StudentStudyGroupDto(
+    Guid StudyGroupId,
+    Guid ClassGroupId,
+    string ClassCode,
+    string ClassName,
+    string GroupName,
+    string? Description,
+    bool IsLeader,
+    IReadOnlyList<StudentStudyGroupMemberDto> Members);
+
+public sealed record GetStudentStudyGroupsQuery(
+    Guid? ClassGroupId = null) : IRequest<IReadOnlyList<StudentStudyGroupDto>>;
+
 public sealed record StudentAssignmentItemDto(
     Guid AssignmentId,
     Guid ClassGroupId,
@@ -45,7 +66,10 @@ public sealed record StudentAssignmentItemDto(
     DateTimeOffset? GradedAt = null,
     bool IsGroupAssignment = false,
     Guid? StudyGroupId = null,
-    IReadOnlyList<AssignmentAttachmentDto>? Attachments = null);
+    IReadOnlyList<AssignmentAttachmentDto>? Attachments = null,
+    string? StudyGroupName = null,
+    IReadOnlyList<StudentStudyGroupMemberDto>? StudyGroupMembers = null,
+    string? SubmittedByStudentName = null);
 
 public sealed record GetStudentAllAssignmentsQuery(
     Guid? ClassGroupId = null,
@@ -63,7 +87,11 @@ internal static class StudentAssignmentProjectionHelper
         AssignmentSubmission? sub,
         (string Title, string CriteriaJson)? rubricInfo,
         IReadOnlyList<AssignmentAttachmentDto> attachments,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        Guid? resolvedStudyGroupId = null,
+        string? studyGroupName = null,
+        IReadOnlyList<StudentStudyGroupMemberDto>? studyGroupMembers = null,
+        string? submittedByStudentName = null)
     {
         var isGraded = sub is not null && sub.Status == AssignmentSubmissionStatus.Graded;
         var isGradeVisible = isGraded && assignment.AreGradesVisibleToStudent(now) && sub!.IsGradePublished;
@@ -95,7 +123,9 @@ internal static class StudentAssignmentProjectionHelper
                 : sub.Status.ToString();
 
         var isPastDue = now > assignment.DueAt;
-        var canSubmit = (sub is null || (assignment.AllowResubmission && sub.Status != AssignmentSubmissionStatus.Graded))
+        var hasRequiredGroup = !assignment.IsGroupAssignment || resolvedStudyGroupId.HasValue;
+        var canSubmit = hasRequiredGroup
+            && (sub is null || (assignment.AllowResubmission && sub.Status != AssignmentSubmissionStatus.Graded))
             && (!isPastDue || assignment.AllowLateSubmission);
 
         return new StudentAssignmentItemDto(
@@ -128,8 +158,89 @@ internal static class StudentAssignmentProjectionHelper
             isGradeVisible ? sub!.RubricScoresJson : null,
             isGradeVisible ? sub!.GradedAt : null,
             assignment.IsGroupAssignment,
-            sub?.StudyGroupId,
-            attachments);
+            sub?.StudyGroupId ?? resolvedStudyGroupId,
+            attachments,
+            studyGroupName,
+            studyGroupMembers,
+            submittedByStudentName);
+    }
+}
+
+internal sealed class GetStudentStudyGroupsQueryHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    ITenantContext tenantContext) : IRequestHandler<GetStudentStudyGroupsQuery, IReadOnlyList<StudentStudyGroupDto>>
+{
+    public async Task<IReadOnlyList<StudentStudyGroupDto>> Handle(
+        GetStudentStudyGroupsQuery request,
+        CancellationToken cancellationToken)
+    {
+        var studentId = currentUser.UserId
+            ?? throw new UnauthorizedException("Authenticated student identity is required.");
+
+        var myMemberships = await (
+            from m in dbContext.ClassStudyGroupMembers.AsNoTracking()
+            join g in dbContext.ClassStudyGroups.AsNoTracking() on m.StudyGroupId equals g.Id
+            join c in dbContext.ClassGroups.AsNoTracking() on g.ClassGroupId equals c.Id
+            join e in dbContext.Enrollments.AsNoTracking() on c.Id equals e.ClassGroupId
+            where m.StudentId == studentId
+                && e.StudentId == studentId
+                && (e.Status == EnrollmentStatus.Active || e.Status == EnrollmentStatus.OnHold)
+                && (!request.ClassGroupId.HasValue || g.ClassGroupId == request.ClassGroupId.Value)
+            select new
+            {
+                g.Id,
+                g.ClassGroupId,
+                ClassCode = c.Code,
+                ClassName = c.Name,
+                g.Name,
+                g.Description,
+                m.IsLeader,
+            })
+            .ToListAsync(cancellationToken);
+
+        if (myMemberships.Count == 0)
+        {
+            return [];
+        }
+
+        var groupIds = myMemberships.Select(x => x.Id).Distinct().ToList();
+
+        var allMembers = await (
+            from m in dbContext.ClassStudyGroupMembers.AsNoTracking()
+            join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on m.StudentId equals u.Id
+            where groupIds.Contains(m.StudyGroupId)
+            orderby m.IsLeader descending, u.FullName
+            select new
+            {
+                m.StudyGroupId,
+                m.StudentId,
+                u.FullName,
+                m.IsLeader,
+            })
+            .ToListAsync(cancellationToken);
+
+        var membersByGroup = allMembers
+            .GroupBy(x => x.StudyGroupId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<StudentStudyGroupMemberDto>)g
+                    .Select(x => new StudentStudyGroupMemberDto(x.FullName, x.IsLeader, x.StudentId == studentId))
+                    .ToList());
+
+        return myMemberships
+            .OrderBy(x => x.ClassName)
+            .ThenBy(x => x.Name)
+            .Select(x => new StudentStudyGroupDto(
+                x.Id,
+                x.ClassGroupId,
+                x.ClassCode,
+                x.ClassName,
+                x.Name,
+                x.Description,
+                x.IsLeader,
+                membersByGroup.TryGetValue(x.Id, out var members) ? members : []))
+            .ToList();
     }
 }
 
@@ -195,23 +306,75 @@ internal sealed class GetStudentAllAssignmentsQueryHandler(
                 .Where(r => rubricIds.Contains(r.Id))
                 .ToDictionaryAsync(r => r.Id, r => (r.Title, r.CriteriaJson), cancellationToken);
 
-        var attachmentsByAssignment = assignmentIds.Count == 0
-            ? new Dictionary<Guid, List<AssignmentAttachmentDto>>()
-            : (await dbContext.AssignmentSubmissionAttachments
+        // Batch-load student's study groups & teammates (full name only, ADR-051) for any class with group assignments
+        var groupClassIds = assignments
+            .Where(a => a.IsGroupAssignment)
+            .Select(a => a.ClassGroupId)
+            .Distinct()
+            .ToList();
+
+        var groupByClass = new Dictionary<Guid, (Guid GroupId, string Name, List<Guid> MemberIds, IReadOnlyList<StudentStudyGroupMemberDto> Members)>();
+        var relevantStudentIdsForAttachments = new HashSet<Guid> { studentId };
+
+        if (groupClassIds.Count > 0)
+        {
+            var myGroups = await (
+                from m in dbContext.ClassStudyGroupMembers.AsNoTracking()
+                join g in dbContext.ClassStudyGroups.AsNoTracking() on m.StudyGroupId equals g.Id
+                where m.StudentId == studentId && groupClassIds.Contains(g.ClassGroupId)
+                select new { g.Id, g.ClassGroupId, g.Name })
+                .ToListAsync(cancellationToken);
+
+            var myGroupIds = myGroups.Select(g => g.Id).Distinct().ToList();
+            if (myGroupIds.Count > 0)
+            {
+                var groupMembers = await (
+                    from m in dbContext.ClassStudyGroupMembers.AsNoTracking()
+                    join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on m.StudentId equals u.Id
+                    where myGroupIds.Contains(m.StudyGroupId)
+                    orderby m.IsLeader descending, u.FullName
+                    select new { m.StudyGroupId, m.StudentId, u.FullName, m.IsLeader })
+                    .ToListAsync(cancellationToken);
+
+                foreach (var g in myGroups)
+                {
+                    var members = groupMembers.Where(x => x.StudyGroupId == g.Id).ToList();
+                    foreach (var mem in members)
+                    {
+                        relevantStudentIdsForAttachments.Add(mem.StudentId);
+                    }
+
+                    groupByClass[g.ClassGroupId] = (
+                        g.Id,
+                        g.Name,
+                        members.Select(x => x.StudentId).ToList(),
+                        members.Select(x => new StudentStudyGroupMemberDto(x.FullName, x.IsLeader, x.StudentId == studentId)).ToList());
+                }
+            }
+        }
+
+        // Resolve submitter display names (full name only)
+        var submitterIds = submissions.Values
+            .Where(s => s.SubmittedByStudentId.HasValue)
+            .Select(s => s.SubmittedByStudentId!.Value)
+            .Distinct()
+            .ToList();
+
+        var submitterNames = submitterIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await dbContext.Users
                 .AsNoTracking()
-                .Where(a => a.StudentId == studentId && assignmentIds.Contains(a.AssignmentId))
+                .IncludeSoftDeletedForTenant(tenantContext)
+                .Where(u => submitterIds.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => u.FullName, cancellationToken);
+
+        var rawAttachments = assignmentIds.Count == 0
+            ? []
+            : await dbContext.AssignmentSubmissionAttachments
+                .AsNoTracking()
+                .Where(a => relevantStudentIdsForAttachments.Contains(a.StudentId) && assignmentIds.Contains(a.AssignmentId))
                 .OrderBy(a => a.CreatedAt)
-                .ToListAsync(cancellationToken))
-                .GroupBy(a => a.AssignmentId)
-                .ToDictionary(
-                    g => g.Key,
-                    g => g.Select(a => new AssignmentAttachmentDto(
-                        a.Id,
-                        a.FileName,
-                        a.ContentType,
-                        a.SizeBytes,
-                        signedUrlService.CreateDownloadUrl(a.Id, tenantId, studentId),
-                        a.CreatedAt)).ToList());
+                .ToListAsync(cancellationToken);
 
         var items = assignments.Select(a =>
         {
@@ -220,10 +383,47 @@ internal sealed class GetStudentAllAssignmentsQueryHandler(
             (string Title, string CriteriaJson)? rubricInfo = a.RubricId.HasValue && rubrics.TryGetValue(a.RubricId.Value, out var ri)
                 ? ri
                 : null;
-            IReadOnlyList<AssignmentAttachmentDto> attList = attachmentsByAssignment.TryGetValue(a.Id, out var list)
-                ? list
-                : [];
-            return StudentAssignmentProjectionHelper.Project(a, cls.Code, cls.Name, sub, rubricInfo, attList, now);
+
+            Guid? resolvedGroupId = null;
+            string? groupName = null;
+            IReadOnlyList<StudentStudyGroupMemberDto>? groupMembersDto = null;
+            HashSet<Guid> allowedAttachmentOwners = [studentId];
+
+            if (a.IsGroupAssignment && groupByClass.TryGetValue(a.ClassGroupId, out var grp))
+            {
+                resolvedGroupId = grp.GroupId;
+                groupName = grp.Name;
+                groupMembersDto = grp.Members;
+                allowedAttachmentOwners = grp.MemberIds.ToHashSet();
+            }
+
+            IReadOnlyList<AssignmentAttachmentDto> attList = rawAttachments
+                .Where(att => att.AssignmentId == a.Id && allowedAttachmentOwners.Contains(att.StudentId))
+                .Select(att => new AssignmentAttachmentDto(
+                    att.Id,
+                    att.FileName,
+                    att.ContentType,
+                    att.SizeBytes,
+                    signedUrlService.CreateDownloadUrl(att.Id, tenantId, studentId),
+                    att.CreatedAt))
+                .ToList();
+
+            string? submittedByName = sub?.SubmittedByStudentId is Guid subById && submitterNames.TryGetValue(subById, out var nm)
+                ? nm
+                : null;
+
+            return StudentAssignmentProjectionHelper.Project(
+                a,
+                cls.Code,
+                cls.Name,
+                sub,
+                rubricInfo,
+                attList,
+                now,
+                resolvedGroupId,
+                groupName,
+                groupMembersDto,
+                submittedByName);
         }).ToList();
 
         if (!string.IsNullOrWhiteSpace(request.Status))
@@ -296,9 +496,53 @@ internal sealed class GetStudentAssignmentDetailQueryHandler(
             }
         }
 
+        Guid? resolvedGroupId = null;
+        string? groupName = null;
+        IReadOnlyList<StudentStudyGroupMemberDto>? groupMembersDto = null;
+        var attachmentOwnerIds = new List<Guid> { studentId };
+
+        if (row.Assignment.IsGroupAssignment)
+        {
+            var myGroup = await (
+                from m in dbContext.ClassStudyGroupMembers.AsNoTracking()
+                join g in dbContext.ClassStudyGroups.AsNoTracking() on m.StudyGroupId equals g.Id
+                where m.StudentId == studentId && g.ClassGroupId == row.Assignment.ClassGroupId
+                select new { g.Id, g.Name })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (myGroup is not null)
+            {
+                resolvedGroupId = myGroup.Id;
+                groupName = myGroup.Name;
+                var members = await (
+                    from m in dbContext.ClassStudyGroupMembers.AsNoTracking()
+                    join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on m.StudentId equals u.Id
+                    where m.StudyGroupId == myGroup.Id
+                    orderby m.IsLeader descending, u.FullName
+                    select new { m.StudentId, u.FullName, m.IsLeader })
+                    .ToListAsync(cancellationToken);
+
+                attachmentOwnerIds = members.Select(x => x.StudentId).Distinct().ToList();
+                groupMembersDto = members
+                    .Select(x => new StudentStudyGroupMemberDto(x.FullName, x.IsLeader, x.StudentId == studentId))
+                    .ToList();
+            }
+        }
+
+        string? submittedByName = null;
+        if (sub?.SubmittedByStudentId is Guid subById)
+        {
+            submittedByName = await dbContext.Users
+                .AsNoTracking()
+                .IncludeSoftDeletedForTenant(tenantContext)
+                .Where(u => u.Id == subById)
+                .Select(u => u.FullName)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
         var attachments = (await dbContext.AssignmentSubmissionAttachments
             .AsNoTracking()
-            .Where(a => a.AssignmentId == row.Assignment.Id && a.StudentId == studentId)
+            .Where(a => a.AssignmentId == row.Assignment.Id && attachmentOwnerIds.Contains(a.StudentId))
             .OrderBy(a => a.CreatedAt)
             .ToListAsync(cancellationToken))
             .Select(a => new AssignmentAttachmentDto(
@@ -317,7 +561,11 @@ internal sealed class GetStudentAssignmentDetailQueryHandler(
             sub,
             rubricInfo,
             attachments,
-            now);
+            now,
+            resolvedGroupId,
+            groupName,
+            groupMembersDto,
+            submittedByName);
     }
 }
 

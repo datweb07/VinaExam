@@ -151,4 +151,37 @@ public sealed class StudentLmsSelfServiceTests
             Guid.NewGuid(), Guid.NewGuid(), dueAt, true, dueAt.AddHours(-1), null, null, hasAttachments: true);
         sub.Status.Should().Be(AssignmentSubmissionStatus.Submitted);
     }
+
+    [Fact]
+    public void StudentStudyGroupMemberDto_ExposesNoMinorPiiProperties_PerAdr051()
+    {
+        var propNames = typeof(StudentStudyGroupMemberDto)
+            .GetProperties()
+            .Select(p => p.Name)
+            .ToArray();
+
+        propNames.Should().BeEquivalentTo(["FullName", "IsLeader", "IsMe"]);
+        propNames.Should().NotContain(n =>
+            n.Contains("Email", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Phone", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Address", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void AssignmentSubmission_TracksStudyGroupAndSubmittedByStudent()
+    {
+        var dueAt = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        var groupId = Guid.NewGuid();
+        var submitterId = Guid.NewGuid();
+        var teammateId = Guid.NewGuid();
+
+        var sub = AssignmentSubmission.Submit(
+            Guid.NewGuid(), teammateId, dueAt, true, dueAt.AddHours(-2), "Group work", null);
+        sub.SetStudyGroup(groupId);
+        sub.SetSubmittedBy(submitterId);
+
+        sub.StudyGroupId.Should().Be(groupId);
+        sub.SubmittedByStudentId.Should().Be(submitterId);
+        sub.StudentId.Should().Be(teammateId);
+    }
 }

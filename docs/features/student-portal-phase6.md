@@ -1,6 +1,6 @@
 # Student Portal — Phase 6: Teacher Feature Parity
 
-> **Status:** In progress (Batches 6.1–6.2 completed; Batches 6.3–6.6 pending)
+> **Status:** In progress (Batches 6.1–6.3 completed; Batches 6.4–6.6 pending)
 > **Scope:** Surface teacher-authored grading rubrics, late penalties, grade release policies, file/camera submissions, group assignments, session logbook/homework, published report cards, and Pro CLO/syllabus views to Students with strict privacy and entitlement boundaries.
 
 ---
@@ -63,3 +63,29 @@
 2. **Given** a student uploads a spoofed `.pdf` containing Windows PE (`MZ`) bytes or a file > 10 MB or a 6th file, **when** the request reaches the API, **then** it is rejected with `422` (`FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, or `ASSIGNMENT_ATTACHMENT_LIMIT_EXCEEDED`).
 3. **Given** Student A obtains a signed download URL for their attachment, **when** Student B tries to call that URL with Student B's JWT, **then** HMAC validation fails and returns `403`.
 4. **Given** a student attaches a file with no text and no external URL, **when** they submit the assignment, **then** submission succeeds and links the attachment to the submission.
+
+
+---
+
+## Batch 6.3 — Group Assignments (`ClassStudyGroups`, `IsGroupAssignment`, `StudyGroupId`)
+
+### User Stories
+- As a **Student**, I can view my study group name and teammates' full names (strictly **no** email, phone, or other PII per ADR-051).
+- As a **Student**, I can submit a group assignment once on behalf of my entire study group; every teammate sees who submitted and when, receives an in-app notification, and receives the shared group score when graded.
+- As a **Student**, duplicate submissions by teammates are blocked (`409 Conflict`) when `AllowResubmission = false`, and students outside a group cannot view or submit for another group.
+
+### Permission Matrix
+| Endpoint | Student (Group Member) | Student (Outsider / IDOR) | Teacher / Admin / Parent |
+| --- | --- | --- | --- |
+| `GET /api/v1/students/me/study-groups` | 200 (own groups, full names only) | 200 (only own groups, never others') | 403 (`StudentOnly`) |
+| `POST /api/v1/assignments/{id}/submissions` (group mode) | 201 (syncs all group members, notifies teammates); 409 on duplicate if `!AllowResubmission` | 403 (not enrolled) / 422 (not assigned to a group) | 403 (`StudentOnly`) |
+
+### Migration
+- Additive column `"SubmittedByStudentId" uuid NULL` + index `IX_AssignmentSubmissions_TenantId_AssignmentId_StudyGroupId` on `"AssignmentSubmissions"`.
+- Idempotent SQL exported to [`docs/migrations/student-portal-phase6-group-submissions.sql`](../migrations/student-portal-phase6-group-submissions.sql).
+
+### Acceptance Scenarios (Given / When / Then)
+1. **Given** Student A and Student B are in Study Group 1, **when** Student A calls `GET /students/me/study-groups`, **then** only `FullName`, `IsLeader`, and `IsMe` are returned (no email/phone).
+2. **Given** a group assignment with `AllowResubmission = false`, **when** Student A submits, **then** both A and B have submissions linked to `StudyGroupId` with `SubmittedByStudentName = A`, Student B receives an in-app notification, and a duplicate submission attempt by Student B returns `409 Conflict`.
+3. **Given** the teacher grades Student A's submission, **then** the shared score is automatically propagated to Student B's submission.
+4. **Given** Student C is not in Group 1, **when** Student C calls `GET /students/me/study-groups` or attempts to download Group 1's attachment, **then** Group 1 is never exposed and attachment download returns `403`.
