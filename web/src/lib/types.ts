@@ -925,6 +925,67 @@ export interface StudentPublishedReportCardDto {
   canDownloadPdf: boolean;
 }
 
+export interface StudentOutcomeEvidenceDto {
+  targetType: 'Assignment' | 'Question' | string;
+  targetId: string;
+  title: string;
+  scorePercent: number;
+  recordedAt?: string | null;
+}
+
+export interface StudentLearningOutcomeItemDto {
+  outcomeId: string;
+  code: string;
+  title: string;
+  description?: string | null;
+  attainmentPercent?: number | null;
+  status: 'Achieved' | 'NearTarget' | 'NeedsImprovement' | 'NoEvidence' | string;
+  evidenceCount: number;
+  evidences: StudentOutcomeEvidenceDto[];
+}
+
+export interface StudentCourseOutcomesDto {
+  courseId: string;
+  courseName: string;
+  classGroupId: string;
+  classCode: string;
+  className: string;
+  outcomes: StudentLearningOutcomeItemDto[];
+}
+
+export interface StudentLearningOutcomesOverviewDto {
+  hasProFeature: boolean;
+  courses: StudentCourseOutcomesDto[];
+}
+
+export interface StudentLessonPlanItemDto {
+  id: string;
+  orderIndex: number;
+  sessionNumber: number;
+  title: string;
+  objectives?: string | null;
+  isCompleted: boolean;
+  completedAt?: string | null;
+  linkedMaterialId?: string | null;
+  linkedMaterialTitle?: string | null;
+  linkedMaterialUrl?: string | null;
+  linkedAssignmentId?: string | null;
+  linkedAssignmentTitle?: string | null;
+}
+
+export interface StudentClassLessonPlanDto {
+  hasProFeature: boolean;
+  isShared: boolean;
+  classGroupId: string;
+  classCode: string;
+  className: string;
+  plannedSessionsCount: number;
+  taughtSessionsCount: number;
+  totalItems: number;
+  completedItems: number;
+  items: StudentLessonPlanItemDto[];
+}
+
 export interface AssignmentAttachmentDto {
   id: string;
   fileName: string;

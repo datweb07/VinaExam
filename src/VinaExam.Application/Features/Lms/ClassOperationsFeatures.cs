@@ -250,11 +250,32 @@ internal sealed class CancelClassGroupCommandHandler(
 
 public sealed record GetClassSessionProgressQuery(Guid ClassGroupId) : IRequest<ClassSessionProgressDto>;
 
-internal sealed class GetClassSessionProgressQueryHandler(IAppDbContext dbContext)
+internal sealed class GetClassSessionProgressQueryHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser)
     : IRequestHandler<GetClassSessionProgressQuery, ClassSessionProgressDto>
 {
     public async Task<ClassSessionProgressDto> Handle(GetClassSessionProgressQuery request, CancellationToken cancellationToken)
     {
+        if (currentUser.Role == UserRole.Student)
+        {
+            var studentId = currentUser.UserId
+                ?? throw new UnauthorizedException("Authenticated student identity is required.");
+            var isEnrolled = await dbContext.Enrollments
+                .AsNoTracking()
+                .AnyAsync(
+                    e => e.ClassGroupId == request.ClassGroupId
+                        && e.StudentId == studentId
+                        && (e.Status == EnrollmentStatus.Active
+                            || e.Status == EnrollmentStatus.OnHold
+                            || e.Status == EnrollmentStatus.Completed),
+                    cancellationToken);
+            if (!isEnrolled)
+            {
+                throw NotFoundException.For<ClassGroup>(request.ClassGroupId);
+            }
+        }
+
         var cls = await dbContext.ClassGroups
             .AsNoTracking()
             .Where(c => c.Id == request.ClassGroupId)

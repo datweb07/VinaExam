@@ -97,6 +97,23 @@ public sealed class StudentPortalController(ISender sender) : ControllerBase
         return File(pdf.Content, "application/pdf", pdf.FileName);
     }
 
+    /// <summary>Returns personal Course Learning Outcomes (CLO) mastery based strictly on published grades/reviewable exams (Pro: analytics.clo_mapping).</summary>
+    [HttpGet("learning-outcomes")]
+    [ProducesResponseType<StudentLearningOutcomesOverviewDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<StudentLearningOutcomesOverviewDto>> GetMyLearningOutcomes(
+        [FromQuery] Guid? classGroupId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentLearningOutcomesQuery(classGroupId), cancellationToken));
+
+    /// <summary>Returns read-only class syllabus / lesson plan when enabled by the teacher (Pro: lms.lesson_plans).</summary>
+    [HttpGet("classes/{classId:guid}/lesson-plan")]
+    [ProducesResponseType<StudentClassLessonPlanDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<StudentClassLessonPlanDto>> GetClassLessonPlan(
+        Guid classId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentClassLessonPlanQuery(classId), cancellationToken));
+
     /// <summary>Returns pre-exam lobby instructions, personal accommodations, and server time for clock check.</summary>
     [HttpGet("exams/{examId:guid}/lobby")]
     [ProducesResponseType<StudentExamLobbyDto>(StatusCodes.Status200OK)]

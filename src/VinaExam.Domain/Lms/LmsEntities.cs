@@ -205,6 +205,10 @@ public sealed class ClassGroup : Entity, ITenantEntity, IAuditableEntity, ISoftD
 
     public decimal AtRiskMinScore10 { get; private set; } = 5.0m;
 
+    public bool ShareLessonPlanWithStudents { get; private set; }
+
+    public void SetShareLessonPlanWithStudents(bool share) => ShareLessonPlanWithStudents = share;
+
     public void UpdateAtRiskThresholds(int absenceThreshold, decimal minScore10)
     {
         if (absenceThreshold is < 1 or > 30)

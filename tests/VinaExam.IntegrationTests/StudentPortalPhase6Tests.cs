@@ -636,4 +636,75 @@ public sealed class StudentPortalPhase6Tests(ApiFactory factory)
             new Uri($"/api/v1/students/me/report-cards/{myDraftCard.Id}/pdf", UriKind.Relative));
         idorPdfRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task StudentCloAndSyllabus_RespectProEntitlement_SharingFlag_AndBlockSessionProgressIdor()
+    {
+        var adminAuth = await LoginAsync("admin@vinaexam.vn", "Admin@123");
+        var teacherAuth = await LoginAsync("teacher@vinaexam.vn", "Teacher@123");
+        var studentAuth = await LoginAsync("student@vinaexam.vn", "Student@123");
+        using var adminClient = CreateClient(adminAuth.AccessToken);
+        using var teacherClient = CreateClient(teacherAuth.AccessToken);
+        using var studentClient = CreateClient(studentAuth.AccessToken);
+
+        // Role gating on CLO endpoint
+        (await teacherClient.GetAsync(new Uri("/api/v1/students/me/learning-outcomes", UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var studentClasses = await studentClient.GetFromJsonAsync<List<ClassGroupDto>>(
+            new Uri("/api/v1/classes", UriKind.Relative),
+            JsonOptions);
+        studentClasses.Should().NotBeNullOrEmpty();
+        var classId = studentClasses![0].Id;
+
+        // Create unenrolled student to test IDOR on session-progress and lesson-plan
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var outsiderEmail = $"sp66-outsider-{suffix}@vinaexam.vn";
+        await adminClient.PostAsJsonAsync(
+            new Uri("/api/v1/users", UriKind.Relative),
+            new CreateUserCommand(outsiderEmail, "Outsider 66", "Student@123", UserRole.Student));
+        var outsiderAuth = await LoginAsync(outsiderEmail, "Student@123");
+        using var outsiderClient = CreateClient(outsiderAuth.AccessToken);
+
+        // 1. IDOR on GET /classes/{id}/session-progress must return 404 for unenrolled student
+        (await outsiderClient.GetAsync(new Uri($"/api/v1/classes/{classId}/session-progress", UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Enrolled student can read session-progress -> 200
+        (await studentClient.GetAsync(new Uri($"/api/v1/classes/{classId}/session-progress", UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 2. IDOR on GET /students/me/classes/{id}/lesson-plan -> 404 for unenrolled student
+        (await outsiderClient.GetAsync(new Uri($"/api/v1/students/me/classes/{classId}/lesson-plan", UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // 3. Default sharing is false -> student sees IsShared == false and empty Items
+        var syllabusBefore = await studentClient.GetFromJsonAsync<StudentClassLessonPlanDto>(
+            new Uri($"/api/v1/students/me/classes/{classId}/lesson-plan", UriKind.Relative),
+            JsonOptions);
+        syllabusBefore.Should().NotBeNull();
+        if (syllabusBefore!.HasProFeature)
+        {
+            syllabusBefore.IsShared.Should().BeFalse();
+            syllabusBefore.Items.Should().BeEmpty();
+
+            // Teacher enables sharing -> student now sees IsShared == true
+            var shareRes = await teacherClient.PutAsJsonAsync(
+                new Uri($"/api/v1/classes/{classId}/lesson-plan/sharing", UriKind.Relative),
+                new { shareWithStudents = true });
+            shareRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+            var syllabusAfter = await studentClient.GetFromJsonAsync<StudentClassLessonPlanDto>(
+                new Uri($"/api/v1/students/me/classes/{classId}/lesson-plan", UriKind.Relative),
+                JsonOptions);
+            syllabusAfter!.IsShared.Should().BeTrue();
+        }
+
+        // 4. Student CLO overview returns 200 and never includes peer ranking fields
+        var cloRes = await studentClient.GetAsync(new Uri("/api/v1/students/me/learning-outcomes", UriKind.Relative));
+        cloRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var cloBody = await cloRes.Content.ReadAsStringAsync();
+        cloBody.Should().NotContain("rank");
+        cloBody.Should().NotContain("classAverage");
+    }
 }

@@ -4,6 +4,7 @@ import {
   CalendarOff,
   Copy,
   FileText,
+  ListChecks,
   Megaphone,
   MessageCircle,
   MessageSquareText,
@@ -12,6 +13,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ClassDiscussionsPanel, ClassSelfServicePanel } from '../../../components/student/ClassSelfServiceTabs';
+import { StudentClassSyllabusTab } from '../../../components/student/StudentClassSyllabusTab';
 import {
   Breadcrumb,
   Button,
@@ -194,6 +196,15 @@ export function ClassWorkspacePage() {
   }
 
   if (isStudent) {
+    if (activeClassId) {
+      tabs.push({
+        value: 'syllabus',
+        label: t('studentResults.syllabusTab'),
+        icon: <ListChecks className="h-4 w-4" />,
+        content: <StudentClassSyllabusTab classGroupId={activeClassId} />,
+      });
+    }
+
     tabs.push({
       value: 'contact-book',
       label: t('studentWorkspace.contactBookTab'),

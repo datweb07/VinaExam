@@ -1,4 +1,5 @@
 using VinaExam.Application.Features.Lms;
+using VinaExam.Application.Features.StudentPortal;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 
@@ -215,5 +216,29 @@ public sealed class StudentLmsSelfServiceTests
         rc.Status.Should().Be(ReportCardStatus.Published);
         rc.PublishedAt.Should().Be(now);
         rc.PublishedByUserId.Should().Be(publisherId);
+    }
+
+    [Fact]
+    public void StudentCloHelper_ClassifiesAttainmentTiersAccurately()
+    {
+        StudentCloHelper.ClassifyStatus(null).Should().Be(StudentCloHelper.StatusNoEvidence);
+        StudentCloHelper.ClassifyStatus(85m).Should().Be(StudentCloHelper.StatusAchieved);
+        StudentCloHelper.ClassifyStatus(80m).Should().Be(StudentCloHelper.StatusAchieved);
+        StudentCloHelper.ClassifyStatus(79.9m).Should().Be(StudentCloHelper.StatusNearTarget);
+        StudentCloHelper.ClassifyStatus(60m).Should().Be(StudentCloHelper.StatusNearTarget);
+        StudentCloHelper.ClassifyStatus(59.9m).Should().Be(StudentCloHelper.StatusNeedsImprovement);
+        StudentCloHelper.ClassifyStatus(0m).Should().Be(StudentCloHelper.StatusNeedsImprovement);
+    }
+
+    [Fact]
+    public void ClassGroup_ShareLessonPlanWithStudents_DefaultsToFalseAndToggles()
+    {
+        var cls = ClassGroup.Create(
+            Guid.NewGuid(), "CLS-01", "Math 10", Guid.NewGuid(), 30, new DateOnly(2026, 9, 1));
+        cls.ShareLessonPlanWithStudents.Should().BeFalse();
+        cls.SetShareLessonPlanWithStudents(true);
+        cls.ShareLessonPlanWithStudents.Should().BeTrue();
+        cls.SetShareLessonPlanWithStudents(false);
+        cls.ShareLessonPlanWithStudents.Should().BeFalse();
     }
 }
