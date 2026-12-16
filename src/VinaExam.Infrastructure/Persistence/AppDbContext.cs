@@ -240,6 +240,10 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<QuestionFolder> QuestionFolders => Set<QuestionFolder>();
 
+    public DbSet<TeacherPrivateNote> TeacherPrivateNotes => Set<TeacherPrivateNote>();
+
+    public DbSet<StudentReportCard> StudentReportCards => Set<StudentReportCard>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public void ClearChangeTracker() => ChangeTracker.Clear();

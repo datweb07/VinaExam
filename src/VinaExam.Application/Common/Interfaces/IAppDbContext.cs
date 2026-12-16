@@ -223,6 +223,10 @@ public interface IAppDbContext
 
     DbSet<QuestionFolder> QuestionFolders { get; }
 
+    DbSet<TeacherPrivateNote> TeacherPrivateNotes { get; }
+
+    DbSet<StudentReportCard> StudentReportCards { get; }
+
     void ClearChangeTracker();
 
     void RestoreSoftDeleted(ISoftDeletable entity);

@@ -52,6 +52,9 @@ internal sealed class ClassGroupConfiguration : IEntityTypeConfiguration<ClassGr
             .HasDefaultValue(ClassGroupStatus.Active).ValueGeneratedNever();
         builder.Property(c => c.CancellationReason).HasMaxLength(500);
 
+        builder.Property(c => c.AtRiskAbsenceThreshold).HasDefaultValue(3).IsRequired();
+        builder.Property(c => c.AtRiskMinScore10).HasPrecision(5, 2).HasDefaultValue(5.0m).IsRequired();
+
         builder.HasIndex(c => new { c.TenantId, c.Code }).IsUnique();
         builder.HasIndex(c => new { c.TenantId, c.TeacherId });
         builder.HasIndex(c => new { c.TenantId, c.CourseId });

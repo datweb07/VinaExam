@@ -641,3 +641,18 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 - Nhất quán với ADR-049: giới hạn số lượt nghe ở phòng thi áp dụng cùng cơ chế `localStorage` không cho tua tiến; khi câu hỏi gắn cả `Passage.AudioUrl` và `Question.AudioUrl`, hiển thị tương ứng theo từng thành phần.
 
 **Đánh đổi.** Không tạo bảng media riêng giúp schema gọn nhẹ và không thay đổi bộ chấm điểm.
+
+---
+
+## ADR-056: Ghi Chú Riêng Của Giáo Viên (`TeacherPrivateNotes`) Khóa Cứng Theo Tác Giả (Teacher Portal Phase 6)
+
+**Trạng thái:** Đã chấp thuận (2026-12-16 - Teacher Portal Phase 6)
+
+**Bối cảnh.** Giáo viên cần ghi chú sư phạm cá nhân về học viên (điểm mạnh/yếu, hoàn cảnh học tập, lưu ý hỗ trợ theo buổi/lớp) để theo dõi lâu dài. Vì học viên có thể là trẻ vị thành niên, ghi chú nội bộ này tuyệt đối không được trộn lẫn với `ContactBookEntries` (vốn hiển thị cho phụ huynh) và không được lộ cho học viên, phụ huynh, giáo viên khác hay ngay cả Admin trung tâm.
+
+**Quyết định.**
+1. Tách thành bảng riêng `TeacherPrivateNotes` (`ITenantEntity`, `ISoftDeletable`), tách biệt hoàn toàn khỏi `ContactBookEntries`.
+2. **Khóa cứng theo tác giả (`AuthorTeacherId == currentUser.UserId`):** Mọi truy vấn đọc/sửa/xóa `TeacherPrivateNotes` bắt buộc lọc cứng theo `AuthorTeacherId == callerId` lấy từ JWT (không bỏ qua lọc này ngay cả khi `Role == Admin`).
+3. Không có bất kỳ endpoint nào của `Student`, `Parent`, `Admin` hay `StudentProfileSummary` trả về dữ liệu từ `TeacherPrivateNotes`.
+
+**Đánh đổi.** Khi giáo viên nghỉ việc hoặc bàn giao lớp, ghi chú cá nhân không tự động chuyển sang giáo viên kế nhiệm (giáo viên cần ghi thông tin bàn giao chính thức vào Sổ liên lạc hoặc Sổ đầu bài); đổi lại bảo đảm tuyệt đối quyền riêng tư sư phạm và an toàn dữ liệu trẻ vị thành niên.

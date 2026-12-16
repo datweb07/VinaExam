@@ -169,3 +169,40 @@ internal sealed class TeacherScheduleRequestConfiguration : IEntityTypeConfigura
         builder.HasIndex(r => new { r.TenantId, r.TeacherId, r.CreatedAt });
     }
 }
+
+internal sealed class TeacherPrivateNoteConfiguration : IEntityTypeConfiguration<TeacherPrivateNote>
+{
+    public void Configure(EntityTypeBuilder<TeacherPrivateNote> builder)
+    {
+        builder.ToTable("TeacherPrivateNotes");
+        builder.HasKey(n => n.Id);
+        builder.Property(n => n.Content).HasMaxLength(2000).IsRequired();
+        builder.Property(n => n.TagsCsv).HasMaxLength(300);
+        builder.HasIndex(n => new { n.TenantId, n.AuthorTeacherId, n.StudentId });
+    }
+}
+
+internal sealed class StudentReportCardConfiguration : IEntityTypeConfiguration<StudentReportCard>
+{
+    public void Configure(EntityTypeBuilder<StudentReportCard> builder)
+    {
+        builder.ToTable("StudentReportCards");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.PeriodLabel).HasMaxLength(100).IsRequired();
+        builder.Property(r => r.AttendanceScore10).HasPrecision(5, 2);
+        builder.Property(r => r.AssignmentScore10).HasPrecision(5, 2);
+        builder.Property(r => r.ExamScore10).HasPrecision(5, 2);
+        builder.Property(r => r.ProgressScore10).HasPrecision(5, 2);
+        builder.Property(r => r.FinalScore10).HasPrecision(5, 2);
+        builder.Property(r => r.AttendanceRatePercent).HasPrecision(5, 2);
+        builder.Property(r => r.TeacherRemark).HasMaxLength(2000);
+        builder.Property(r => r.Status)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired()
+            .HasDefaultValue(ReportCardStatus.Draft)
+            .ValueGeneratedNever();
+        builder.HasIndex(r => new { r.TenantId, r.ClassGroupId, r.PeriodLabel, r.StudentId }).IsUnique();
+        builder.HasIndex(r => new { r.TenantId, r.StudentId, r.Status });
+    }
+}
