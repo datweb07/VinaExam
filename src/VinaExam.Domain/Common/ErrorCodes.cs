@@ -41,5 +41,9 @@ public static class ErrorCodes
     public const string SuperAdminTwoFactorRequired = "SUPERADMIN_2FA_REQUIRED";
     public const string LastSuperAdminCannotBeModified = "LAST_SUPERADMIN_CANNOT_BE_MODIFIED";
     public const string AttendanceEditLocked = "ATTENDANCE_EDIT_LOCKED";
+    public const string FileTypeNotAllowed = "FILE_TYPE_NOT_ALLOWED";
+    public const string FileTooLarge = "FILE_TOO_LARGE";
+    public const string AssignmentAttachmentLimitExceeded = "ASSIGNMENT_ATTACHMENT_LIMIT_EXCEEDED";
+    public const string StorageQuotaExceeded = "STORAGE_QUOTA_EXCEEDED";
     public const string InternalServerError = "INTERNAL_SERVER_ERROR";
 }

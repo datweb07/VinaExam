@@ -44,7 +44,8 @@ public sealed record StudentAssignmentItemDto(
     string? RubricScoresJson = null,
     DateTimeOffset? GradedAt = null,
     bool IsGroupAssignment = false,
-    Guid? StudyGroupId = null);
+    Guid? StudyGroupId = null,
+    IReadOnlyList<AssignmentAttachmentDto>? Attachments = null);
 
 public sealed record GetStudentAllAssignmentsQuery(
     Guid? ClassGroupId = null,
@@ -61,6 +62,7 @@ internal static class StudentAssignmentProjectionHelper
         string className,
         AssignmentSubmission? sub,
         (string Title, string CriteriaJson)? rubricInfo,
+        IReadOnlyList<AssignmentAttachmentDto> attachments,
         DateTimeOffset now)
     {
         var isGraded = sub is not null && sub.Status == AssignmentSubmissionStatus.Graded;
@@ -126,13 +128,16 @@ internal static class StudentAssignmentProjectionHelper
             isGradeVisible ? sub!.RubricScoresJson : null,
             isGradeVisible ? sub!.GradedAt : null,
             assignment.IsGroupAssignment,
-            sub?.StudyGroupId);
+            sub?.StudyGroupId,
+            attachments);
     }
 }
 
 internal sealed class GetStudentAllAssignmentsQueryHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
+    ISignedAttachmentUrlService signedUrlService,
     TimeProvider timeProvider) : IRequestHandler<GetStudentAllAssignmentsQuery, IReadOnlyList<StudentAssignmentItemDto>>
 {
     public async Task<IReadOnlyList<StudentAssignmentItemDto>> Handle(
@@ -141,6 +146,7 @@ internal sealed class GetStudentAllAssignmentsQueryHandler(
     {
         var studentId = currentUser.UserId
             ?? throw new UnauthorizedException("Authenticated student identity is required.");
+        var tenantId = tenantContext.GetRequiredTenantId();
 
         var now = timeProvider.GetUtcNow();
 
@@ -189,6 +195,24 @@ internal sealed class GetStudentAllAssignmentsQueryHandler(
                 .Where(r => rubricIds.Contains(r.Id))
                 .ToDictionaryAsync(r => r.Id, r => (r.Title, r.CriteriaJson), cancellationToken);
 
+        var attachmentsByAssignment = assignmentIds.Count == 0
+            ? new Dictionary<Guid, List<AssignmentAttachmentDto>>()
+            : (await dbContext.AssignmentSubmissionAttachments
+                .AsNoTracking()
+                .Where(a => a.StudentId == studentId && assignmentIds.Contains(a.AssignmentId))
+                .OrderBy(a => a.CreatedAt)
+                .ToListAsync(cancellationToken))
+                .GroupBy(a => a.AssignmentId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Select(a => new AssignmentAttachmentDto(
+                        a.Id,
+                        a.FileName,
+                        a.ContentType,
+                        a.SizeBytes,
+                        signedUrlService.CreateDownloadUrl(a.Id, tenantId, studentId),
+                        a.CreatedAt)).ToList());
+
         var items = assignments.Select(a =>
         {
             var cls = classById[a.ClassGroupId];
@@ -196,7 +220,10 @@ internal sealed class GetStudentAllAssignmentsQueryHandler(
             (string Title, string CriteriaJson)? rubricInfo = a.RubricId.HasValue && rubrics.TryGetValue(a.RubricId.Value, out var ri)
                 ? ri
                 : null;
-            return StudentAssignmentProjectionHelper.Project(a, cls.Code, cls.Name, sub, rubricInfo, now);
+            IReadOnlyList<AssignmentAttachmentDto> attList = attachmentsByAssignment.TryGetValue(a.Id, out var list)
+                ? list
+                : [];
+            return StudentAssignmentProjectionHelper.Project(a, cls.Code, cls.Name, sub, rubricInfo, attList, now);
         }).ToList();
 
         if (!string.IsNullOrWhiteSpace(request.Status))
@@ -224,6 +251,8 @@ internal sealed class GetStudentAllAssignmentsQueryHandler(
 internal sealed class GetStudentAssignmentDetailQueryHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantContext tenantContext,
+    ISignedAttachmentUrlService signedUrlService,
     TimeProvider timeProvider) : IRequestHandler<GetStudentAssignmentDetailQuery, StudentAssignmentItemDto>
 {
     public async Task<StudentAssignmentItemDto> Handle(
@@ -232,6 +261,7 @@ internal sealed class GetStudentAssignmentDetailQueryHandler(
     {
         var studentId = currentUser.UserId
             ?? throw new UnauthorizedException("Authenticated student identity is required.");
+        var tenantId = tenantContext.GetRequiredTenantId();
 
         var now = timeProvider.GetUtcNow();
 
@@ -266,12 +296,27 @@ internal sealed class GetStudentAssignmentDetailQueryHandler(
             }
         }
 
+        var attachments = (await dbContext.AssignmentSubmissionAttachments
+            .AsNoTracking()
+            .Where(a => a.AssignmentId == row.Assignment.Id && a.StudentId == studentId)
+            .OrderBy(a => a.CreatedAt)
+            .ToListAsync(cancellationToken))
+            .Select(a => new AssignmentAttachmentDto(
+                a.Id,
+                a.FileName,
+                a.ContentType,
+                a.SizeBytes,
+                signedUrlService.CreateDownloadUrl(a.Id, tenantId, studentId),
+                a.CreatedAt))
+            .ToList();
+
         return StudentAssignmentProjectionHelper.Project(
             row.Assignment,
             row.ClassCode,
             row.ClassName,
             sub,
             rubricInfo,
+            attachments,
             now);
     }
 }

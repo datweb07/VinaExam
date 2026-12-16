@@ -878,6 +878,15 @@ export interface StudentMistakeItemDto {
   isDueForReview: boolean;
 }
 
+export interface AssignmentAttachmentDto {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  downloadUrl: string;
+  createdAt: string;
+}
+
 export interface StudentAssignmentItemDto {
   assignmentId: string;
   classGroupId: string;
@@ -909,6 +918,7 @@ export interface StudentAssignmentItemDto {
   gradedAt?: string | null;
   isGroupAssignment?: boolean;
   studyGroupId?: string | null;
+  attachments?: AssignmentAttachmentDto[];
 }
 
 export interface StudentMaterialItemDto {

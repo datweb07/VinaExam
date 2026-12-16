@@ -68,6 +68,21 @@ internal sealed class AssignmentSubmissionConfiguration : IEntityTypeConfigurati
     }
 }
 
+internal sealed class AssignmentSubmissionAttachmentConfiguration : IEntityTypeConfiguration<AssignmentSubmissionAttachment>
+{
+    public void Configure(EntityTypeBuilder<AssignmentSubmissionAttachment> builder)
+    {
+        builder.ToTable("AssignmentSubmissionAttachments");
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.FileName).HasMaxLength(255).IsRequired();
+        builder.Property(a => a.ContentType).HasMaxLength(120).IsRequired();
+        builder.Property(a => a.StorageKey).HasMaxLength(500).IsRequired();
+        builder.Property(a => a.Sha256Hash).HasMaxLength(64).IsRequired();
+        builder.HasIndex(a => new { a.TenantId, a.AssignmentId, a.StudentId });
+        builder.HasIndex(a => new { a.TenantId, a.SubmissionId });
+    }
+}
+
 internal sealed class GradebookWeightConfigConfiguration : IEntityTypeConfiguration<GradebookWeightConfig>
 {
     public void Configure(EntityTypeBuilder<GradebookWeightConfig> builder)

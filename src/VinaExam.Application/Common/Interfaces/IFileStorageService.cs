@@ -15,5 +15,7 @@ public interface IFileStorageService
         string folder,
         CancellationToken cancellationToken = default);
 
+    Task<Stream?> OpenReadAsync(string publicId, CancellationToken cancellationToken = default);
+
     Task DeleteAsync(string publicId, CancellationToken cancellationToken = default);
 }

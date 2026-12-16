@@ -405,6 +405,25 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
         return Created($"/api/v1/assignments/{assignmentId}/submissions/{created.Id}", created);
     }
 
+    /// <summary>Streams a private assignment attachment via a short-lived authenticated signed URL.</summary>
+    [HttpGet("assignments/attachments/{attachmentId:guid}/download")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DownloadAssignmentAttachment(
+        Guid attachmentId,
+        [FromQuery] long exp,
+        [FromQuery] string sig,
+        CancellationToken cancellationToken)
+    {
+        var file = await sender.Send(
+            new DownloadAssignmentAttachmentQuery(attachmentId, exp, sig),
+            cancellationToken);
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["Cache-Control"] = "private, no-store";
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
     [HttpGet("assignments/{assignmentId:guid}/submissions")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]
     [ProducesResponseType<IReadOnlyList<AssignmentSubmissionDto>>(StatusCodes.Status200OK)]

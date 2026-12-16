@@ -39,6 +39,31 @@ internal sealed class LocalFileStorageService(
         return new StoredFileResult($"{baseUrl}/{publicId}", publicId);
     }
 
+    public Task<Stream?> OpenReadAsync(string publicId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(publicId))
+        {
+            return Task.FromResult<Stream?>(null);
+        }
+
+        var expectedPrefix = $"{GetTenantPrefix().Replace('\\', '/')}/";
+        if (!tenantContext.IsBypassed
+            && !publicId.StartsWith(expectedPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new VinaExam.Domain.Common.ForbiddenException("Cannot read files belonging to another tenant.");
+        }
+
+        var rootPath = Path.GetFullPath(_options.LocalBasePath);
+        var fullPath = Path.GetFullPath(Path.Combine(rootPath, publicId));
+        if (!fullPath.StartsWith(rootPath, StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))
+        {
+            return Task.FromResult<Stream?>(null);
+        }
+
+        Stream stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true);
+        return Task.FromResult<Stream?>(stream);
+    }
+
     public Task DeleteAsync(string publicId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(publicId))

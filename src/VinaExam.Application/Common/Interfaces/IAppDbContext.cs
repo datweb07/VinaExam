@@ -161,6 +161,8 @@ public interface IAppDbContext
 
     DbSet<AssignmentSubmission> AssignmentSubmissions { get; }
 
+    DbSet<AssignmentSubmissionAttachment> AssignmentSubmissionAttachments { get; }
+
     DbSet<GradebookWeightConfig> GradebookWeightConfigs { get; }
 
     DbSet<Invoice> Invoices { get; }

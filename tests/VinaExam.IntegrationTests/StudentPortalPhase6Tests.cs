@@ -241,4 +241,90 @@ public sealed class StudentPortalPhase6Tests(ApiFactory factory)
         schedDetail.Score.Should().BeNull();
         schedDetail.Feedback.Should().BeNull();
     }
+
+    [Fact]
+    public async Task StudentAssignmentAttachments_UploadIdempotencySignedDownloadAndIdorProtectionWork()
+    {
+        var adminAuth = await LoginAsync("admin@vinaexam.vn", "Admin@123");
+        var teacherAuth = await LoginAsync("teacher@vinaexam.vn", "Teacher@123");
+        var studentAuth = await LoginAsync("student@vinaexam.vn", "Student@123");
+        using var adminClient = CreateClient(adminAuth.AccessToken);
+        using var teacherClient = CreateClient(teacherAuth.AccessToken);
+        using var studentClient = CreateClient(studentAuth.AccessToken);
+
+        var studentClasses = await studentClient.GetFromJsonAsync<List<ClassGroupDto>>(
+            new Uri("/api/v1/classes", UriKind.Relative),
+            JsonOptions);
+        studentClasses.Should().NotBeNullOrEmpty();
+        var classId = studentClasses![0].Id;
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var createRes = await teacherClient.PostAsJsonAsync(
+            new Uri($"/api/v1/classes/{classId}/assignments", UriKind.Relative),
+            new
+            {
+                title = $"Phase6.2 Upload {suffix}",
+                description = "Upload a PDF file.",
+                dueAt = DateTimeOffset.UtcNow.AddDays(3),
+                maxScore = 10m,
+                allowLateSubmission = true,
+            });
+        createRes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var assignment = (await createRes.Content.ReadFromJsonAsync<AssignmentDto>(JsonOptions))!;
+
+        // Upload a valid PDF
+        var pdfBytes = "%PDF-1.7\nPhase 6.2 attachment content"u8.ToArray();
+        using var form1 = new MultipartFormDataContent();
+        var fileContent1 = new ByteArrayContent(pdfBytes);
+        fileContent1.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        form1.Add(fileContent1, "file", "solution.pdf");
+
+        var upload1 = await studentClient.PostAsync(
+            new Uri($"/api/v1/students/me/assignments/{assignment.Id}/attachments", UriKind.Relative),
+            form1);
+        upload1.StatusCode.Should().Be(HttpStatusCode.Created);
+        var att1 = (await upload1.Content.ReadFromJsonAsync<AssignmentAttachmentDto>(JsonOptions))!;
+        att1.FileName.Should().Be("solution.pdf");
+        att1.DownloadUrl.Should().Contain("sig=");
+
+        // Idempotent retry with identical content returns same attachment Id
+        using var form2 = new MultipartFormDataContent();
+        var fileContent2 = new ByteArrayContent(pdfBytes);
+        fileContent2.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        form2.Add(fileContent2, "file", "solution.pdf");
+
+        var upload2 = await studentClient.PostAsync(
+            new Uri($"/api/v1/students/me/assignments/{assignment.Id}/attachments", UriKind.Relative),
+            form2);
+        upload2.StatusCode.Should().Be(HttpStatusCode.Created);
+        var att2 = (await upload2.Content.ReadFromJsonAsync<AssignmentAttachmentDto>(JsonOptions))!;
+        att2.Id.Should().Be(att1.Id);
+
+        // Owner downloads via signed URL -> 200
+        var dlOwner = await studentClient.GetAsync(new Uri(att1.DownloadUrl, UriKind.Relative));
+        dlOwner.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await dlOwner.Content.ReadAsByteArrayAsync()).Should().Equal(pdfBytes);
+
+        // Unauthenticated cannot download -> 401
+        using var anonClient = CreateClient();
+        (await anonClient.GetAsync(new Uri(att1.DownloadUrl, UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // Another student using Student A's signed URL -> 403
+        var outsiderEmail = $"sp62-other-{suffix}@vinaexam.vn";
+        await adminClient.PostAsJsonAsync(
+            new Uri("/api/v1/users", UriKind.Relative),
+            new CreateUserCommand(outsiderEmail, "Other Student", "Student@123", UserRole.Student));
+        var outsiderAuth = await LoginAsync(outsiderEmail, "Student@123");
+        using var outsiderClient = CreateClient(outsiderAuth.AccessToken);
+
+        var dlOther = await outsiderClient.GetAsync(new Uri(att1.DownloadUrl, UriKind.Relative));
+        dlOther.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Submit assignment with attachment only (no textContent, no fileUrl) -> 201
+        var submitRes = await studentClient.PostAsJsonAsync(
+            new Uri($"/api/v1/assignments/{assignment.Id}/submissions", UriKind.Relative),
+            new { textContent = (string?)null, fileUrl = (string?)null });
+        submitRes.StatusCode.Should().Be(HttpStatusCode.Created);
+    }
 }
