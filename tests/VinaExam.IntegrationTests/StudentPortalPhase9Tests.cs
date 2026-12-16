@@ -57,7 +57,7 @@ public sealed class StudentPortalPhase9Tests(ApiFactory factory)
     [InlineData("/api/v1/students/me/learning-outcome-goals")]
     public async Task Phase9_StudentEndpoints_Reject_Teacher_With_403(string path)
     {
-        var teacher = await LoginAsync("teacher@vinaexam.local", "Teacher123!");
+        var teacher = await LoginAsync("teacher@vinaexam.vn", "Teacher@123");
         using var client = CreateClient(teacher.AccessToken);
         using var res = await client.GetAsync(path);
         res.StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -66,7 +66,7 @@ public sealed class StudentPortalPhase9Tests(ApiFactory factory)
     [Fact]
     public async Task Phase9_TeacherExtensionQueue_Rejects_Student_With_403()
     {
-        var student = await LoginAsync("student@vinaexam.local", "Student123!");
+        var student = await LoginAsync("student@vinaexam.vn", "Student@123");
         using var client = CreateClient(student.AccessToken);
         using var res = await client.GetAsync("/api/v1/teachers/me/extension-requests");
         res.StatusCode.Should().Be(HttpStatusCode.Forbidden);
