@@ -1,4 +1,4 @@
-import { AlertCircle, Building2, CheckCircle2, Moon, Sun } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Moon, Sun } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -104,9 +104,7 @@ export function TenantSignupPage() {
       <main className="flex-1 flex items-center justify-center p-4">
         <Card padding="lg" className="w-full max-w-2xl">
           <div className="flex flex-col items-center text-center">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-fg">
-              <Building2 className="h-5 w-5" aria-hidden="true" />
-            </span>
+            <img src="/logo/logo-2-icon.png" alt="VinaExam" width="44" height="44" className="h-11 w-11 rounded-xl object-contain p-1" />
             <h1 className="mt-4 text-ds-xl font-semibold text-fg">
               {isEn ? 'Register Your Center / School' : 'Đăng ký Trung tâm / Trường học mới'}
             </h1>

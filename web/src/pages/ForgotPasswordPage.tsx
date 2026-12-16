@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, GraduationCap, Mail } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Mail } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -35,9 +35,7 @@ export function ForgotPasswordPage() {
     <div className="min-h-screen flex items-center justify-center bg-surface/50 p-4 text-fg">
       <Card padding="lg" className="w-full max-w-[420px]">
         <div className="flex flex-col items-center text-center">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-fg">
-            <GraduationCap className="h-5 w-5" aria-hidden="true" />
-          </span>
+          <img src="/logo/logo-2-icon.png" alt="VinaExam" width="44" height="44" className="h-11 w-11 rounded-xl object-contain p-1" />
           <h1 className="mt-4 text-ds-xl font-semibold text-fg">{t('auth.forgotTitle')}</h1>
           <p className="mt-1 text-ds-sm text-fg-secondary">{t('auth.forgotSubtitle')}</p>
         </div>

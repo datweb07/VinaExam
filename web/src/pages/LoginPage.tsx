@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, Eye, EyeOff, GraduationCap, Moon, Sun } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, Moon, Sun } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -192,9 +192,7 @@ export function LoginPage() {
                 className="h-12 max-w-[180px] object-contain"
               />
             ) : (
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-fg">
-                <GraduationCap className="h-5 w-5" aria-hidden="true" />
-              </span>
+              <img src="/logo/logo-2-icon.png" alt="VinaExam" width="44" height="44" className="h-11 w-11 rounded-xl object-contain p-1" />
             )}
             <h1 className="mt-4 text-ds-xl font-semibold text-fg">
               {brandQuery.data?.name || t('auth.signInTitle')}
