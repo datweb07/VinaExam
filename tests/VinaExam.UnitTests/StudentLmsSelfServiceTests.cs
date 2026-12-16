@@ -65,4 +65,45 @@ public sealed class StudentLmsSelfServiceTests
         var act = () => sub.Resubmit(dueAt, true, dueAt.AddHours(2), "Draft 3", null);
         act.Should().Throw<DomainException>();
     }
+
+    [Fact]
+    public void Assignment_AreGradesVisibleToStudent_RespectsImmediateManualBatchAndScheduledPolicies()
+    {
+        var now = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        var classId = Guid.NewGuid();
+        var teacherId = Guid.NewGuid();
+
+        var immediate = Assignment.Create(
+            classId, "Immediate HW", now.AddDays(1), 10m, true, teacherId,
+            gradeReleasePolicy: AssignmentGradeReleasePolicy.Immediate);
+        immediate.AreGradesVisibleToStudent(now).Should().BeTrue();
+
+        var manual = Assignment.Create(
+            classId, "Manual HW", now.AddDays(1), 10m, true, teacherId,
+            gradeReleasePolicy: AssignmentGradeReleasePolicy.ManualBatch);
+        manual.AreGradesVisibleToStudent(now).Should().BeFalse();
+        manual.PublishGrades(now);
+        manual.AreGradesVisibleToStudent(now).Should().BeTrue();
+
+        var scheduled = Assignment.Create(
+            classId, "Scheduled HW", now.AddDays(1), 10m, true, teacherId,
+            gradeReleasePolicy: AssignmentGradeReleasePolicy.Scheduled,
+            gradesPublishedAt: now.AddHours(2));
+        scheduled.AreGradesVisibleToStudent(now).Should().BeFalse();
+        scheduled.AreGradesVisibleToStudent(now.AddHours(2)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Assignment_ComputeLatePenalty_CalculatesDailyPenaltyAndCapsAtRawScore()
+    {
+        var dueAt = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        var asg = Assignment.Create(
+            Guid.NewGuid(), "Essay", dueAt, 10m, true, Guid.NewGuid(),
+            latePenaltyPercentPerDay: 10m);
+
+        asg.ComputeLatePenalty(dueAt.AddMinutes(-1), 8m).Should().Be(0m);
+        asg.ComputeLatePenalty(dueAt.AddHours(1), 8m).Should().Be(0.8m);
+        asg.ComputeLatePenalty(dueAt.AddDays(2).AddMinutes(5), 8m).Should().Be(2.4m);
+        asg.ComputeLatePenalty(dueAt.AddDays(15), 8m).Should().Be(8m);
+    }
 }

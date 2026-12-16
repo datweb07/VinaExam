@@ -888,13 +888,27 @@ export interface StudentAssignmentItemDto {
   dueAt: string;
   maxScore: number;
   allowLateSubmission: boolean;
-  submissionStatus: 'NotSubmitted' | 'Submitted' | 'Late' | 'Graded' | string;
+  submissionStatus: 'NotSubmitted' | 'Submitted' | 'Late' | 'AwaitingRelease' | 'Graded' | string;
   submittedAt?: string | null;
   score?: number | null;
   feedback?: string | null;
   myTextContent?: string | null;
   myFileUrl?: string | null;
   canSubmitOrResubmit: boolean;
+  latePenaltyPercentPerDay?: number;
+  allowResubmission?: boolean;
+  gradeReleasePolicy?: 'Immediate' | 'ManualBatch' | 'Scheduled' | string;
+  gradesPublishedAt?: string | null;
+  isGradePublished?: boolean;
+  gradeVisibilityState?: 'NotGraded' | 'PendingRelease' | 'Scheduled' | 'Published' | string;
+  latePenaltyApplied?: number;
+  rubricId?: string | null;
+  rubricTitle?: string | null;
+  rubricCriteriaJson?: string | null;
+  rubricScoresJson?: string | null;
+  gradedAt?: string | null;
+  isGroupAssignment?: boolean;
+  studyGroupId?: string | null;
 }
 
 export interface StudentMaterialItemDto {

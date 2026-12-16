@@ -166,6 +166,15 @@ public sealed class StudentPortalController(ISender sender) : ControllerBase
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetStudentAllAssignmentsQuery(classGroupId, status), cancellationToken));
 
+    /// <summary>Returns full assignment detail including rubric, late policy, and grade release visibility for the authenticated student.</summary>
+    [HttpGet("assignments/{assignmentId:guid}")]
+    [ProducesResponseType<StudentAssignmentItemDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<StudentAssignmentItemDto>> GetAssignmentDetail(
+        Guid assignmentId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentAssignmentDetailQuery(assignmentId), cancellationToken));
+
     /// <summary>Returns aggregated learning materials across all student classes with personal completion and favorite state.</summary>
     [HttpGet("materials")]
     [ProducesResponseType<IReadOnlyList<StudentMaterialItemDto>>(StatusCodes.Status200OK)]

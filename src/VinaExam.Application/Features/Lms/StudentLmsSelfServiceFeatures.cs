@@ -30,11 +30,105 @@ public sealed record StudentAssignmentItemDto(
     string? Feedback,
     string? MyTextContent,
     string? MyFileUrl,
-    bool CanSubmitOrResubmit);
+    bool CanSubmitOrResubmit,
+    decimal LatePenaltyPercentPerDay = 0m,
+    bool AllowResubmission = true,
+    AssignmentGradeReleasePolicy GradeReleasePolicy = AssignmentGradeReleasePolicy.Immediate,
+    DateTimeOffset? GradesPublishedAt = null,
+    bool IsGradePublished = false,
+    string GradeVisibilityState = "NotGraded",
+    decimal LatePenaltyApplied = 0m,
+    Guid? RubricId = null,
+    string? RubricTitle = null,
+    string? RubricCriteriaJson = null,
+    string? RubricScoresJson = null,
+    DateTimeOffset? GradedAt = null,
+    bool IsGroupAssignment = false,
+    Guid? StudyGroupId = null);
 
 public sealed record GetStudentAllAssignmentsQuery(
     Guid? ClassGroupId = null,
     string? Status = null) : IRequest<IReadOnlyList<StudentAssignmentItemDto>>;
+
+public sealed record GetStudentAssignmentDetailQuery(
+    Guid AssignmentId) : IRequest<StudentAssignmentItemDto>;
+
+internal static class StudentAssignmentProjectionHelper
+{
+    public static StudentAssignmentItemDto Project(
+        Assignment assignment,
+        string classCode,
+        string className,
+        AssignmentSubmission? sub,
+        (string Title, string CriteriaJson)? rubricInfo,
+        DateTimeOffset now)
+    {
+        var isGraded = sub is not null && sub.Status == AssignmentSubmissionStatus.Graded;
+        var isGradeVisible = isGraded && assignment.AreGradesVisibleToStudent(now) && sub!.IsGradePublished;
+
+        string gradeVisibilityState;
+        if (!isGraded)
+        {
+            gradeVisibilityState = "NotGraded";
+        }
+        else if (isGradeVisible)
+        {
+            gradeVisibilityState = "Published";
+        }
+        else if (assignment.GradeReleasePolicy == AssignmentGradeReleasePolicy.Scheduled
+            && assignment.GradesPublishedAt.HasValue
+            && assignment.GradesPublishedAt.Value > now)
+        {
+            gradeVisibilityState = "Scheduled";
+        }
+        else
+        {
+            gradeVisibilityState = "PendingRelease";
+        }
+
+        var status = sub is null
+            ? "NotSubmitted"
+            : isGraded && !isGradeVisible
+                ? "AwaitingRelease"
+                : sub.Status.ToString();
+
+        var isPastDue = now > assignment.DueAt;
+        var canSubmit = (sub is null || (assignment.AllowResubmission && sub.Status != AssignmentSubmissionStatus.Graded))
+            && (!isPastDue || assignment.AllowLateSubmission);
+
+        return new StudentAssignmentItemDto(
+            assignment.Id,
+            assignment.ClassGroupId,
+            classCode,
+            className,
+            assignment.Title,
+            assignment.Description,
+            assignment.DueAt,
+            assignment.MaxScore,
+            assignment.AllowLateSubmission,
+            status,
+            sub?.SubmittedAt,
+            isGradeVisible ? sub!.Score : null,
+            isGradeVisible ? sub!.Feedback : null,
+            sub?.TextContent,
+            sub?.FileUrl,
+            canSubmit,
+            assignment.LatePenaltyPercentPerDay,
+            assignment.AllowResubmission,
+            assignment.GradeReleasePolicy,
+            assignment.GradesPublishedAt,
+            isGradeVisible,
+            gradeVisibilityState,
+            isGradeVisible ? sub!.LatePenaltyApplied : 0m,
+            assignment.RubricId,
+            rubricInfo?.Title,
+            rubricInfo?.CriteriaJson,
+            isGradeVisible ? sub!.RubricScoresJson : null,
+            isGradeVisible ? sub!.GradedAt : null,
+            assignment.IsGroupAssignment,
+            sub?.StudyGroupId);
+    }
+}
 
 internal sealed class GetStudentAllAssignmentsQueryHandler(
     IAppDbContext dbContext,
@@ -70,7 +164,7 @@ internal sealed class GetStudentAllAssignmentsQueryHandler(
 
         var assignments = await dbContext.Assignments
             .AsNoTracking()
-            .Where(a => classIds.Contains(a.ClassGroupId))
+            .Where(a => classIds.Contains(a.ClassGroupId) && !a.IsArchived)
             .OrderBy(a => a.DueAt)
             .ToListAsync(cancellationToken);
 
@@ -82,42 +176,103 @@ internal sealed class GetStudentAllAssignmentsQueryHandler(
                 .Where(s => s.StudentId == studentId && assignmentIds.Contains(s.AssignmentId))
                 .ToDictionaryAsync(s => s.AssignmentId, cancellationToken);
 
+        var rubricIds = assignments
+            .Where(a => a.RubricId.HasValue)
+            .Select(a => a.RubricId!.Value)
+            .Distinct()
+            .ToList();
+
+        var rubrics = rubricIds.Count == 0
+            ? new Dictionary<Guid, (string Title, string CriteriaJson)>()
+            : await dbContext.GradingRubrics
+                .AsNoTracking()
+                .Where(r => rubricIds.Contains(r.Id))
+                .ToDictionaryAsync(r => r.Id, r => (r.Title, r.CriteriaJson), cancellationToken);
+
         var items = assignments.Select(a =>
         {
             var cls = classById[a.ClassGroupId];
             submissions.TryGetValue(a.Id, out var sub);
-            var status = sub is null ? "NotSubmitted" : sub.Status.ToString();
-            var isPastDue = now > a.DueAt;
-            var canSubmit = (sub is null || sub.Status != AssignmentSubmissionStatus.Graded)
-                && (!isPastDue || a.AllowLateSubmission);
-
-            return new StudentAssignmentItemDto(
-                a.Id,
-                a.ClassGroupId,
-                cls.Code,
-                cls.Name,
-                a.Title,
-                a.Description,
-                a.DueAt,
-                a.MaxScore,
-                a.AllowLateSubmission,
-                status,
-                sub?.SubmittedAt,
-                sub?.Score,
-                sub?.Feedback,
-                sub?.TextContent,
-                sub?.FileUrl,
-                canSubmit);
+            (string Title, string CriteriaJson)? rubricInfo = a.RubricId.HasValue && rubrics.TryGetValue(a.RubricId.Value, out var ri)
+                ? ri
+                : null;
+            return StudentAssignmentProjectionHelper.Project(a, cls.Code, cls.Name, sub, rubricInfo, now);
         }).ToList();
 
         if (!string.IsNullOrWhiteSpace(request.Status))
         {
-            items = items
-                .Where(i => string.Equals(i.SubmissionStatus, request.Status.Trim(), StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            var filter = request.Status.Trim();
+            if (string.Equals(filter, "DueSoon", StringComparison.OrdinalIgnoreCase))
+            {
+                var horizon = now.AddHours(48);
+                items = items
+                    .Where(i => i.SubmissionStatus == "NotSubmitted" && i.DueAt >= now && i.DueAt <= horizon)
+                    .ToList();
+            }
+            else
+            {
+                items = items
+                    .Where(i => string.Equals(i.SubmissionStatus, filter, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
         }
 
         return items;
+    }
+}
+
+internal sealed class GetStudentAssignmentDetailQueryHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<GetStudentAssignmentDetailQuery, StudentAssignmentItemDto>
+{
+    public async Task<StudentAssignmentItemDto> Handle(
+        GetStudentAssignmentDetailQuery request,
+        CancellationToken cancellationToken)
+    {
+        var studentId = currentUser.UserId
+            ?? throw new UnauthorizedException("Authenticated student identity is required.");
+
+        var now = timeProvider.GetUtcNow();
+
+        var row = await (
+            from a in dbContext.Assignments.AsNoTracking()
+            join c in dbContext.ClassGroups.AsNoTracking() on a.ClassGroupId equals c.Id
+            join e in dbContext.Enrollments.AsNoTracking() on c.Id equals e.ClassGroupId
+            where a.Id == request.AssignmentId
+                && e.StudentId == studentId
+                && (e.Status == EnrollmentStatus.Active || e.Status == EnrollmentStatus.OnHold)
+            select new { Assignment = a, ClassCode = c.Code, ClassName = c.Name })
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException($"Assignment '{request.AssignmentId}' was not found.");
+
+        var sub = await dbContext.AssignmentSubmissions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                s => s.AssignmentId == row.Assignment.Id && s.StudentId == studentId,
+                cancellationToken);
+
+        (string Title, string CriteriaJson)? rubricInfo = null;
+        if (row.Assignment.RubricId.HasValue)
+        {
+            var rubric = await dbContext.GradingRubrics
+                .AsNoTracking()
+                .Where(r => r.Id == row.Assignment.RubricId.Value)
+                .Select(r => new { r.Title, r.CriteriaJson })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (rubric is not null)
+            {
+                rubricInfo = (rubric.Title, rubric.CriteriaJson);
+            }
+        }
+
+        return StudentAssignmentProjectionHelper.Project(
+            row.Assignment,
+            row.ClassCode,
+            row.ClassName,
+            sub,
+            rubricInfo,
+            now);
     }
 }
 

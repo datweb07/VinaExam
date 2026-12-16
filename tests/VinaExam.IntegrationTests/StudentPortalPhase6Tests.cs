@@ -1,0 +1,244 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using VinaExam.Application.Features.Auth;
+using VinaExam.Application.Features.Lms;
+using VinaExam.Application.Features.StudentPortal;
+using VinaExam.Application.Features.Users;
+using VinaExam.Domain.Lms;
+using VinaExam.Domain.Users;
+using VinaExam.IntegrationTests.Infrastructure;
+
+namespace VinaExam.IntegrationTests;
+
+[Collection(nameof(ApiCollection))]
+public sealed class StudentPortalPhase6Tests(ApiFactory factory)
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private HttpClient CreateClient(string? bearerToken = null)
+    {
+        var client = factory.CreateClient();
+        if (!string.IsNullOrWhiteSpace(bearerToken))
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+        }
+
+        return client;
+    }
+
+    private async Task<AuthResponse> LoginAsync(string email, string password)
+    {
+        using var client = CreateClient();
+        var response = await client.PostAsJsonAsync(
+            new Uri("/api/v1/auth/login", UriKind.Relative),
+            new LoginCommand(email, password));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        return (await response.Content.ReadFromJsonAsync<AuthResponse>(JsonOptions))!;
+    }
+
+    [Fact]
+    public async Task StudentAssignmentDetail_RejectsNonStudentRolesWith401Or403()
+    {
+        var route = $"/api/v1/students/me/assignments/{Guid.NewGuid()}";
+
+        using var anon = CreateClient();
+        (await anon.GetAsync(new Uri(route, UriKind.Relative))).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var adminAuth = await LoginAsync("admin@vinaexam.vn", "Admin@123");
+        using var adminClient = CreateClient(adminAuth.AccessToken);
+        (await adminClient.GetAsync(new Uri(route, UriKind.Relative))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var teacherAuth = await LoginAsync("teacher@vinaexam.vn", "Teacher@123");
+        using var teacherClient = CreateClient(teacherAuth.AccessToken);
+        (await teacherClient.GetAsync(new Uri(route, UriKind.Relative))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var parentAuth = await LoginAsync("parent@vinaexam.vn", "Parent@123");
+        using var parentClient = CreateClient(parentAuth.AccessToken);
+        (await parentClient.GetAsync(new Uri(route, UriKind.Relative))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task StudentAssignments_ManualBatchAndScheduledGradesNeverLeakBeforePublish_AndIdorIsBlocked()
+    {
+        var adminAuth = await LoginAsync("admin@vinaexam.vn", "Admin@123");
+        var teacherAuth = await LoginAsync("teacher@vinaexam.vn", "Teacher@123");
+        using var adminClient = CreateClient(adminAuth.AccessToken);
+        using var teacherClient = CreateClient(teacherAuth.AccessToken);
+
+        // Pick an existing class where seeded student@vinaexam.vn is enrolled
+        var classes = await teacherClient.GetFromJsonAsync<List<ClassGroupDto>>(
+            new Uri("/api/v1/classes", UriKind.Relative),
+            JsonOptions);
+        classes.Should().NotBeNullOrEmpty();
+
+        var studentAuth = await LoginAsync("student@vinaexam.vn", "Student@123");
+        using var studentClient = CreateClient(studentAuth.AccessToken);
+
+        var studentClasses = await studentClient.GetFromJsonAsync<List<ClassGroupDto>>(
+            new Uri("/api/v1/classes", UriKind.Relative),
+            JsonOptions);
+        studentClasses.Should().NotBeNullOrEmpty();
+        var classId = studentClasses![0].Id;
+
+        // Create an unenrolled student for IDOR verification
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var outsiderEmail = $"sp6-outsider-{suffix}@vinaexam.vn";
+        var createOutsider = await adminClient.PostAsJsonAsync(
+            new Uri("/api/v1/users", UriKind.Relative),
+            new CreateUserCommand(outsiderEmail, "Outsider Student", "Student@123", UserRole.Student));
+        createOutsider.StatusCode.Should().Be(HttpStatusCode.Created);
+        var outsiderAuth = await LoginAsync(outsiderEmail, "Student@123");
+        using var outsiderClient = CreateClient(outsiderAuth.AccessToken);
+
+        // 1. Teacher creates a ManualBatch assignment with late penalty (past due by 1 day so late penalty triggers)
+        var manualTitle = $"Phase6 ManualBatch {suffix}";
+        var createManualRes = await teacherClient.PostAsJsonAsync(
+            new Uri($"/api/v1/classes/{classId}/assignments", UriKind.Relative),
+            new
+            {
+                title = manualTitle,
+                description = "Write a concise analysis.",
+                dueAt = DateTimeOffset.UtcNow.AddHours(-25),
+                maxScore = 10m,
+                allowLateSubmission = true,
+                latePenaltyPercentPerDay = 10m,
+                allowResubmission = false,
+                gradeReleasePolicy = AssignmentGradeReleasePolicy.ManualBatch,
+            });
+        createManualRes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var manualAssignment = (await createManualRes.Content.ReadFromJsonAsync<AssignmentDto>(JsonOptions))!;
+
+        // 2. Outsider cannot view assignment detail (IDOR -> 404)
+        var idorRes = await outsiderClient.GetAsync(
+            new Uri($"/api/v1/students/me/assignments/{manualAssignment.Id}", UriKind.Relative));
+        idorRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // 3. Enrolled student submits late
+        var submitRes = await studentClient.PostAsJsonAsync(
+            new Uri($"/api/v1/assignments/{manualAssignment.Id}/submissions", UriKind.Relative),
+            new { textContent = "My Phase 6.1 essay submission.", fileUrl = (string?)null });
+        submitRes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var submission = (await submitRes.Content.ReadFromJsonAsync<AssignmentSubmissionDto>(JsonOptions))!;
+
+        // 4. Teacher grades submission with publishImmediately = false + rubricScoresJson + feedback
+        var rubricScoresJson = "[{\"criterionId\":\"c1\",\"points\":8,\"note\":\"Solid argument\"}]";
+        var gradeRes = await teacherClient.PostAsJsonAsync(
+            new Uri($"/api/v1/assignments/submissions/{submission.Id}/grade", UriKind.Relative),
+            new
+            {
+                score = 8m,
+                feedback = "Secret feedback before publish",
+                rubricScoresJson,
+                publishImmediately = false,
+            });
+        gradeRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // 5. BEFORE PUBLISH: student must NOT see score, feedback, rubricScoresJson, or latePenaltyApplied
+        var detailBefore = await studentClient.GetFromJsonAsync<StudentAssignmentItemDto>(
+            new Uri($"/api/v1/students/me/assignments/{manualAssignment.Id}", UriKind.Relative),
+            JsonOptions);
+        detailBefore.Should().NotBeNull();
+        detailBefore!.SubmissionStatus.Should().Be("AwaitingRelease");
+        detailBefore.GradeVisibilityState.Should().Be("PendingRelease");
+        detailBefore.IsGradePublished.Should().BeFalse();
+        detailBefore.Score.Should().BeNull();
+        detailBefore.Feedback.Should().BeNull();
+        detailBefore.RubricScoresJson.Should().BeNull();
+        detailBefore.LatePenaltyApplied.Should().Be(0m);
+        detailBefore.LatePenaltyPercentPerDay.Should().Be(10m);
+        detailBefore.AllowResubmission.Should().BeFalse();
+
+        // List endpoint + AwaitingRelease filter must also hide score/feedback
+        var awaitingList = await studentClient.GetFromJsonAsync<List<StudentAssignmentItemDto>>(
+            new Uri($"/api/v1/students/me/assignments?classGroupId={classId}&status=AwaitingRelease", UriKind.Relative),
+            JsonOptions);
+        awaitingList.Should().Contain(x => x.AssignmentId == manualAssignment.Id && x.Score == null && x.Feedback == null);
+
+        // /students/me/grades must NOT include the unpublished assignment grade
+        var gradesBefore = await studentClient.GetFromJsonAsync<List<StudentClassGradesDto>>(
+            new Uri("/api/v1/students/me/grades", UriKind.Relative),
+            JsonOptions);
+        gradesBefore.Should().NotBeNull();
+        var classGradesBefore = gradesBefore!.FirstOrDefault(g => g.ClassGroupId == classId);
+        classGradesBefore?.Components.Should().NotContain(i => i.Title == manualTitle);
+
+        // 6. Teacher publishes grades
+        var publishRes = await teacherClient.PostAsync(
+            new Uri($"/api/v1/assignments/{manualAssignment.Id}/publish-grades", UriKind.Relative),
+            content: null);
+        publishRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 7. AFTER PUBLISH: student sees final score (with late penalty), feedback, and rubricScoresJson
+        var detailAfter = await studentClient.GetFromJsonAsync<StudentAssignmentItemDto>(
+            new Uri($"/api/v1/students/me/assignments/{manualAssignment.Id}", UriKind.Relative),
+            JsonOptions);
+        detailAfter.Should().NotBeNull();
+        detailAfter!.SubmissionStatus.Should().Be("Graded");
+        detailAfter.GradeVisibilityState.Should().Be("Published");
+        detailAfter.IsGradePublished.Should().BeTrue();
+        detailAfter.Score.Should().NotBeNull();
+        detailAfter.LatePenaltyApplied.Should().BeGreaterThan(0m);
+        detailAfter.Feedback.Should().Be("Secret feedback before publish");
+        detailAfter.RubricScoresJson.Should().Be(rubricScoresJson);
+
+        // /students/me/grades now includes the published assignment grade
+        var gradesAfter = await studentClient.GetFromJsonAsync<List<StudentClassGradesDto>>(
+            new Uri("/api/v1/students/me/grades", UriKind.Relative),
+            JsonOptions);
+        var classGradesAfter = gradesAfter!.FirstOrDefault(g => g.ClassGroupId == classId);
+        classGradesAfter.Should().NotBeNull();
+        classGradesAfter!.Components.Should().Contain(i => i.Title == manualTitle);
+
+        // 8. Scheduled grade release in the future: must report GradeVisibilityState == "Scheduled" and hide score
+        var scheduledTitle = $"Phase6 Scheduled {suffix}";
+        var scheduledReleaseAt = DateTimeOffset.UtcNow.AddHours(6);
+        var createScheduledRes = await teacherClient.PostAsJsonAsync(
+            new Uri($"/api/v1/classes/{classId}/assignments", UriKind.Relative),
+            new
+            {
+                title = scheduledTitle,
+                description = "Scheduled release test.",
+                dueAt = DateTimeOffset.UtcNow.AddDays(2),
+                maxScore = 10m,
+                allowLateSubmission = true,
+                latePenaltyPercentPerDay = 0m,
+                allowResubmission = true,
+                gradeReleasePolicy = AssignmentGradeReleasePolicy.Scheduled,
+                gradesPublishedAt = scheduledReleaseAt,
+            });
+        createScheduledRes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var scheduledAssignment = (await createScheduledRes.Content.ReadFromJsonAsync<AssignmentDto>(JsonOptions))!;
+
+        var schedSubRes = await studentClient.PostAsJsonAsync(
+            new Uri($"/api/v1/assignments/{scheduledAssignment.Id}/submissions", UriKind.Relative),
+            new { textContent = "Scheduled release answer.", fileUrl = (string?)null });
+        schedSubRes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var schedSub = (await schedSubRes.Content.ReadFromJsonAsync<AssignmentSubmissionDto>(JsonOptions))!;
+
+        var schedGradeRes = await teacherClient.PostAsJsonAsync(
+            new Uri($"/api/v1/assignments/submissions/{schedSub.Id}/grade", UriKind.Relative),
+            new
+            {
+                score = 9.5m,
+                feedback = "Future scheduled feedback",
+                publishImmediately = true,
+            });
+        schedGradeRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var schedDetail = await studentClient.GetFromJsonAsync<StudentAssignmentItemDto>(
+            new Uri($"/api/v1/students/me/assignments/{scheduledAssignment.Id}", UriKind.Relative),
+            JsonOptions);
+        schedDetail.Should().NotBeNull();
+        schedDetail!.SubmissionStatus.Should().Be("AwaitingRelease");
+        schedDetail.GradeVisibilityState.Should().Be("Scheduled");
+        schedDetail.IsGradePublished.Should().BeFalse();
+        schedDetail.Score.Should().BeNull();
+        schedDetail.Feedback.Should().BeNull();
+    }
+}

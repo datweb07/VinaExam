@@ -665,10 +665,13 @@ internal sealed class GetStudentGradesQueryHandler(
             select new { s.ClassGroupId, a.Status })
             .ToListAsync(cancellationToken);
 
-        var assignmentSubs = await (
+        var assignmentSubsRaw = await (
             from sub in dbContext.AssignmentSubmissions.AsNoTracking()
             join asg in dbContext.Assignments.AsNoTracking() on sub.AssignmentId equals asg.Id
-            where classIds.Contains(asg.ClassGroupId) && sub.StudentId == studentId && sub.Score != null
+            where classIds.Contains(asg.ClassGroupId)
+                && sub.StudentId == studentId
+                && sub.Score != null
+                && sub.IsGradePublished
             select new
             {
                 asg.ClassGroupId,
@@ -676,8 +679,21 @@ internal sealed class GetStudentGradesQueryHandler(
                 Score = sub.Score!.Value,
                 asg.MaxScore,
                 RecordedAt = sub.GradedAt ?? sub.SubmittedAt,
+                Assignment = asg,
             })
             .ToListAsync(cancellationToken);
+
+        var assignmentSubs = assignmentSubsRaw
+            .Where(x => x.Assignment.AreGradesVisibleToStudent(now))
+            .Select(x => new
+            {
+                x.ClassGroupId,
+                x.Title,
+                x.Score,
+                x.MaxScore,
+                x.RecordedAt,
+            })
+            .ToList();
 
         var progressGrades = await dbContext.ProgressGrades
             .AsNoTracking()
