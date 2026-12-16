@@ -168,9 +168,6 @@ const TeacherDashboardPage = lazy(() => import('./pages/TeacherDashboardPage').t
 const TeacherExamsPage = lazy(() => import('./pages/TeacherExamsPage').then((m) => ({ default: m.TeacherExamsPage })));
 const TeacherGradingPage = lazy(() => import('./pages/TeacherGradingPage').then((m) => ({ default: m.TeacherGradingPage })));
 const TeacherQuestionsPage = lazy(() => import('./pages/TeacherQuestionsPage').then((m) => ({ default: m.TeacherQuestionsPage })));
-const TeacherModulePlaceholderPage = lazy(() =>
-  import('./pages/teacher/TeacherModulePlaceholderPage').then((m) => ({ default: m.TeacherModulePlaceholderPage }))
-);
 const TeacherSchedulePage = lazy(() =>
   import('./pages/teacher/schedule/TeacherSchedulePage').then((m) => ({ default: m.TeacherSchedulePage }))
 );
@@ -194,6 +191,9 @@ const TeacherLogbookPage = lazy(() =>
 );
 const TeacherAtRiskPage = lazy(() =>
   import('./pages/teacher/atRisk/TeacherAtRiskPage').then((m) => ({ default: m.TeacherAtRiskPage }))
+);
+const TeacherAnalyticsPage = lazy(() =>
+  import('./pages/teacher/analytics/TeacherAnalyticsPage').then((m) => ({ default: m.TeacherAnalyticsPage }))
 );
 const TenantSignupPage = lazy(() => import('./pages/TenantSignupPage').then((m) => ({ default: m.TenantSignupPage })));
 const VerifySignupEmailPage = lazy(() => import('./pages/VerifySignupEmailPage').then((m) => ({ default: m.VerifySignupEmailPage })));
@@ -476,11 +476,7 @@ export function App() {
               path="teacher/analytics"
               element={
                 <RoleGuard allowedRoles={['Teacher', 'Admin']}>
-                  <TeacherModulePlaceholderPage
-                    titleKey="nav.teacher.analytics"
-                    descriptionKey="teacherPortal.analyticsDesc"
-                    phaseLabel="Phase 7"
-                  />
+                  <TeacherAnalyticsPage />
                 </RoleGuard>
               }
             />

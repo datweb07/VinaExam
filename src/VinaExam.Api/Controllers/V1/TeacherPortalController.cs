@@ -450,4 +450,26 @@ public sealed class TeacherPortalController(ISender sender) : ControllerBase
         var published = await sender.Send(new PublishClassReportCardsCommand(classGroupId, request.PeriodLabel, request.ReportCardIds), cancellationToken);
         return Ok(new { publishedCount = published });
     }
+
+    // --- Phase 7: Teaching Analytics (Free core + Pro Topic Mastery & Cross-Class Comparison) ---
+
+    /// <summary>Returns server-aggregated teaching analytics (score distribution, trends, attendance, assignments, Pro topic mastery &amp; cross-class comparison).</summary>
+    [HttpGet("analytics")]
+    [ProducesResponseType<TeacherTeachingAnalyticsDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<TeacherTeachingAnalyticsDto>> GetTeachingAnalytics(
+        [FromQuery] Guid? classGroupId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetTeacherAnalyticsQuery(classGroupId), cancellationToken));
+
+    /// <summary>Exports teacher teaching analytics to CSV.</summary>
+    [HttpGet("analytics/csv")]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExportTeachingAnalyticsCsv(
+        [FromQuery] Guid? classGroupId,
+        CancellationToken cancellationToken)
+    {
+        var (fileName, bytes) = await sender.Send(new ExportTeacherAnalyticsCsvQuery(classGroupId), cancellationToken);
+        return File(bytes, "text/csv; charset=utf-8", fileName);
+    }
 }
