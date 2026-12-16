@@ -45,6 +45,9 @@ public static class CacheKeys
     public static string TeacherDashboard(Guid tenantId, Guid userId) =>
         $"t:{tenantId:N}:teacher-dashboard:{userId:N}";
 
+    public static string TeacherAnalytics(Guid tenantId, Guid userId, Guid? classGroupId, bool hasProAnalytics) =>
+        $"t:{tenantId:N}:teacher-analytics:{userId:N}:{(classGroupId.HasValue ? classGroupId.Value.ToString("N") : "all")}:{(hasProAnalytics ? "pro" : "free")}";
+
     public static string ClosedExamStatsPrefix(Guid tenantId, Guid examId) =>
         $"t:{tenantId:N}:exam-stats:{examId:N}:";
 
