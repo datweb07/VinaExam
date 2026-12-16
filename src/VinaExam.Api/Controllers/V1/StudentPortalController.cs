@@ -165,6 +165,16 @@ public sealed class StudentPortalController(ISender sender) : ControllerBase
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetStudentStudyGroupsQuery(classGroupId), cancellationToken));
 
+    /// <summary>Returns occurred session summaries and shared homework (ShareHomeworkWithStudents=true only; redacts teacher remarks and attendance).</summary>
+    [HttpGet("homework")]
+    [ProducesResponseType<IReadOnlyList<StudentSessionHomeworkDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<StudentSessionHomeworkDto>>> GetMyHomework(
+        [FromQuery] Guid? classGroupId,
+        [FromQuery] Guid? sessionId,
+        [FromQuery] int limit = 20,
+        CancellationToken cancellationToken = default) =>
+        Ok(await sender.Send(new GetStudentHomeworkQuery(classGroupId, sessionId, limit), cancellationToken));
+
     /// <summary>Returns aggregated assignments across all classes the student is enrolled in.</summary>
     [HttpGet("assignments")]
     [ProducesResponseType<IReadOnlyList<StudentAssignmentItemDto>>(StatusCodes.Status200OK)]

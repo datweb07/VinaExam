@@ -252,6 +252,9 @@
   },
   "studentSchedule": {
     "addToCalendar": "Add to Calendar",
+    "lessonContentTitle": "Lesson summary",
+    "homeworkAssignedTitle": "Homework assigned",
+    "noLogbookYet": "No lesson summary or homework has been shared for this session yet.",
     "nextSessionTitle": "Next Class Session",
     "noUpcomingSession": "You have no upcoming class sessions.",
     "upcomingExamTitle": "Upcoming Exam",
@@ -321,6 +324,9 @@
     "emptyDescription": "Updates about exams, assignments, class schedules, and tuition will appear here."
   },
   "studentDashboard": {
+    "recentHomeworkTitle": "Recent homework",
+    "noRecentHomeworkTitle": "No recent homework",
+    "noRecentHomeworkDesc": "Homework shared by your teachers from recent class logbooks will appear here.",
     "joinClassLabel": "Class Join Code",
     "joinClassPlaceholder": "e.g. AB12CD34",
     "joinClassBtn": "Join class",

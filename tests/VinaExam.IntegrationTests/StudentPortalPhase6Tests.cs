@@ -457,4 +457,92 @@ public sealed class StudentPortalPhase6Tests(ApiFactory factory)
         gradedB!.Score.Should().Be(9.5m);
         gradedB.Feedback.Should().Be("Great teamwork!");
     }
+
+    [Fact]
+    public async Task StudentHomework_RespectsShareFlagAndOccurredSessions_RedactsRemarks_AndBlocksIdor()
+    {
+        using var anon = CreateClient();
+        (await anon.GetAsync(new Uri("/api/v1/students/me/homework", UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var teacherAuth = await LoginAsync("teacher@vinaexam.vn", "Teacher@123");
+        var adminAuth = await LoginAsync("admin@vinaexam.vn", "Admin@123");
+        var studentAuth = await LoginAsync("student@vinaexam.vn", "Student@123");
+        using var teacherClient = CreateClient(teacherAuth.AccessToken);
+        using var adminClient = CreateClient(adminAuth.AccessToken);
+        using var studentClient = CreateClient(studentAuth.AccessToken);
+
+        (await teacherClient.GetAsync(new Uri("/api/v1/students/me/homework", UriKind.Relative)))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var studentClasses = await studentClient.GetFromJsonAsync<List<ClassGroupDto>>(
+            new Uri("/api/v1/classes", UriKind.Relative),
+            JsonOptions);
+        studentClasses.Should().NotBeNullOrEmpty();
+        var classId = studentClasses![0].Id;
+
+        var sessions = await studentClient.GetFromJsonAsync<List<ClassSessionDto>>(
+            new Uri($"/api/v1/sessions?classGroupId={classId}", UriKind.Relative),
+            JsonOptions);
+        var pastSession = sessions?.FirstOrDefault(s => s.StartsAt <= DateTimeOffset.UtcNow && s.Status != ClassSessionStatus.Cancelled);
+        if (pastSession is null)
+        {
+            return;
+        }
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var secretRemark = $"INTERNAL_TEACHER_REMARK_{suffix}";
+        var sharedHw = $"Read chapter 4 and solve exercises 1-5 ({suffix})";
+
+        // 1. Save with ShareHomeworkWithStudents = false -> student must NOT see it
+        var saveHidden = await teacherClient.PutAsJsonAsync(
+            new Uri($"/api/v1/sessions/{pastSession.Id}/logbook", UriKind.Relative),
+            new
+            {
+                topicTaught = $"Topic {suffix}",
+                lessonSummary = "Covered core concepts.",
+                homeworkAssigned = sharedHw,
+                generalRemarks = secretRemark,
+                shareHomeworkWithStudents = false,
+            });
+        saveHidden.IsSuccessStatusCode.Should().BeTrue();
+
+        var hiddenList = await studentClient.GetFromJsonAsync<List<StudentSessionHomeworkDto>>(
+            new Uri($"/api/v1/students/me/homework?sessionId={pastSession.Id}", UriKind.Relative),
+            JsonOptions);
+        hiddenList.Should().BeEmpty();
+
+        // 2. Enable ShareHomeworkWithStudents = true -> student sees topic/summary/homework, NEVER generalRemarks
+        var saveShared = await teacherClient.PutAsJsonAsync(
+            new Uri($"/api/v1/sessions/{pastSession.Id}/logbook", UriKind.Relative),
+            new
+            {
+                topicTaught = $"Topic {suffix}",
+                lessonSummary = "Covered core concepts.",
+                homeworkAssigned = sharedHw,
+                generalRemarks = secretRemark,
+                shareHomeworkWithStudents = true,
+            });
+        saveShared.IsSuccessStatusCode.Should().BeTrue();
+
+        var rawJson = await studentClient.GetStringAsync(
+            new Uri($"/api/v1/students/me/homework?sessionId={pastSession.Id}", UriKind.Relative));
+        rawJson.Should().Contain(sharedHw);
+        rawJson.Should().NotContain(secretRemark);
+        rawJson.Should().NotContain("generalRemarks");
+        rawJson.Should().NotContain("absentStudentNames");
+
+        // 3. IDOR: unenrolled student must get empty list for this sessionId
+        var outsiderEmail = $"sp64-outsider-{suffix}@vinaexam.vn";
+        await adminClient.PostAsJsonAsync(
+            new Uri("/api/v1/users", UriKind.Relative),
+            new CreateUserCommand(outsiderEmail, "Outsider 64", "Student@123", UserRole.Student));
+        var outsiderAuth = await LoginAsync(outsiderEmail, "Student@123");
+        using var outsiderClient = CreateClient(outsiderAuth.AccessToken);
+
+        var outsiderList = await outsiderClient.GetFromJsonAsync<List<StudentSessionHomeworkDto>>(
+            new Uri($"/api/v1/students/me/homework?sessionId={pastSession.Id}", UriKind.Relative),
+            JsonOptions);
+        outsiderList.Should().BeEmpty();
+    }
 }

@@ -536,6 +536,12 @@ internal sealed class UpsertSessionLogbookCommandHandler(
         var existing = await dbContext.SessionLogbooks
             .SingleOrDefaultAsync(l => l.ClassSessionId == session.Id, cancellationToken);
 
+        var hadSharedHomework = existing is not null
+            && existing.ShareHomeworkWithStudents
+            && !string.IsNullOrWhiteSpace(existing.HomeworkAssigned);
+        var hasSharedHomeworkNow = request.ShareHomeworkWithStudents
+            && !string.IsNullOrWhiteSpace(request.HomeworkAssigned);
+
         if (existing is not null)
         {
             existing.Update(
@@ -559,6 +565,35 @@ internal sealed class UpsertSessionLogbookCommandHandler(
                 request.ShareHomeworkWithStudents,
                 now);
             dbContext.SessionLogbooks.Add(existing);
+        }
+
+        // Notify enrolled students only when shared homework is newly published (avoid spam on minor edits)
+        if (hasSharedHomeworkNow && !hadSharedHomework)
+        {
+            var enrolledStudentIds = await dbContext.Enrollments
+                .AsNoTracking()
+                .Where(e => e.ClassGroupId == session.ClassGroupId
+                    && (e.Status == EnrollmentStatus.Active || e.Status == EnrollmentStatus.OnHold))
+                .Select(e => e.StudentId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            var preview = request.HomeworkAssigned!.Trim();
+            if (preview.Length > 140)
+            {
+                preview = preview[..137] + "...";
+            }
+
+            foreach (var studentId in enrolledStudentIds)
+            {
+                dbContext.Notifications.Add(Notification.Create(
+                    studentId,
+                    NotificationType.AssignmentDue,
+                    $"Bài tập về nhà mới - {session.ClassGroup.Name}",
+                    $"{request.TopicTaught.Trim()}: {preview}",
+                    now,
+                    "/student/schedule"));
+            }
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

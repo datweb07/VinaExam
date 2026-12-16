@@ -184,4 +184,19 @@ public sealed class StudentLmsSelfServiceTests
         sub.SubmittedByStudentId.Should().Be(submitterId);
         sub.StudentId.Should().Be(teammateId);
     }
+
+    [Fact]
+    public void StudentSessionHomeworkDto_ExcludesTeacherRemarksAndAbsentStudentLists()
+    {
+        var propNames = typeof(StudentSessionHomeworkDto)
+            .GetProperties()
+            .Select(p => p.Name)
+            .ToArray();
+
+        propNames.Should().NotContain(n =>
+            n.Contains("Remark", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Absent", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Present", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Private", StringComparison.OrdinalIgnoreCase));
+    }
 }

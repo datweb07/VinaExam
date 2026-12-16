@@ -35,6 +35,82 @@ public sealed record StudentStudyGroupDto(
 public sealed record GetStudentStudyGroupsQuery(
     Guid? ClassGroupId = null) : IRequest<IReadOnlyList<StudentStudyGroupDto>>;
 
+/// <summary>
+/// Student-safe projection of SessionLogbook: exposes only taught topic, lesson summary, and shared homework.
+/// Strictly excludes GeneralRemarks, AbsentStudentNames, and attendance counts.
+/// </summary>
+public sealed record StudentSessionHomeworkDto(
+    Guid SessionId,
+    Guid ClassGroupId,
+    string ClassCode,
+    string ClassName,
+    DateTimeOffset StartsAt,
+    DateTimeOffset EndsAt,
+    string TopicTaught,
+    string LessonSummary,
+    string? HomeworkAssigned,
+    DateTimeOffset RecordedAt);
+
+public sealed record GetStudentHomeworkQuery(
+    Guid? ClassGroupId = null,
+    Guid? SessionId = null,
+    int Limit = 20) : IRequest<IReadOnlyList<StudentSessionHomeworkDto>>;
+
+internal sealed class GetStudentHomeworkQueryHandler(
+    IAppDbContext dbContext,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<GetStudentHomeworkQuery, IReadOnlyList<StudentSessionHomeworkDto>>
+{
+    public async Task<IReadOnlyList<StudentSessionHomeworkDto>> Handle(
+        GetStudentHomeworkQuery request,
+        CancellationToken cancellationToken)
+    {
+        var studentId = currentUser.UserId
+            ?? throw new UnauthorizedException("Authenticated student identity is required.");
+
+        var now = timeProvider.GetUtcNow();
+        var take = Math.Clamp(request.Limit <= 0 ? 20 : request.Limit, 1, 50);
+
+        var query =
+            from lb in dbContext.SessionLogbooks.AsNoTracking()
+            join s in dbContext.ClassSessions.AsNoTracking() on lb.ClassSessionId equals s.Id
+            join c in dbContext.ClassGroups.AsNoTracking() on s.ClassGroupId equals c.Id
+            join e in dbContext.Enrollments.AsNoTracking() on c.Id equals e.ClassGroupId
+            where e.StudentId == studentId
+                && (e.Status == EnrollmentStatus.Active || e.Status == EnrollmentStatus.OnHold)
+                && lb.ShareHomeworkWithStudents
+                && s.StartsAt <= now
+                && s.Status != ClassSessionStatus.Cancelled
+            select new { lb, s, c };
+
+        if (request.ClassGroupId.HasValue)
+        {
+            query = query.Where(x => x.c.Id == request.ClassGroupId.Value);
+        }
+
+        if (request.SessionId.HasValue)
+        {
+            query = query.Where(x => x.s.Id == request.SessionId.Value);
+        }
+
+        return await query
+            .OrderByDescending(x => x.s.StartsAt)
+            .Take(take)
+            .Select(x => new StudentSessionHomeworkDto(
+                x.s.Id,
+                x.c.Id,
+                x.c.Code,
+                x.c.Name,
+                x.s.StartsAt,
+                x.s.EndsAt,
+                x.lb.TopicTaught,
+                x.lb.LessonSummary,
+                x.lb.HomeworkAssigned,
+                x.lb.UpdatedAt ?? x.lb.CreatedAt))
+            .ToListAsync(cancellationToken);
+    }
+}
+
 public sealed record StudentAssignmentItemDto(
     Guid AssignmentId,
     Guid ClassGroupId,
