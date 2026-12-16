@@ -33,6 +33,7 @@ const ShowcaseSkeleton = lazy(() => import('../components/landing/ShowcaseSectio
 const ProductShowcase = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.ProductShowcase })));
 const RoleShowcase = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.RoleShowcase })));
 const FinalCta = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.FinalCta })));
+const FounderSection = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.FounderSection })));
 
 export function LandingPage() {
   const { locale, to, switchLocale } = useLocale();
@@ -334,6 +335,8 @@ export function LandingPage() {
 
             {/* 6. Security & Trust */}
             <SecuritySection isEn={isEn} />
+
+            <Suspense fallback={<div className="h-[420px] bg-bg" />}><FounderSection isEn={isEn} /></Suspense>
 
             <Suspense fallback={<div className="h-[380px] bg-[#0A070A]" />}><FinalCta isEn={isEn} to={to} /></Suspense>
 
