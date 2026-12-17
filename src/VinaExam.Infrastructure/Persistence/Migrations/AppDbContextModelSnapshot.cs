@@ -438,6 +438,10 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("AttemptId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CaptureMode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<string>("Details")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -449,6 +453,10 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SnapshotDataUrl")
+                        .HasMaxLength(200000)
+                        .HasColumnType("character varying(200000)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
@@ -973,6 +981,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("PassScore")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
+
+                    b.Property<bool>("RequireScreenProctoring")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("ResultPolicy")
                         .IsRequired()
@@ -3072,6 +3085,120 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("ParentStudentLinks", (string)null);
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Lms.ParentTeacherMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SenderRole")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SenderUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ThreadId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ThreadId");
+
+                    b.HasIndex("TenantId", "ThreadId", "SentAt");
+
+                    b.ToTable("ParentTeacherMessages", (string)null);
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Lms.ParentTeacherThread", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ClassGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("LastMessageAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ParentUnreadCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ParentUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("TeacherUnreadCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TeacherUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "StudentId");
+
+                    b.HasIndex("TenantId", "ParentUserId", "LastMessageAt");
+
+                    b.HasIndex("TenantId", "TeacherUserId", "LastMessageAt");
+
+                    b.ToTable("ParentTeacherThreads", (string)null);
                 });
 
             modelBuilder.Entity("VinaExam.Domain.Lms.ProgressGrade", b =>
@@ -7567,6 +7694,15 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("ClassGroup");
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Lms.ParentTeacherMessage", b =>
+                {
+                    b.HasOne("VinaExam.Domain.Lms.ParentTeacherThread", null)
+                        .WithMany()
+                        .HasForeignKey("ThreadId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("VinaExam.Domain.Lms.ProgressGrade", b =>

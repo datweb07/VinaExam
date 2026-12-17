@@ -134,11 +134,10 @@ export function ParentLearningPage() {
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                    tab === item.id
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${tab === item.id
                       ? 'bg-accent-solid text-accent-solid-fg'
                       : 'text-fg-secondary hover:bg-surface-sunken'
-                  }`}
+                    }`}
                 >
                   {item.label} ({item.count})
                 </button>
@@ -155,7 +154,7 @@ export function ParentLearningPage() {
                 <option value="all">{t('parent.schedule.allClasses')}</option>
                 {uniqueClasses.map((c) => (
                   <option key={c.classGroupId} value={c.classGroupId}>
-                    {c.code} — {c.name}
+                    {c.code} - {c.name}
                   </option>
                 ))}
               </select>

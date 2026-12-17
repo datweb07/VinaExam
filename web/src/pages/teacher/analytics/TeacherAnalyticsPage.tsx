@@ -121,12 +121,12 @@ interface TeacherTeachingAnalyticsDto {
 const ALL_CLASSES_VALUE = '__all__';
 
 function formatScore10(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  if (value === null || value === undefined || !Number.isFinite(value)) return '-';
   return `${value.toFixed(1)} / 10`;
 }
 
 function formatPercent(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  if (value === null || value === undefined || !Number.isFinite(value)) return '-';
   return `${Math.round(value * 10) / 10}%`;
 }
 
@@ -280,7 +280,7 @@ export function TeacherAnalyticsPage() {
       },
       ...classes.map((cls) => ({
         value: cls.id,
-        label: `${cls.code} — ${cls.name}`,
+        label: `${cls.code} - ${cls.name}`,
       })),
     ],
     [classes, vi]

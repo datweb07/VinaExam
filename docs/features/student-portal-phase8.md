@@ -1,4 +1,4 @@
-# Student Portal — Phase 8: Reliability, Security, Accessibility & Quality Audit
+# Student Portal - Phase 8: Reliability, Security, Accessibility & Quality Audit
 
 > **Status:** Completed (Automated unit, architecture, i18n parity, and build verification green; live staging runners provided for Playwright E2E, axe-core, Lighthouse mobile, and k6).
 
@@ -21,7 +21,7 @@
 - **i18n Parity CI Guard (`web/src/i18n/localeParity.test.ts`):** Recursively verifies 100% identical key sets between `vi.json` and `en.json`.
 - **Exam 7-Question-Type Regression (`web/src/components/exam/examFlowRegression.test.ts`):** Covers `SingleChoice`, `MultipleChoice`, `TrueFalse`, `FillInTheBlank`, `Essay`, `Matching`, `Ordering`, plus immutable keyboard reordering.
 - **Dead Code Cleanup:** Removed unused `web/src/pages/student/StudentModulePlaceholderPage.tsx` and orphaned `studentPortal.placeholder.*` i18n keys.
-- **Client PII Logging Audit:** Audited all files in `web/src/pages/student/*` and `web/src/components/student/*` — **0** `console.*` statements or client analytics calls logging PII.
+- **Client PII Logging Audit:** Audited all files in `web/src/pages/student/*` and `web/src/components/student/*` - **0** `console.*` statements or client analytics calls logging PII.
 
 ---
 

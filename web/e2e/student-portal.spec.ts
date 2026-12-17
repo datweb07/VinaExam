@@ -1,5 +1,5 @@
 /**
- * Phase 8 — Playwright E2E Smoke Suite for Student Portal (Phases 0–7).
+ * Phase 8 - Playwright E2E Smoke Suite for Student Portal (Phases 0–7).
  * Run against a live stack (`docker compose up` + `npm run dev`):
  *   E2E_BASE_URL=http://localhost:5173 npx playwright test e2e/student-portal.spec.ts
  */

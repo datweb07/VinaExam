@@ -203,7 +203,7 @@ public sealed class ExamAttempt : Entity, ITenantEntity, IAuditableEntity
         ReviewedAt = now;
     }
 
-    public void RecordHeartbeat(
+    public Guid? RecordHeartbeat(
         DateTimeOffset now,
         string? sessionToken,
         string? clientIp,
@@ -211,6 +211,7 @@ public sealed class ExamAttempt : Entity, ITenantEntity, IAuditableEntity
         int flagThreshold)
     {
         LastHeartbeatAt = now;
+        Guid? latestTriggeredLogId = null;
 
         var trimmedToken = string.IsNullOrWhiteSpace(sessionToken) ? null : sessionToken.Trim();
         if (trimmedToken is not null)
@@ -218,11 +219,12 @@ public sealed class ExamAttempt : Entity, ITenantEntity, IAuditableEntity
             if (!string.IsNullOrWhiteSpace(ActiveSessionToken)
                 && !string.Equals(ActiveSessionToken, trimmedToken, StringComparison.Ordinal))
             {
-                RecordSuspiciousActivity(
+                var log = RecordSuspiciousActivity(
                     SuspiciousEventType.ConcurrentSession,
                     "Detected a second active exam session token on another tab or device.",
                     now,
                     flagThreshold);
+                latestTriggeredLogId = log.Id;
             }
 
             ActiveSessionToken = trimmedToken.Length <= 64 ? trimmedToken : trimmedToken[..64];
@@ -234,11 +236,12 @@ public sealed class ExamAttempt : Entity, ITenantEntity, IAuditableEntity
             if (!string.IsNullOrWhiteSpace(LastClientIp)
                 && !string.Equals(LastClientIp, trimmedIp, StringComparison.Ordinal))
             {
-                RecordSuspiciousActivity(
+                var log = RecordSuspiciousActivity(
                     SuspiciousEventType.DeviceOrIpChanged,
                     $"Client IP changed during exam ({LastClientIp} -> {trimmedIp}).",
                     now,
                     flagThreshold);
+                latestTriggeredLogId = log.Id;
             }
 
             LastClientIp = trimmedIp.Length <= 64 ? trimmedIp : trimmedIp[..64];
@@ -249,6 +252,8 @@ public sealed class ExamAttempt : Entity, ITenantEntity, IAuditableEntity
             var trimmedUa = userAgent.Trim();
             LastUserAgent = trimmedUa.Length <= 300 ? trimmedUa : trimmedUa[..300];
         }
+
+        return latestTriggeredLogId;
     }
 
     public void ExtendTime(int deltaMinutes)
@@ -343,9 +348,11 @@ public sealed class ExamAttempt : Entity, ITenantEntity, IAuditableEntity
         SuspiciousEventType eventType,
         string? details,
         DateTimeOffset occurredAt,
-        int flagThreshold)
+        int flagThreshold,
+        string? snapshotDataUrl = null,
+        string? captureMode = null)
     {
-        var log = SuspiciousActivityLog.Create(Id, eventType, details, occurredAt);
+        var log = SuspiciousActivityLog.Create(Id, eventType, details, occurredAt, snapshotDataUrl, captureMode);
         _suspiciousActivities.Add(log);
         SuspiciousEventCount++;
         SuspicionScore += GetEventWeight(eventType);

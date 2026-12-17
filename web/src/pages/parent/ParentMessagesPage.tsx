@@ -185,9 +185,8 @@ export function ParentMessagesPage() {
                     key={th.id}
                     type="button"
                     onClick={() => setActiveThreadId(th.id)}
-                    className={`w-full p-4 text-left transition-colors ${
-                      isSelected ? 'bg-accent-soft/40' : 'hover:bg-surface-sunken'
-                    }`}
+                    className={`w-full p-4 text-left transition-colors ${isSelected ? 'bg-accent-soft/40' : 'hover:bg-surface-sunken'
+                      }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <span className="font-semibold text-sm text-fg line-clamp-1">{th.subject}</span>
@@ -266,11 +265,10 @@ export function ParentMessagesPage() {
                     return (
                       <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
                         <div
-                          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm ${
-                            isMine
+                          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm ${isMine
                               ? 'bg-accent-solid text-accent-solid-fg'
                               : 'bg-surface-sunken text-fg'
-                          }`}
+                            }`}
                         >
                           <div className="mb-0.5 text-[11px] font-medium opacity-80">{msg.senderName}</div>
                           <p className="whitespace-pre-wrap">{msg.body}</p>
@@ -331,7 +329,7 @@ export function ParentMessagesPage() {
                 const key = `${r.teacherUserId}|${r.studentId}|${r.classGroupId ?? ''}`;
                 return (
                   <option key={key} value={key}>
-                    {r.teacherName} — {r.studentName}
+                    {r.teacherName} - {r.studentName}
                     {r.className ? ` (${r.className})` : ''}
                   </option>
                 );

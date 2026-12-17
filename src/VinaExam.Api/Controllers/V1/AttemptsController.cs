@@ -24,7 +24,13 @@ public sealed class AttemptsController(ISender sender) : ControllerBase
 
     public sealed record SaveAnswersRequest(IReadOnlyList<AnswerItemInput> Answers);
 
-    public sealed record ReportSuspiciousRequest(SuspiciousEventType EventType, string? Details);
+    public sealed record ReportSuspiciousRequest(
+        SuspiciousEventType EventType,
+        string? Details,
+        string? SnapshotDataUrl = null,
+        string? CaptureMode = null);
+
+    public sealed record AttachSnapshotRequest(string SnapshotDataUrl, string? CaptureMode = null);
 
     public sealed record ReportQuestionIssueRequest(string Reason);
 
@@ -92,7 +98,7 @@ public sealed class AttemptsController(ISender sender) : ControllerBase
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new SubmitAttemptCommand(attemptId), cancellationToken));
 
-    /// <summary>Records a client-reported suspicious event (tab switch, fullscreen exit) with server timestamp.</summary>
+    /// <summary>Records a client-reported suspicious event (tab switch, fullscreen exit) with optional visual evidence snapshot.</summary>
     [HttpPost("attempts/{attemptId:guid}/suspicious-events")]
     [Authorize(Policy = Policies.StudentOnly)]
     [EnableRateLimiting(RateLimitSettings.ExamAutosavePolicyName)]
@@ -102,8 +108,30 @@ public sealed class AttemptsController(ISender sender) : ControllerBase
         [FromBody] ReportSuspiciousRequest request,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(
-            new ReportSuspiciousActivityCommand(attemptId, request.EventType, request.Details),
+            new ReportSuspiciousActivityCommand(
+                attemptId,
+                request.EventType,
+                request.Details,
+                request.SnapshotDataUrl,
+                request.CaptureMode),
             cancellationToken));
+
+    /// <summary>Attaches a visual evidence snapshot to an existing server-generated suspicious log (e.g. IP or session change detected during heartbeat).</summary>
+    [HttpPost("attempts/{attemptId:guid}/suspicious-events/{logId:guid}/snapshot")]
+    [Authorize(Policy = Policies.StudentOnly)]
+    [EnableRateLimiting(RateLimitSettings.ExamAutosavePolicyName)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> AttachSuspiciousSnapshot(
+        Guid attemptId,
+        Guid logId,
+        [FromBody] AttachSnapshotRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(
+            new AttachSuspiciousSnapshotCommand(attemptId, logId, request.SnapshotDataUrl, request.CaptureMode),
+            cancellationToken);
+        return NoContent();
+    }
 
     /// <summary>Gets graded results (Student owner, Teacher, or Admin).</summary>
     [HttpGet("attempts/{attemptId:guid}/result")]

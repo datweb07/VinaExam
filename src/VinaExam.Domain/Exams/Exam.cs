@@ -66,6 +66,11 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
 
     public bool IsTemplate { get; private set; }
 
+    /// <summary>When enabled, students grant 1-time screen-share permission in the lobby so anomalies capture full-screen frames.</summary>
+    public bool RequireScreenProctoring { get; private set; }
+
+    public void SetRequireScreenProctoring(bool require) => RequireScreenProctoring = require;
+
     /// <summary>Optional maximum minutes after <see cref="StartsAt"/> during which a student may begin the exam.</summary>
     public int? LateEntryMinutes { get; private set; }
 

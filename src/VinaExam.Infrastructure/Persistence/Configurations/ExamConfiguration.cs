@@ -20,6 +20,7 @@ internal sealed class ExamConfiguration : IEntityTypeConfiguration<Exam>
         builder.Property(e => e.AccessCode).HasMaxLength(64);
         builder.Property(e => e.IsArchived).HasDefaultValue(false);
         builder.Property(e => e.IsTemplate).HasDefaultValue(false);
+        builder.Property(e => e.RequireScreenProctoring).HasDefaultValue(false);
         builder.Property(e => e.CooldownMinutes).HasDefaultValue(0);
 
         builder.HasIndex(e => new { e.TenantId, e.SubjectId, e.IsPublished });

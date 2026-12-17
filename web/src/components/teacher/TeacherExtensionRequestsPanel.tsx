@@ -116,7 +116,7 @@ export function TeacherExtensionRequestsPanel() {
         <div className="space-y-3">
           {resolving && (
             <p className="text-ds-sm text-fg-secondary">
-              {resolving.item.studentName} — {resolving.item.assignmentTitle}
+              {resolving.item.studentName} - {resolving.item.assignmentTitle}
             </p>
           )}
           <Textarea

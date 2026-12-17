@@ -128,6 +128,8 @@ internal sealed class SuspiciousActivityLogConfiguration : IEntityTypeConfigurat
             .IsRequired();
 
         builder.Property(s => s.Details).HasMaxLength(500);
+        builder.Property(s => s.SnapshotDataUrl).HasMaxLength(200000);
+        builder.Property(s => s.CaptureMode).HasMaxLength(32);
 
         builder.HasIndex(s => new { s.TenantId, s.AttemptId, s.OccurredAt });
     }

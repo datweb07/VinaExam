@@ -1,4 +1,4 @@
--- Student Portal Phase 9 — Additive Idempotent PostgreSQL Migration (ADR-065)
+-- Student Portal Phase 9 - Additive Idempotent PostgreSQL Migration (ADR-065)
 -- Safe to run multiple times on Neon PostgreSQL (Free tier) and local PostgreSQL.
 
 -- 9.3 ParentStudentLinks consent columns (default true for backward compatibility)

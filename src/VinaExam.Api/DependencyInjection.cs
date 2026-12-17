@@ -274,6 +274,16 @@ internal static class DependencyInjection
                         options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(address, prefixLength));
                     }
                 }
+
+                // When deployed behind managed reverse proxies (e.g. Render/Docker/Cloud load balancers)
+                // without explicit proxy CIDRs, trust private RFC1918 proxy hops so X-Forwarded-For resolves
+                // the student's real IP rather than rotating 10.x.x.x internal load-balancer IPs.
+                if (settings.KnownProxies.Length == 0 && settings.KnownNetworks.Length == 0)
+                {
+                    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
+                    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
+                    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
+                }
             });
 
         return services;

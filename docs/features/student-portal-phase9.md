@@ -1,4 +1,4 @@
-# Student Portal — Phase 9 (Optional Capabilities & 100% Free-Tier Deployment)
+# Student Portal - Phase 9 (Optional Capabilities & 100% Free-Tier Deployment)
 
 **ADR:** `ADR-065` in `docs/DECISIONS.md`  
 **Additive Idempotent Migration:** `docs/migrations/student-portal-phase9.sql`
@@ -39,11 +39,11 @@
 
 ## 5. 100% Free-Tier Production Setup (Vercel + Render + Neon + Free Google Cloud)
 1. **Neon (Free PostgreSQL):** Run `docs/migrations/student-portal-phase9.sql` in Neon SQL Editor (100% idempotent).
-2. **Google Cloud Console (100% Free — no billing required):**
+2. **Google Cloud Console (100% Free - no billing required):**
    - Enable **Google Calendar API** (free quota: 1,000,000 queries/day).
    - In *APIs & Services → Credentials*, open your OAuth 2.0 Web Client and add Authorized Redirect URI: `https://<your-vercel-domain>/student/schedule`.
    - Copy **Client ID** and **Client Secret**.
-3. **Render (Free Web Service — Backend API):** Set environment variables:
+3. **Render (Free Web Service - Backend API):** Set environment variables:
    - `Google__Enabled=true`
    - `Google__ClientId=<your-google-client-id>`
    - `Google__ClientSecret=<your-google-client-secret>`

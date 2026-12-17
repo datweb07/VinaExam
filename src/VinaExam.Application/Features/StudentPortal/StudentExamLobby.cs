@@ -31,7 +31,8 @@ public sealed record StudentExamLobbyDto(
     ResultVisibilityPolicy ResultPolicy,
     string? AccommodationReason,
     Guid? ActiveAttemptId,
-    DateTimeOffset ServerTimeUtc);
+    DateTimeOffset ServerTimeUtc,
+    bool RequireScreenProctoring = false);
 
 public sealed record GetStudentExamLobbyQuery(Guid ExamId) : IRequest<StudentExamLobbyDto>;
 
@@ -121,6 +122,7 @@ internal sealed class GetStudentExamLobbyQueryHandler(
             exam.ResultPolicy,
             accommodation?.Reason,
             activeAttemptId,
-            now);
+            now,
+            exam.RequireScreenProctoring);
     }
 }

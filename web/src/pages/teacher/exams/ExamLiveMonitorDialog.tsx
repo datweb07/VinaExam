@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Megaphone, ShieldAlert } from 'lucide-react';
+import { Camera, Megaphone, Monitor, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -12,7 +12,106 @@ import {
   useToast,
 } from '../../../components/ui';
 import { api, extractErrorMessage } from '../../../lib/api';
-import type { AttemptEvidenceTimelineDto, ExamLiveMonitorDto } from '../../../lib/types';
+import type {
+  AttemptEvidenceTimelineDto,
+  ExamLiveMonitorDto,
+  SuspiciousActivityDto,
+} from '../../../lib/types';
+
+interface FriendlyEventMeta {
+  title: string;
+  hint: string;
+}
+
+function getFriendlyEventMeta(eventType: string, isVi: boolean): FriendlyEventMeta {
+  switch (eventType) {
+    case 'DeviceOrIpChanged':
+      return isVi
+        ? {
+          title: 'Thay đổi mạng / địa chỉ truy cập',
+          hint: 'Có thể do chuyển Wi-Fi/4G, dùng VPN hoặc mở trên thiết bị khác - xem ảnh bằng chứng bên dưới',
+        }
+        : {
+          title: 'Network / IP address changed',
+          hint: 'May be caused by switching Wi-Fi/4G, using a VPN, or opening on another device - inspect the evidence image below',
+        };
+    case 'TabSwitch':
+      return isVi
+        ? {
+          title: 'Chuyển sang tab khác',
+          hint: 'Học viên đã rời khỏi tab làm bài để chuyển sang một tab trình duyệt khác.',
+        }
+        : {
+          title: 'Switched browser tab',
+          hint: 'The student switched away from the exam tab to another browser tab.',
+        };
+    case 'WindowBlur':
+      return isVi
+        ? {
+          title: 'Rời khỏi cửa sổ làm bài',
+          hint: 'Cửa sổ làm bài mất tiêu điểm - có thể học viên đã mở ứng dụng hoặc cửa sổ khác.',
+        }
+        : {
+          title: 'Left exam window',
+          hint: 'The exam window lost focus - the student may have switched to another app or window.',
+        };
+    case 'ConcurrentSession':
+      return isVi
+        ? {
+          title: 'Mở thêm tab/thiết bị thứ 2',
+          hint: 'Phát hiện bài thi đang được mở song song ở nhiều tab trình duyệt hoặc thiết bị khác.',
+        }
+        : {
+          title: 'Opened a 2nd tab or device',
+          hint: 'Detected another VinaExam tab or concurrent device session while taking the exam.',
+        };
+    case 'CopyPasteAttempt':
+      return isVi
+        ? {
+          title: 'Thao tác sao chép / dán',
+          hint: 'Học viên đã thử sao chép hoặc dán nội dung trong lúc làm bài.',
+        }
+        : {
+          title: 'Copy / paste attempt',
+          hint: 'The student attempted to copy or paste content during the exam.',
+        };
+    case 'FullscreenExit':
+      return isVi
+        ? {
+          title: 'Thoát chế độ toàn màn hình',
+          hint: 'Học viên đã thoát khỏi chế độ toàn màn hình trong lúc làm bài.',
+        }
+        : {
+          title: 'Exited fullscreen mode',
+          hint: 'The student exited fullscreen mode during the exam.',
+        };
+    case 'RightClick':
+      return isVi
+        ? {
+          title: 'Mở menu chuột phải',
+          hint: 'Học viên đã nhấn chuột phải trên trang làm bài.',
+        }
+        : {
+          title: 'Right-click menu',
+          hint: 'The student triggered the right-click context menu on the exam page.',
+        };
+    case 'WindowResize':
+      return isVi
+        ? {
+          title: 'Thay đổi kích thước cửa sổ',
+          hint: 'Cửa sổ trình duyệt bị thu nhỏ hoặc chia đôi màn hình.',
+        }
+        : {
+          title: 'Resized exam window',
+          hint: 'The browser window was resized or split-screened during the exam.',
+        };
+    default:
+      return {
+        title: eventType,
+        hint: isVi ? 'Sự kiện giám sát được ghi nhận trong lúc làm bài.' : 'Proctoring event recorded during the exam.',
+      };
+  }
+}
 
 interface ExamLiveMonitorDialogProps {
   examId: string | null;
@@ -20,11 +119,13 @@ interface ExamLiveMonitorDialogProps {
 }
 
 export function ExamLiveMonitorDialog({ examId, onClose }: ExamLiveMonitorDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const isVi = i18n.language.startsWith('vi');
 
   const [evidenceAttemptId, setEvidenceAttemptId] = useState<string | null>(null);
+  const [lightboxEvent, setLightboxEvent] = useState<SuspiciousActivityDto | null>(null);
 
   const liveMonitorQuery = useQuery({
     queryKey: ['exam-live-monitor', examId],
@@ -302,26 +403,153 @@ export function ExamLiveMonitorDialog({ examId, onClose }: ExamLiveMonitorDialog
                 {evidenceQuery.data.incidentNotes}
               </div>
             )}
-            <div className="space-y-1.5 max-h-60 overflow-y-auto">
-              {evidenceQuery.data.suspiciousEvents.map((ev) => (
-                <div key={ev.id} className="rounded-control border border-border p-2 flex justify-between gap-2">
-                  <span>
-                    <strong className="text-fg">{ev.eventType}</strong>: {ev.details}
-                  </span>
-                  <span className="text-fg-secondary shrink-0">{new Date(ev.occurredAt).toLocaleTimeString()}</span>
-                </div>
-              ))}
+            <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+              {evidenceQuery.data.suspiciousEvents.length === 0 &&
+                evidenceQuery.data.interventions.length === 0 && (
+                  <div className="rounded-control border border-border-subtle bg-surface/40 p-4 text-center text-fg-secondary">
+                    {isVi ? 'Chưa ghi nhận sự kiện bất thường nào.' : 'No suspicious events recorded.'}
+                  </div>
+                )}
+              {evidenceQuery.data.suspiciousEvents.map((ev) => {
+                const friendly = getFriendlyEventMeta(ev.eventType, isVi);
+                const isScreenShare = ev.captureMode === 'ScreenShare';
+                return (
+                  <div
+                    key={ev.id}
+                    className="rounded-control border border-border bg-bg p-3 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <strong className="text-ds-sm text-fg">{friendly.title}</strong>
+                          {ev.snapshotDataUrl && (
+                            <Badge
+                              tone={isScreenShare ? 'info' : 'neutral'}
+                              icon={
+                                isScreenShare ? (
+                                  <Monitor className="h-3 w-3" />
+                                ) : (
+                                  <Camera className="h-3 w-3" />
+                                )
+                              }
+                            >
+                              {isScreenShare
+                                ? isVi
+                                  ? 'Chụp toàn màn hình'
+                                  : 'Full-screen capture'
+                                : isVi
+                                  ? 'Ảnh trạng thái bài thi'
+                                  : 'Exam state snapshot'}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-ds-xs text-fg-secondary">{friendly.hint}</p>
+                        {ev.details && (
+                          <p className="text-[11px] text-fg-secondary/80">{ev.details}</p>
+                        )}
+                      </div>
+                      <span className="text-fg-secondary shrink-0 tabular-nums">
+                        {new Date(ev.occurredAt).toLocaleTimeString(isVi ? 'vi-VN' : 'en-US', {
+                          hour12: false,
+                        })}
+                      </span>
+                    </div>
+
+                    {ev.snapshotDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setLightboxEvent(ev)}
+                        className="group relative block overflow-hidden rounded-control border border-border bg-surface/60 transition hover:border-primary focus:outline-none focus:ring-2 focus:ring-primary/40"
+                        title={isVi ? 'Nhấn để phóng to ảnh bằng chứng' : 'Click to enlarge evidence snapshot'}
+                      >
+                        <img
+                          src={ev.snapshotDataUrl}
+                          alt={friendly.title}
+                          className="h-28 w-48 object-cover transition duration-150 group-hover:scale-[1.02]"
+                        />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
               {evidenceQuery.data.interventions.map((iv) => (
-                <div key={iv.id} className="rounded-control border border-primary/30 bg-primary/5 p-2 flex justify-between gap-2">
+                <div key={iv.id} className="rounded-control border border-primary/30 bg-primary/5 p-2.5 flex justify-between gap-2">
                   <span>
                     <strong className="text-primary">{iv.action}</strong>: {iv.reason}
                   </span>
-                  <span className="text-fg-secondary shrink-0">{new Date(iv.performedAt).toLocaleTimeString()}</span>
+                  <span className="text-fg-secondary shrink-0 tabular-nums">
+                    {new Date(iv.performedAt).toLocaleTimeString(isVi ? 'vi-VN' : 'en-US', {
+                      hour12: false,
+                    })}
+                  </span>
                 </div>
               ))}
             </div>
           </div>
         ) : null}
+      </Dialog>
+
+      {/* Evidence Snapshot Lightbox Dialog */}
+      <Dialog
+        open={Boolean(lightboxEvent)}
+        onOpenChange={(open) => {
+          if (!open) setLightboxEvent(null);
+        }}
+        title={
+          lightboxEvent
+            ? getFriendlyEventMeta(lightboxEvent.eventType, isVi).title
+            : ''
+        }
+        size="lg"
+      >
+        {lightboxEvent && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-ds-xs">
+              <Badge
+                tone={lightboxEvent.captureMode === 'ScreenShare' ? 'info' : 'neutral'}
+                icon={
+                  lightboxEvent.captureMode === 'ScreenShare' ? (
+                    <Monitor className="h-3 w-3" />
+                  ) : (
+                    <Camera className="h-3 w-3" />
+                  )
+                }
+              >
+                {lightboxEvent.captureMode === 'ScreenShare'
+                  ? isVi
+                    ? 'Chụp toàn màn hình'
+                    : 'Full-screen capture'
+                  : isVi
+                    ? 'Ảnh trạng thái bài thi'
+                    : 'Exam state snapshot'}
+              </Badge>
+              <span className="text-fg-secondary tabular-nums">
+                {new Date(lightboxEvent.occurredAt).toLocaleString(isVi ? 'vi-VN' : 'en-US', {
+                  hour12: false,
+                })}
+              </span>
+            </div>
+
+            {lightboxEvent.snapshotDataUrl && (
+              <div className="overflow-hidden rounded-control border border-border bg-surface/40">
+                <img
+                  src={lightboxEvent.snapshotDataUrl}
+                  alt={getFriendlyEventMeta(lightboxEvent.eventType, isVi).title}
+                  className="w-full h-auto max-h-[65vh] object-contain"
+                />
+              </div>
+            )}
+
+            <div className="space-y-1 text-ds-xs">
+              <p className="text-fg">
+                {getFriendlyEventMeta(lightboxEvent.eventType, isVi).hint}
+              </p>
+              {lightboxEvent.details && (
+                <p className="text-fg-secondary">{lightboxEvent.details}</p>
+              )}
+            </div>
+          </div>
+        )}
       </Dialog>
     </>
   );

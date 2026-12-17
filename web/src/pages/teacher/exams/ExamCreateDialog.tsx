@@ -30,9 +30,10 @@ interface ExamCreateDialogProps {
 }
 
 export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: ExamCreateDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const isVi = i18n.language.startsWith('vi');
 
   const [subjectId, setSubjectId] = useState('');
   const [title, setTitle] = useState('');
@@ -53,6 +54,7 @@ export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: Exam
   const [cooldownMinutes, setCooldownMinutes] = useState(0);
   const [scoringMethod, setScoringMethod] = useState<AttemptScoringMethod>('Highest');
   const [isTemplate, setIsTemplate] = useState(false);
+  const [requireScreenProctoring, setRequireScreenProctoring] = useState(false);
   const [rules, setRules] = useState<MatrixRuleDraft[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -66,6 +68,7 @@ export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: Exam
     setPassScore(5);
     setShuffleQuestions(true);
     setShuffleOptions(true);
+    setRequireScreenProctoring(false);
     setRules(
       sub?.topics[0]
         ? [{ topicId: sub.topics[0].id, difficulty: 'Easy', questionCount: 5, pointsPerQuestion: 2 }]
@@ -100,6 +103,7 @@ export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: Exam
         cooldownMinutes,
         scoringMethod,
         isTemplate,
+        requireScreenProctoring,
       });
     },
     onSuccess: () => {
@@ -248,6 +252,15 @@ export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: Exam
             checked={isTemplate}
             onCheckedChange={setIsTemplate}
             label={t('phase21.isTemplate')}
+          />
+          <Checkbox
+            checked={requireScreenProctoring}
+            onCheckedChange={setRequireScreenProctoring}
+            label={
+              isVi
+                ? 'Yêu cầu học viên chia sẻ màn hình 1 lần trước khi thi (chụp toàn màn hình khi bất thường)'
+                : 'Require 1-time pre-exam screen proctoring (captures full screen on anomalies)'
+            }
           />
         </div>
 

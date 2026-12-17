@@ -1,15 +1,15 @@
-# Teacher Portal — Phase 8: Mở rộng Lớp học Hiện đại (Advanced Classroom Extensions)
+# Teacher Portal - Phase 8: Mở rộng Lớp học Hiện đại (Advanced Classroom Extensions)
 
 ## 1. Phạm vi & Kiến trúc (ADR-057 → ADR-062)
 Phase 8 triển khai trọn bộ 7 tính năng nâng cao cho vai trò Giáo viên với điểm chạm tối thiểu sang Student/Parent và tuân thủ đầy đủ đa tenant (`ITenantEntity`), tách biệt lương (ADR-052) và an toàn dữ liệu:
 
-1. **Vai trò Trợ giảng (TA) phân quyền theo lớp** (`ADR-057`, bảng `ClassTeachingAssistants`) — 6 cờ quyền hạt mịn theo từng lớp (`CanTakeAttendance`, `CanGradeAssignments`, `CanManageMaterials`, `CanViewRoster`, `CanModerateDiscussions`, `CanEditGradebook`).
-2. **Liên kết Zoom/Meet kèm Điểm danh tự động bằng Tracked Join-Link** (`ADR-058`, cột additive trên `ClassSessions`) — miễn phí 100%, không cần Zoom Business/Google Workspace webhook trả phí.
-3. **Điểm danh bằng Mã QR động có chữ ký HMAC-SHA256 & hết hạn ngắn** (`ADR-059`, cột `ClassSessions.QrRotationSalt`) — tự xoay mã, hỗ trợ thu hồi tức thì, chống chụp ảnh điểm danh hộ.
-4. **Chế độ Ngoại tuyến / PWA cho Điểm danh** (`ADR-060`, `web/public/sw.js` + `web/src/lib/offlineAttendanceQueue.ts`) — lưu hàng đợi IndexedDB khi mất mạng và tự động đồng bộ FIFO khi có kết nối.
-5. **Đặt lịch Họp phụ huynh** (`ADR-061`, bảng `ConferenceSlots`) — giáo viên mở khung giờ, phụ huynh đặt/hủy lịch 1-1 cho con đã liên kết, tự động thông báo hai chiều.
-6. **Bài tập nhóm** (`ADR-062`, bảng `ClassStudyGroups`, `ClassStudyGroupMembers`, `Assignments.IsGroupAssignment`, `AssignmentSubmissions.StudyGroupId`) — chia nhóm học viên, chấm điểm chung cho cả nhóm kèm `GradeChangeLog`.
-7. **Ánh xạ Chuẩn đầu ra học tập (CLO/LO)** (`ADR-062`, bảng `LearningOutcomes`, `LearningOutcomeMappings`) — định nghĩa CLO theo khóa học, ánh xạ sang câu hỏi/bài tập kèm trọng số và tự động tính % mức đạt chuẩn từ dữ liệu thật.
+1. **Vai trò Trợ giảng (TA) phân quyền theo lớp** (`ADR-057`, bảng `ClassTeachingAssistants`) - 6 cờ quyền hạt mịn theo từng lớp (`CanTakeAttendance`, `CanGradeAssignments`, `CanManageMaterials`, `CanViewRoster`, `CanModerateDiscussions`, `CanEditGradebook`).
+2. **Liên kết Zoom/Meet kèm Điểm danh tự động bằng Tracked Join-Link** (`ADR-058`, cột additive trên `ClassSessions`) - miễn phí 100%, không cần Zoom Business/Google Workspace webhook trả phí.
+3. **Điểm danh bằng Mã QR động có chữ ký HMAC-SHA256 & hết hạn ngắn** (`ADR-059`, cột `ClassSessions.QrRotationSalt`) - tự xoay mã, hỗ trợ thu hồi tức thì, chống chụp ảnh điểm danh hộ.
+4. **Chế độ Ngoại tuyến / PWA cho Điểm danh** (`ADR-060`, `web/public/sw.js` + `web/src/lib/offlineAttendanceQueue.ts`) - lưu hàng đợi IndexedDB khi mất mạng và tự động đồng bộ FIFO khi có kết nối.
+5. **Đặt lịch Họp phụ huynh** (`ADR-061`, bảng `ConferenceSlots`) - giáo viên mở khung giờ, phụ huynh đặt/hủy lịch 1-1 cho con đã liên kết, tự động thông báo hai chiều.
+6. **Bài tập nhóm** (`ADR-062`, bảng `ClassStudyGroups`, `ClassStudyGroupMembers`, `Assignments.IsGroupAssignment`, `AssignmentSubmissions.StudyGroupId`) - chia nhóm học viên, chấm điểm chung cho cả nhóm kèm `GradeChangeLog`.
+7. **Ánh xạ Chuẩn đầu ra học tập (CLO/LO)** (`ADR-062`, bảng `LearningOutcomes`, `LearningOutcomeMappings`) - định nghĩa CLO theo khóa học, ánh xạ sang câu hỏi/bài tập kèm trọng số và tự động tính % mức đạt chuẩn từ dữ liệu thật.
 
 ---
 
@@ -32,11 +32,11 @@ Phase 8 triển khai trọn bộ 7 tính năng nâng cao cho vai trò Giáo viê
 ## 3. API Contract
 
 ### Teacher / Admin (`/api/v1/teachers/me/...`)
-- `GET /classes/{classGroupId}/teaching-assistants` — danh sách TA & ứng viên (Pro)
-- `PUT /classes/{classGroupId}/teaching-assistants` — gán/cập nhật quyền TA (Pro, chỉ GV chính/Admin)
-- `DELETE /classes/{classGroupId}/teaching-assistants/{taRecordId}` — gỡ TA
-- `PUT /sessions/{sessionId}/online-meeting` — cấu hình link Zoom/Meet, nhà cung cấp, tự động điểm danh, cửa sổ vào sớm (0–120 phút)
-- `POST /sessions/{sessionId}/qr-token` — sinh mã QR ký HMAC-SHA256 (`ttlSeconds` 30–300, `rotateSalt`)
+- `GET /classes/{classGroupId}/teaching-assistants` - danh sách TA & ứng viên (Pro)
+- `PUT /classes/{classGroupId}/teaching-assistants` - gán/cập nhật quyền TA (Pro, chỉ GV chính/Admin)
+- `DELETE /classes/{classGroupId}/teaching-assistants/{taRecordId}` - gỡ TA
+- `PUT /sessions/{sessionId}/online-meeting` - cấu hình link Zoom/Meet, nhà cung cấp, tự động điểm danh, cửa sổ vào sớm (0–120 phút)
+- `POST /sessions/{sessionId}/qr-token` - sinh mã QR ký HMAC-SHA256 (`ttlSeconds` 30–300, `rotateSalt`)
 - `GET /conferences`, `POST /conferences`, `POST /conferences/{slotId}/status` (`Complete` / `Cancel`)
 - `GET /classes/{classGroupId}/study-groups`, `POST /classes/{classGroupId}/study-groups`, `DELETE /study-groups/{studyGroupId}`
 - `PUT /assignments/{assignmentId}/group-mode`, `POST /assignments/{assignmentId}/grade-group`
@@ -64,7 +64,7 @@ Chạy file SQL idempotent sau trong **Supabase SQL Editor** trước khi deploy
 
 ### Bước 3: Sử dụng Zoom / Google Meet & QR Điểm danh (Zero Config)
 - **Không cần tạo Zoom App hay Google Webhook.** Giáo viên chỉ cần dán link phòng học (`https://zoom.us/j/...` hoặc `https://meet.google.com/...`) vào nút **Link Zoom/Meet** trên trang Điểm danh.
-- **QR Điểm danh:** không cần cấu hình biến môi trường mới — mỗi buổi học tự sinh khóa bí mật ngẫu nhiên 256-bit (`QrRotationSalt`) để ký HMAC-SHA256; bấm **Thu hồi mã cũ** sẽ xoay khóa ngay lập tức.
+- **QR Điểm danh:** không cần cấu hình biến môi trường mới - mỗi buổi học tự sinh khóa bí mật ngẫu nhiên 256-bit (`QrRotationSalt`) để ký HMAC-SHA256; bấm **Thu hồi mã cũ** sẽ xoay khóa ngay lập tức.
 
 ### Bước 4: Cài đặt & Kiểm thử PWA Ngoại tuyến (Offline Attendance)
 - Service Worker (`/sw.js`) chỉ tự động đăng ký ở bản **Production build over HTTPS** (hoặc `localhost`).

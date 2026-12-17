@@ -53,7 +53,9 @@ public sealed record SuspiciousActivityDto(
     Guid Id,
     SuspiciousEventType EventType,
     string? Details,
-    DateTimeOffset OccurredAt);
+    DateTimeOffset OccurredAt,
+    string? SnapshotDataUrl = null,
+    string? CaptureMode = null);
 
 public sealed record QuestionResultDto(
     Guid QuestionId,

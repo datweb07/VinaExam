@@ -174,7 +174,7 @@ export function ParentLeaveRequestsPage() {
                   <option value="">{t('parent.leave.selectClass')}</option>
                   {(classesQuery.data ?? []).map((cls) => (
                     <option key={cls.id} value={cls.id}>
-                      {cls.code} — {cls.name}
+                      {cls.code} - {cls.name}
                     </option>
                   ))}
                 </select>
@@ -199,7 +199,7 @@ export function ParentLeaveRequestsPage() {
                         hour: '2-digit',
                         minute: '2-digit',
                       })}
-                      {s.topicTitle ? ` — ${s.topicTitle}` : ''}
+                      {s.topicTitle ? ` - ${s.topicTitle}` : ''}
                     </option>
                   ))}
                 </select>

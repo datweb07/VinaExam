@@ -252,9 +252,9 @@ export function ParentAttendancePage() {
                           <div>{rec.className}</div>
                           {rec.topicTitle && <div className="text-xs text-fg-muted">{rec.topicTitle}</div>}
                         </td>
-                        <td className="py-2.5 pr-4 text-fg-secondary">{rec.teacherName ?? '—'}</td>
+                        <td className="py-2.5 pr-4 text-fg-secondary">{rec.teacherName ?? '-'}</td>
                         <td className="py-2.5 pr-4">{statusBadge(rec.status)}</td>
-                        <td className="py-2.5 text-xs text-fg-secondary">{rec.note ?? '—'}</td>
+                        <td className="py-2.5 text-xs text-fg-secondary">{rec.note ?? '-'}</td>
                       </tr>
                     ))}
                   </tbody>
