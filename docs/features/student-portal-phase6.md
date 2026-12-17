@@ -1,11 +1,11 @@
-# Student Portal — Phase 6: Teacher Feature Parity
+# Student Portal - Phase 6: Teacher Feature Parity
 
 > **Status:** Completed (Batches 6.1–6.6 all verified)
 > **Scope:** Surface teacher-authored grading rubrics, late penalties, grade release policies, file/camera submissions, group assignments, session logbook/homework, published report cards, and Pro CLO/syllabus views to Students with strict privacy and entitlement boundaries.
 
 ---
 
-## Batch 6.1 — Assignments: Detail View, Rubric, Late Penalty & Grade Release Visibility
+## Batch 6.1 - Assignments: Detail View, Rubric, Late Penalty & Grade Release Visibility
 
 ### User Stories
 - As a **Student**, I can view full assignment details (prompt, countdown, late penalty per day, resubmission rule, max score, and grading rubric criteria × levels) **before submitting** so I know expectations upfront.
@@ -40,7 +40,7 @@
 
 ---
 
-## Batch 6.2 — Assignment Submissions: Real File Upload, Mobile Camera, Signed URLs & Draft Autosave
+## Batch 6.2 - Assignment Submissions: Real File Upload, Mobile Camera, Signed URLs & Draft Autosave
 
 ### User Stories
 - As a **Student**, I can drag-and-drop files, pick files from my device, or capture a photo directly with my phone camera (`capture="environment"`), attach up to 5 files (max 10 MB each), preview/remove files before submission, and retry failed uploads without losing my work.
@@ -67,7 +67,7 @@
 
 ---
 
-## Batch 6.3 — Group Assignments (`ClassStudyGroups`, `IsGroupAssignment`, `StudyGroupId`)
+## Batch 6.3 - Group Assignments (`ClassStudyGroups`, `IsGroupAssignment`, `StudyGroupId`)
 
 ### User Stories
 - As a **Student**, I can view my study group name and teammates' full names (strictly **no** email, phone, or other PII per ADR-051).
@@ -93,7 +93,7 @@
 
 ---
 
-## Batch 6.4 — Session Logbook & Shared Homework
+## Batch 6.4 - Session Logbook & Shared Homework
 
 ### User Stories
 - As a **Student**, I can view the taught topic, lesson summary, and assigned homework inside past session details on `StudentSchedulePage` whenever the teacher has enabled `ShareHomeworkWithStudents`.
@@ -114,7 +114,7 @@
 
 ---
 
-## Batch 6.5 — Published Report Cards & Branded PDF Export
+## Batch 6.5 - Published Report Cards & Branded PDF Export
 
 ### User Stories
 - As a **Student**, I can view all published term report cards for my classes (weighted scores, attendance rate, final score, teacher remarks) under the "Report Cards" tab in `StudentResultsPage`.
@@ -133,10 +133,10 @@
 
 ---
 
-## Batch 6.6 — Personal CLO Mastery & Opt-In Syllabus Sharing (ADR-063)
+## Batch 6.6 - Personal CLO Mastery & Opt-In Syllabus Sharing (ADR-063)
 
 ### User Stories
-- As a **Student** in a Pro-plan organization (`analytics.clo_mapping`), I can view my personal Course Learning Outcomes attainment (`Achieved` / `NearTarget` / `NeedsImprovement` / `NoEvidence`) along with supporting evidence strictly from published assignment grades and reviewable exams — with zero peer comparison or ranking.
+- As a **Student** in a Pro-plan organization (`analytics.clo_mapping`), I can view my personal Course Learning Outcomes attainment (`Achieved` / `NearTarget` / `NeedsImprovement` / `NoEvidence`) along with supporting evidence strictly from published assignment grades and reviewable exams - with zero peer comparison or ranking.
 - As a **Teacher** on Pro (`lms.lesson_plans`), I can opt in to share my class lesson plan with enrolled students via a compact toggle on `TeacherLogbookPage` (`ClassGroups.ShareLessonPlanWithStudents`, default `false`).
 - As a **Student**, once my teacher enables syllabus sharing, I can read the session-by-session course roadmap, real session progress, and linked unlocked materials inside `ClassWorkspacePage`.
 
@@ -146,7 +146,7 @@
 | `GET /api/v1/students/me/learning-outcomes` | 200 (Pro `analytics.clo_mapping`; own published evidence only) | 200 (only own enrolled classes) | 403 (`StudentOnly`) | 403 |
 | `GET /api/v1/students/me/classes/{classId}/lesson-plan` | 200 (Pro `lms.lesson_plans` & `ShareLessonPlanWithStudents = true`) | 404 (`RESOURCE_NOT_FOUND`) | 403 (`StudentOnly`) | 403 |
 | `PUT /api/v1/classes/{classId}/lesson-plan/sharing` | 403 | 403 | 204 (Pro `lms.lesson_plans`, class teacher/admin) | 403 |
-| `GET /api/v1/classes/{classId}/session-progress` | 200 (enrolled only — IDOR patched) | 404 (`RESOURCE_NOT_FOUND`) | 200 | 200 |
+| `GET /api/v1/classes/{classId}/session-progress` | 200 (enrolled only - IDOR patched) | 404 (`RESOURCE_NOT_FOUND`) | 200 | 200 |
 
 ### Minor Teacher-Side Change
 - `ClassGroup.ShareLessonPlanWithStudents` (default `false`) + `PUT /api/v1/classes/{classId}/lesson-plan/sharing` + checkbox toggle on `TeacherLogbookPage` (Lesson Plan tab).

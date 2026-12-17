@@ -7,7 +7,7 @@ using VinaExam.Domain.Lms;
 namespace VinaExam.Application.Features.StudentPortal;
 
 // =========================================================================
-// Phase 7.2 — Student Onboarding Checklist Status & Center Contact Info
+// Phase 7.2 - Student Onboarding Checklist Status & Center Contact Info
 // =========================================================================
 
 public sealed record StudentCenterContactDto(
@@ -91,7 +91,7 @@ internal sealed class GetStudentOnboardingStatusQueryHandler(
 }
 
 // =========================================================================
-// Phase 7.3 — Student Global Search (Ctrl/Cmd+K, strictly scoped to self)
+// Phase 7.3 - Student Global Search (Ctrl/Cmd+K, strictly scoped to self)
 // =========================================================================
 
 public static class StudentSearchQueryValidator

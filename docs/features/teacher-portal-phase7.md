@@ -1,12 +1,12 @@
-# Teacher Portal — Phase 7: Phân tích giảng dạy (Teaching Analytics)
+# Teacher Portal - Phase 7: Phân tích giảng dạy (Teaching Analytics)
 
 ## 1. Mục tiêu & phạm vi
-Biến khu vực Báo cáo & Phân tích của giáo viên (`/teacher/analytics`) thành bảng điều khiển phân tích giảng dạy dùng số liệu thật từ bài thi, điểm thành phần, điểm danh và bài tập của các lớp giáo viên phụ trách — kèm gợi ý hành động cụ thể, bảng số liệu thay thế cho mọi biểu đồ, và xuất CSV/PDF in ấn.
+Biến khu vực Báo cáo & Phân tích của giáo viên (`/teacher/analytics`) thành bảng điều khiển phân tích giảng dạy dùng số liệu thật từ bài thi, điểm thành phần, điểm danh và bài tập của các lớp giáo viên phụ trách - kèm gợi ý hành động cụ thể, bảng số liệu thay thế cho mọi biểu đồ, và xuất CSV/PDF in ấn.
 
-- **Database migration:** **Không cần migration (0 migration)** — toàn bộ chỉ số được tổng hợp bằng truy vấn read-only phía server trên các bảng hiện có (`ClassGroups`, `Enrollments`, `ClassSessions`, `Attendances`, `ExamAttempts`, `ExamAttemptAnswers`, `Questions`, `Topics`, `Assignments`, `AssignmentSubmissions`, `ClassProgressGrades`) với bộ nhớ đệm ngắn 60 giây (`CacheKeys.TeacherAnalytics`).
+- **Database migration:** **Không cần migration (0 migration)** - toàn bộ chỉ số được tổng hợp bằng truy vấn read-only phía server trên các bảng hiện có (`ClassGroups`, `Enrollments`, `ClassSessions`, `Attendances`, `ExamAttempts`, `ExamAttemptAnswers`, `Questions`, `Topics`, `Assignments`, `AssignmentSubmissions`, `ClassProgressGrades`) với bộ nhớ đệm ngắn 60 giây (`CacheKeys.TeacherAnalytics`).
 - **Phạm vi dữ liệu & quyền riêng tư:**
   - Mọi truy vấn chỉ lấy lớp thuộc `TeacherScopeHelper.GetManagedClassIdsAsync` của `ICurrentUser.UserId` (Admin có thể xem toàn trung tâm).
-  - **So sánh giữa các lớp** (`ClassComparisonAnalyticsDto`) ẩn danh hóa hoàn toàn phía học viên: chỉ trả về mã lớp, tên lớp, sĩ số hoạt động, điểm TB (thang 10), tỷ lệ chuyên cần và tỷ lệ hoàn thành bài tập — **tuyệt đối không có tên/ID/email học viên**.
+  - **So sánh giữa các lớp** (`ClassComparisonAnalyticsDto`) ẩn danh hóa hoàn toàn phía học viên: chỉ trả về mã lớp, tên lớp, sĩ số hoạt động, điểm TB (thang 10), tỷ lệ chuyên cần và tỷ lệ hoàn thành bài tập - **tuyệt đối không có tên/ID/email học viên**.
 
 ## 2. User Stories
 1. Là **Giáo viên**, tôi muốn xem **phân bố điểm** theo các khoảng (`0–3.9`, `4.0–4.9`, `5.0–6.4`, `6.5–7.9`, `8.0–10`) và **xu hướng điểm trung bình theo thời gian** để đánh giá tiến bộ của lớp.
@@ -21,7 +21,7 @@ Biến khu vực Báo cáo & Phân tích của giáo viên (`/teacher/analytics`
 | `GET /api/v1/teachers/me/analytics?classGroupId=` (Phân bố điểm, Xu hướng điểm, Chuyên cần, Hoàn thành bài tập, Gợi ý hành động) | `Teacher`, `Admin` | **Free** (`lms.core`) | `authenticated-read` |
 | Topic Mastery Heatmap & Cross-Class Comparison (trong payload `analytics` khi `hasProAnalytics = true`) | `Teacher`, `Admin` | **Pro** (`analytics.item_analysis`) | `authenticated-read` |
 | `GET /api/v1/teachers/me/analytics/csv?classGroupId=` | `Teacher`, `Admin` | **Free** (`lms.core`) | `heavy-export` |
-| `Student` / `Parent` truy cập bất kỳ endpoint nào ở trên | `Student`, `Parent` | **403 Forbidden** | — |
+| `Student` / `Parent` truy cập bất kỳ endpoint nào ở trên | `Student`, `Parent` | **403 Forbidden** | - |
 
 ## 4. API Contract
 

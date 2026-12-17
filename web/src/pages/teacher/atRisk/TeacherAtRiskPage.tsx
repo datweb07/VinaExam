@@ -829,9 +829,8 @@ export function TeacherAtRiskPage() {
                               {vi ? 'Vắng liên tiếp' : 'Consecutive'}
                             </div>
                             <div
-                              className={`mt-0.5 text-ds-base font-semibold tabular-nums ${
-                                student.consecutiveAbsences >= 2 ? 'text-danger' : 'text-fg'
-                              }`}
+                              className={`mt-0.5 text-ds-base font-semibold tabular-nums ${student.consecutiveAbsences >= 2 ? 'text-danger' : 'text-fg'
+                                }`}
                             >
                               {student.consecutiveAbsences}
                             </div>
@@ -841,9 +840,8 @@ export function TeacherAtRiskPage() {
                               {vi ? 'Thiếu bài tập' : 'Missing Tasks'}
                             </div>
                             <div
-                              className={`mt-0.5 text-ds-base font-semibold tabular-nums ${
-                                student.missingAssignmentsCount > 0 ? 'text-warning' : 'text-fg'
-                              }`}
+                              className={`mt-0.5 text-ds-base font-semibold tabular-nums ${student.missingAssignmentsCount > 0 ? 'text-warning' : 'text-fg'
+                                }`}
                             >
                               {student.missingAssignmentsCount}
                             </div>
@@ -855,7 +853,7 @@ export function TeacherAtRiskPage() {
                             <div className="mt-0.5 text-ds-base font-semibold tabular-nums text-fg">
                               {student.recentAverageScore10 != null
                                 ? student.recentAverageScore10.toFixed(1)
-                                : '—'}
+                                : '-'}
                             </div>
                           </div>
                         </div>
@@ -933,8 +931,8 @@ export function TeacherAtRiskPage() {
                     </div>
                     <p className="text-ds-xs text-fg-secondary">
                       {vi
-                        ? 'Các ghi chú tại đây chỉ hiển thị duy nhất cho chính bạn — hoàn toàn ẩn với Học viên, Phụ huynh, Giáo viên khác và Quản trị viên.'
-                        : 'Notes created here are strictly visible ONLY to you — completely hidden from Students, Parents, other Teachers, and Administrators.'}
+                        ? 'Các ghi chú tại đây chỉ hiển thị duy nhất cho chính bạn - hoàn toàn ẩn với Học viên, Phụ huynh, Giáo viên khác và Quản trị viên.'
+                        : 'Notes created here are strictly visible ONLY to you - completely hidden from Students, Parents, other Teachers, and Administrators.'}
                     </p>
                   </div>
                 </div>
@@ -1230,7 +1228,7 @@ export function TeacherAtRiskPage() {
               <strong className="font-semibold">
                 {vi ? 'Chỉ mình bạn xem được' : 'Only visible to you'}
               </strong>
-              {' — '}
+              {' - '}
               {vi
                 ? 'Ẩn hoàn toàn với Học viên, Phụ huynh, Giáo viên khác và Quản trị viên.'
                 : 'Hidden from Students, Parents, other Teachers, and Admin.'}

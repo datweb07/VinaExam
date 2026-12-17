@@ -1,6 +1,6 @@
 # Tính năng: Cổng Giáo viên (Teacher Portal) - Phase 6 (Học viên, Liên lạc & Báo cáo lớp)
 
-> **English Summary:** Delivers real-data at-risk student detection with configurable per-class thresholds, strictly author-only pedagogical private notes (ADR-056 — hidden from Students, Parents, other Teachers, and Admins), batch contact book messaging with template variables, targeted class notifications with recipient preview and anti-spam cap, and Pro-tier (`certificates.pdf`) branded student report cards with draft-to-publish batch approval and print/PDF export. Consistent with ADR-051 minor safety, free 1-1 messaging is intentionally omitted.
+> **English Summary:** Delivers real-data at-risk student detection with configurable per-class thresholds, strictly author-only pedagogical private notes (ADR-056 - hidden from Students, Parents, other Teachers, and Admins), batch contact book messaging with template variables, targeted class notifications with recipient preview and anti-spam cap, and Pro-tier (`certificates.pdf`) branded student report cards with draft-to-publish batch approval and print/PDF export. Consistent with ADR-051 minor safety, free 1-1 messaging is intentionally omitted.
 
 ## 1. User Stories
 

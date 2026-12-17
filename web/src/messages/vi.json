@@ -674,7 +674,7 @@
       },
       "offlineRecovery": {
         "title": "Mất mạng giữa chừng khi đang thi thì sao?",
-        "body": "Mọi đáp án bạn chọn hoặc nhập đều được tự động lưu định kỳ lên máy chủ và lưu dự phòng ngay trong bộ nhớ trình duyệt (IndexedDB).\n• Nếu mạng bị gián đoạn, hệ thống sẽ báo trạng thái đang chờ đồng bộ và tự gửi lại ngay khi có mạng — bạn không bị mất bài làm.\n• Đồng hồ làm bài luôn tính theo giờ máy chủ để đảm bảo công bằng. Khi hết giờ, máy chủ sẽ tự động thu bài với các đáp án đã đồng bộ gần nhất.",
+        "body": "Mọi đáp án bạn chọn hoặc nhập đều được tự động lưu định kỳ lên máy chủ và lưu dự phòng ngay trong bộ nhớ trình duyệt (IndexedDB).\n• Nếu mạng bị gián đoạn, hệ thống sẽ báo trạng thái đang chờ đồng bộ và tự gửi lại ngay khi có mạng - bạn không bị mất bài làm.\n• Đồng hồ làm bài luôn tính theo giờ máy chủ để đảm bảo công bằng. Khi hết giờ, máy chủ sẽ tự động thu bài với các đáp án đã đồng bộ gần nhất.",
         "cta": ""
       },
       "gradeAppeals": {
@@ -765,11 +765,11 @@
     "groupAssignmentBadge": "Bài tập nhóm",
     "attachmentsSectionTitle": "Tệp đính kèm ({{count}}/{{max}})",
     "attachmentsDropHint": "Kéo thả tệp vào đây hoặc chọn từ máy",
-    "attachmentsAllowedHint": "Hỗ trợ: PDF, DOCX, JPG, PNG, WEBP, TXT, ZIP — tối đa 10 MB/tệp, 5 tệp.",
+    "attachmentsAllowedHint": "Hỗ trợ: PDF, DOCX, JPG, PNG, WEBP, TXT, ZIP - tối đa 10 MB/tệp, 5 tệp.",
     "chooseFilesBtn": "Chọn tệp",
     "capturePhotoBtn": "Chụp ảnh",
     "uploadingPercent": "Đang tải lên {{percent}}%...",
-    "uploadFailedRetry": "Tải thất bại — Thử lại",
+    "uploadFailedRetry": "Tải thất bại - Thử lại",
     "removeAttachment": "Xóa tệp",
     "downloadAttachment": "Tải xuống",
     "fileTooLargeClient": "Tệp vượt quá giới hạn 10 MB.",

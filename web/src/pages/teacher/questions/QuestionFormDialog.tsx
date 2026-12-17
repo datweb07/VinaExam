@@ -228,7 +228,7 @@ export function QuestionFormDialog({
             value={qFolderId}
             onValueChange={setQFolderId}
             options={[
-              { value: NO_FOLDER_VALUE, label: isEn ? '— No folder —' : '— Không chọn thư mục —' },
+              { value: NO_FOLDER_VALUE, label: isEn ? '- No folder -' : '- Không chọn thư mục -' },
               ...folders.map((f) => ({ value: f.id, label: f.name })),
             ]}
           />

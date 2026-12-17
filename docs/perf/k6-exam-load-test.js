@@ -1,5 +1,5 @@
 /**
- * Phase 8 — k6 Load Test Script: Concurrent Exam Start, Autosave & Student Dashboard
+ * Phase 8 - k6 Load Test Script: Concurrent Exam Start, Autosave & Student Dashboard
  *
  * Usage (against staging/local stack):
  *   k6 run -e BASE_URL=http://localhost:5000 \

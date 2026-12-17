@@ -674,7 +674,7 @@
       },
       "offlineRecovery": {
         "title": "What happens if my internet disconnects during an exam?",
-        "body": "All selected and typed answers are autosaved periodically to the server and queued locally in your browser (IndexedDB).\n• If your connection drops, the exam bar shows pending sync and automatically retries once you are back online — your answers are preserved.\n• Exam timers always follow server time for fairness. When time expires, the server automatically submits your latest synced answers.",
+        "body": "All selected and typed answers are autosaved periodically to the server and queued locally in your browser (IndexedDB).\n• If your connection drops, the exam bar shows pending sync and automatically retries once you are back online - your answers are preserved.\n• Exam timers always follow server time for fairness. When time expires, the server automatically submits your latest synced answers.",
         "cta": ""
       },
       "gradeAppeals": {
@@ -765,11 +765,11 @@
     "groupAssignmentBadge": "Group assignment",
     "attachmentsSectionTitle": "Attachments ({{count}}/{{max}})",
     "attachmentsDropHint": "Drag & drop files here or browse from device",
-    "attachmentsAllowedHint": "Allowed: PDF, DOCX, JPG, PNG, WEBP, TXT, ZIP — max 10 MB/file, up to 5 files.",
+    "attachmentsAllowedHint": "Allowed: PDF, DOCX, JPG, PNG, WEBP, TXT, ZIP - max 10 MB/file, up to 5 files.",
     "chooseFilesBtn": "Choose files",
     "capturePhotoBtn": "Take photo",
     "uploadingPercent": "Uploading {{percent}}%...",
-    "uploadFailedRetry": "Upload failed — Retry",
+    "uploadFailedRetry": "Upload failed - Retry",
     "removeAttachment": "Remove file",
     "downloadAttachment": "Download",
     "fileTooLargeClient": "File exceeds the 10 MB limit.",

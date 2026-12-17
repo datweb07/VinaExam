@@ -166,18 +166,33 @@ public sealed class SuspiciousActivityLog : Entity, ITenantEntity
 
     public string? Details { get; private set; }
 
+    public string? SnapshotDataUrl { get; private set; }
+
+    public string? CaptureMode { get; private set; }
+
     public DateTimeOffset OccurredAt { get; private set; }
 
     public static SuspiciousActivityLog Create(
         Guid attemptId,
         SuspiciousEventType eventType,
         string? details,
-        DateTimeOffset occurredAt) =>
+        DateTimeOffset occurredAt,
+        string? snapshotDataUrl = null,
+        string? captureMode = null) =>
         new()
         {
             AttemptId = attemptId,
             EventType = eventType,
             Details = string.IsNullOrWhiteSpace(details) ? null : details.Trim(),
+            SnapshotDataUrl = string.IsNullOrWhiteSpace(snapshotDataUrl) ? null : snapshotDataUrl.Trim(),
+            CaptureMode = string.IsNullOrWhiteSpace(captureMode) ? null : captureMode.Trim(),
             OccurredAt = occurredAt,
         };
+
+    public void AttachSnapshot(string snapshotDataUrl, string? captureMode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(snapshotDataUrl);
+        SnapshotDataUrl = snapshotDataUrl.Trim();
+        CaptureMode = string.IsNullOrWhiteSpace(captureMode) ? "InTabSnapshot" : captureMode.Trim();
+    }
 }

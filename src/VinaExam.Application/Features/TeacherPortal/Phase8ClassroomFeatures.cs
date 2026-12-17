@@ -12,7 +12,7 @@ using VinaExam.Domain.Users;
 namespace VinaExam.Application.Features.TeacherPortal;
 
 // =========================================================================
-// 1. TEACHING ASSISTANTS (TA) — ADR-057 (Pro: lms.teaching_assistants)
+// 1. TEACHING ASSISTANTS (TA) - ADR-057 (Pro: lms.teaching_assistants)
 // =========================================================================
 
 public sealed record ClassTeachingAssistantDto(
@@ -251,7 +251,7 @@ internal sealed class RemoveClassTeachingAssistantCommandHandler(
 }
 
 // =========================================================================
-// 2. ONLINE MEETING (ZOOM / MEET) + TRACKED JOIN-LINK — ADR-058 (Free)
+// 2. ONLINE MEETING (ZOOM / MEET) + TRACKED JOIN-LINK - ADR-058 (Free)
 // =========================================================================
 
 public sealed record SessionOnlineMeetingDto(
@@ -408,7 +408,7 @@ internal sealed class StudentJoinOnlineSessionCommandHandler(
 }
 
 // =========================================================================
-// 3. DYNAMIC SIGNED QR ATTENDANCE — ADR-059 (Free)
+// 3. DYNAMIC SIGNED QR ATTENDANCE - ADR-059 (Free)
 // =========================================================================
 
 public static class QrAttendanceTokenHelper
@@ -674,7 +674,7 @@ internal sealed class StudentQrCheckInCommandHandler(
 }
 
 // =========================================================================
-// 4. PARENT-TEACHER CONFERENCE BOOKING — ADR-061 (Free)
+// 4. PARENT-TEACHER CONFERENCE BOOKING - ADR-061 (Free)
 // =========================================================================
 
 public sealed record ConferenceSlotDto(
@@ -762,7 +762,7 @@ internal sealed class GetTeacherConferenceSlotsQueryHandler(
             : await dbContext.ClassGroups
                 .AsNoTracking()
                 .Where(c => classIds.Contains(c.Id))
-                .ToDictionaryAsync(c => c.Id, c => $"{c.Code} — {c.Name}", cancellationToken);
+                .ToDictionaryAsync(c => c.Id, c => $"{c.Code} - {c.Name}", cancellationToken);
 
         return slots
             .Select(s => new ConferenceSlotDto(
@@ -1053,7 +1053,7 @@ internal sealed class CancelParentConferenceBookingCommandHandler(
 }
 
 // =========================================================================
-// 5. GROUP ASSIGNMENTS — ADR-062 (Free)
+// 5. GROUP ASSIGNMENTS - ADR-062 (Free)
 // =========================================================================
 
 public sealed record StudyGroupMemberDto(Guid StudentId, string StudentName, bool IsLeader);
@@ -1372,7 +1372,7 @@ internal sealed class GradeGroupAssignmentCommandHandler(
 }
 
 // =========================================================================
-// 6. LEARNING OUTCOME MAPPING (CLO/LO) — ADR-062 (Pro: analytics.clo_mapping)
+// 6. LEARNING OUTCOME MAPPING (CLO/LO) - ADR-062 (Pro: analytics.clo_mapping)
 // =========================================================================
 
 public sealed record LearningOutcomeMappingDto(

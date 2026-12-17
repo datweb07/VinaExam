@@ -129,7 +129,7 @@ export function ParentSchedulePage() {
                 <option value="all">{t('parent.schedule.allClasses')}</option>
                 {(classesQuery.data ?? []).map((cls) => (
                   <option key={cls.id} value={cls.id}>
-                    {cls.code} — {cls.name}
+                    {cls.code} - {cls.name}
                   </option>
                 ))}
               </select>

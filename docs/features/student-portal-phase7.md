@@ -1,10 +1,10 @@
-# Student Portal — Phase 7: Personalization, Accessibility, Onboarding, Search & PWA
+# Student Portal - Phase 7: Personalization, Accessibility, Onboarding, Search & PWA
 
 > **Status:** Completed (Batches 7.1–7.5 all verified)
 
 ---
 
-## Batch 7.1 — Per-Account Accessibility Preferences
+## Batch 7.1 - Per-Account Accessibility Preferences
 
 ### User Stories
 - As a **Student (or any authenticated user)**, I can configure my accessibility preferences (`fontScale`, `lineHeight`, `highContrast`, `reducedMotion`, `keyboardShortcutsEnabled`) in `ProfilePage`, reset them to defaults, and have them persisted server-side across devices.
@@ -28,7 +28,7 @@
 
 ---
 
-## Batch 7.2 — First-Time Onboarding Checklist & Student Help Center (`/student/help`)
+## Batch 7.2 - First-Time Onboarding Checklist & Student Help Center (`/student/help`)
 
 ### User Stories
 - As a **new Student**, I see a dismissible onboarding checklist on `StudentDashboardPage` that automatically detects my real progress (joined class, notification preferences, parent link) and lets me run a quick device/network/audio check before exams.
@@ -45,7 +45,7 @@
 
 ---
 
-## Batch 7.3 — Global Student Search (`Ctrl/Cmd+K`)
+## Batch 7.3 - Global Student Search (`Ctrl/Cmd+K`)
 
 ### User Stories
 - As a **Student**, I can press `Ctrl/Cmd+K` (or click the top search trigger on desktop/mobile) to search across my own enrolled classes, assignments, unlocked materials, assigned published exams, personal notifications, and invoices with grouped results and full keyboard navigation (`↑/↓/Enter/Esc`).
@@ -62,7 +62,7 @@
 
 ---
 
-## Batch 7.4 — Enhanced Notifications (Quiet Hours, Grouping & Cross-Tab/Device Sync)
+## Batch 7.4 - Enhanced Notifications (Quiet Hours, Grouping & Cross-Tab/Device Sync)
 
 ### User Stories
 - As a **Student**, I can set account-level quiet hours (`QuietHoursEnabled`, `QuietHoursStart`, `QuietHoursEnd`) without per-class clutter, and manage per-type preferences in my Profile.
@@ -83,7 +83,7 @@
 
 ---
 
-## Batch 7.5 — PWA Install (A2HS) & Safe Offline Read Cache (ADR-064)
+## Batch 7.5 - PWA Install (A2HS) & Safe Offline Read Cache (ADR-064)
 
 ### User Stories
 - As a **Student on mobile/desktop**, I can install VinaExam to my home screen via a dismissible banner (`beforeinstallprompt` on Chrome/Edge/Android, Safari hint on iOS) and see a friendly bilingual offline page when disconnected.

@@ -1246,7 +1246,7 @@ export function TeacherCommunicationsPage() {
   );
 
   // =========================================================================
-  // TAB 4: STUDENT REPORT CARDS (Phase 6 — Pro certificates.pdf)
+  // TAB 4: STUDENT REPORT CARDS (Phase 6 - Pro certificates.pdf)
   // =========================================================================
   const reportCardsTab = entitlementsQuery.isLoading ? (
     <CardSkeleton rows={4} />
@@ -1460,8 +1460,8 @@ export function TeacherCommunicationsPage() {
                           {rc.teacherRemark?.trim()
                             ? rc.teacherRemark
                             : isVi
-                              ? '— Chưa có nhận xét —'
-                              : '— No remark —'}
+                              ? '- Chưa có nhận xét -'
+                              : '- No remark -'}
                         </p>
                       </td>
                       <td className="px-4 py-3">
@@ -1767,10 +1767,10 @@ export function TeacherCommunicationsPage() {
             <p className="text-ds-sm text-fg whitespace-pre-wrap break-words">
               {batchTemplate.trim()
                 ? renderTemplatePreview(
-                    batchTemplate,
-                    sampleBatchStudentName,
-                    selectedClass?.name ?? ''
-                  )
+                  batchTemplate,
+                  sampleBatchStudentName,
+                  selectedClass?.name ?? ''
+                )
                 : isVi
                   ? 'Nhập nội dung mẫu để xem trước...'
                   : 'Type template content to preview...'}
@@ -2004,8 +2004,8 @@ export function TeacherCommunicationsPage() {
                   <div className="text-ds-xs text-fg-secondary">
                     {printPreviewCard.publishedAt
                       ? `${isVi ? 'Xuất bản: ' : 'Published: '}${new Date(
-                          printPreviewCard.publishedAt
-                        ).toLocaleDateString(intlLocale)}`
+                        printPreviewCard.publishedAt
+                      ).toLocaleDateString(intlLocale)}`
                       : isVi
                         ? 'Bản nháp'
                         : 'Draft'}

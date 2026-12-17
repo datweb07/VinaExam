@@ -132,7 +132,8 @@ internal sealed class GetExamsQueryHandler(
                 e.LateEntryMinutes,
                 e.CooldownMinutes,
                 e.ScoringMethod,
-                dbContext.ExamAttempts.Count(a => a.ExamId == e.Id)))
+                dbContext.ExamAttempts.Count(a => a.ExamId == e.Id),
+                e.RequireScreenProctoring))
             .ToPagedResultAsync(request.NormalizedPage, request.NormalizedPageSize, cancellationToken);
     }
 }
@@ -191,7 +192,8 @@ internal sealed class GetExamByIdQueryHandler(IAppDbContext dbContext)
                 dbContext.ExamAssignments
                     .Where(a => a.ExamId == e.Id && a.StudentId != null)
                     .Select(a => a.StudentId!.Value)
-                    .ToList()))
+                    .ToList(),
+                e.RequireScreenProctoring))
             .SingleOrDefaultAsync(cancellationToken)
         ?? throw NotFoundException.For<Exam>(request.Id);
 }
@@ -218,7 +220,8 @@ public sealed record CreateExamCommand(
     AttemptScoringMethod ScoringMethod = AttemptScoringMethod.Highest,
     bool IsTemplate = false,
     IReadOnlyList<Guid>? AssignedClassGroupIds = null,
-    IReadOnlyList<Guid>? AssignedStudentIds = null) : IRequest<ExamDetailDto>;
+    IReadOnlyList<Guid>? AssignedStudentIds = null,
+    bool RequireScreenProctoring = false) : IRequest<ExamDetailDto>;
 
 internal sealed class CreateExamCommandValidator : AbstractValidator<CreateExamCommand>
 {
@@ -299,6 +302,7 @@ internal sealed class CreateExamCommandHandler(
             request.ScoringMethod,
             request.IsTemplate);
 
+        exam.SetRequireScreenProctoring(request.RequireScreenProctoring);
         dbContext.Exams.Add(exam);
 
         var now = timeProvider.GetUtcNow();

@@ -180,6 +180,7 @@ export interface ExamSummaryDto {
   cooldownMinutes?: number;
   scoringMethod?: AttemptScoringMethod;
   attemptCount?: number;
+  requireScreenProctoring?: boolean;
 }
 
 export interface ExamAssignmentDto {
@@ -247,6 +248,26 @@ export interface ExamLiveMonitorDto {
   students: LiveMonitorStudentRowDto[];
 }
 
+export interface SuspiciousActivityDto {
+  id: string;
+  eventType: string;
+  details?: string | null;
+  occurredAt: string;
+  snapshotDataUrl?: string | null;
+  captureMode?: string | null;
+}
+
+export interface HeartbeatAttemptResponse {
+  attemptId: string;
+  status: string;
+  serverTimeUtc: string;
+  remainingSeconds: number;
+  suspiciousEventCount: number;
+  suspicionScore: number;
+  flaggedForReview: boolean;
+  latestTriggeredLogId?: string | null;
+}
+
 export interface AttemptEvidenceTimelineDto {
   attemptId: string;
   examId: string;
@@ -261,7 +282,7 @@ export interface AttemptEvidenceTimelineDto {
   incidentNotes?: string | null;
   reviewNotes?: string | null;
   reviewedAt?: string | null;
-  suspiciousEvents: Array<{ id: string; eventType: string; details?: string | null; occurredAt: string }>;
+  suspiciousEvents: SuspiciousActivityDto[];
   interventions: Array<{
     id: string;
     action: string;
@@ -378,6 +399,7 @@ export interface StudentExamLobbyDto {
   accommodationReason?: string | null;
   activeAttemptId?: string | null;
   serverTimeUtc: string;
+  requireScreenProctoring?: boolean;
 }
 
 export interface AttemptPaperDto {

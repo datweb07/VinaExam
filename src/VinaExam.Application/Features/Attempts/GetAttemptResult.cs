@@ -183,7 +183,7 @@ internal static class AttemptResultLoader
                 .AsNoTracking()
                 .Where(s => s.AttemptId == attempt.Id)
                 .OrderBy(s => s.OccurredAt)
-                .Select(s => new SuspiciousActivityDto(s.Id, s.EventType, s.Details, s.OccurredAt))
+                .Select(s => new SuspiciousActivityDto(s.Id, s.EventType, s.Details, s.OccurredAt, s.SnapshotDataUrl, s.CaptureMode))
                 .ToListAsync(cancellationToken)
             : [];
 

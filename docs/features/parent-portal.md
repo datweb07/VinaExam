@@ -1,7 +1,7 @@
-# Parent Portal — VinaExam
+# Parent Portal - VinaExam
 
 ## Overview
-The Parent Portal provides a dedicated, read-mostly guardian workspace under `/parent/*` for tracking one or multiple linked children across academics, attendance, schedule, communication, and tuition billing — strictly enforcing tenant isolation, ownership (`ParentStudentLink`), student-managed privacy consents (ADR-065), and publication policies.
+The Parent Portal provides a dedicated, read-mostly guardian workspace under `/parent/*` for tracking one or multiple linked children across academics, attendance, schedule, communication, and tuition billing - strictly enforcing tenant isolation, ownership (`ParentStudentLink`), student-managed privacy consents (ADR-065), and publication policies.
 
 ## Modules Implemented
 1. **Family Dashboard (`/parent`)**: Family KPI strip, multi-child selector (`ParentChildContext`), per-child summary cards, upcoming sessions, recent Contact Book entries, upcoming conferences, and quick links.

@@ -36,7 +36,8 @@ public sealed record ExamSummaryDto(
     int? LateEntryMinutes = null,
     int CooldownMinutes = 0,
     AttemptScoringMethod ScoringMethod = AttemptScoringMethod.Highest,
-    int AttemptCount = 0);
+    int AttemptCount = 0,
+    bool RequireScreenProctoring = false);
 
 public sealed record ExamDetailDto(
     Guid Id,
@@ -67,7 +68,8 @@ public sealed record ExamDetailDto(
     AttemptScoringMethod ScoringMethod = AttemptScoringMethod.Highest,
     int AttemptCount = 0,
     IReadOnlyList<Guid>? AssignedClassGroupIds = null,
-    IReadOnlyList<Guid>? AssignedStudentIds = null);
+    IReadOnlyList<Guid>? AssignedStudentIds = null,
+    bool RequireScreenProctoring = false);
 
 public sealed record ExamAccommodationDto(
     Guid Id,

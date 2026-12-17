@@ -83,7 +83,7 @@ export function ParentResultsPage() {
             />
             <StatCard
               label={t('parent.results.kpiAverage')}
-              value={data.totalExams > 0 ? `${data.averagePercent}%` : '—'}
+              value={data.totalExams > 0 ? `${data.averagePercent}%` : '-'}
               icon={<TrendingUp className="h-5 w-5" />}
             />
           </div>
@@ -161,7 +161,7 @@ export function ParentResultsPage() {
                         <td className="py-2.5 pr-4 font-medium text-fg">{item.examTitle}</td>
                         <td className="py-2.5 pr-4 text-fg">{item.studentName}</td>
                         <td className="py-2.5 pr-4 text-xs text-fg-secondary">
-                          {item.subjectName ?? '—'}
+                          {item.subjectName ?? '-'}
                           {item.className ? ` · ${item.className}` : ''}
                         </td>
                         <td className="py-2.5 pr-4 font-semibold tabular-nums text-fg">

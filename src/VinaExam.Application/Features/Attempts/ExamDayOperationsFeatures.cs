@@ -23,7 +23,8 @@ public sealed record HeartbeatAttemptResponse(
     int RemainingSeconds,
     AttemptStatus Status,
     int SuspiciousEventCount,
-    bool FlaggedForReview);
+    bool FlaggedForReview,
+    Guid? LatestTriggeredLogId = null);
 
 public sealed record LiveMonitorStudentRowDto(
     Guid StudentId,
@@ -133,9 +134,10 @@ internal sealed class HeartbeatAttemptCommandHandler(
             throw new ForbiddenException("You do not have access to this exam attempt.");
         }
 
+        Guid? latestTriggeredLogId = null;
         if (!attempt.IsFinished)
         {
-            attempt.RecordHeartbeat(
+            latestTriggeredLogId = attempt.RecordHeartbeat(
                 now,
                 request.SessionToken,
                 request.ClientIp,
@@ -149,7 +151,8 @@ internal sealed class HeartbeatAttemptCommandHandler(
             attempt.GetRemainingSeconds(now),
             attempt.Status,
             attempt.SuspiciousEventCount,
-            attempt.FlaggedForReview);
+            attempt.FlaggedForReview,
+            latestTriggeredLogId);
     }
 }
 
@@ -751,7 +754,7 @@ internal sealed class GetAttemptEvidenceTimelineQueryHandler(IAppDbContext dbCon
             .AsNoTracking()
             .Where(s => s.AttemptId == attempt.Id)
             .OrderBy(s => s.OccurredAt)
-            .Select(s => new SuspiciousActivityDto(s.Id, s.EventType, s.Details, s.OccurredAt))
+            .Select(s => new SuspiciousActivityDto(s.Id, s.EventType, s.Details, s.OccurredAt, s.SnapshotDataUrl, s.CaptureMode))
             .ToListAsync(cancellationToken);
 
         var interventions = (await dbContext.AttemptInterventions

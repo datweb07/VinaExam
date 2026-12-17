@@ -8,13 +8,14 @@ import {
   Info,
   Laptop,
   Lock,
+  Monitor,
   Play,
   ShieldAlert,
   Target,
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -31,6 +32,7 @@ import {
 } from '../../components/ui';
 import { useLocale } from '../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../lib/api';
+import { hasActiveScreenShare, requestPreExamScreenShare } from '../../lib/examEvidenceCapture';
 import type { AttemptPaperDto, StudentExamLobbyDto } from '../../lib/types';
 
 export function StudentExamLobbyPage() {
@@ -43,6 +45,41 @@ export function StudentExamLobbyPage() {
   const intlLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
   const [agreed, setAgreed] = useState(false);
   const [accessCode, setAccessCode] = useState('');
+  const [screenShareActive, setScreenShareActive] = useState(() => hasActiveScreenShare());
+  const [requestingScreenShare, setRequestingScreenShare] = useState(false);
+
+  useEffect(() => {
+    const syncScreenShare = () => setScreenShareActive(hasActiveScreenShare());
+    window.addEventListener('focus', syncScreenShare);
+    const interval = window.setInterval(syncScreenShare, 2000);
+    return () => {
+      window.removeEventListener('focus', syncScreenShare);
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  async function handleRequestScreenShare() {
+    setRequestingScreenShare(true);
+    try {
+      const granted = await requestPreExamScreenShare();
+      setScreenShareActive(granted && hasActiveScreenShare());
+      if (!granted) {
+        toast({
+          tone: 'warning',
+          title:
+            locale === 'vi'
+              ? 'Chưa cấp quyền chia sẻ màn hình'
+              : 'Screen sharing permission not granted',
+          description:
+            locale === 'vi'
+              ? 'Kỳ thi này yêu cầu chia sẻ màn hình 1 lần trước khi bắt đầu làm bài.'
+              : 'This exam requires 1-time screen sharing before you can start.',
+        });
+      }
+    } finally {
+      setRequestingScreenShare(false);
+    }
+  }
 
   const lobbyQuery = useQuery({
     queryKey: ['student-exam-lobby', examId],
@@ -300,6 +337,47 @@ export function StudentExamLobbyPage() {
           </div>
         )}
 
+        {lobby.requireScreenProctoring && (
+          <div className="mt-4 rounded-control border border-info/40 bg-info-bg/30 p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2 text-ds-sm font-semibold text-fg">
+                <Monitor className="h-4 w-4 text-info shrink-0" aria-hidden="true" />
+                <span>
+                  {locale === 'vi'
+                    ? 'Yêu cầu chia sẻ màn hình giám sát (1 lần trước khi thi)'
+                    : 'Pre-exam Screen Proctoring Required (1-time permission)'}
+                </span>
+              </div>
+              {screenShareActive && hasActiveScreenShare() && (
+                <Badge tone="success" icon={<CheckCircle2 className="h-3 w-3" />}>
+                  {locale === 'vi'
+                    ? 'Đã cấp quyền chia sẻ màn hình / Screen proctoring active'
+                    : 'Screen proctoring active / Đã cấp quyền chia sẻ màn hình'}
+                </Badge>
+              )}
+            </div>
+            <p className="text-ds-xs text-fg-secondary">
+              {locale === 'vi'
+                ? 'Kỳ thi này yêu cầu bạn cấp quyền chia sẻ màn hình 1 lần trước khi vào thi để hệ thống chỉ chụp ảnh xác minh khi phát hiện bất thường (chuyển tab, mở thêm tab, rời cửa sổ). Không ghi hình liên tục.'
+                : 'This exam requires a 1-time screen sharing permission so anomalies (tab switches, extra tabs, window blur) can be verified visually. No continuous video is recorded.'}
+            </p>
+            {(!screenShareActive || !hasActiveScreenShare()) && (
+              <div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  loading={requestingScreenShare}
+                  leftIcon={<Monitor className="h-3.5 w-3.5" />}
+                  onClick={() => void handleRequestScreenShare()}
+                >
+                  {locale === 'vi' ? 'Cấp quyền chia sẻ màn hình' : 'Grant Screen Share Permission'}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="mt-4 rounded-control border border-border-subtle bg-surface/50 p-3">
           <Checkbox
             checked={agreed}
@@ -323,7 +401,8 @@ export function StudentExamLobbyPage() {
               !deviceCheck.isOnline ||
               isCooldownActive ||
               noAttemptsLeft ||
-              (lobby.hasAccessCode && !lobby.activeAttemptId && !accessCode.trim())
+              (lobby.hasAccessCode && !lobby.activeAttemptId && !accessCode.trim()) ||
+              (Boolean(lobby.requireScreenProctoring) && (!screenShareActive || !hasActiveScreenShare()))
             }
             leftIcon={<Play className="h-4 w-4" />}
             onClick={() => startMutation.mutate()}

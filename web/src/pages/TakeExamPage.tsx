@@ -36,7 +36,17 @@ import { useLocale } from '../i18n/useLocale';
 import { useAccessibility } from '../lib/accessibility';
 import { api, extractErrorMessage } from '../lib/api';
 import { cn } from '../lib/cn';
-import type { AttemptPaperDto, AttemptResultDto, QuestionType } from '../lib/types';
+import {
+  captureEvidenceSnapshot,
+  startExamTabBarMonitor,
+  stopScreenShareProctoring,
+} from '../lib/examEvidenceCapture';
+import type {
+  AttemptPaperDto,
+  AttemptResultDto,
+  HeartbeatAttemptResponse,
+  QuestionType,
+} from '../lib/types';
 
 function formatClock(totalSeconds: number): string {
   const h = Math.floor(totalSeconds / 3600);
@@ -103,6 +113,14 @@ export function TakeExamPage() {
       ? crypto.randomUUID()
       : `sess-${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
+  const paperRef = useRef<AttemptPaperDto | undefined>(undefined);
+  const currentIndexRef = useRef(currentIndex);
+  currentIndexRef.current = currentIndex;
+  const remainingSecondsRef = useRef(remainingSeconds);
+  remainingSecondsRef.current = remainingSeconds;
+  const answeredCountRef = useRef(0);
+  const openTabCountGetterRef = useRef<() => number>(() => 1);
+  const lastEventTsRef = useRef<Record<string, number>>({});
 
   const autosaveController = useMemo(() => {
     if (!attemptId) return null;
@@ -140,6 +158,32 @@ export function TakeExamPage() {
     queryFn: async () => (await api.get<AttemptPaperDto>(`/attempts/${attemptId}`)).data,
     enabled: Boolean(attemptId),
   });
+  paperRef.current = paper;
+
+  // Ensure screen-share proctoring stream is always stopped when leaving TakeExamPage.
+  useEffect(() => {
+    return () => {
+      stopScreenShareProctoring();
+    };
+  }, []);
+
+  const captureCurrentSnapshot = useCallback((eventLabel: string, details: string) => {
+    const currentPaper = paperRef.current;
+    const currentQuestions = currentPaper?.questions ?? [];
+    const idx = currentIndexRef.current;
+    const activeQ = currentQuestions[idx];
+    return captureEvidenceSnapshot({
+      examTitle: currentPaper?.examTitle ?? 'Bài thi trực tuyến',
+      eventLabel,
+      details,
+      questionIndex: activeQ ? idx : undefined,
+      totalQuestions: currentQuestions.length || undefined,
+      questionPreview: activeQ?.content,
+      answeredCount: answeredCountRef.current,
+      remainingSeconds: remainingSecondsRef.current ?? undefined,
+      openTabCount: openTabCountGetterRef.current(),
+    });
+  }, []);
 
   useEffect(() => {
     if (!paper) return;
@@ -178,6 +222,7 @@ export function TakeExamPage() {
       return (await api.post<AttemptResultDto>(`/attempts/${attemptId}/submit`)).data;
     },
     onSuccess: (res) => {
+      stopScreenShareProctoring();
       setReviewOpen(false);
       setSubmissionReceipt(res);
     },
@@ -252,14 +297,28 @@ export function TakeExamPage() {
       void saveAnswers();
       if (typeof navigator === 'undefined' || navigator.onLine) {
         api
-          .post<{ remainingSeconds: number; status: string; suspiciousEventCount: number }>(
-            `/attempts/${attemptId}/heartbeat`,
-            { sessionToken: sessionTokenRef.current }
-          )
+          .post<HeartbeatAttemptResponse>(`/attempts/${attemptId}/heartbeat`, {
+            sessionToken: sessionTokenRef.current,
+          })
           .then(({ data }) => {
             setRemainingSeconds(data.remainingSeconds);
             setTabWarnings(data.suspiciousEventCount);
+            if (data.latestTriggeredLogId) {
+              const snap = captureCurrentSnapshot(
+                'Thay đổi mạng / phiên làm bài',
+                'Hệ thống phát hiện thay đổi mạng/IP hoặc phiên đăng nhập mới trong lúc thi'
+              );
+              if (snap) {
+                void api
+                  .post(`/attempts/${attemptId}/suspicious-events/${data.latestTriggeredLogId}/snapshot`, {
+                    snapshotDataUrl: snap.snapshotDataUrl,
+                    captureMode: snap.captureMode,
+                  })
+                  .catch(() => {});
+              }
+            }
             if (data.status !== 'InProgress') {
+              stopScreenShareProctoring();
               navigate(to(`/student/attempts/${attemptId}/result`), { replace: true });
             }
           })
@@ -267,44 +326,105 @@ export function TakeExamPage() {
       }
     }, 15000);
     return () => clearInterval(interval);
-  }, [attemptId, saveAnswers, navigate, to, submissionReceipt]);
+  }, [attemptId, saveAnswers, navigate, to, submissionReceipt, captureCurrentSnapshot]);
 
-  // Anti-cheat: report tab switches, copy/paste attempts, and right-click context menu to server.
+  // Anti-cheat: monitor extra tabs + report anomalies with visual evidence snapshots.
   useEffect(() => {
     if (!attemptId || submissionReceipt) return;
-    const reportEvent = (eventType: string, details: string) => {
+
+    const reportEvent = (eventType: string, details: string, eventLabel?: string, cooldownMs = 1500) => {
+      const now = Date.now();
+      const prev = lastEventTsRef.current[eventType] ?? 0;
+      if (now - prev < cooldownMs) return;
+      lastEventTsRef.current[eventType] = now;
+
+      const snap = captureCurrentSnapshot(eventLabel ?? eventType, details);
       api
         .post<{ suspiciousEventCount: number }>(`/attempts/${attemptId}/suspicious-events`, {
           eventType,
           details,
+          snapshotDataUrl: snap?.snapshotDataUrl ?? null,
+          captureMode: snap?.captureMode ?? null,
         })
         .then((res) => setTabWarnings(res.data.suspiciousEventCount))
         .catch(() => {});
     };
 
+    const tabMonitor = startExamTabBarMonitor(attemptId, (openTabs) => {
+      if (openTabs > 1) {
+        reportEvent(
+          'ConcurrentSession',
+          `Phát hiện mở thêm tab VinaExam khác khi đang làm bài (tổng ${openTabs} tab)`,
+          'Mở thêm tab VinaExam',
+          3000
+        );
+      }
+    });
+    openTabCountGetterRef.current = tabMonitor.getOpenTabCount;
+
+    let wasFullscreen = Boolean(document.fullscreenElement);
+    let lastWidth = window.innerWidth;
+    let lastHeight = window.innerHeight;
+
     function onVisibilityChange() {
-      if (document.hidden) reportEvent('TabSwitch', 'Student switched browser tab');
+      if (document.hidden) {
+        reportEvent('TabSwitch', 'Học viên chuyển sang tab trình duyệt khác', 'Chuyển tab');
+      }
+    }
+    function onWindowBlur() {
+      if (!document.hidden) {
+        reportEvent('WindowBlur', 'Cửa sổ làm bài mất tiêu điểm (chuyển sang ứng dụng/cửa sổ khác)', 'Rời cửa sổ');
+      }
+    }
+    function onFullscreenChange() {
+      const isNowFullscreen = Boolean(document.fullscreenElement);
+      if (wasFullscreen && !isNowFullscreen) {
+        reportEvent('FullscreenExit', 'Học viên thoát chế độ toàn màn hình', 'Thoát toàn màn hình');
+      }
+      wasFullscreen = isNowFullscreen;
     }
     function onCopyOrPaste(e: ClipboardEvent) {
       e.preventDefault();
-      reportEvent('CopyPasteAttempt', `Attempted ${e.type} during exam`);
+      reportEvent('CopyPasteAttempt', `Thử thao tác ${e.type} trong khi làm bài`, 'Sao chép / Dán');
     }
     function onContextMenu(e: MouseEvent) {
       e.preventDefault();
-      reportEvent('RightClick', 'Opened context menu during exam');
+      reportEvent('RightClick', 'Mở menu chuột phải trong khi làm bài', 'Chuột phải');
+    }
+    function onWindowResize() {
+      const dw = Math.abs(window.innerWidth - lastWidth);
+      const dh = Math.abs(window.innerHeight - lastHeight);
+      if (dw > 80 || dh > 80) {
+        lastWidth = window.innerWidth;
+        lastHeight = window.innerHeight;
+        reportEvent(
+          'WindowResize',
+          `Thay đổi kích thước cửa sổ làm bài (${window.innerWidth}×${window.innerHeight})`,
+          'Đổi kích thước cửa sổ',
+          5000
+        );
+      }
     }
 
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('blur', onWindowBlur);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
     document.addEventListener('copy', onCopyOrPaste);
     document.addEventListener('paste', onCopyOrPaste);
     document.addEventListener('contextmenu', onContextMenu);
+    window.addEventListener('resize', onWindowResize);
     return () => {
+      tabMonitor.stop();
+      openTabCountGetterRef.current = () => 1;
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('blur', onWindowBlur);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
       document.removeEventListener('copy', onCopyOrPaste);
       document.removeEventListener('paste', onCopyOrPaste);
       document.removeEventListener('contextmenu', onContextMenu);
+      window.removeEventListener('resize', onWindowResize);
     };
-  }, [attemptId, submissionReceipt]);
+  }, [attemptId, submissionReceipt, captureCurrentSnapshot]);
 
   const questions = paper?.questions ?? [];
   const activeQuestion = questions[currentIndex];
@@ -315,6 +435,7 @@ export function TakeExamPage() {
         .length,
     [answers, questions, textAnswers]
   );
+  answeredCountRef.current = answeredCount;
   const unansweredCount = Math.max(0, questions.length - answeredCount);
 
   const toggleOption = useCallback((questionId: string, optionId: string, type: QuestionType) => {

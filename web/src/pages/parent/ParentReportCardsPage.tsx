@@ -154,13 +154,13 @@ export function ParentReportCardsPage() {
                 <div className="rounded-lg bg-surface-sunken p-2.5 text-center">
                   <div className="text-[11px] text-fg-muted">{t('parent.reportCards.finalScore')}</div>
                   <div className="mt-0.5 text-lg font-bold tabular-nums text-accent">
-                    {rc.finalScore10 !== null && rc.finalScore10 !== undefined ? rc.finalScore10.toFixed(1) : '—'}
+                    {rc.finalScore10 !== null && rc.finalScore10 !== undefined ? rc.finalScore10.toFixed(1) : '-'}
                   </div>
                 </div>
                 <div className="rounded-lg bg-surface-sunken p-2.5 text-center">
                   <div className="text-[11px] text-fg-muted">{t('parent.reportCards.examScore')}</div>
                   <div className="mt-0.5 text-sm font-semibold tabular-nums text-fg">
-                    {rc.examScore10 !== null && rc.examScore10 !== undefined ? rc.examScore10.toFixed(1) : '—'}
+                    {rc.examScore10 !== null && rc.examScore10 !== undefined ? rc.examScore10.toFixed(1) : '-'}
                   </div>
                 </div>
                 <div className="rounded-lg bg-surface-sunken p-2.5 text-center">
@@ -168,13 +168,13 @@ export function ParentReportCardsPage() {
                   <div className="mt-0.5 text-sm font-semibold tabular-nums text-fg">
                     {rc.assignmentScore10 !== null && rc.assignmentScore10 !== undefined
                       ? rc.assignmentScore10.toFixed(1)
-                      : '—'}
+                      : '-'}
                   </div>
                 </div>
                 <div className="rounded-lg bg-surface-sunken p-2.5 text-center">
                   <div className="text-[11px] text-fg-muted">{t('parent.reportCards.progressScore')}</div>
                   <div className="mt-0.5 text-sm font-semibold tabular-nums text-fg">
-                    {rc.progressScore10 !== null && rc.progressScore10 !== undefined ? rc.progressScore10.toFixed(1) : '—'}
+                    {rc.progressScore10 !== null && rc.progressScore10 !== undefined ? rc.progressScore10.toFixed(1) : '-'}
                   </div>
                 </div>
                 <div className="rounded-lg bg-surface-sunken p-2.5 text-center">
@@ -184,7 +184,7 @@ export function ParentReportCardsPage() {
                       ? t('parent.consent.hiddenShort')
                       : rc.attendanceRatePercent !== null && rc.attendanceRatePercent !== undefined
                         ? `${rc.attendanceRatePercent}%`
-                        : '—'}
+                        : '-'}
                   </div>
                 </div>
               </div>

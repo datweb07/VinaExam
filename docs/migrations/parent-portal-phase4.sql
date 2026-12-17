@@ -1,4 +1,4 @@
--- VinaExam Parent Portal Phase 4 — Parent–Teacher Messaging (Idempotent PostgreSQL Migration)
+-- VinaExam Parent Portal Phase 4 - Parent–Teacher Messaging (Idempotent PostgreSQL Migration)
 -- ADR-066: DB-backed two-way Parent–Teacher messaging with React Query polling ($0 architecture).
 -- Uses PascalCase quoted identifiers matching VinaExam EF Core Npgsql conventions.
 

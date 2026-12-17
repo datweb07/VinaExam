@@ -739,11 +739,11 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 
 **Trạng thái:** Đã chấp thuận (2026-12-16 - Teacher Portal Phase 8)
 
-**Bối cảnh.** Nhiều môn học yêu cầu làm bài tập theo nhóm (1 đại diện nộp bài, chấm điểm chung hoặc điều chỉnh cá nhân) và các trung tâm chuẩn hóa chương trình (đại học/chứng chỉ/IELTS) cần theo dõi tỷ lệ đạt chuẩn đầu ra (Course Learning Outcomes — CLO/LO) xuyên suốt câu hỏi thi và bài tập.
+**Bối cảnh.** Nhiều môn học yêu cầu làm bài tập theo nhóm (1 đại diện nộp bài, chấm điểm chung hoặc điều chỉnh cá nhân) và các trung tâm chuẩn hóa chương trình (đại học/chứng chỉ/IELTS) cần theo dõi tỷ lệ đạt chuẩn đầu ra (Course Learning Outcomes - CLO/LO) xuyên suốt câu hỏi thi và bài tập.
 
 **Quyết định.**
-1. **Bài tập nhóm (Free — `lms.core`):** Thêm bảng `ClassStudyGroups` và `ClassStudyGroupMembers` (`ITenantEntity`, `ISoftDeletable`), thêm cột additive `Assignments.IsGroupAssignment` (`bool`, mặc định `false`) và `AssignmentSubmissions.StudyGroupId` (`Guid?`). Khi giáo viên chấm bài nhóm có tùy chọn `ApplyToAllGroupMembers = true` để tự động đồng bộ điểm/nhận xét cho toàn bộ thành viên trong nhóm kèm ghi `GradeChangeLog`.
-2. **Ánh xạ chuẩn đầu ra CLO/LO (Pro — `analytics.clo_mapping`):** Thêm bảng `LearningOutcomes` (theo `CourseId`: `Code`, `Title`, `Description`, `DisplayOrder`) và `LearningOutcomeMappings` (ánh xạ sang `Question` hoặc `Assignment` kèm trọng số `Weight`). Báo cáo mức đạt chuẩn đầu ra tổng hợp điểm trung bình thực tế từ kết quả trả lời câu hỏi và bài nộp bài tập theo từng CLO.
+1. **Bài tập nhóm (Free - `lms.core`):** Thêm bảng `ClassStudyGroups` và `ClassStudyGroupMembers` (`ITenantEntity`, `ISoftDeletable`), thêm cột additive `Assignments.IsGroupAssignment` (`bool`, mặc định `false`) và `AssignmentSubmissions.StudyGroupId` (`Guid?`). Khi giáo viên chấm bài nhóm có tùy chọn `ApplyToAllGroupMembers = true` để tự động đồng bộ điểm/nhận xét cho toàn bộ thành viên trong nhóm kèm ghi `GradeChangeLog`.
+2. **Ánh xạ chuẩn đầu ra CLO/LO (Pro - `analytics.clo_mapping`):** Thêm bảng `LearningOutcomes` (theo `CourseId`: `Code`, `Title`, `Description`, `DisplayOrder`) và `LearningOutcomeMappings` (ánh xạ sang `Question` hoặc `Assignment` kèm trọng số `Weight`). Báo cáo mức đạt chuẩn đầu ra tổng hợp điểm trung bình thực tế từ kết quả trả lời câu hỏi và bài nộp bài tập theo từng CLO.
 
 **Đánh đổi.** Tách bảng `LearningOutcomeMappings` đa hình theo `(TargetType, TargetId)` giúp ánh xạ linh hoạt cả câu hỏi lẫn bài tập mà không cần thêm nhiều cột khóa ngoại vào `Questions` và `Assignments`.
 
@@ -789,7 +789,7 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 
 ---
 
-## ADR-065: Student Portal Phase 9 — Extensions, Session Journal, Parent Consent, Free Google Calendar 2-Way Sync, CLO Goals & Self-Study Groups
+## ADR-065: Student Portal Phase 9 - Extensions, Session Journal, Parent Consent, Free Google Calendar 2-Way Sync, CLO Goals & Self-Study Groups
 - **Date:** 2026-12-16
 - **Status:** Accepted
 - **Context:** Following Phases 6–8, the user explicitly approved implementing all six optional Phase 9 capabilities while staying **100% Free-tier** on Vercel (frontend) + Render (API) + Neon (PostgreSQL) and explicitly deferring a formal moderation policy for student self-study groups.
@@ -804,7 +804,7 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 
 ---
 
-## ADR-066: Complete Parent Portal — Centralized Consent Scoping, Security Hardening & DB-Backed Parent–Teacher Messaging
+## ADR-066: Complete Parent Portal - Centralized Consent Scoping, Security Hardening & DB-Backed Parent–Teacher Messaging
 - **Date:** 2026-12-16
 - **Status:** Accepted
 - **Context:** Prior to this release, the Parent role only had a single overview page (`ParentDashboardPage`) and reused `AdminInvoicesPage` for tuition billing. An audit also revealed critical authorization and consent gaps on shared endpoints (`GET /classes`, `GET /sessions`, `GET /sessions/ical`, `GET /students/{id}/profile`, `POST /contact-book/{id}/acknowledge`, `GET /classes/{id}/announcements|materials|assignments|logbook|session-progress|discussions`, `GET /invoices/{id}/installments`, and `POST /invoices/{id}/refund-requests`).

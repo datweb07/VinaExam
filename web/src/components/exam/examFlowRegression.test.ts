@@ -24,7 +24,7 @@ function makeQuestion(type: AttemptQuestionViewDto['type'], overrides: Partial<A
   };
 }
 
-describe('Phase 8 — Exam Flow & 7 Question Types Regression', () => {
+describe('Phase 8 - Exam Flow & 7 Question Types Regression', () => {
   it('detects answered state accurately across all 7 question types', () => {
     // 1. SingleChoice
     expect(isQuestionAnswered(makeQuestion('SingleChoice'), [], '')).toBe(false);

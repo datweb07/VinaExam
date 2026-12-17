@@ -291,13 +291,13 @@ export function TeacherAdvancedToolsPage() {
     () =>
       classes.map((cls) => ({
         value: cls.id,
-        label: `${cls.code} — ${cls.name}`,
+        label: `${cls.code} - ${cls.name}`,
       })),
     [classes]
   );
 
   // =========================================================================
-  // TAB 1: TEACHING ASSISTANTS (TA) — Pro (lms.teaching_assistants)
+  // TAB 1: TEACHING ASSISTANTS (TA) - Pro (lms.teaching_assistants)
   // =========================================================================
   const [taUserId, setTaUserId] = useState<string>('');
   const [taCanTakeAttendance, setTaCanTakeAttendance] = useState(true);
@@ -692,7 +692,7 @@ export function TeacherAdvancedToolsPage() {
   }
 
   // =========================================================================
-  // TAB 4: LEARNING OUTCOMES (CLO/LO) — Pro (analytics.clo_mapping)
+  // TAB 4: LEARNING OUTCOMES (CLO/LO) - Pro (analytics.clo_mapping)
   // =========================================================================
   const [cloCode, setCloCode] = useState('');
   const [cloTitle, setCloTitle] = useState('');
@@ -1199,7 +1199,7 @@ export function TeacherAdvancedToolsPage() {
                         {slot.className && <Badge tone="neutral">{slot.className}</Badge>}
                       </div>
                       <p className="text-ds-sm font-semibold text-fg tabular-nums">
-                        {formatDateTime(slot.startsAt, intlLocale)} — {formatDateTime(slot.endsAt, intlLocale)}
+                        {formatDateTime(slot.startsAt, intlLocale)} - {formatDateTime(slot.endsAt, intlLocale)}
                       </p>
                       {slot.locationOrMeetingUrl && (
                         <p className="text-ds-xs text-fg-secondary break-all">
@@ -1259,7 +1259,7 @@ export function TeacherAdvancedToolsPage() {
                   {(slot.parentName || slot.studentName) && (
                     <div className="rounded-md border border-border-subtle bg-bg p-3 space-y-1">
                       <p className="text-ds-xs font-medium text-fg">
-                        {vi ? 'Phụ huynh đặt lịch:' : 'Booked by:'} {slot.parentName || '—'}
+                        {vi ? 'Phụ huynh đặt lịch:' : 'Booked by:'} {slot.parentName || '-'}
                         {slot.studentName ? ` · ${vi ? 'Học viên:' : 'Student:'} ${slot.studentName}` : ''}
                       </p>
                       {slot.parentNote && (
@@ -1337,7 +1337,7 @@ export function TeacherAdvancedToolsPage() {
               <form onSubmit={handleCreateGroup} className="space-y-4">
                 <Input
                   label={vi ? 'Tên nhóm' : 'Group name'}
-                  placeholder={vi ? 'VD: Nhóm 1 — Dự án cuối kỳ' : 'e.g. Group 1 — Capstone'}
+                  placeholder={vi ? 'VD: Nhóm 1 - Dự án cuối kỳ' : 'e.g. Group 1 - Capstone'}
                   value={groupName}
                   onChange={(e) => setGroupName(e.target.value)}
                   required
@@ -1770,7 +1770,7 @@ export function TeacherAdvancedToolsPage() {
                     onValueChange={setMapOutcomeId}
                     options={cloOutcomes.map((o) => ({
                       value: o.id,
-                      label: `${o.code} — ${o.title}`,
+                      label: `${o.code} - ${o.title}`,
                     }))}
                     disabled={cloOutcomes.length === 0}
                     required
@@ -1799,13 +1799,13 @@ export function TeacherAdvancedToolsPage() {
                       options={
                         mapTargetType === 'Assignment'
                           ? classAssignments.map((a) => ({
-                              value: a.id,
-                              label: a.title,
-                            }))
+                            value: a.id,
+                            label: a.title,
+                          }))
                           : teacherQuestions.map((q) => ({
-                              value: q.id,
-                              label: q.content.length > 75 ? `${q.content.slice(0, 75)}...` : q.content,
-                            }))
+                            value: q.id,
+                            label: q.content.length > 75 ? `${q.content.slice(0, 75)}...` : q.content,
+                          }))
                       }
                       required
                     />
@@ -1983,7 +1983,7 @@ export function TeacherAdvancedToolsPage() {
                           <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums text-fg">
                             {o.attainmentPercent !== null && o.attainmentPercent !== undefined
                               ? `${o.attainmentPercent}%`
-                              : '—'}
+                              : '-'}
                           </td>
                         </tr>
                       ))}
@@ -2084,7 +2084,7 @@ export function TeacherAdvancedToolsPage() {
         }
         description={
           confActionTarget
-            ? `${formatDateTime(confActionTarget.slot.startsAt, intlLocale)} — ${formatDateTime(confActionTarget.slot.endsAt, intlLocale)}`
+            ? `${formatDateTime(confActionTarget.slot.startsAt, intlLocale)} - ${formatDateTime(confActionTarget.slot.endsAt, intlLocale)}`
             : undefined
         }
         footer={
