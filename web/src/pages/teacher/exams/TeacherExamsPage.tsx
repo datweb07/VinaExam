@@ -149,22 +149,22 @@ export function TeacherExamsPage() {
                           onClick={() => setSelectedExamId(exam.id)}
                           className={cn(selected && 'border-primary ring-1 ring-primary')}
                         >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <div className="text-ds-xs font-medium text-fg-secondary">{exam.subjectName}</div>
-                              <div className="mt-0.5 text-ds-base font-semibold text-fg truncate">{exam.title}</div>
-                              <div className="mt-2 flex flex-wrap items-center gap-3 text-ds-xs text-fg-secondary">
-                                <span>{t('dashboard.student.questionsCount', { count: exam.totalQuestions })}</span>
-                                <span className="inline-flex items-center gap-1">
-                                  <Clock className="h-3 w-3" aria-hidden="true" />
-                                  {exam.durationMinutes} {t('dashboard.student.minutes')}
-                                </span>
-                                <span>{t('dashboard.student.passScore', { score: exam.passScore, total: exam.totalPoints })}</span>
+                          <div className="flex flex-col gap-3">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                <div className="text-ds-xs font-medium text-fg-secondary">{exam.subjectName}</div>
+                                <div className="mt-0.5 text-ds-base font-semibold text-fg break-words">{exam.title}</div>
+                                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-ds-xs text-fg-secondary">
+                                  <span>{t('dashboard.student.questionsCount', { count: exam.totalQuestions })}</span>
+                                  <span className="inline-flex items-center gap-1">
+                                    <Clock className="h-3 w-3" aria-hidden="true" />
+                                    {exam.durationMinutes} {t('dashboard.student.minutes')}
+                                  </span>
+                                  <span>{t('dashboard.student.passScore', { score: exam.passScore, total: exam.totalPoints })}</span>
+                                </div>
                               </div>
-                            </div>
 
-                            <div className="flex flex-col items-end gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-                              <div className="flex flex-wrap items-center justify-end gap-1">
+                              <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
                                 {exam.isTemplate && <Badge tone="info">{t('phase21.template')}</Badge>}
                                 {exam.isArchived && <Badge tone="warning">{t('phase21.archived')}</Badge>}
                                 <Badge
@@ -174,93 +174,97 @@ export function TeacherExamsPage() {
                                   {exam.isPublished ? t('status.Published') : t('status.Draft')}
                                 </Badge>
                               </div>
-                              <div className="flex flex-wrap items-center justify-end gap-1">
+                            </div>
+
+                            <div
+                              className="flex flex-wrap items-center gap-1.5 border-t border-border-subtle pt-2.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Button
+                                variant="text"
+                                size="sm"
+                                leftIcon={<Activity className="h-3.5 w-3.5" />}
+                                onClick={() => setMonitorExamId(exam.id)}
+                              >
+                                {t('phase22.liveMonitor')}
+                              </Button>
+                              <Button
+                                variant="text"
+                                size="sm"
+                                leftIcon={<Users className="h-3.5 w-3.5" />}
+                                onClick={() => setAssignExamId(exam.id)}
+                              >
+                                {t('phase21.assignments')}
+                              </Button>
+                              <Button
+                                variant="text"
+                                size="sm"
+                                onClick={() => setAccomExamId(exam.id)}
+                              >
+                                {t('exams.teacher.accommodations')}
+                              </Button>
+                              <Button
+                                variant="text"
+                                size="sm"
+                                leftIcon={<Copy className="h-3.5 w-3.5" />}
+                                onClick={() => duplicateMutation.mutate(exam.id)}
+                              >
+                                {t('phase21.duplicate')}
+                              </Button>
+                              <Button
+                                variant="text"
+                                size="sm"
+                                leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                                onClick={() => setRegradeExamId(exam.id)}
+                              >
+                                {t('phase21.regrade')}
+                              </Button>
+                              <Button
+                                variant="text"
+                                size="sm"
+                                leftIcon={<Eye className="h-3.5 w-3.5" />}
+                                onClick={() => setPreviewExamId(exam.id)}
+                              >
+                                {t('exams.teacher.preview')}
+                              </Button>
+                              <Button
+                                variant="text"
+                                size="sm"
+                                leftIcon={<Archive className="h-3.5 w-3.5" />}
+                                onClick={() => archiveMutation.mutate({ examId: exam.id, archive: !exam.isArchived })}
+                              >
+                                {exam.isArchived ? t('phase21.unarchive') : t('phase21.archive')}
+                              </Button>
+                              {exam.isPublished && (exam.attemptCount ?? 0) === 0 && (
                                 <Button
                                   variant="text"
                                   size="sm"
-                                  leftIcon={<Activity className="h-3.5 w-3.5" />}
-                                  onClick={() => setMonitorExamId(exam.id)}
+                                  onClick={() => unpublishMutation.mutate(exam.id)}
                                 >
-                                  {t('phase22.liveMonitor')}
+                                  {t('phase21.unpublish')}
                                 </Button>
-                                <Button
-                                  variant="text"
+                              )}
+                              {(exam.attemptCount ?? 0) === 0 && (
+                                <IconButton
+                                  aria-label={t('phase21.deleteExam')}
+                                  variant="danger"
                                   size="sm"
-                                  leftIcon={<Users className="h-3.5 w-3.5" />}
-                                  onClick={() => setAssignExamId(exam.id)}
+                                  onClick={() => deleteExamMutation.mutate(exam.id)}
                                 >
-                                  {t('phase21.assignments')}
-                                </Button>
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </IconButton>
+                              )}
+                              {!exam.isPublished && (
                                 <Button
-                                  variant="text"
+                                  variant="primary"
                                   size="sm"
-                                  onClick={() => setAccomExamId(exam.id)}
+                                  leftIcon={<Send className="h-3.5 w-3.5" />}
+                                  loading={publishMutation.isPending && prePublishExamId === exam.id}
+                                  onClick={() => setPrePublishExamId(exam.id)}
                                 >
-                                  {t('exams.teacher.accommodations')}
+                                  {t('exams.teacher.publish')}
                                 </Button>
-                                <Button
-                                  variant="text"
-                                  size="sm"
-                                  leftIcon={<Copy className="h-3.5 w-3.5" />}
-                                  onClick={() => duplicateMutation.mutate(exam.id)}
-                                >
-                                  {t('phase21.duplicate')}
-                                </Button>
-                                <Button
-                                  variant="text"
-                                  size="sm"
-                                  leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
-                                  onClick={() => setRegradeExamId(exam.id)}
-                                >
-                                  {t('phase21.regrade')}
-                                </Button>
-                                <Button
-                                  variant="text"
-                                  size="sm"
-                                  leftIcon={<Eye className="h-3.5 w-3.5" />}
-                                  onClick={() => setPreviewExamId(exam.id)}
-                                >
-                                  {t('exams.teacher.preview')}
-                                </Button>
-                                <Button
-                                  variant="text"
-                                  size="sm"
-                                  leftIcon={<Archive className="h-3.5 w-3.5" />}
-                                  onClick={() => archiveMutation.mutate({ examId: exam.id, archive: !exam.isArchived })}
-                                >
-                                  {exam.isArchived ? t('phase21.unarchive') : t('phase21.archive')}
-                                </Button>
-                                {exam.isPublished && (exam.attemptCount ?? 0) === 0 && (
-                                  <Button
-                                    variant="text"
-                                    size="sm"
-                                    onClick={() => unpublishMutation.mutate(exam.id)}
-                                  >
-                                    {t('phase21.unpublish')}
-                                  </Button>
-                                )}
-                                {(exam.attemptCount ?? 0) === 0 && (
-                                  <IconButton
-                                    aria-label={t('phase21.deleteExam')}
-                                    variant="danger"
-                                    size="sm"
-                                    onClick={() => deleteExamMutation.mutate(exam.id)}
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </IconButton>
-                                )}
-                                {!exam.isPublished && (
-                                  <Button
-                                    variant="primary"
-                                    size="sm"
-                                    leftIcon={<Send className="h-3.5 w-3.5" />}
-                                    loading={publishMutation.isPending && prePublishExamId === exam.id}
-                                    onClick={() => setPrePublishExamId(exam.id)}
-                                  >
-                                    {t('exams.teacher.publish')}
-                                  </Button>
-                                )}
-                              </div>
+                              )}
                             </div>
                           </div>
                         </Card>
