@@ -19,7 +19,7 @@ interface PublicSystemStatusSummary {
 export function useActiveMaintenance() {
   const statusQuery = useQuery({
     queryKey: ['public-system-status'],
-    queryFn: async () => (await api.get<PublicSystemStatusSummary>('/system/status')).data,
+    queryFn: async () => (await api.get<PublicSystemStatusSummary>('/public/status')).data,
     staleTime: 20_000,
     refetchInterval: 30_000,
     retry: 0,
