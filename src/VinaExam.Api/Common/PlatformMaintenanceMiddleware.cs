@@ -1,10 +1,8 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using VinaExam.Application.Common.Caching;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Features.Platform;
 using VinaExam.Domain.Common;
-using VinaExam.Domain.Tenancy;
 using VinaExam.Domain.Users;
 
 namespace VinaExam.Api.Common;
@@ -17,12 +15,6 @@ namespace VinaExam.Api.Common;
 public sealed class PlatformMaintenanceMiddleware(RequestDelegate next)
 {
     private static readonly JsonSerializerOptions ProblemJsonOptions = new(JsonSerializerDefaults.Web);
-
-    private sealed record CachedMaintenanceItem(
-        MaintenanceScope Scope,
-        Guid? TenantId,
-        string Message,
-        DateTimeOffset? EstimatedEndsAt);
 
     public async Task InvokeAsync(
         HttpContext context,
@@ -42,26 +34,12 @@ public sealed class PlatformMaintenanceMiddleware(RequestDelegate next)
             return;
         }
 
-        var activeWindows = await cache.GetOrCreateAsync(
-            CacheKeys.PlatformMaintenance,
-            async ct => await dbContext.PlatformMaintenanceWindows
-                .AsNoTracking()
-                .Where(m => m.IsActive)
-                .Select(m => new CachedMaintenanceItem(m.Scope, m.TenantId, m.Message, m.EstimatedEndsAt))
-                .ToListAsync(ct),
-            TimeSpan.FromSeconds(15),
+        var activeWindows = await PlatformMaintenanceChecker.GetActiveWindowsAsync(
+            dbContext,
+            cache,
             context.RequestAborted);
 
-        if (activeWindows.Count == 0)
-        {
-            await next(context);
-            return;
-        }
-
-        var currentTenantId = tenantContext.CurrentTenantId;
-        var matched = activeWindows.FirstOrDefault(w =>
-            w.Scope == MaintenanceScope.Global
-            || (w.Scope == MaintenanceScope.Tenant && currentTenantId.HasValue && w.TenantId == currentTenantId.Value));
+        var matched = PlatformMaintenanceChecker.FindMatchingWindow(activeWindows, tenantContext.CurrentTenantId);
 
         if (matched is null)
         {

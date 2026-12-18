@@ -7,13 +7,41 @@ using VinaExam.Domain.Users;
 
 namespace VinaExam.Application.Features.Platform;
 
-internal static class PlatformMaintenanceChecker
+public sealed record ActiveMaintenanceWindowCacheItem(
+    MaintenanceScope Scope,
+    Guid? TenantId,
+    string Message,
+    DateTimeOffset? EstimatedEndsAt);
+
+public static class PlatformMaintenanceChecker
 {
-    private sealed record CachedWindow(
-        MaintenanceScope Scope,
-        Guid? TenantId,
-        string Message,
-        DateTimeOffset? EstimatedEndsAt);
+    public static Task<List<ActiveMaintenanceWindowCacheItem>> GetActiveWindowsAsync(
+        IAppDbContext dbContext,
+        ICacheService cache,
+        CancellationToken cancellationToken) =>
+        cache.GetOrCreateAsync(
+            CacheKeys.PlatformMaintenance,
+            async ct => await dbContext.PlatformMaintenanceWindows
+                .AsNoTracking()
+                .Where(m => m.IsActive)
+                .Select(m => new ActiveMaintenanceWindowCacheItem(m.Scope, m.TenantId, m.Message, m.EstimatedEndsAt))
+                .ToListAsync(ct),
+            TimeSpan.FromSeconds(15),
+            cancellationToken);
+
+    public static ActiveMaintenanceWindowCacheItem? FindMatchingWindow(
+        IReadOnlyList<ActiveMaintenanceWindowCacheItem> activeWindows,
+        Guid? tenantId)
+    {
+        if (activeWindows.Count == 0)
+        {
+            return null;
+        }
+
+        return activeWindows.FirstOrDefault(w =>
+            w.Scope == MaintenanceScope.Global
+            || (w.Scope == MaintenanceScope.Tenant && tenantId.HasValue && w.TenantId == tenantId.Value));
+    }
 
     public static async Task EnsureNotUnderMaintenanceAsync(
         IAppDbContext dbContext,
@@ -27,24 +55,8 @@ internal static class PlatformMaintenanceChecker
             return;
         }
 
-        var activeWindows = await cache.GetOrCreateAsync(
-            CacheKeys.PlatformMaintenance,
-            async ct => await dbContext.PlatformMaintenanceWindows
-                .AsNoTracking()
-                .Where(m => m.IsActive)
-                .Select(m => new CachedWindow(m.Scope, m.TenantId, m.Message, m.EstimatedEndsAt))
-                .ToListAsync(ct),
-            TimeSpan.FromSeconds(15),
-            cancellationToken);
-
-        if (activeWindows.Count == 0)
-        {
-            return;
-        }
-
-        var matched = activeWindows.FirstOrDefault(w =>
-            w.Scope == MaintenanceScope.Global
-            || (w.Scope == MaintenanceScope.Tenant && tenantId.HasValue && w.TenantId == tenantId.Value));
+        var activeWindows = await GetActiveWindowsAsync(dbContext, cache, cancellationToken);
+        var matched = FindMatchingWindow(activeWindows, tenantId);
 
         if (matched is not null)
         {
