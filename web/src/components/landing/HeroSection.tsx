@@ -38,9 +38,9 @@ export function HeroSection({ isEn, to }: HeroSectionProps) {
             {activeMaintenance ? (
               <Link
                 to={to('/status')}
-                className="inline-flex items-center gap-2 rounded-pill border border-amber-400/80 bg-amber-100/90 px-3.5 py-1.5 text-ds-xs font-semibold text-amber-950 shadow-sm hover:bg-amber-200/80 dark:border-amber-600/80 dark:bg-amber-950/75 dark:text-amber-100 transition-colors"
+                className="inline-flex items-center gap-2 rounded-pill border border-border bg-bg/85 backdrop-blur-sm px-3.5 py-1.5 text-ds-xs font-medium text-fg shadow-sm hover:bg-surface transition-colors"
               >
-                <Wrench className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                <Wrench className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
                 <span>
                   {isEn ? 'System Maintenance:' : 'Đang bảo trì hệ thống:'} {activeMaintenance.message}
                 </span>

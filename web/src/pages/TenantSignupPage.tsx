@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle2, Moon, Sun } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { MaintenanceAuthGate, MaintenanceBanner, useActiveMaintenance } from '../components/MaintenanceBanner';
 import { Button, Card, IconButton, Input, Select } from '../components/ui';
 import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage } from '../lib/api';
@@ -26,6 +27,8 @@ export function TenantSignupPage() {
   const [notes, setNotes] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [honeypot, setHoneypot] = useState('');
+  const [bypassMaintenanceGate, setBypassMaintenanceGate] = useState(false);
+  const activeMaintenance = useActiveMaintenance();
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +118,15 @@ export function TenantSignupPage() {
             </p>
           </div>
 
-          {result ? (
+          {activeMaintenance && !bypassMaintenanceGate ? (
+            <MaintenanceAuthGate
+              maintenance={activeMaintenance}
+              continueLabel={isEn ? 'Continue to Sign Up' : 'Tiếp tục đăng ký'}
+              noteVi="Chức năng đăng ký trung tâm mới có thể tạm gián đoạn trong lúc hệ thống bảo trì."
+              noteEn="New organization signup may be temporarily unavailable while maintenance is in progress."
+              onContinue={() => setBypassMaintenanceGate(true)}
+            />
+          ) : result ? (
             <div className="mt-6 space-y-3 rounded-control border border-success/40 bg-success-bg/30 p-5 text-ds-sm">
               <p className="font-semibold text-fg flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
@@ -134,7 +145,11 @@ export function TenantSignupPage() {
               )}
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            <>
+              <div className="mt-4">
+                <MaintenanceBanner variant="card" />
+              </div>
+              <form onSubmit={handleSubmit} className="mt-4 space-y-4">
               {/* Hidden honeypot field to catch bots */}
               <input
                 type="text"
@@ -284,6 +299,7 @@ export function TenantSignupPage() {
                 {isEn ? 'Submit Organization Application' : 'Gửi đăng ký trung tâm'}
               </Button>
             </form>
+            </>
           )}
         </Card>
       </main>

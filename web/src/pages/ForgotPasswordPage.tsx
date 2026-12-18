@@ -2,6 +2,7 @@ import { ArrowLeft, CheckCircle2, Mail } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { MaintenanceAuthGate, MaintenanceBanner, useActiveMaintenance } from '../components/MaintenanceBanner';
 import { Button, Card, Input } from '../components/ui';
 import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage } from '../lib/api';
@@ -14,6 +15,8 @@ export function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [bypassMaintenanceGate, setBypassMaintenanceGate] = useState(false);
+  const activeMaintenance = useActiveMaintenance();
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -40,7 +43,15 @@ export function ForgotPasswordPage() {
           <p className="mt-1 text-ds-sm text-fg-secondary">{t('auth.forgotSubtitle')}</p>
         </div>
 
-        {sent ? (
+        {activeMaintenance && !bypassMaintenanceGate ? (
+          <MaintenanceAuthGate
+            maintenance={activeMaintenance}
+            continueLabel={locale === 'en' ? 'Continue' : 'Tiếp tục'}
+            noteVi="Chức năng đặt lại mật khẩu có thể tạm gián đoạn trong lúc hệ thống bảo trì."
+            noteEn="Password reset may be temporarily unavailable while maintenance is in progress."
+            onContinue={() => setBypassMaintenanceGate(true)}
+          />
+        ) : sent ? (
           <div className="mt-6 space-y-4">
             <div className="flex items-start gap-2.5 rounded-control border border-success/30 bg-success-bg p-3.5 text-ds-sm text-success">
               <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
@@ -53,7 +64,11 @@ export function ForgotPasswordPage() {
             </Link>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <>
+            <div className="mt-4">
+              <MaintenanceBanner variant="card" />
+            </div>
+            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
             <Input
               label={t('auth.email')}
               type="email"
@@ -78,6 +93,7 @@ export function ForgotPasswordPage() {
               </Link>
             </div>
           </form>
+          </>
         )}
       </Card>
     </div>

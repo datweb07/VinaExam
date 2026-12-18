@@ -19,7 +19,6 @@ import { PricingSection } from '../components/landing/PricingSection';
 import { ScrollProgressBar } from '../components/landing/ScrollProgressBar';
 import { SecuritySection } from '../components/landing/SecuritySection';
 import { OfficeMap } from '../components/OfficeMap';
-import { MaintenanceBanner, useActiveMaintenance } from '../components/MaintenanceBanner';
 import { defaultRouteForRole } from '../components/RoleGuard';
 import { Button, CardSkeleton, Drawer, DropdownMenu, IconButton } from '../components/ui';
 import { legalEntity, mergeLivePlans, type PublicPlanDto } from '../config/legalEntity';
@@ -41,7 +40,6 @@ export function LandingPage() {
   const { resolvedTheme, toggleTheme } = useTheme();
   const { user } = useAuth();
   const isEn = locale === 'en';
-  const activeMaintenance = useActiveMaintenance();
 
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -105,23 +103,11 @@ export function LandingPage() {
               )}
             >
               <div className="mx-auto flex h-14 sm:h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-              <div className="flex items-center gap-2.5">
-                <Link to={to('/')} className="flex items-center gap-2.5 font-semibold text-fg">
-                  {/* Previous logo kept for easy rollback: <img src="/logo/vinaexam-icon.png" alt="" aria-hidden="true" className="h-8 w-8 object-contain" /> */}
-                  <img src="/logo/logo-2-icon.png" alt="" aria-hidden="true" className="h-8 w-8 object-contain" />
-                  <span className="text-ds-base tracking-tight">VinaExam</span>
-                </Link>
-                {activeMaintenance && (
-                  <Link
-                    to={to('/status')}
-                    className="inline-flex items-center gap-1.5 rounded-pill border border-amber-400/80 bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950 dark:border-amber-600/80 dark:bg-amber-950/80 dark:text-amber-200"
-                    title={activeMaintenance.message}
-                  >
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-600 dark:bg-amber-400 animate-pulse" aria-hidden="true" />
-                    {isEn ? 'Maintenance' : 'Đang bảo trì'}
-                  </Link>
-                )}
-              </div>
+              <Link to={to('/')} className="flex items-center gap-2.5 font-semibold text-fg">
+                {/* Previous logo kept for easy rollback: <img src="/logo/vinaexam-icon.png" alt="" aria-hidden="true" className="h-8 w-8 object-contain" /> */}
+                <img src="/logo/logo-2-icon.png" alt="" aria-hidden="true" className="h-8 w-8 object-contain" />
+                <span className="text-ds-base tracking-tight">VinaExam</span>
+              </Link>
 
               {/* Desktop Navigation */}
               <nav aria-label={isEn ? 'Primary' : 'Điều hướng chính'} className="hidden md:flex items-center gap-6 text-ds-sm">
@@ -309,7 +295,6 @@ export function LandingPage() {
           </Drawer>
 
           <main>
-            <MaintenanceBanner variant="landing" />
             {/* 1. Hero Section */}
             <HeroSection isEn={isEn} to={to} />
 

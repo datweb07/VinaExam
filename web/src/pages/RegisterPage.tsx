@@ -3,6 +3,7 @@ import { FormEvent, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
+import { MaintenanceAuthGate, MaintenanceBanner, useActiveMaintenance } from '../components/MaintenanceBanner';
 import { Button, Card, Input, Select } from '../components/ui';
 import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage, resolveTenantSlugFromLocation } from '../lib/api';
@@ -23,6 +24,8 @@ export function RegisterPage() {
   const { to } = useLocale();
   const { tenantSlug: routeSlug } = useParams<{ tenantSlug?: string }>();
   const slug = routeSlug?.toLowerCase() || resolveTenantSlugFromLocation();
+  const [bypassMaintenanceGate, setBypassMaintenanceGate] = useState(false);
+  const activeMaintenance = useActiveMaintenance();
 
   const tenantQuery = useQuery({
     queryKey: ['public-tenant', slug],
@@ -79,7 +82,15 @@ export function RegisterPage() {
           </p>
         </div>
 
-        {tenant && !tenant.allowSelfRegistration ? (
+        {activeMaintenance && !bypassMaintenanceGate ? (
+          <MaintenanceAuthGate
+            maintenance={activeMaintenance}
+            continueLabel={isEn ? 'Continue to Register' : 'Tiếp tục đăng ký'}
+            noteVi="Chức năng đăng ký tài khoản có thể tạm gián đoạn trong lúc hệ thống bảo trì."
+            noteEn="Account registration may be temporarily unavailable while maintenance is in progress."
+            onContinue={() => setBypassMaintenanceGate(true)}
+          />
+        ) : tenant && !tenant.allowSelfRegistration ? (
           <div className="mt-6 rounded-control bg-surface p-4 text-center text-ds-sm text-fg-secondary">
             {isEn
               ? 'Self-registration is currently disabled for this organization. Please ask your administrator for an invitation.'
@@ -101,7 +112,11 @@ export function RegisterPage() {
             )}
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <>
+            <div className="mt-4">
+              <MaintenanceBanner variant="card" />
+            </div>
+            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
             <Input
               label={isEn ? 'Full name' : 'Họ và tên'}
               required
@@ -144,6 +159,7 @@ export function RegisterPage() {
               {isEn ? 'Register' : 'Đăng ký'}
             </Button>
           </form>
+          </>
         )}
 
         <div className="mt-4 text-center">
