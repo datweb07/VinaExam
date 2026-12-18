@@ -20,6 +20,7 @@ import { Badge, Button, Card, EmptyState, Select, Skeleton, Tooltip } from '../.
 import { useLocale } from '../../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../../lib/api';
 import { formatStorageBytes, formatVnd } from '../shared/types';
+import { PlatformTrendChart } from './PlatformTrendChart';
 
 interface PlatformDashboardResponse {
   rangeDays: number;
@@ -271,6 +272,16 @@ export function PlatformDashboardPage() {
               </Link>
             </div>
           </Card>
+
+          {/* Six-month trends directly below the action queue. */}
+          <section className="grid gap-4 lg:grid-cols-2" aria-label={isEn ? 'Platform trends' : 'Xu hướng nền tảng'}>
+            <Card>
+              <PlatformTrendChart points={data.monthlyTrends} kind="revenue" isEn={isEn} />
+            </Card>
+            <Card>
+              <PlatformTrendChart points={data.monthlyTrends} kind="tenants" isEn={isEn} />
+            </Card>
+          </section>
 
           {/* 1. Revenue KPIs */}
           <section className="space-y-3">
