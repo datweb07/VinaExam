@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Features.Platform;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Tenancy;
@@ -31,6 +32,7 @@ internal sealed class LoginCommandHandler(
     ICurrentUser currentUser,
     ITenantContext tenantContext,
     ITenantSecretProtector secretProtector,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<LoginCommand, AuthResponse>
 {
     public async Task<AuthResponse> Handle(LoginCommand request, CancellationToken cancellationToken)
@@ -168,6 +170,14 @@ internal sealed class LoginCommandHandler(
         {
             throw new UnauthorizedException("Your organization workspace is temporarily locked. Please contact your center administrator.");
         }
+
+        // Block non-SuperAdmin logins during active platform/tenant maintenance windows.
+        await PlatformMaintenanceChecker.EnsureNotUnderMaintenanceAsync(
+            dbContext,
+            cache,
+            user.Role,
+            user.TenantId,
+            cancellationToken);
 
         // Enforce 2FA TOTP (or single-use recovery code) when enabled on the user account.
         if (user.TwoFactorEnabled)

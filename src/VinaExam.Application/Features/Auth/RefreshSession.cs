@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Features.Platform;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Tenancy;
@@ -22,6 +23,7 @@ internal sealed class RefreshTokenCommandHandler(
     ITokenService tokenService,
     ICurrentUser currentUser,
     ITenantContext tenantContext,
+    ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<RefreshTokenCommand, AuthResponse>
 {
     public async Task<AuthResponse> Handle(RefreshTokenCommand request, CancellationToken cancellationToken)
@@ -107,6 +109,13 @@ internal sealed class RefreshTokenCommandHandler(
             await dbContext.SaveChangesAsync(cancellationToken);
             throw new UnauthorizedException("Refresh token has expired.");
         }
+
+        await PlatformMaintenanceChecker.EnsureNotUnderMaintenanceAsync(
+            dbContext,
+            cache,
+            existingToken.User.Role,
+            existingToken.TenantId,
+            cancellationToken);
 
         // Rotate: revoke current token and issue a fresh pair in the same family.
         var newRefresh = tokenService.GenerateRefreshToken();

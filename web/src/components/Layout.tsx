@@ -59,6 +59,7 @@ import {
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { MaintenanceBanner } from './MaintenanceBanner';
 import { useLocale } from '../i18n/useLocale';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -1680,6 +1681,7 @@ export function Layout() {
 
         {/* Main workspace (independently scrollable) */}
         <main id="main-content" className="flex-1 min-w-0 overflow-y-auto overscroll-contain bg-surface/40">
+          <MaintenanceBanner variant="bar" userRole={user?.role} />
           {user?.role === 'Admin' && entitlements?.tenantStatus === 'Locked' && (
             <div className="border-b border-danger/30 bg-danger/10 px-4 py-3 text-ds-sm text-fg">
               <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 sm:px-2 lg:px-4">
