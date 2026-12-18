@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using VinaExam.Api.Common;
@@ -395,6 +396,14 @@ public sealed class RateLimitingAndForwardedHeadersTests(ApiFactory factory)
     [Fact]
     public async Task OutboxEmailWorker_OutboundTokenBucket_DefersExcessEmailsWithoutMarkingFailed()
     {
+        var hostedOutboxWorker = factory.Services.GetServices<IHostedService>()
+            .OfType<OutboxEmailWorker>()
+            .FirstOrDefault();
+        if (hostedOutboxWorker is not null)
+        {
+            await hostedOutboxWorker.StopAsync(CancellationToken.None);
+        }
+
         Guid defaultTenantId;
         var createdIds = new List<Guid>();
 
