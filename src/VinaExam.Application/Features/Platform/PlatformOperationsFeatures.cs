@@ -810,6 +810,7 @@ internal sealed class StartPlatformMaintenanceCommandHandler(
 
         await dbContext.SaveChangesAsync(cancellationToken);
         cache.Remove(CacheKeys.PlatformMaintenance);
+        cache.Remove("g:public:status");
 
         return new PlatformMaintenanceWindowDto(
             window.Id,
@@ -858,6 +859,7 @@ internal sealed class EndPlatformMaintenanceCommandHandler(
 
         await dbContext.SaveChangesAsync(cancellationToken);
         cache.Remove(CacheKeys.PlatformMaintenance);
+        cache.Remove("g:public:status");
     }
 }
 

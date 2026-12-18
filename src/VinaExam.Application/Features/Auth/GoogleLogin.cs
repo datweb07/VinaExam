@@ -99,7 +99,7 @@ internal sealed class LinkGoogleAccountCommandValidator : AbstractValidator<Link
 
 internal sealed class LoginWithGoogleCommandHandler(
     IAppDbContext db, IGoogleTokenVerifier verifier, ISessionIssuer sessions, ITenantContext tenantContext,
-    ICurrentUser currentUser, IOptions<GoogleOptions> options, TimeProvider clock)
+    ICurrentUser currentUser, IOptions<GoogleOptions> options, ICacheService cache, TimeProvider clock)
     : IRequestHandler<LoginWithGoogleCommand, AuthResponse>
 {
     public async Task<AuthResponse> Handle(LoginWithGoogleCommand request, CancellationToken ct)
@@ -133,6 +133,9 @@ internal sealed class LoginWithGoogleCommandHandler(
             throw new UnauthorizedException("Google sign-in is disabled for this organization.", "auth.google_disabled");
         if (tenant.Status == TenantStatus.Locked)
             throw new UnauthorizedException("Your organization workspace is temporarily locked. Please contact your center administrator.");
+
+        await VinaExam.Application.Features.Platform.PlatformMaintenanceChecker.EnsureNotUnderMaintenanceAsync(
+            db, cache, UserRole.Student, tenant.Id, ct);
 
         tenantContext.SetTenant(tenant.Id, tenant.Slug);
         GoogleIdentity identity;

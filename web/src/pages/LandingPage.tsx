@@ -19,6 +19,7 @@ import { PricingSection } from '../components/landing/PricingSection';
 import { ScrollProgressBar } from '../components/landing/ScrollProgressBar';
 import { SecuritySection } from '../components/landing/SecuritySection';
 import { OfficeMap } from '../components/OfficeMap';
+import { MaintenanceBanner } from '../components/MaintenanceBanner';
 import { defaultRouteForRole } from '../components/RoleGuard';
 import { Button, CardSkeleton, Drawer, DropdownMenu, IconButton } from '../components/ui';
 import { legalEntity, mergeLivePlans, type PublicPlanDto } from '../config/legalEntity';
@@ -295,6 +296,7 @@ export function LandingPage() {
           </Drawer>
 
           <main>
+            <MaintenanceBanner variant="landing" />
             {/* 1. Hero Section */}
             <HeroSection isEn={isEn} to={to} />
 

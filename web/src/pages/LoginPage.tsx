@@ -3,6 +3,7 @@ import { AlertCircle, Eye, EyeOff, Moon, Sun } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { MaintenanceBanner } from '../components/MaintenanceBanner';
 import { defaultRouteForRole } from '../components/RoleGuard';
 import { Button, Card, IconButton, Input } from '../components/ui';
 import { useLocale } from '../i18n/useLocale';
@@ -200,7 +201,11 @@ export function LoginPage() {
             <p className="mt-1 text-ds-sm text-fg-secondary">{t('auth.signInSubtitle')}</p>
           </div>
 
-          <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
+          <div className="mt-4">
+            <MaintenanceBanner variant="card" />
+          </div>
+
+          <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-4">
             <Input
               label={locale === 'en' ? 'Center / Organization code' : 'Mã trung tâm'}
               type="text"
