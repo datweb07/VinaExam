@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, Eye, EyeOff, Moon, Sun } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, Moon, Sun, Wrench } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { MaintenanceBanner } from '../components/MaintenanceBanner';
+import { MaintenanceBanner, useActiveMaintenance } from '../components/MaintenanceBanner';
 import { defaultRouteForRole } from '../components/RoleGuard';
 import { Button, Card, IconButton, Input } from '../components/ui';
 import { useLocale } from '../i18n/useLocale';
@@ -60,6 +60,8 @@ export function LoginPage() {
   const [desiredRole, setDesiredRole] = useState('Student');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [googleNonceRetry, setGoogleNonceRetry] = useState(0);
+  const [bypassMaintenanceGate, setBypassMaintenanceGate] = useState(false);
+  const activeMaintenance = useActiveMaintenance();
   const googleUiRef = useRef({ desiredRole, acceptedTerms, tenantSlug, locale, resolvedTheme, loginWithGoogle, navigate, to });
   googleUiRef.current = { desiredRole, acceptedTerms, tenantSlug, locale, resolvedTheme, loginWithGoogle, navigate, to };
   const googleEnabled = shouldShowGoogleLogin({
@@ -201,11 +203,59 @@ export function LoginPage() {
             <p className="mt-1 text-ds-sm text-fg-secondary">{t('auth.signInSubtitle')}</p>
           </div>
 
-          <div className="mt-4">
-            <MaintenanceBanner variant="card" />
-          </div>
+          {activeMaintenance && !bypassMaintenanceGate ? (
+            <div className="mt-6 space-y-4">
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-ds-sm text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-100">
+                <div className="flex items-start gap-2.5">
+                  <Wrench className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                  <div className="space-y-1.5">
+                    <p className="font-semibold">
+                      {locale === 'en' ? 'System maintenance in progress' : 'Hệ thống đang bảo trì'}
+                    </p>
+                    <p className="text-ds-xs leading-relaxed opacity-90">{activeMaintenance.message}</p>
+                    {activeMaintenance.estimatedEndsAtUtc && (
+                      <p className="text-ds-xs opacity-80">
+                        {locale === 'en' ? 'Estimated completion:' : 'Dự kiến hoàn tất:'}{' '}
+                        {new Date(activeMaintenance.estimatedEndsAtUtc).toLocaleString(locale === 'en' ? 'en-US' : 'vi-VN', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          day: '2-digit',
+                          month: '2-digit',
+                        })}
+                      </p>
+                    )}
+                    <p className="text-ds-xs opacity-80">
+                      {locale === 'en'
+                        ? 'Sign-in is temporarily paused for centers, teachers, students, and parents. Only SuperAdmin can sign in during maintenance.'
+                        : 'Tạm khóa đăng nhập đối với trung tâm, giáo viên, học viên và phụ huynh. Chỉ SuperAdmin mới có thể đăng nhập trong lúc bảo trì.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
 
-          <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-4">
+              <div className="flex flex-col-reverse sm:flex-row gap-2.5">
+                <Link to={to('/')} className="flex-1">
+                  <Button type="button" variant="secondary" className="w-full">
+                    {locale === 'en' ? 'Back to Home' : 'Quay về trang chủ'}
+                  </Button>
+                </Link>
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="flex-1"
+                  onClick={() => setBypassMaintenanceGate(true)}
+                >
+                  {locale === 'en' ? 'Continue to Sign In' : 'Tiếp tục đăng nhập'}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="mt-4">
+                <MaintenanceBanner variant="card" />
+              </div>
+
+              <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-4">
             <Input
               label={locale === 'en' ? 'Center / Organization code' : 'Mã trung tâm'}
               type="text"
@@ -300,6 +350,8 @@ export function LoginPage() {
             </label>
             <div id="google-signin-button" className="flex justify-center" aria-label={locale === 'en' ? 'Sign in with Google' : 'Đăng nhập bằng Google'} />
           </div>}
+            </>
+          )}
         </Card>
       </main>
     </div>

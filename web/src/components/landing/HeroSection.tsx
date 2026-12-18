@@ -1,7 +1,8 @@
-import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Wrench } from 'lucide-react';
 import { m, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { LANDING_FACTS, LANDING_MEDIA } from '../../config/landingFacts';
+import { useActiveMaintenance } from '../MaintenanceBanner';
 import { Button } from '../ui';
 import { LANDING_DURATION, LANDING_EASE } from './motion';
 import { BackgroundImage } from './BackgroundImage';
@@ -18,6 +19,7 @@ export function HeroSection({ isEn, to }: HeroSectionProps) {
   const heroScale = useTransform(scrollYProgress, [0, 1], [1, 0.94]);
   const heroOpacity = useTransform(scrollYProgress, [0, 0.9], [1, 0.45]);
   const reduced = useReducedMotion();
+  const activeMaintenance = useActiveMaintenance();
 
   return (
     <section ref={heroRef} className="landing-stage-light relative isolate overflow-hidden">
@@ -33,14 +35,26 @@ export function HeroSection({ isEn, to }: HeroSectionProps) {
         <div className="max-w-3xl">
           {/* Left Column: Staggered Editorial Copy */}
           <div className="space-y-6">
-            <m.p
-              initial={reduced ? false : { opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: LANDING_DURATION.base, ease: LANDING_EASE }}
-              className="text-ds-xs font-semibold uppercase tracking-[0.14em] text-accent"
-            >
-              {/* {isEn ? 'Exam · Classroom · Tuition' : 'Khảo thí · Lớp học · Học phí'} */}
-            </m.p>
+            {activeMaintenance ? (
+              <Link
+                to={to('/status')}
+                className="inline-flex items-center gap-2 rounded-pill border border-amber-400/80 bg-amber-100/90 px-3.5 py-1.5 text-ds-xs font-semibold text-amber-950 shadow-sm hover:bg-amber-200/80 dark:border-amber-600/80 dark:bg-amber-950/75 dark:text-amber-100 transition-colors"
+              >
+                <Wrench className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                <span>
+                  {isEn ? 'System Maintenance:' : 'Đang bảo trì hệ thống:'} {activeMaintenance.message}
+                </span>
+              </Link>
+            ) : (
+              <m.p
+                initial={reduced ? false : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: LANDING_DURATION.base, ease: LANDING_EASE }}
+                className="text-ds-xs font-semibold uppercase tracking-[0.14em] text-accent"
+              >
+                {/* {isEn ? 'Exam · Classroom · Tuition' : 'Khảo thí · Lớp học · Học phí'} */}
+              </m.p>
+            )}
 
             <m.h1
               initial={reduced ? false : { opacity: 0, y: 16 }}

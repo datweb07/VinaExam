@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useLocale } from '../i18n/useLocale';
 import { api } from '../lib/api';
 
-interface PublicStatusMaintenanceWindow {
+export interface PublicStatusMaintenanceWindow {
   id: string;
   message: string;
   startsAtUtc: string;
@@ -16,15 +16,7 @@ interface PublicSystemStatusSummary {
   activeMaintenanceWindows: PublicStatusMaintenanceWindow[];
 }
 
-interface MaintenanceBannerProps {
-  variant?: 'bar' | 'card' | 'landing';
-  userRole?: string | null;
-}
-
-export function MaintenanceBanner({ variant = 'bar', userRole }: MaintenanceBannerProps) {
-  const { locale, to } = useLocale();
-  const isEn = locale === 'en';
-
+export function useActiveMaintenance() {
   const statusQuery = useQuery({
     queryKey: ['public-system-status'],
     queryFn: async () => (await api.get<PublicSystemStatusSummary>('/system/status')).data,
@@ -33,7 +25,18 @@ export function MaintenanceBanner({ variant = 'bar', userRole }: MaintenanceBann
     retry: 0,
   });
 
-  const activeWindow = statusQuery.data?.activeMaintenanceWindows?.[0];
+  return statusQuery.data?.activeMaintenanceWindows?.[0] ?? null;
+}
+
+interface MaintenanceBannerProps {
+  variant?: 'bar' | 'card' | 'landing';
+  userRole?: string | null;
+}
+
+export function MaintenanceBanner({ variant = 'bar', userRole }: MaintenanceBannerProps) {
+  const { locale, to } = useLocale();
+  const isEn = locale === 'en';
+  const activeWindow = useActiveMaintenance();
   if (!activeWindow) {
     return null;
   }
