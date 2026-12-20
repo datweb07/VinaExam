@@ -1,0 +1,36 @@
+name: Keep Render API Alive
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    name: Ping Render API
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping /health/live
+        env:
+          TARGET_URL: ${{ vars.RENDER_HEALTH_URL || 'https://vinaexam-api.onrender.com/health/live' }}
+        run: |
+          echo "Pinging $TARGET_URL at $(date -u '+%Y-%m-%d %H:%M:%S UTC')..."
+          HTTP_CODE=$(curl -sS -o /tmp/health.out -w "%{http_code}" \
+            --max-time 60 \
+            --retry 2 \
+            --retry-delay 5 \
+            "$TARGET_URL")
+          echo "HTTP Status: $HTTP_CODE"
+          cat /tmp/health.out
+          echo ""
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "::error::Health check failed with HTTP $HTTP_CODE"
+            exit 1
+          fi
