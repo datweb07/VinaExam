@@ -3,6 +3,8 @@ import { CheckCircle2, KeyRound, Link2, ShieldAlert, ShieldCheck, XCircle } from
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, Card, Dialog, EmptyState, Input, Skeleton, Tabs, useToast } from '../../../components/ui';
+import { ReasonDialog } from '../../../features/center/ReasonDialog';
+import { useAction } from '../../../features/center/shared';
 import { api, extractErrorMessage } from '../../../lib/api';
 import { formatDateTime } from '../shared/types';
 
@@ -59,6 +61,13 @@ export function PlatformSecurityCenterPage() {
 
   const [resolveTarget, setResolveTarget] = useState<SecurityEventItem | null>(null);
   const [resolutionNote, setResolutionNote] = useState('');
+
+  const { t } = useTranslation();
+  const [elevateId, setElevateId] = useState<string | null>(null);
+  const elevate = useAction(
+    (reason: string) => api.post(`/platform/security/support-sessions/${elevateId}/elevate`, { reason }),
+    { refresh: [['platform-support-sessions']], success: t('center.platform.elevated'), onDone: () => setElevateId(null) }
+  );
 
   const eventsQuery = useQuery({
     queryKey: ['platform-security-events'],
@@ -216,6 +225,9 @@ export function PlatformSecurityCenterPage() {
                     <div className="text-fg-secondary mt-0.5">{formatDateTime(s.expiresAt, i18n.language)}</div>
                   </td>
                   <td className="px-4 py-2.5 text-right">
+                    {s.isActive && s.isReadOnly && (
+                      <Button size="sm" variant="secondary" className="mr-2" onClick={() => setElevateId(s.id)}>{t('center.platform.elevate')}</Button>
+                    )}
                     {s.isActive && (
                       <Button size="sm" variant="danger" onClick={() => revokeSessionMutation.mutate(s.id)}>
                         {isEn ? 'Revoke' : 'Thu hồi'}
@@ -330,6 +342,16 @@ export function PlatformSecurityCenterPage() {
           </div>
         </form>
       </Dialog>
+      {elevateId && (
+        <ReasonDialog
+          title={t('center.platform.elevate')}
+          description={t('center.platform.elevateHint')}
+          confirmLabel={t('center.platform.elevate')}
+          isPending={elevate.isPending}
+          onConfirm={(reason) => elevate.mutate(reason)}
+          onClose={() => setElevateId(null)}
+        />
+      )}
     </div>
   );
 }

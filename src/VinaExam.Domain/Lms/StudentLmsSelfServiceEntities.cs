@@ -28,7 +28,11 @@ public sealed class StudentMaterialProgress : Entity, ITenantEntity, IAuditableE
 
     public Guid StudentId { get; private set; }
 
-    public Guid LearningMaterialId { get; private set; }
+    /// <summary>Set for learning materials; null when the row tracks another kind of course item.</summary>
+    public Guid? LearningMaterialId { get; private set; }
+
+    /// <summary>Set for pages and other course items that have no learning material behind them.</summary>
+    public Guid? ContentItemId { get; private set; }
 
     public bool IsCompleted { get; private set; }
 
@@ -57,6 +61,15 @@ public sealed class StudentMaterialProgress : Entity, ITenantEntity, IAuditableE
             IsCompleted = isCompleted,
             CompletedAt = isCompleted ? now : null,
             IsFavorite = isFavorite,
+        };
+
+    public static StudentMaterialProgress CreateForItem(Guid studentId, Guid contentItemId, bool isCompleted, DateTimeOffset now) =>
+        new()
+        {
+            StudentId = studentId,
+            ContentItemId = contentItemId,
+            IsCompleted = isCompleted,
+            CompletedAt = isCompleted ? now : null,
         };
 
     public void Update(bool isCompleted, bool isFavorite, DateTimeOffset now)

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Features.CourseContent;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
@@ -84,7 +85,8 @@ public sealed record CreateAssignmentExtensionRequestCommand(
 
 internal sealed class CreateAssignmentExtensionRequestCommandHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    TimeProvider timeProvider)
     : IRequestHandler<CreateAssignmentExtensionRequestCommand, AssignmentExtensionRequestDto>
 {
     public async Task<AssignmentExtensionRequestDto> Handle(
@@ -95,6 +97,7 @@ internal sealed class CreateAssignmentExtensionRequestCommandHandler(
 
         var assignment = await dbContext.Assignments
             .AsNoTracking()
+            .VisibleToStudent(dbContext, studentId, timeProvider.GetUtcNow())
             .SingleOrDefaultAsync(a => a.Id == request.AssignmentId, cancellationToken)
             ?? throw new NotFoundException($"Assignment '{request.AssignmentId}' was not found.");
 
@@ -569,11 +572,26 @@ internal sealed class GetStudentGoogleCalendarAuthUrlQueryHandler(
     }
 }
 
+/// <summary>Encrypts Google Calendar tokens at rest; values without the marker are legacy plaintext.</summary>
+internal static class CalendarTokenCipher
+{
+    private const string Marker = "enc1:";
+
+    public static bool IsProtected(string? stored) => stored?.StartsWith(Marker, StringComparison.Ordinal) == true;
+
+    public static string? Protect(ITenantSecretProtector protector, string? token) =>
+        string.IsNullOrWhiteSpace(token) ? null : Marker + protector.Protect(token);
+
+    public static string? Unprotect(ITenantSecretProtector protector, string? stored) =>
+        IsProtected(stored) ? protector.Unprotect(stored![Marker.Length..]) : stored;
+}
+
 public sealed record ConnectStudentGoogleCalendarCommand(string Code) : IRequest<StudentGoogleCalendarStatusDto>;
 
 internal sealed class ConnectStudentGoogleCalendarCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantSecretProtector secretProtector,
     IGoogleCalendarSyncService calendarService)
     : IRequestHandler<ConnectStudentGoogleCalendarCommand, StudentGoogleCalendarStatusDto>
 {
@@ -596,15 +614,19 @@ internal sealed class ConnectStudentGoogleCalendarCommandHandler(
         {
             conn = UserCalendarConnection.Create(
                 userId,
-                token.AccessToken,
-                token.RefreshToken,
+                CalendarTokenCipher.Protect(secretProtector, token.AccessToken)!,
+                CalendarTokenCipher.Protect(secretProtector, token.RefreshToken),
                 token.ExpiresAt,
                 token.AccountEmail);
             dbContext.UserCalendarConnections.Add(conn);
         }
         else
         {
-            conn.UpdateTokens(token.AccessToken, token.RefreshToken, token.ExpiresAt, token.AccountEmail);
+            conn.UpdateTokens(
+                CalendarTokenCipher.Protect(secretProtector, token.AccessToken)!,
+                CalendarTokenCipher.Protect(secretProtector, token.RefreshToken),
+                token.ExpiresAt,
+                token.AccountEmail);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -623,6 +645,7 @@ public sealed record SyncStudentGoogleCalendarCommand : IRequest<StudentGoogleCa
 internal sealed class SyncStudentGoogleCalendarCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ITenantSecretProtector secretProtector,
     IGoogleCalendarSyncService calendarService)
     : IRequestHandler<SyncStudentGoogleCalendarCommand, StudentGoogleCalendarSyncResultDto>
 {
@@ -637,15 +660,30 @@ internal sealed class SyncStudentGoogleCalendarCommandHandler(
             .SingleOrDefaultAsync(c => c.UserId == userId && c.Provider == "Google", cancellationToken)
             ?? throw new NotFoundException("Google Calendar is not connected.");
 
-        if (conn.TokenExpiresAt <= now.AddMinutes(2))
+        var accessToken = CalendarTokenCipher.Unprotect(secretProtector, conn.AccessToken);
+        var refreshToken = CalendarTokenCipher.Unprotect(secretProtector, conn.RefreshToken);
+        if (accessToken is null || conn.TokenExpiresAt <= now.AddMinutes(2))
         {
-            if (string.IsNullOrWhiteSpace(conn.RefreshToken))
+            if (string.IsNullOrWhiteSpace(refreshToken))
             {
                 throw new DomainException("Google Calendar session expired. Please reconnect.");
             }
 
-            var refreshed = await calendarService.RefreshAccessTokenAsync(conn.RefreshToken, cancellationToken);
-            conn.UpdateTokens(refreshed.AccessToken, refreshed.RefreshToken, refreshed.ExpiresAt);
+            var refreshed = await calendarService.RefreshAccessTokenAsync(refreshToken, cancellationToken);
+            accessToken = refreshed.AccessToken;
+            refreshToken = refreshed.RefreshToken ?? refreshToken;
+            conn.UpdateTokens(
+                CalendarTokenCipher.Protect(secretProtector, accessToken)!,
+                CalendarTokenCipher.Protect(secretProtector, refreshToken),
+                refreshed.ExpiresAt);
+        }
+        else if (!CalendarTokenCipher.IsProtected(conn.AccessToken))
+        {
+            // Connections made before encryption was introduced are upgraded on first use.
+            conn.UpdateTokens(
+                CalendarTokenCipher.Protect(secretProtector, accessToken)!,
+                CalendarTokenCipher.Protect(secretProtector, refreshToken),
+                conn.TokenExpiresAt);
         }
 
         var classIds = await dbContext.Enrollments
@@ -686,7 +724,7 @@ internal sealed class SyncStudentGoogleCalendarCommandHandler(
             }
 
             var assignments = await (
-                from a in dbContext.Assignments.AsNoTracking()
+                from a in dbContext.Assignments.AsNoTracking().VisibleToStudent(dbContext, userId, now)
                 join c in dbContext.ClassGroups.AsNoTracking() on a.ClassGroupId equals c.Id
                 where classIds.Contains(a.ClassGroupId)
                     && a.DueAt >= now
@@ -708,9 +746,9 @@ internal sealed class SyncStudentGoogleCalendarCommandHandler(
             }
         }
 
-        var pushed = await calendarService.UpsertEventsAsync(conn.AccessToken, conn.CalendarId, pushItems, cancellationToken);
+        var pushed = await calendarService.UpsertEventsAsync(accessToken, conn.CalendarId, pushItems, cancellationToken);
         var externalEvents = await calendarService.PullExternalEventsAsync(
-            conn.AccessToken,
+            accessToken,
             conn.CalendarId,
             now,
             windowEnd,
@@ -1004,9 +1042,8 @@ internal sealed class CreateSelfStudyGroupCommandHandler(
             request.MaxMembers);
 
         var now = DateTimeOffset.UtcNow;
+        dbContext.StudentSelfStudyGroups.Add(group); // Assigns the id the member refers to.
         var leader = StudentSelfStudyGroupMember.Create(group.Id, studentId, isLeader: true, now);
-
-        dbContext.StudentSelfStudyGroups.Add(group);
         dbContext.StudentSelfStudyGroupMembers.Add(leader);
         await dbContext.SaveChangesAsync(cancellationToken);
 

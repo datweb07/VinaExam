@@ -819,3 +819,84 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
   4. **Parent–Teacher Two-Way Messaging (`parent_teacher_threads`, `parent_teacher_messages`):** Implemented as two tenant-scoped (`ITenantEntity`) tables with idempotent SQL migration (`docs/migrations/parent-portal-phase4.sql`) and React Query polling (15–20s) to preserve the **$0 infrastructure** model (no SignalR/Redis). Parents can only initiate threads with teachers of their linked children's enrolled classes.
   5. **Dedicated Parent Portal Frontend:** Added `ParentChildContext` (multi-child switcher persisted per parent user), `ParentSidebarNav`, `ParentBottomNav`, dedicated `ParentInvoicesPage` (reusing `InvoiceDocumentView`, zero Admin controls), and full route coverage under `/parent/*` with 100% `vi.json`/`en.json` parity.
 - **Consequences:** Two additive tenant-scoped tables (`docs/migrations/parent-portal-phase4.sql`); zero new paid services or NuGet/npm packages; full compliance with `TenancyArchitectureTests`, `RateLimitingArchitectureTests`, and `localeParity.test.ts`.
+
+---
+
+## ADR-067: Trang khóa học chỉ lưu bố cục, dữ liệu gốc giữ nguyên bảng cũ
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** Học liệu, bài tập và đề thi đã có bảng, quyền và lịch sử riêng.
+- **Decision:** `ClassContentSection`/`ClassContentItem` trỏ tới bản ghi gốc, có số phiên bản chống ghi đè.
+- **Consequences:** Không phải chuyển dữ liệu; cần bước đồng bộ cho bản ghi tạo từ màn cũ.
+
+---
+
+## ADR-068: Kho file có quyền đọc theo nơi sử dụng
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** URL Cloudinary công khai không thu hồi được.
+- **Decision:** `FileAsset` + `FileAssetUsage`; mọi lượt đọc qua API và xét quyền của bản ghi đang dùng file.
+- **Consequences:** Ẩn học liệu là khóa file. API chịu băng thông tải file, tối đa 10 MB mỗi file.
+
+---
+
+## ADR-069: Quyền nhân sự kiểm tra ở máy chủ theo chi nhánh
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** ADR-035 mô tả bộ quyền nhưng code không kiểm tra.
+- **Decision:** `[RequireStaffPermission]` cho từng endpoint, `EnsureBranch` trong handler, bắt buộc 2FA với quyền tài chính và quản lý người dùng.
+- **Consequences:** Nhân viên phải bật 2FA trước khi dùng các quyền này.
+
+---
+
+## ADR-070: Phiếu thu chi tách khỏi sổ cái học phí
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** Sổ cái học phí chỉ ghi thêm và dùng để đối soát.
+- **Decision:** `CashVoucher` là bảng riêng, hủy bằng trạng thái.
+- **Consequences:** Báo cáo tổng hợp đọc từ hai nguồn.
+
+---
+
+## ADR-071: Chốt lương lưu nguyên bảng số liệu
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** Lịch dạy và đơn giá có thể đổi sau khi trả lương.
+- **Decision:** `PayrollPeriod` giữ bản chụp của tháng; phiếu lương chỉ in từ bản chụp.
+- **Consequences:** Mở lại tháng sẽ tính lại từ dữ liệu hiện tại.
+
+---
+
+## ADR-072: Mở dần tính năng dùng chung FeatureCatalog
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** Đã có gói và cấp riêng theo trung tâm.
+- **Decision:** Tỷ lệ và nút tắt lưu trong `PlatformSettings`, xét trong `EntitlementService`; trung tâm được chọn ổn định theo mã băm.
+- **Consequences:** Không có hệ thống cờ thứ hai. Tăng tỷ lệ không làm ai mất tính năng.
+
+---
+
+## ADR-073: Ghi chú phiên bản là dữ liệu toàn nền tảng
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** Mọi trung tâm đọc cùng một nội dung.
+- **Decision:** `ReleaseNote` không thuộc tenant, chỉ SuperAdmin ghi, lọc theo vai trò khi đọc.
+- **Consequences:** Được liệt kê rõ trong ngoại lệ của test kiến trúc.
+
+---
+
+## ADR-074: Tự ký địa chỉ tải file thô của Cloudinary
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** Gói Free chặn phát PDF công khai (401), và địa chỉ do `DownloadPrivate` của SDK tạo ra không đọc được file khi thử thật.
+- **Decision:** API tự ký yêu cầu tới `raw/download` rồi chuyển nội dung cho người dùng.
+- **Consequences:** Không phải đổi cài đặt bảo mật của tài khoản Cloudinary.
+
+---
+
+## ADR-075: Đăng nhập trùng thời điểm thì làm lại từ đầu
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** Hai lần đăng nhập cùng lúc cùng sửa một dòng người dùng và một bên nhận 409.
+- **Decision:** Giữ kiểm tra phiên bản, đọc lại tài khoản và chạy lại toàn bộ bước đăng nhập, tối đa 4 lần.
+- **Consequences:** Bộ đếm nhập sai và mã khôi phục 2FA dùng một lần vẫn đúng.

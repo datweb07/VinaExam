@@ -105,6 +105,29 @@ internal sealed class DiscountCouponConfiguration : IEntityTypeConfiguration<Dis
     }
 }
 
+internal sealed class PayrollAdjustmentConfiguration : IEntityTypeConfiguration<PayrollAdjustment>
+{
+    public void Configure(EntityTypeBuilder<PayrollAdjustment> builder)
+    {
+        builder.ToTable("PayrollAdjustments");
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Amount).HasPrecision(18, 2);
+        builder.Property(a => a.Reason).HasMaxLength(PayrollAdjustment.MaxReasonLength).IsRequired();
+        builder.HasIndex(a => new { a.TenantId, a.Year, a.Month, a.TeacherId });
+    }
+}
+
+internal sealed class PayrollPeriodConfiguration : IEntityTypeConfiguration<PayrollPeriod>
+{
+    public void Configure(EntityTypeBuilder<PayrollPeriod> builder)
+    {
+        builder.ToTable("PayrollPeriods");
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.SnapshotJson).IsRequired();
+        builder.HasIndex(p => new { p.TenantId, p.Year, p.Month }).IsUnique();
+    }
+}
+
 internal sealed class TeacherPayRateConfiguration : IEntityTypeConfiguration<TeacherPayRate>
 {
     public void Configure(EntityTypeBuilder<TeacherPayRate> builder)
@@ -114,6 +137,8 @@ internal sealed class TeacherPayRateConfiguration : IEntityTypeConfiguration<Tea
 
         builder.Property(r => r.RatePerSession).HasPrecision(18, 2);
         builder.Property(r => r.MakeupBonusPerSession).HasPrecision(18, 2);
+        builder.Property(r => r.RatePerHour).HasPrecision(18, 2);
+        builder.Property(r => r.RatePerStudent).HasPrecision(18, 2);
 
         builder.HasIndex(r => new { r.TenantId, r.TeacherId }).IsUnique();
     }

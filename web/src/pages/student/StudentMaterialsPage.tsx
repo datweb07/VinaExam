@@ -16,6 +16,7 @@ import {
   Switch,
   useToast,
 } from '../../components/ui';
+import { ResourceLink } from '../../features/center/ResourceLink';
 import { useLocale } from '../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -164,7 +165,7 @@ export function StudentMaterialsPage() {
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {(['', 'Document', 'Video', 'Link', 'Slide'] as const).map((tp) => (
+          {(['', 'File', 'Video', 'Link'] as const).map((tp) => (
             <Chip
               key={tp || 'all-types'}
               label={tp ? tp : t('studentNotifications.allTypes')}
@@ -256,11 +257,14 @@ export function StudentMaterialsPage() {
                   {m.isCompleted ? t('studentLms.markUnread') : t('studentLms.markCompleted')}
                 </Button>
 
-                <a href={m.url} target="_blank" rel="noopener noreferrer">
-                  <Button variant="primary" size="sm" rightIcon={<ExternalLink className="h-3.5 w-3.5" />}>
-                    {t('studentLms.openMaterial')}
-                  </Button>
-                </a>
+                <ResourceLink
+                  url={m.url}
+                  name={m.title}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-pill bg-primary px-3.5 text-ds-xs font-medium text-primary-fg hover:bg-primary-hover"
+                >
+                  {t('studentLms.openMaterial')}
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </ResourceLink>
               </div>
             </Card>
           ))}

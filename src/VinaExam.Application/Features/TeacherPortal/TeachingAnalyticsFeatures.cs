@@ -140,7 +140,7 @@ internal sealed class GetTeacherAnalyticsQueryHandler(
             ? []
             : await dbContext.ProgressGrades
                 .AsNoTracking()
-                .Where(g => allClassIds.Contains(g.ClassGroupId) && g.MaxScore > 0)
+                .Where(g => allClassIds.Contains(g.ClassGroupId) && g.MaxScore > 0 && !g.IsExempt)
                 .Select(g => new { g.ClassGroupId, g.StudentId, Score10 = g.Score / g.MaxScore * 10m, g.GradedAt })
                 .ToListAsync(cancellationToken);
 

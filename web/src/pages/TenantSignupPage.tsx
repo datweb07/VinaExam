@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { MaintenanceAuthGate, MaintenanceBanner, useActiveMaintenance } from '../components/MaintenanceBanner';
 import { Button, Card, IconButton, Input, Select } from '../components/ui';
 import { useLocale } from '../i18n/useLocale';
+import { useAction } from '../features/center/shared';
 import { api, extractErrorMessage } from '../lib/api';
 import { cn } from '../lib/cn';
 import { useTheme } from '../lib/theme';
@@ -30,6 +31,10 @@ export function TenantSignupPage() {
   const [bypassMaintenanceGate, setBypassMaintenanceGate] = useState(false);
   const activeMaintenance = useActiveMaintenance();
 
+  const resend = useAction(
+    () => api.post('/signup/resend-verification', { referenceCode: result?.referenceCode, email: representativeEmail.trim(), publicBaseUrl: window.location.origin }),
+    { success: t('center.emailResent') }
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ referenceCode: string; message: string; verificationLink?: string | null } | null>(null);
@@ -133,6 +138,7 @@ export function TenantSignupPage() {
                 {isEn ? 'Verification Email Sent!' : 'Đã gửi email xác thực!'} ({result.referenceCode})
               </p>
               <p className="text-fg-secondary">{result.message}</p>
+              <Button type="button" size="sm" variant="secondary" loading={resend.isPending} onClick={() => resend.mutate()}>{t('center.resendEmail')}</Button>
               {result.verificationLink && (
                 <div className="pt-2">
                   <p className="text-ds-xs text-fg-secondary mb-1">

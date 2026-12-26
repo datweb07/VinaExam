@@ -24,6 +24,7 @@ import { ExamToolbar } from '../exam/ExamToolbar';
 import { PassageSplitPane } from '../exam/PassageSplitPane';
 import { QuestionRenderer } from '../exam/QuestionRenderer';
 import { Badge, Button, Card, CardHeader, Progress, useToast } from '../ui';
+import { MathText } from '../../components/math/MathText';
 
 interface PracticeSessionRunnerProps {
   paper: PracticeSessionPaperDto;
@@ -204,7 +205,7 @@ export function PracticeSessionRunner({
                   )}
                   <div className="text-ds-sm font-medium text-fg">
                     <span className="text-fg-secondary mr-1.5">#{q.order}</span>
-                    {q.content}
+                    <MathText>{q.content}</MathText>
                   </div>
                 </div>
                 <Badge tone="neutral">{q.topicName}</Badge>
@@ -212,7 +213,7 @@ export function PracticeSessionRunner({
               {q.explanation && (
                 <div className="flex items-start gap-2 rounded-control bg-surface px-3 py-2 text-ds-xs text-fg-secondary">
                   <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-accent" aria-hidden="true" />
-                  <span>{q.explanation}</span>
+                  <span><MathText>{q.explanation}</MathText></span>
                 </div>
               )}
             </Card>
@@ -355,7 +356,7 @@ export function PracticeSessionRunner({
                       )}
                     </div>
                     {activeFeedback.explanation && (
-                      <p className="text-fg-secondary whitespace-pre-wrap">{activeFeedback.explanation}</p>
+                      <p className="text-fg-secondary whitespace-pre-wrap"><MathText>{activeFeedback.explanation}</MathText></p>
                     )}
                   </div>
                 )}

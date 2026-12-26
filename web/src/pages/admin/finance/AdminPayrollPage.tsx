@@ -24,6 +24,7 @@ import type {
   TeacherPayRateDto,
   UserDto,
 } from '../../../lib/types';
+import { PayrollMonth } from '../../../features/finance/PayrollMonth';
 
 export function AdminPayrollPage() {
   const { t } = useTranslation();
@@ -40,6 +41,8 @@ export function AdminPayrollPage() {
   const [teacherId, setTeacherId] = useState('');
   const [ratePerSession, setRatePerSession] = useState(250000);
   const [makeupBonus, setMakeupBonus] = useState(50000);
+  const [ratePerHour, setRatePerHour] = useState(0);
+  const [ratePerStudent, setRatePerStudent] = useState(0);
   const [effectiveFrom, setEffectiveFrom] = useState(() => now.toISOString().slice(0, 10));
 
   const summaryQuery = useQuery({
@@ -70,6 +73,8 @@ export function AdminPayrollPage() {
         teacherId: tid,
         ratePerSession,
         makeupBonusPerSession: makeupBonus,
+        ratePerHour,
+        ratePerStudent,
         effectiveFrom,
       });
     },
@@ -93,6 +98,11 @@ export function AdminPayrollPage() {
       'TotalTaught',
       'RatePerSessionVND',
       'MakeupBonusVND',
+      'TaughtHours',
+      'RatePerHourVND',
+      'StudentsPresent',
+      'RatePerStudentVND',
+      'AdjustmentsVND',
       'TotalPayVND',
     ];
     const rows = summary.teachers.map((r) => [
@@ -103,6 +113,11 @@ export function AdminPayrollPage() {
       r.totalTaughtSessions,
       r.ratePerSession,
       r.makeupBonusPerSession,
+      r.taughtHours,
+      r.ratePerHour,
+      r.attendedStudents,
+      r.ratePerStudent,
+      r.adjustments.reduce((sum, a) => sum + a.amount, 0),
       r.totalPayVnd,
     ]);
     const csv = '\uFEFF' + [headers.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n');
@@ -193,32 +208,7 @@ export function AdminPayrollPage() {
                     <EmptyState icon={<Wallet className="h-5 w-5" />} title={t('common.noData')} />
                   </Card>
                 ) : (
-                  <Card padding="none" className="overflow-x-auto">
-                    <table className="w-full text-left text-ds-sm">
-                      <thead className="border-b border-border bg-surface text-ds-xs font-semibold uppercase text-fg-secondary">
-                        <tr>
-                          <th className="px-4 py-3">{t('lms.teacherLabel')}</th>
-                          <th className="px-4 py-3 text-right">{t('finance.regularSessions')}</th>
-                          <th className="px-4 py-3 text-right">{t('finance.substituteSessions')}</th>
-                          <th className="px-4 py-3 text-right">{t('finance.makeupSessions')}</th>
-                          <th className="px-4 py-3 text-right">{t('finance.ratePerSession')}</th>
-                          <th className="px-4 py-3 text-right">{t('finance.totalPay')}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border-subtle">
-                        {summary.teachers.map((row) => (
-                          <tr key={row.teacherId} className="hover:bg-surface-hover/50">
-                            <td className="px-4 py-3 font-medium text-fg">{row.teacherName}</td>
-                            <td className="px-4 py-3 text-right tabular-nums text-fg-secondary">{row.regularSessionsCount}</td>
-                            <td className="px-4 py-3 text-right tabular-nums text-fg-secondary">{row.substituteSessionsCount}</td>
-                            <td className="px-4 py-3 text-right tabular-nums text-fg-secondary">{row.makeupSessionsCount}</td>
-                            <td className="px-4 py-3 text-right tabular-nums text-fg-secondary">{formatVnd(row.ratePerSession)}</td>
-                            <td className="px-4 py-3 text-right tabular-nums font-semibold text-fg">{formatVnd(row.totalPayVnd)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </Card>
+                  <PayrollMonth summary={summary} />
                 )}
               </div>
             ),
@@ -241,7 +231,16 @@ export function AdminPayrollPage() {
                     <Select
                       label={t('lms.teacherLabel')}
                       value={teacherId || teachers[0]?.id || ''}
-                      onValueChange={setTeacherId}
+                      onValueChange={(id) => {
+                        setTeacherId(id);
+                        const current = rates.find((r) => r.teacherId === id);
+                        if (!current) return;
+                        setRatePerSession(current.ratePerSession);
+                        setMakeupBonus(current.makeupBonusPerSession);
+                        setRatePerHour(current.ratePerHour);
+                        setRatePerStudent(current.ratePerStudent);
+                        setEffectiveFrom(current.effectiveFrom);
+                      }}
                       options={teachers.map((tr) => ({ value: tr.id, label: `${tr.fullName} (${tr.email})` }))}
                     />
                     <Input
@@ -252,6 +251,23 @@ export function AdminPayrollPage() {
                       required
                       value={ratePerSession}
                       onChange={(e) => setRatePerSession(Number(e.target.value))}
+                    />
+                    <p className="text-ds-xs text-fg-secondary">{t('payroll.ratesHint')}</p>
+                    <Input
+                      label={t('finance.ratePerHour')}
+                      type="number"
+                      min={0}
+                      step={1000}
+                      value={ratePerHour}
+                      onChange={(e) => setRatePerHour(Number(e.target.value))}
+                    />
+                    <Input
+                      label={t('finance.ratePerStudent')}
+                      type="number"
+                      min={0}
+                      step={1000}
+                      value={ratePerStudent}
+                      onChange={(e) => setRatePerStudent(Number(e.target.value))}
                     />
                     <Input
                       label={t('finance.makeupBonus')}
@@ -300,6 +316,8 @@ export function AdminPayrollPage() {
                               <div className="text-ds-sm font-semibold text-fg">{formatVnd(r.ratePerSession)}</div>
                               <div className="text-ds-xs text-fg-secondary">
                                 +{formatVnd(r.makeupBonusPerSession)} ({t('finance.makeupBonusShort')})
+                                {r.ratePerHour > 0 && <span className="block">{t('finance.ratePerHour')}: {formatVnd(r.ratePerHour)}</span>}
+                                {r.ratePerStudent > 0 && <span className="block">{t('finance.ratePerStudent')}: {formatVnd(r.ratePerStudent)}</span>}
                               </div>
                             </div>
                           </div>

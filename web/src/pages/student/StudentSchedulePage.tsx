@@ -657,7 +657,7 @@ export function StudentSchedulePage() {
                   {isVi ? 'Vào lớp trực tuyến' : 'Join online'}
                 </Button>
               )}
-              <Link to={to('/classes/workspace')}>
+              <Link to={to('/student/courses')}>
                 <Button variant="secondary" size="sm">
                   {t('nav.student.classes')}
                 </Button>

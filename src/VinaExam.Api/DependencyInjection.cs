@@ -152,6 +152,7 @@ internal static class DependencyInjection
         app.UseMiddleware<PlatformMaintenanceMiddleware>();
         app.UseAuthorization();
 
+        app.MapLocalUploads();
         app.MapControllers();
 
         // Liveness: process is up (no dependencies checked) -> restart container if this fails.
@@ -200,9 +201,12 @@ internal static class DependencyInjection
             .AddPolicy(Policies.AdminOnly, p => p.RequireRole(nameof(UserRole.Admin)))
             .AddPolicy(Policies.TeacherOrAdmin, p => p.RequireRole(nameof(UserRole.Teacher), nameof(UserRole.Admin)))
             .AddPolicy(Policies.StudentOnly, p => p.RequireRole(nameof(UserRole.Student)))
-            .AddPolicy(Policies.ParentOnly, p => p.RequireRole(nameof(UserRole.Parent)));
+            .AddPolicy(Policies.ParentOnly, p => p.RequireRole(nameof(UserRole.Parent)))
+            .AddStaffPermissionPolicies();
 
         services.AddScoped<IAuthorizationHandler, ResourceOwnerAuthorizationHandler>();
+        services.AddScoped<IAuthorizationHandler, StaffPermissionAuthorizationHandler>();
+        services.AddScoped<IAuthorizationHandler, DelegatedAdminActionHandler>();
 
         return services;
     }

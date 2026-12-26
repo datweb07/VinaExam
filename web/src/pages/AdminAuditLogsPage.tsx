@@ -23,7 +23,7 @@ import { api, extractErrorMessage } from '../lib/api';
 import type { AuditLogDto, DeletedRecordDto, PagedResult } from '../lib/types';
 
 const ENTITY_FILTER_OPTIONS = ['', 'User', 'Question', 'Exam', 'ClassGroup', 'Enrollment', 'Invoice', 'ProgressGrade'] as const;
-const RECYCLE_TYPES = ['Questions', 'Exams', 'Users', 'Courses', 'Classes'] as const;
+const RECYCLE_TYPES = ['Questions', 'Exams', 'Users', 'Courses', 'Classes', 'Materials', 'Assignments'] as const;
 
 export function AdminAuditLogsPage({ initialTab = 'logs' }: { initialTab?: 'logs' | 'recycle' } = {}) {
   const { t } = useTranslation();
@@ -281,7 +281,7 @@ export function AdminAuditLogsPage({ initialTab = 'logs' }: { initialTab?: 'logs
                   {RECYCLE_TYPES.map((type) => (
                     <Chip
                       key={type}
-                      label={type}
+                      label={t(`recycle.${type}`)}
                       selected={recycleType === type}
                       onClick={() => setRecycleType(type)}
                     />

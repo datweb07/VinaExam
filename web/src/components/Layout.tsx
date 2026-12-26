@@ -20,17 +20,18 @@ import {
   Clock,
   CreditCard,
   Database,
-  Download,
   FileQuestion,
   FileText,
   FolderOpen,
   Globe,
   Handshake,
   Inbox,
-  KeyRound,
   LayoutDashboard,
+  ListTodo,
   Lock,
+  HeartHandshake,
   LogOut,
+  UserPlus,
   Megaphone,
   Menu,
   MessageSquare,
@@ -39,7 +40,6 @@ import {
   Receipt,
   Search,
   Settings,
-  Shield,
   ShieldAlert,
   ShieldCheck,
   HelpCircle,
@@ -47,13 +47,11 @@ import {
   Sun,
   Tag,
   Target,
-  Trash2,
   TrendingUp,
   UserCheck,
   UserCog,
   User as UserIcon,
   Users,
-  Wallet,
   Wrench,
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -62,11 +60,14 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { MaintenanceBanner } from './MaintenanceBanner';
 import { useLocale } from '../i18n/useLocale';
 import { api } from '../lib/api';
+import { useMessageThreads } from '../features/messages/MessageThreads';
+import { useStaffAccess } from '../lib/staffAccess';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/cn';
 import { applyTenantAccentColor } from '../lib/tenantBranding';
 import { useTheme } from '../lib/theme';
 import type { NotificationFeedResponse, ParentNavBadgesDto, UserRole } from '../lib/types';
+import { buildAdminNavGroups } from './admin/adminNavGroups';
 import { AdminSidebarNav, type AdminNavGroup } from './admin/AdminSidebarNav';
 import { ParentBottomNav } from './parent/ParentBottomNav';
 import { ParentChildProvider } from './parent/ParentChildContext';
@@ -252,6 +253,7 @@ export function Layout() {
     refetchInterval: 60000,
   });
   const teacherBadges = teacherBadgesQuery.data;
+  const teacherThreads = useMessageThreads();
 
   const parentBadgesQuery = useQuery({
     queryKey: ['parent-nav-badges', user?.id],
@@ -335,240 +337,32 @@ export function Layout() {
     }
   }
 
-  const adminNavGroups = useMemo<AdminNavGroup[]>(() => {
-    if (user?.role !== 'Admin') return [];
-    const features = new Set((entitlements?.features ?? []).map((f) => f.toLowerCase()));
-    const hasAi = features.size === 0 || features.has('ai.question_gen');
-    const billingPath = to('/admin/billing');
-    const upgradeTooltip = t('nav.upgradeToUnlock');
+  const { canOpen: canOpenAdminPath } = useStaffAccess();
+  const enrollmentRequestsQuery = useQuery({
+    queryKey: ['enrollment-requests', 'Pending'],
+    queryFn: async () => (await api.get<Array<{ id: string }>>('/classes/enrollment-requests?status=Pending')).data,
+    enabled: user?.role === 'Admin' || (user?.role === 'Teacher' && canOpenAdminPath('/admin/enrollment-requests')),
+    refetchInterval: 60000,
+  });
+  const enrollmentRequestCount = enrollmentRequestsQuery.data?.length ?? 0;
 
-    return [
-      {
-        id: 'overview',
-        label: t('nav.groups.overview'),
-        items: [
-          {
-            id: 'admin-dashboard',
-            label: t('nav.admin.dashboard'),
-            to: to('/admin'),
-            icon: <LayoutDashboard className="h-4 w-4" />,
-            end: true,
-          },
-          {
-            id: 'admin-reports',
-            label: t('nav.admin.reports'),
-            to: to('/admin/reports'),
-            icon: <BarChart3 className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-ai',
-            label: t('nav.admin.aiAssistant'),
-            to: to('/ai'),
-            icon: <Sparkles className="h-4 w-4" />,
-            locked: !hasAi,
-            lockedTo: billingPath,
-            lockedTooltip: upgradeTooltip,
-          },
-        ],
-      },
-      {
-        id: 'users',
-        label: t('nav.groups.users'),
-        items: [
-          {
-            id: 'admin-users',
-            label: t('nav.admin.users'),
-            to: to('/admin/users'),
-            icon: <Users className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-approvals',
-            label: t('nav.admin.approvals'),
-            to: to('/admin/approvals'),
-            icon: <UserCheck className="h-4 w-4" />,
-            badgeCount: pendingCount,
-            badgeTone: 'danger',
-            badgeTitle: t('nav.pendingApprovalsBadge', { count: pendingCount }),
-          },
-          {
-            id: 'admin-invitations',
-            label: t('nav.admin.invitations'),
-            to: to('/admin/invitations'),
-            icon: <KeyRound className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-leads',
-            label: t('nav.admin.leads'),
-            to: to('/admin/leads'),
-            icon: <Users className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-staff-permissions',
-            label: t('nav.admin.staffPermissions'),
-            to: to('/admin/staff-permissions'),
-            icon: <Shield className="h-4 w-4" />,
-          },
-        ],
-      },
-      {
-        id: 'academic',
-        label: t('nav.groups.academic'),
-        items: [
-          {
-            id: 'admin-classes',
-            label: t('nav.admin.classes'),
-            to: to('/admin/classes'),
-            icon: <CalendarDays className="h-4 w-4" />,
-            end: true,
-          },
-          {
-            id: 'admin-catalog',
-            label: t('nav.admin.catalog'),
-            to: to('/admin/catalog'),
-            icon: <Building2 className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-schedule',
-            label: t('nav.admin.schedule'),
-            to: to('/admin/schedule'),
-            icon: <CalendarClock className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-workspace',
-            label: t('nav.admin.classWorkspace'),
-            to: to('/classes/workspace'),
-            icon: <BookOpen className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-questions',
-            label: t('nav.admin.questions'),
-            to: to('/teacher/questions'),
-            icon: <FileQuestion className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-exams',
-            label: t('nav.admin.exams'),
-            to: to('/teacher/exams'),
-            icon: <ClipboardCheck className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-grading',
-            label: t('nav.admin.grading'),
-            to: to('/teacher/grading'),
-            icon: <ClipboardEdit className="h-4 w-4" />,
-          },
-        ],
-      },
-      {
-        id: 'finance',
-        label: t('nav.groups.finance'),
-        items: [
-          {
-            id: 'admin-invoices',
-            label: t('nav.admin.invoices'),
-            to: to('/admin/invoices'),
-            icon: <Receipt className="h-4 w-4" />,
-            badgeCount: pendingRefundCount,
-            badgeTone: 'warning',
-            badgeTitle: t('nav.pendingRefundsBadge', { count: pendingRefundCount }),
-          },
-          {
-            id: 'admin-coupons',
-            label: t('nav.admin.coupons'),
-            to: to('/admin/coupons'),
-            icon: <Tag className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-aging',
-            label: t('nav.admin.aging'),
-            to: to('/admin/aging'),
-            icon: <AlertTriangle className="h-4 w-4" />,
-            badgeCount: overdueInvoiceCount,
-            badgeTone: 'danger',
-            badgeTitle: t('nav.overdueInvoicesBadge', { count: overdueInvoiceCount }),
-          },
-          {
-            id: 'admin-payroll',
-            label: t('nav.admin.payroll'),
-            to: to('/admin/payroll'),
-            icon: <Wallet className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-ledger',
-            label: t('nav.admin.ledger'),
-            to: to('/admin/ledger'),
-            icon: <BookText className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-recurring-billing',
-            label: t('nav.admin.recurringBilling'),
-            to: to('/admin/recurring-billing'),
-            icon: <CalendarClock className="h-4 w-4" />,
-          },
-        ],
-      },
-      {
-        id: 'communication',
-        label: t('nav.groups.communication'),
-        items: [
-          {
-            id: 'admin-announcements',
-            label: t('nav.admin.announcements'),
-            to: to('/admin/announcements'),
-            icon: <Megaphone className="h-4 w-4" />,
-          },
-        ],
-      },
-      {
-        id: 'system',
-        label: t('nav.groups.system'),
-        items: [
-          {
-            id: 'admin-settings',
-            label: t('nav.admin.settings'),
-            to: to('/admin/settings'),
-            icon: <Settings className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-branches',
-            label: t('nav.admin.branches'),
-            to: to('/admin/branches'),
-            icon: <Building2 className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-security',
-            label: t('nav.admin.security'),
-            to: to('/admin/security'),
-            icon: <Shield className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-audit-logs',
-            label: t('nav.admin.auditLogs'),
-            to: to('/admin/audit-logs'),
-            icon: <ShieldCheck className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-recycle-bin',
-            label: t('nav.admin.recycleBin'),
-            to: to('/admin/recycle-bin'),
-            icon: <Trash2 className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-data-export',
-            label: t('nav.admin.dataExport'),
-            to: to('/admin/data-export'),
-            icon: <Download className="h-4 w-4" />,
-          },
-          {
-            id: 'admin-billing',
-            label: t('nav.admin.billing'),
-            to: billingPath,
-            icon: <CreditCard className="h-4 w-4" />,
-          },
-        ],
-      },
-    ];
-  }, [entitlements?.features, overdueInvoiceCount, pendingCount, pendingRefundCount, t, to, user?.role]);
+  const adminNavGroups = useMemo<AdminNavGroup[]>(() => {
+    if (user?.role !== 'Admin' && user?.role !== 'Teacher') return [];
+    const features = new Set((entitlements?.features ?? []).map((f) => f.toLowerCase()));
+    const groups = buildAdminNavGroups({
+      t,
+      to,
+      hasAi: features.size === 0 || features.has('ai.question_gen'),
+      pendingCount,
+      pendingRefundCount,
+      overdueInvoiceCount,
+      enrollmentRequestCount,
+    });
+    if (user.role === 'Admin') return groups;
+    return groups
+      .map((g) => ({ ...g, items: g.items.filter((i) => canOpenAdminPath(i.to)) }))
+      .filter((g) => g.items.length > 0);
+  }, [canOpenAdminPath, enrollmentRequestCount, entitlements?.features, overdueInvoiceCount, pendingCount, pendingRefundCount, t, to, user?.role]);
 
   const platformNavGroups = useMemo<PlatformNavGroup[]>(() => {
     if (user?.role !== 'SuperAdmin') return [];
@@ -774,9 +568,15 @@ export function Layout() {
         label: t('nav.studentGroups.learning'),
         items: [
           {
+            id: 'student-todo',
+            label: t('todo.title'),
+            to: to('/student/todo'),
+            icon: <ListTodo className="h-4 w-4" />,
+          },
+          {
             id: 'student-classes',
             label: t('nav.student.classes'),
-            to: to('/classes/workspace'),
+            to: to('/student/courses'),
             icon: <BookOpen className="h-4 w-4" />,
           },
           {
@@ -923,6 +723,7 @@ export function Layout() {
       (teacherBadges?.pendingAppealsCount ?? 0) +
       (teacherBadges?.flaggedAttemptsCount ?? 0);
     const pendingLeaves = teacherBadges?.pendingLeaveRequestsCount ?? 0;
+    const unreadMessages = (teacherThreads.data ?? []).reduce((sum, th) => sum + th.unreadCount, 0);
     const openQuestionIssues = teacherBadges?.openQuestionIssuesCount ?? 0;
 
     return [
@@ -1036,9 +837,9 @@ export function Layout() {
             label: t('nav.teacher.communications'),
             to: to('/teacher/communications'),
             icon: <MessageSquare className="h-4 w-4" />,
-            badgeCount: pendingLeaves,
+            badgeCount: pendingLeaves + unreadMessages,
             badgeTone: 'warning',
-            badgeTitle: t('nav.teacherBadges.pendingLeaves', { count: pendingLeaves }),
+            badgeTitle: t('center.messages.navBadge', { leaves: pendingLeaves, unread: unreadMessages }),
           },
         ],
       },
@@ -1095,6 +896,7 @@ export function Layout() {
     entitlements?.features,
     t,
     teacherBadges?.flaggedAttemptsCount,
+    teacherThreads.data,
     teacherBadges?.openQuestionIssuesCount,
     teacherBadges?.pendingAppealsCount,
     teacherBadges?.pendingGradingCount,
@@ -1211,6 +1013,18 @@ export function Layout() {
         id: 'parent-account',
         label: t('nav.parent.groupAccount'),
         items: [
+          {
+            id: 'parent-enrollment',
+            label: t('center.enrollment.parentTitle'),
+            to: to('/parent/enrollment'),
+            icon: <UserPlus className="h-4 w-4" />,
+          },
+          {
+            id: 'parent-center',
+            label: t('center.parent.title'),
+            to: to('/parent/center'),
+            icon: <HeartHandshake className="h-4 w-4" />,
+          },
           {
             id: 'parent-invoices',
             label: t('nav.parent.invoices'),
@@ -1373,7 +1187,7 @@ export function Layout() {
     }
 
     if (user?.role === 'Teacher') {
-      return <TeacherSidebarNav groups={teacherNavGroups} compact={compact} onItemClick={onItemClick} />;
+      return <TeacherSidebarNav groups={[...teacherNavGroups, ...adminNavGroups.map((g) => ({ ...g, id: `staff-${g.id}`, label: `${t('center.staff.menuPrefix')}: ${g.label}` }))]} compact={compact} onItemClick={onItemClick} />;
     }
 
     if (user?.role === 'Parent') {
@@ -1444,7 +1258,7 @@ export function Layout() {
             >
               {/* Previous logo kept for easy rollback: <img src="/logo/vinaexam-icon.png" alt="" aria-hidden="true" className="h-8 w-8 object-contain" /> */}
               <img src="/logo/logo-2-icon.png" alt="" aria-hidden="true" className="h-8 w-8 object-contain" />
-              <span className="text-ds-base">{t('app.name')}</span>
+              <span className={cn('text-ds-base', user?.role === 'Student' && 'max-[419px]:sr-only')}>{t('app.name')}</span>
             </Link>
           </div>
 
@@ -1582,6 +1396,11 @@ export function Layout() {
                     label: t('nav.profile'),
                     icon: <UserIcon className="h-4 w-4" />,
                     onSelect: () => navigate(to('/profile')),
+                  },
+                  {
+                    label: t('center.news.title'),
+                    icon: <Megaphone className="h-4 w-4" />,
+                    onSelect: () => navigate(to('/whats-new')),
                   },
                   {
                     label: t('nav.signOut'),

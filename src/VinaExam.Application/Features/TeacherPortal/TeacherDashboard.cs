@@ -462,7 +462,7 @@ internal sealed class GetTeacherDashboardQueryHandler(
         // Recent progress grades (last 30 days)
         var gradeRows = await dbContext.ProgressGrades
             .AsNoTracking()
-            .Where(g => classIds.Contains(g.ClassGroupId) && g.GradedAt >= past30DaysUtc && g.MaxScore > 0)
+            .Where(g => classIds.Contains(g.ClassGroupId) && g.GradedAt >= past30DaysUtc && g.MaxScore > 0 && !g.IsExempt)
             .Select(g => new { g.ClassGroupId, g.StudentId, Score10 = g.Score / g.MaxScore * 10m })
             .ToListAsync(cancellationToken);
 

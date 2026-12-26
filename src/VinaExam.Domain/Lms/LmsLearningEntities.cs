@@ -175,6 +175,8 @@ public sealed class LearningMaterial : Entity, ITenantEntity, IAuditableEntity, 
     }
 
     public void SetArchived(bool archived) => IsArchived = archived;
+
+    public void ShiftDates(TimeSpan offset) => UnlockAt = UnlockAt?.Add(offset);
 }
 
 public sealed class Assignment : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable
@@ -212,6 +214,32 @@ public sealed class Assignment : Entity, ITenantEntity, IAuditableEntity, ISoftD
     public bool IsGroupAssignment { get; private set; }
 
     public void SetGroupAssignment(bool isGroup) => IsGroupAssignment = isGroup;
+
+    /// <summary>Drafts are visible to staff only.</summary>
+    public bool IsDraft { get; private set; }
+
+    /// <summary>Learners cannot see the assignment before this time.</summary>
+    public DateTimeOffset? OpensAt { get; private set; }
+
+    /// <summary>Hard stop: nothing is accepted after this time, even when late submissions are allowed.</summary>
+    public DateTimeOffset? CutoffAt { get; private set; }
+
+    public AssignmentSubmissionKinds AllowedSubmissionKinds { get; private set; } = AssignmentSubmissionKinds.Any;
+
+    /// <summary>Lower-case extensions separated by commas (".pdf,.docx"); null accepts every supported type.</summary>
+    public string? AllowedFileExtensions { get; private set; }
+
+    public int MaxFiles { get; private set; } = DefaultMaxFiles;
+
+    /// <summary>Number of times a student may submit; 0 = unlimited while resubmission is allowed.</summary>
+    public int MaxSubmissions { get; private set; }
+
+    /// <summary>When true, only students or groups with an <see cref="AssignmentOverride"/> receive it.</summary>
+    public bool OnlyForOverrides { get; private set; }
+
+    public const int DefaultMaxFiles = 5;
+
+    public const int AbsoluteMaxFiles = 10;
 
     public string? AttachmentsJson { get; private set; }
 
@@ -303,6 +331,88 @@ public sealed class Assignment : Entity, ITenantEntity, IAuditableEntity, ISoftD
 
     public void PublishGrades(DateTimeOffset now) => GradesPublishedAt = now;
 
+    public void ConfigureSubmission(
+        bool isDraft,
+        DateTimeOffset? opensAt,
+        DateTimeOffset? cutoffAt,
+        AssignmentSubmissionKinds kinds,
+        IEnumerable<string>? allowedExtensions,
+        int maxFiles,
+        int maxSubmissions,
+        bool onlyForOverrides)
+    {
+        if (opensAt >= DueAt)
+        {
+            throw new DomainException("The opening time must be before the due date.");
+        }
+
+        if (cutoffAt < DueAt)
+        {
+            throw new DomainException("The cut-off time cannot be before the due date.");
+        }
+
+        if ((kinds & AssignmentSubmissionKinds.Any) == 0 || (kinds & ~AssignmentSubmissionKinds.Any) != 0)
+        {
+            throw new DomainException("Choose at least one way to submit: text, file or link.");
+        }
+
+        if (maxFiles is < 1 or > AbsoluteMaxFiles)
+        {
+            throw new DomainException($"The number of files must be between 1 and {AbsoluteMaxFiles}.");
+        }
+
+        if (maxSubmissions is < 0 or > 50)
+        {
+            throw new DomainException("The number of submissions must be between 0 and 50.");
+        }
+
+        var extensions = (allowedExtensions ?? [])
+            .Where(e => !string.IsNullOrWhiteSpace(e))
+            .Select(e => "." + e.Trim().TrimStart('.').ToLowerInvariant())
+            .Distinct()
+            .ToList();
+
+        IsDraft = isDraft;
+        OpensAt = opensAt?.ToUniversalTime();
+        CutoffAt = cutoffAt?.ToUniversalTime();
+        AllowedSubmissionKinds = kinds;
+        AllowedFileExtensions = extensions.Count == 0 ? null : string.Join(',', extensions);
+        MaxFiles = maxFiles;
+        MaxSubmissions = maxSubmissions;
+        OnlyForOverrides = onlyForOverrides;
+    }
+
+    public void Publish() => IsDraft = false;
+
+    public void ShiftDates(TimeSpan offset)
+    {
+        DueAt = DueAt.Add(offset);
+        OpensAt = OpensAt?.Add(offset);
+        CutoffAt = CutoffAt?.Add(offset);
+    }
+
+    public bool AcceptsExtension(string extension) =>
+        AllowedFileExtensions is null
+        || AllowedFileExtensions.Split(',').Contains(extension, StringComparer.OrdinalIgnoreCase);
+
+    public void EnsureKindsAllowed(string? textContent, string? fileUrl, bool hasAttachments)
+    {
+        if (!string.IsNullOrWhiteSpace(textContent) && !AllowedSubmissionKinds.HasFlag(AssignmentSubmissionKinds.Text))
+        {
+            throw new DomainException("This assignment does not accept typed answers.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(fileUrl) && !AllowedSubmissionKinds.HasFlag(AssignmentSubmissionKinds.Link))
+        {
+            throw new DomainException("This assignment does not accept links.");
+        }
+
+        if (hasAttachments && !AllowedSubmissionKinds.HasFlag(AssignmentSubmissionKinds.File))
+        {
+            throw new DomainException("This assignment does not accept uploaded files.");
+        }
+    }
+
     public void UpdateContent(string title, string? description, string? attachmentsJson)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -322,7 +432,11 @@ public sealed class Assignment : Entity, ITenantEntity, IAuditableEntity, ISoftD
             _ => true,
         };
 
-    public decimal ComputeLatePenalty(DateTimeOffset submittedAt, decimal rawScore)
+    public decimal ComputeLatePenalty(DateTimeOffset submittedAt, decimal rawScore) =>
+        ComputeLatePenalty(submittedAt, rawScore, DueAt);
+
+    // dueAt: the due date that applies to this student (after exceptions and extensions).
+    public decimal ComputeLatePenalty(DateTimeOffset submittedAt, decimal rawScore, DateTimeOffset dueAt)
     {
         if (LatePenaltyPercentPerDay <= 0m || submittedAt <= DueAt || rawScore <= 0m)
         {
@@ -362,6 +476,9 @@ public sealed class AssignmentSubmission : Entity, ITenantEntity, IAuditableEnti
     public AssignmentSubmissionStatus Status { get; private set; } = AssignmentSubmissionStatus.Submitted;
 
     public DateTimeOffset SubmittedAt { get; private set; }
+
+    /// <summary>How many times the student has submitted, including the current one.</summary>
+    public int SubmissionCount { get; private set; } = 1;
 
     public decimal? Score { get; private set; }
 
@@ -445,6 +562,7 @@ public sealed class AssignmentSubmission : Entity, ITenantEntity, IAuditableEnti
         FileUrl = string.IsNullOrWhiteSpace(fileUrl) ? null : fileUrl.Trim();
         Status = isLate ? AssignmentSubmissionStatus.Late : AssignmentSubmissionStatus.Submitted;
         SubmittedAt = now;
+        SubmissionCount++;
     }
 
     public void Grade(
@@ -544,6 +662,11 @@ public sealed class AssignmentSubmissionAttachment : Entity, ITenantEntity, IAud
     }
 
     public void AttachToSubmission(Guid submissionId) => SubmissionId = submissionId;
+
+    /// <summary>The student removed it after an earlier submission included it; kept so that version stays readable.</summary>
+    public bool IsSuperseded { get; private set; }
+
+    public void Supersede() => IsSuperseded = true;
 }
 
 /// <summary>
@@ -566,6 +689,14 @@ public sealed class GradebookWeightConfig : Entity, ITenantEntity, IAuditableEnt
     public decimal ExamWeight { get; private set; } = 40m;
 
     public decimal ProgressWeight { get; private set; } = 20m;
+
+    public const int MaxDropLowest = 10;
+
+    public int DropLowestAssignments { get; private set; }
+
+    public int DropLowestProgress { get; private set; }
+
+    public DateTimeOffset? LockedAt { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -602,6 +733,19 @@ public sealed class GradebookWeightConfig : Entity, ITenantEntity, IAuditableEnt
         ProgressWeight = progressWeight;
     }
 
+    public void SetDropLowest(int assignments, int progress)
+    {
+        if (assignments is < 0 or > MaxDropLowest || progress is < 0 or > MaxDropLowest)
+        {
+            throw new DomainException($"The number of dropped grades must be between 0 and {MaxDropLowest}.");
+        }
+
+        DropLowestAssignments = assignments;
+        DropLowestProgress = progress;
+    }
+
+    public void SetLocked(DateTimeOffset? lockedAt) => LockedAt = lockedAt;
+
     private static void ValidateWeights(decimal att, decimal asg, decimal ex, decimal prog)
     {
         if (att < 0m || asg < 0m || ex < 0m || prog < 0m)
@@ -619,6 +763,18 @@ public sealed class GradebookWeightConfig : Entity, ITenantEntity, IAuditableEnt
 /// <summary>Pure domain service computing normalized 0-10 weighted final scores for the Gradebook.</summary>
 public static class GradebookCalculator
 {
+    /// <summary>
+    /// Weighted average on the 0-10 scale after leaving out the lowest grades. At least one grade always counts.
+    /// </summary>
+    public static decimal Average(IEnumerable<(decimal Score10, decimal Weight)> grades, int dropLowest)
+    {
+        var all = grades.OrderBy(g => g.Score10).ToList();
+        var kept = all.Skip(Math.Clamp(dropLowest, 0, Math.Max(0, all.Count - 1))).ToList();
+        return kept.Count == 0
+            ? 0m
+            : Math.Round(kept.Sum(g => g.Score10 * g.Weight) / kept.Sum(g => g.Weight), 2, MidpointRounding.AwayFromZero);
+    }
+
     public static decimal ComputeFinalScore(
         decimal attendanceScore10,
         decimal assignmentScore10,

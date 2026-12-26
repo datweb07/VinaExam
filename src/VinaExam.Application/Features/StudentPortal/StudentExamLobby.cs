@@ -1,9 +1,11 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Features.CourseContent;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
+using VinaExam.Domain.Lms;
 
 namespace VinaExam.Application.Features.StudentPortal;
 
@@ -50,12 +52,20 @@ internal sealed class GetStudentExamLobbyQueryHandler(
 
         var now = timeProvider.GetUtcNow();
 
+        var classIds = await dbContext.Enrollments
+            .AsNoTracking()
+            .Where(e => e.StudentId == studentId && e.Status == EnrollmentStatus.Active)
+            .Select(e => e.ClassGroupId)
+            .ToListAsync(cancellationToken);
         var exam = await dbContext.Exams
             .AsNoTracking()
             .Include(e => e.Subject)
             .Include(e => e.MatrixRules)
-            .SingleOrDefaultAsync(e => e.Id == request.ExamId && e.IsPublished && !e.IsArchived && !e.IsTemplate, cancellationToken)
+            .VisibleToStudent(dbContext, studentId, classIds, now)
+            .SingleOrDefaultAsync(e => e.Id == request.ExamId, cancellationToken)
             ?? throw NotFoundException.For<Exam>(request.ExamId);
+        await LearnerContentLocks.EnsureUnlockedAsync(
+            dbContext, studentId, classIds, ContentItemType.Exam, exam.Id, now, cancellationToken);
 
         var accommodation = await dbContext.ExamAccommodations
             .AsNoTracking()

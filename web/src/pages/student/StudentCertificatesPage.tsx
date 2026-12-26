@@ -14,6 +14,7 @@ import {
   ErrorState,
   useToast,
 } from '../../components/ui';
+import { MyCourseCertificates } from '../../features/center/ClassCertificates';
 import { useLocale } from '../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../lib/api';
 import type { StudentCertificateDto } from '../../lib/types';
@@ -87,6 +88,9 @@ export function StudentCertificatesPage() {
         </p>
       </div>
 
+      <MyCourseCertificates />
+
+      <h2 className="text-ds-lg font-semibold text-fg">{t('center.certificate.examTitle')}</h2>
       {certsQuery.isError ? (
         <ErrorState
           title={t('common.somethingWentWrong')}

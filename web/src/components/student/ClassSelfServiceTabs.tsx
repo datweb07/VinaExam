@@ -32,6 +32,8 @@ import {
   Textarea,
   useToast,
 } from '../ui';
+import { LeaveEvidence } from '../../features/center/LeaveEvidence';
+import type { FileAssetDto } from '../../lib/files';
 
 export function ClassDiscussionsPanel({
   classId,
@@ -201,7 +203,8 @@ export function ClassSelfServicePanel({ classId }: { classId: string }) {
   // Leave request form
   const [leaveReason, setLeaveReason] = useState('');
   const [makeupPref, setMakeupPref] = useState('');
-  const [evidenceUrl, setEvidenceUrl] = useState('');
+  const [evidence, setEvidence] = useState<FileAssetDto | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
 
   // Enrollment/Hold/Transfer request form
   const [reqType, setReqType] = useState<EnrollmentRequestType>('Enroll');
@@ -235,14 +238,14 @@ export function ClassSelfServicePanel({ classId }: { classId: string }) {
           classGroupId: classId,
           classSessionId: null,
           reason: leaveReason.trim(),
-          attachmentUrl: evidenceUrl.trim() || null,
+          fileId: evidence?.id ?? null,
           makeupPreference: makeupPref.trim() || null,
         })
       ).data,
     onSuccess: () => {
       setLeaveReason('');
       setMakeupPref('');
-      setEvidenceUrl('');
+      setEvidence(null);
       void queryClient.invalidateQueries({ queryKey: ['student-leave-requests'] });
       toast({ tone: 'success', title: t('studentLms.leaveSubmitted') });
     },
@@ -305,7 +308,7 @@ export function ClassSelfServicePanel({ classId }: { classId: string }) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (leaveReason.trim()) createLeaveMutation.mutate();
+            if (leaveReason.trim() && !isUploading) createLeaveMutation.mutate();
           }}
           className="mt-4 space-y-3"
         >
@@ -323,20 +326,14 @@ export function ClassSelfServicePanel({ classId }: { classId: string }) {
               value={makeupPref}
               onChange={(e) => setMakeupPref(e.target.value)}
             />
-            <Input
-              label={t('studentLms.evidenceUrlLabel')}
-              type="url"
-              placeholder="https://..."
-              value={evidenceUrl}
-              onChange={(e) => setEvidenceUrl(e.target.value)}
-            />
           </div>
+          <LeaveEvidence file={evidence} onChange={setEvidence} onBusyChange={setIsUploading} />
           <div className="flex justify-end">
             <Button
               type="submit"
               size="sm"
               loading={createLeaveMutation.isPending}
-              disabled={!leaveReason.trim()}
+              disabled={!leaveReason.trim() || isUploading}
             >
               {t('studentLms.submitLeaveBtn')}
             </Button>

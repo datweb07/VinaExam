@@ -4,6 +4,7 @@ using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Features.Lms;
 using VinaExam.Domain.Attempts;
+using VinaExam.Application.Features.CourseContent;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
@@ -196,9 +197,8 @@ internal sealed class GetParentLearningOverviewQueryHandler(
 
         var materials = await dbContext.LearningMaterials
             .AsNoTracking()
-            .Where(m => classIds.Contains(m.ClassGroupId)
-                && !m.IsArchived
-                && (m.UnlockAt == null || m.UnlockAt <= now))
+            .Where(m => classIds.Contains(m.ClassGroupId))
+            .VisibleToLearners(dbContext, now)
             .OrderBy(m => m.ChapterName)
             .ThenByDescending(m => m.CreatedAt)
             .Take(100)
@@ -219,7 +219,8 @@ internal sealed class GetParentLearningOverviewQueryHandler(
 
         var assignments = await dbContext.Assignments
             .AsNoTracking()
-            .Where(a => classIds.Contains(a.ClassGroupId) && !a.IsArchived)
+            .Where(a => classIds.Contains(a.ClassGroupId))
+            .VisibleToLearners(dbContext, now)
             .OrderByDescending(a => a.DueAt)
             .Take(100)
             .ToListAsync(cancellationToken);
@@ -242,6 +243,7 @@ internal sealed class GetParentLearningOverviewQueryHandler(
                 })
                 .ToListAsync(cancellationToken);
 
+        var audience = await ClassContentVisibility.GetRestrictedAudienceAsync(dbContext, assignments, studentIds, cancellationToken);
         var subLookup = submissions.ToDictionary(s => (s.AssignmentId, s.StudentId));
         var enrollmentsByClass = filteredEnrollments.ToLookup(e => e.ClassGroupId);
 
@@ -251,6 +253,11 @@ internal sealed class GetParentLearningOverviewQueryHandler(
             var gradesVisibleForAssignment = a.AreGradesVisibleToStudent(now);
             foreach (var enr in enrollmentsByClass[a.ClassGroupId])
             {
+                if (a.OnlyForOverrides && !audience.Contains((a.Id, enr.StudentId)))
+                {
+                    continue;
+                }
+
                 subLookup.TryGetValue((a.Id, enr.StudentId), out var sub);
                 var status = sub?.Status ?? AssignmentSubmissionStatus.NotSubmitted;
                 var isOverdue = status == AssignmentSubmissionStatus.NotSubmitted && a.DueAt < now;

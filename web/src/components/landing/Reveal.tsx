@@ -1,6 +1,7 @@
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import type { ReactNode } from 'react';
 import { LANDING_DURATION, LANDING_EASE, LANDING_VIEWPORT } from './motion';
+import { useLandingReducedMotion } from './story/useStageMode';
 
 interface RevealProps {
   children: ReactNode;
@@ -11,7 +12,7 @@ interface RevealProps {
 }
 
 export function Reveal({ children, className, delay = 0, y = 16, variant = 'fade-up' }: RevealProps) {
-  const reduced = useReducedMotion();
+  const reduced = useLandingReducedMotion();
 
   if (reduced) {
     return <div className={className}>{children}</div>;

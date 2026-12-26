@@ -6,6 +6,7 @@ using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Features.Lms;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Billing;
+using VinaExam.Application.Features.CourseContent;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 
@@ -222,6 +223,7 @@ internal sealed class GetStudentDashboardQueryHandler(
 
             var dueAssignments = await dbContext.Assignments
                 .AsNoTracking()
+                .VisibleToStudent(dbContext, studentId, now)
                 .Where(a =>
                     classIds.Contains(a.ClassGroupId)
                     && a.DueAt >= now
@@ -240,21 +242,14 @@ internal sealed class GetStudentDashboardQueryHandler(
                     a.Title,
                     null,
                     a.DueAt,
-                    "/classes/workspace",
+                    "/student/assignments",
                     "warning"));
             }
         }
 
         var upcomingExams = await dbContext.Exams
             .AsNoTracking()
-            .Where(e => e.IsPublished && !e.IsArchived && !e.IsTemplate)
-            .Where(e =>
-                (e.AssignedClassGroupId == null && !dbContext.ExamAssignments.Any(a => a.ExamId == e.Id))
-                || (e.AssignedClassGroupId != null && classIds.Contains(e.AssignedClassGroupId.Value))
-                || dbContext.ExamAssignments.Any(a =>
-                    a.ExamId == e.Id
-                    && (a.StudentId == studentId
-                        || (a.ClassGroupId != null && classIds.Contains(a.ClassGroupId.Value)))))
+            .VisibleToStudent(dbContext, studentId, classIds, now)
             .Where(e => (e.EndsAt == null || e.EndsAt > now) && (e.StartsAt == null || e.StartsAt <= weekAhead))
             .OrderBy(e => e.EndsAt ?? e.StartsAt ?? now)
             .Take(4)
@@ -606,7 +601,8 @@ public sealed record StudentGradeComponentItemDto(
     string Title,
     decimal Score,
     decimal MaxScore,
-    DateTimeOffset? RecordedAt);
+    DateTimeOffset? RecordedAt,
+    bool IsExempt = false);
 
 public sealed record StudentClassGradesDto(
     Guid ClassGroupId,
@@ -704,6 +700,8 @@ internal sealed class GetStudentGradesQueryHandler(
                 g.Title,
                 g.Score,
                 g.MaxScore,
+                g.Weight,
+                g.IsExempt,
                 RecordedAt = g.GradedAt,
             })
             .ToListAsync(cancellationToken);
@@ -751,6 +749,7 @@ internal sealed class GetStudentGradesQueryHandler(
             var weights = weightConfigs.TryGetValue(cls.Id, out var cfg)
                 ? new GradebookWeightsDto(cfg.AttendanceWeight, cfg.AssignmentWeight, cfg.ExamWeight, cfg.ProgressWeight)
                 : new GradebookWeightsDto(10m, 30m, 40m, 20m);
+            var options = GradebookOptionsDto.From(cfg);
 
             var clsAtt = attByClass[cls.Id].ToList();
             var attScore10 = clsAtt.Count == 0
@@ -763,7 +762,7 @@ internal sealed class GetStudentGradesQueryHandler(
 
             var clsAsg = asgByClass[cls.Id].ToList();
             var asgRatios = clsAsg.Where(x => x.MaxScore > 0m).Select(x => (x.Score / x.MaxScore) * 10m).ToList();
-            var asgScore10 = asgRatios.Count == 0 ? 0m : Math.Round(asgRatios.Average(), 2, MidpointRounding.AwayFromZero);
+            var asgScore10 = GradebookCalculator.Average(asgRatios.Select(ratio => (ratio, 1m)), options.DropLowestAssignments);
 
             var clsExamIds = examIdsByClass.GetValueOrDefault(cls.Id) ?? [];
             var clsExams = studentExamAttempts.Where(a => clsExamIds.Contains(a.ExamId)).ToList();
@@ -772,9 +771,8 @@ internal sealed class GetStudentGradesQueryHandler(
                 : Math.Round(clsExams.Average(a => ((a.Score ?? 0m) / a.MaxScore) * 10m), 2, MidpointRounding.AwayFromZero);
 
             var clsProg = progByClass[cls.Id].ToList();
-            var progScore10 = clsProg.Count == 0
-                ? 0m
-                : Math.Round(clsProg.Average(p => (p.Score / p.MaxScore) * 10m), 2, MidpointRounding.AwayFromZero);
+            var progScore10 = GradebookCalculator.Average(
+                clsProg.Where(p => !p.IsExempt).Select(p => (p.Score / p.MaxScore * 10m, p.Weight)), options.DropLowestProgress);
 
             var final10 = GradebookCalculator.ComputeFinalScore(
                 attScore10,
@@ -792,7 +790,7 @@ internal sealed class GetStudentGradesQueryHandler(
             components.AddRange(clsExams.Select(a =>
                 new StudentGradeComponentItemDto("Exam", a.Exam.Title, a.Score ?? 0m, a.MaxScore, a.SubmittedAt)));
             components.AddRange(clsProg.Select(p =>
-                new StudentGradeComponentItemDto("Progress", p.Title, p.Score, p.MaxScore, p.RecordedAt)));
+                new StudentGradeComponentItemDto("Progress", p.Title, p.Score, p.MaxScore, p.RecordedAt, p.IsExempt)));
 
             return new StudentClassGradesDto(
                 cls.Id,

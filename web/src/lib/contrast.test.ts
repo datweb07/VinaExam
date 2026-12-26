@@ -131,4 +131,15 @@ describe('WCAG 2.1 AA contrast gate for index.css design tokens', () => {
       expect(failures, failures.join('\n')).toEqual([]);
     });
   }
+
+  it('keeps dark landing chapters readable in dark mode and distinct from the page behind them', () => {
+    const chapter = { ...darkTokens, ...parseCssBlock(css, /html\.dark \.landing-stage-dark\s*\{([\s\S]*?)\}/) };
+    const color = (name: string) => parseColor(resolveCssValue(chapter[name], chapter));
+    for (const fg of ['--text', '--text-secondary', '--accent', '--neon']) {
+      for (const bg of ['--bg', '--surface']) {
+        expect(contrastFromRgb(parseColor(resolveCssValue(chapter[fg] ?? lightTokens[fg], chapter)), color(bg)), `${fg} / ${bg}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(rgbToHex(color('--bg'))).not.toBe(rgbToHex(parseColor(darkTokens['--bg'])));
+  });
 });

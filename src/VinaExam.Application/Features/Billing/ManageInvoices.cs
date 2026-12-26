@@ -57,6 +57,11 @@ internal sealed class GetInvoicesQueryHandler(
             query = query.Where(x => x.Invoice.StudentId == request.StudentId.Value);
         }
 
+        if (currentUser.BranchScope is { } branches)
+        {
+            query = query.Where(x => dbContext.ClassGroups.Any(c => c.Id == x.Invoice.ClassGroupId && branches.Contains(c.BranchId!.Value)));
+        }
+
         if (request.Status.HasValue)
         {
             query = query.Where(x => x.Invoice.Status == request.Status.Value);

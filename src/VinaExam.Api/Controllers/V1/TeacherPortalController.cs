@@ -297,7 +297,8 @@ public sealed class TeacherPortalController(ISender sender) : ControllerBase
         string Title,
         string Message,
         bool IncludeParents = true,
-        decimal? ScoreThreshold = null);
+        decimal? ScoreThreshold = null,
+        IReadOnlyList<Guid>? StudentIds = null);
 
     public sealed record GenerateReportCardsRequest(string PeriodLabel, string? DefaultRemark = null);
 
@@ -403,7 +404,8 @@ public sealed class TeacherPortalController(ISender sender) : ControllerBase
                 request.Title,
                 request.Message,
                 request.IncludeParents,
-                request.ScoreThreshold),
+                request.ScoreThreshold,
+                request.StudentIds),
             cancellationToken));
 
     /// <summary>Lists student report cards for a class (optionally filtered by period).</summary>

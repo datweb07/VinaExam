@@ -19,6 +19,8 @@ import {
   useToast,
   type BadgeTone,
 } from '../../../components/ui';
+import { AdmissionPageSettings, LeadCareDrawer, LeadConversionReport } from '../../../features/center/LeadCare';
+import { useAuth } from '../../../lib/auth';
 import { useLocale } from '../../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../../lib/api';
 import type { ClassGroupDto, CourseDto } from '../../../lib/types';
@@ -216,6 +218,9 @@ export function AdminLeadsPage() {
     onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
   });
 
+  const isAdmin = useAuth().user?.role === 'Admin';
+  const [view, setView] = useState<'list' | 'report' | 'admission'>('list');
+  const [careTarget, setCareTarget] = useState<{ id: string; fullName: string } | null>(null);
   const leads = leadsQuery.data ?? [];
 
   return (
@@ -234,6 +239,16 @@ export function AdminLeadsPage() {
         </Button>
       </div>
 
+      <div role="tablist" aria-label={t('nav.admin.leads')} className="flex flex-wrap gap-2">
+        {(isAdmin ? (['list', 'report', 'admission'] as const) : (['list', 'report'] as const)).map((v) => (
+          <Button key={v} role="tab" aria-selected={view === v} size="sm" variant={view === v ? 'primary' : 'secondary'} onClick={() => setView(v)}>
+            {t(`center.leads.views.${v}`)}
+          </Button>
+        ))}
+      </div>
+      {careTarget && <LeadCareDrawer lead={careTarget} onClose={() => setCareTarget(null)} />}
+
+      {view === 'report' ? <LeadConversionReport /> : view === 'admission' ? <AdmissionPageSettings /> : <>
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="w-full sm:max-w-xs">
@@ -351,6 +366,7 @@ export function AdminLeadsPage() {
                       </Button>
                     </>
                   )}
+                  <Button size="sm" variant="secondary" onClick={() => setCareTarget(lead)}>{t('center.leads.log')}</Button>
                   <Button
                     size="sm"
                     variant="text"
@@ -366,6 +382,8 @@ export function AdminLeadsPage() {
           })}
         </div>
       )}
+
+      </>}
 
       {/* Create Lead Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen} title={t('phase3.leads.createLead')} size="md">

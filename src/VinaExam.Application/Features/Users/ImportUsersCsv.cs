@@ -102,6 +102,7 @@ internal sealed partial class ImportUsersCsvCommandHandler(
                 continue;
             }
 
+            currentUser.EnsureCanManageAccount(role);
             var normalized = User.NormalizeEmail(email);
             if (existingEmails.Contains(normalized) || !seenEmails.Add(normalized))
             {

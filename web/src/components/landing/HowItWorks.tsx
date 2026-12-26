@@ -1,10 +1,10 @@
 import { CheckCircle2, Mail, ShieldCheck, UserPlus } from 'lucide-react';
-import { m, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'motion/react';
+import { m, useMotionValueEvent, useScroll, useTransform } from 'motion/react';
 import { useRef, useState } from 'react';
+import { useLandingReducedMotion } from './story/useStageMode';
 import { LANDING_FACTS } from '../../config/landingFacts';
 import { cn } from '../../lib/cn';
 import { Badge, Card } from '../ui';
-import { Reveal } from './Reveal';
 
 interface HowItWorksProps {
   isEn: boolean;
@@ -12,7 +12,7 @@ interface HowItWorksProps {
 
 export function HowItWorks({ isEn }: HowItWorksProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
-  const reduced = useReducedMotion();
+  const reduced = useLandingReducedMotion();
   const [activeStep, setActiveStep] = useState(reduced ? 2 : 0);
 
   const { scrollYProgress } = useScroll({
@@ -107,7 +107,7 @@ export function HowItWorks({ isEn }: HowItWorksProps) {
   return (
     <section ref={sectionRef} className="bg-bg py-20 sm:py-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <Reveal className="max-w-2xl mb-12">
+        <div className="max-w-2xl mb-12">
           <p className="text-ds-xs font-semibold uppercase tracking-[0.14em] text-accent">
             {isEn ? 'Getting started' : 'Cách bắt đầu'}
           </p>
@@ -119,7 +119,7 @@ export function HowItWorks({ isEn }: HowItWorksProps) {
               ? 'No complicated setup or server maintenance required.'
               : 'Không cần cài đặt phần mềm phức tạp hay nhân sự kỹ thuật riêng.'}
           </p>
-        </Reveal>
+        </div>
 
         <div className="relative">
           {/* Desktop Scroll-Linked Connecting Line */}
@@ -137,7 +137,7 @@ export function HowItWorks({ isEn }: HowItWorksProps) {
             {steps.map((step, idx) => {
               const isLit = reduced || activeStep >= idx;
               return (
-                <Reveal key={step.num} delay={idx * 0.08} className="relative">
+                <div key={step.num} className="relative">
                   <div className="mb-4 flex items-center gap-3">
                     <span
                       className={cn(
@@ -167,7 +167,7 @@ export function HowItWorks({ isEn }: HowItWorksProps) {
                     </div>
                     {step.illustration}
                   </Card>
-                </Reveal>
+                </div>
               );
             })}
           </div>

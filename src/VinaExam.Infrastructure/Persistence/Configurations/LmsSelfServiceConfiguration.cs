@@ -11,6 +11,9 @@ internal sealed class StudentMaterialProgressConfiguration : IEntityTypeConfigur
         builder.ToTable("StudentMaterialProgresses");
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => new { x.TenantId, x.StudentId, x.LearningMaterialId }).IsUnique();
+        builder.HasIndex(x => new { x.TenantId, x.StudentId, x.ContentItemId })
+            .IsUnique()
+            .HasFilter("\"ContentItemId\" IS NOT NULL");
     }
 }
 

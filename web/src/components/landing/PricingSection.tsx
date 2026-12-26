@@ -1,13 +1,13 @@
 import { Check, Sparkles } from 'lucide-react';
-import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { Link } from 'react-router-dom';
+import { useLandingReducedMotion } from './story/useStageMode';
 import { LANDING_FACTS } from '../../config/landingFacts';
 import { formatPlanPrice, type LandingPlanConfig } from '../../config/legalEntity';
 import { cn } from '../../lib/cn';
 import type { UserRole } from '../../lib/types';
 import { Badge, Button, Card, CardSkeleton } from '../ui';
 import { LANDING_DURATION, LANDING_EASE } from './motion';
-import { Reveal } from './Reveal';
 
 interface PricingSectionProps {
   isEn: boolean;
@@ -30,7 +30,7 @@ export function PricingSection({
   isLoading,
   plans,
 }: PricingSectionProps) {
-  const reduced = useReducedMotion();
+  const reduced = useLandingReducedMotion();
 
   return (
     <section
@@ -39,7 +39,7 @@ export function PricingSection({
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10">
-          <Reveal className="max-w-xl">
+          <div className="max-w-xl">
             <p className="text-ds-xs font-semibold uppercase tracking-[0.14em] text-accent">
               {isEn ? 'Pricing' : 'Gói dịch vụ'}
             </p>
@@ -51,7 +51,7 @@ export function PricingSection({
                 ? `Start with a ${LANDING_FACTS.trialDays}-day full-featured free trial. Upgrade anytime via VietQR bank transfer.`
                 : `Bắt đầu với ${LANDING_FACTS.trialDays} ngày dùng thử miễn phí đầy đủ tính năng. Nâng cấp bất cứ lúc nào qua chuyển khoản VietQR.`}
             </p>
-          </Reveal>
+          </div>
 
           {/* Monthly / Yearly Toggle */}
           <div
@@ -99,7 +99,7 @@ export function PricingSection({
               <CardSkeleton rows={6} />
             </>
           ) : (
-            plans.map((plan, idx) => {
+            plans.map((plan) => {
               const features = isEn ? plan.featuresEn : plan.featuresVi;
               const ctaPath =
                 plan.code === 'free'
@@ -109,7 +109,7 @@ export function PricingSection({
                     : `${to('/signup')}?plan=${plan.code}`;
 
               return (
-                <Reveal key={plan.code} delay={idx * 0.06} className="h-full">
+                <div key={plan.code} className="h-full">
                   <Card
                     padding="lg"
                     className={cn(
@@ -191,7 +191,7 @@ export function PricingSection({
                       </Button>
                     </Link>
                   </Card>
-                </Reveal>
+                </div>
               );
             })
           )}

@@ -9,7 +9,9 @@ import {
 } from 'lucide-react';
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { useHeaderTone } from '../components/landing/story/useHeaderTone';
 import { FaqSection } from '../components/landing/FaqSection';
 import { FeatureTabs } from '../components/landing/FeatureTabs';
 import { FloatingActions } from '../components/landing/FloatingActions';
@@ -29,17 +31,27 @@ import { cn } from '../lib/cn';
 import { useTheme } from '../lib/theme';
 
 const QuestionDemo = lazy(() => import('../components/landing/QuestionDemo'));
-const ShowcaseSkeleton = lazy(() => import('../components/landing/ShowcaseSections'));
 const ProductShowcase = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.ProductShowcase })));
 const RoleShowcase = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.RoleShowcase })));
 const FinalCta = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.FinalCta })));
 const FounderSection = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.FounderSection })));
+
+const ChapterWipe = lazy(() => import('../components/landing/story').then((m) => ({ default: m.ChapterWipe })));
+const ExamDayScene = lazy(() => import('../components/landing/story').then((m) => ({ default: m.ExamDayScene })));
+const CourseBuildScene = lazy(() => import('../components/landing/story').then((m) => ({ default: m.CourseBuildScene })));
+const TuitionFlowScene = lazy(() => import('../components/landing/story').then((m) => ({ default: m.TuitionFlowScene })));
 
 export function LandingPage() {
   const { locale, to, switchLocale } = useLocale();
   const { resolvedTheme, toggleTheme } = useTheme();
   const { user } = useAuth();
   const isEn = locale === 'en';
+  const { t } = useTranslation();
+  const headerTone = useHeaderTone();
+  const wipe = (key: string, index: string) => ({
+    closing: { lead: t(`landing.story.${key}.closing.lead`), title: t(`landing.story.${key}.closing.title`) },
+    opening: { index, lead: t(`landing.story.${key}.opening.lead`), title: t(`landing.story.${key}.opening.title`) },
+  });
 
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -99,7 +111,8 @@ export function LandingPage() {
             <header
               className={cn(
                 'landing-navbar pointer-events-auto relative overflow-hidden',
-                scrolled && 'landing-navbar-scrolled'
+                scrolled && 'landing-navbar-scrolled',
+                headerTone === 'dark' && 'dark text-fg'
               )}
             >
               <div className="mx-auto flex h-14 sm:h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
@@ -295,15 +308,16 @@ export function LandingPage() {
           </Drawer>
 
           <main>
-            {/* 1. Hero Section */}
             <HeroSection isEn={isEn} to={to} />
+            <Suspense fallback={<div className="h-screen bg-bg" />}><ProductShowcase isEn={isEn} /></Suspense>
 
-            <Suspense fallback={<ShowcaseSkeleton />}><ProductShowcase isEn={isEn} /></Suspense>
-
-            {/* 2. Interactive Feature Tabs & Live UI Mockups */}
+            <Suspense fallback={<div className="h-screen bg-bg" />}>
+              <ChapterWipe from="light" to="dark" enters="right" {...wipe('wipeExam', '1')} />
+              <ExamDayScene />
+              <ChapterWipe from="dark" to="light" enters="left" {...wipe('wipeClass', '2')} />
+              <CourseBuildScene />
+            </Suspense>
             <FeatureTabs isEn={isEn} />
-
-            {/* 3. Interactive Sample Question Demo (Lazy-loaded) */}
             <Suspense
               fallback={
                 <div className="border-y border-border bg-surface py-20">
@@ -316,12 +330,13 @@ export function LandingPage() {
               <QuestionDemo isEn={isEn} />
             </Suspense>
 
-            {/* 4. How It Works (3 Steps + Scroll-Linked Line) */}
+            <Suspense fallback={<div className="h-screen bg-bg" />}>
+              <ChapterWipe from="light" to="dark" enters="right" {...wipe('wipeTuition', '3')} />
+              <TuitionFlowScene />
+            </Suspense>
+
             <HowItWorks isEn={isEn} />
-
-            <Suspense fallback={<ShowcaseSkeleton />}><RoleShowcase isEn={isEn} to={to} /></Suspense>
-
-            {/* 5. Pricing Section */}
+            <Suspense fallback={<div className="h-screen bg-bg" />}><RoleShowcase isEn={isEn} to={to} /></Suspense>
             <PricingSection
               isEn={isEn}
               locale={locale}
@@ -332,20 +347,15 @@ export function LandingPage() {
               isLoading={plansQuery.isLoading}
               plans={displayPlans}
             />
-
-            {/* 6. Security & Trust */}
             <SecuritySection isEn={isEn} />
-
-            <Suspense fallback={<div className="h-[420px] bg-bg" />}><FounderSection isEn={isEn} /></Suspense>
-
-            <Suspense fallback={<div className="h-[380px] bg-[#0A070A]" />}><FinalCta isEn={isEn} to={to} /></Suspense>
-
-            {/* 7. FAQ Accordion */}
             <FaqSection
               isEn={isEn}
               openFaq={openFaq}
               onToggleFaq={(idx) => setOpenFaq(openFaq === idx ? null : idx)}
             />
+            <Suspense fallback={<div className="h-[420px] bg-bg" />}><FounderSection isEn={isEn} /></Suspense>
+
+            <Suspense fallback={<div className="h-[380px] bg-[#0A070A]" />}><FinalCta isEn={isEn} to={to} /></Suspense>
           </main>
 
           {/* Footer + Lazy-Loaded Office Map (mapcn / MapLibre GL) */}

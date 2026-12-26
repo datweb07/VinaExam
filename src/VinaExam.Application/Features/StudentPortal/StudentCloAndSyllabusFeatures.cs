@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Attempts;
+using VinaExam.Application.Features.CourseContent;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 
@@ -384,16 +385,16 @@ internal sealed class GetStudentClassLessonPlanQueryHandler(
             ? new Dictionary<Guid, (string Title, string Url)>()
             : await dbContext.LearningMaterials
                 .AsNoTracking()
-                .Where(m => matIds.Contains(m.Id)
-                    && !m.IsArchived
-                    && (!m.UnlockAt.HasValue || m.UnlockAt.Value <= now))
+                .Where(m => matIds.Contains(m.Id))
+                .VisibleToLearners(dbContext, now)
                 .ToDictionaryAsync(m => m.Id, m => (m.Title, m.Url), cancellationToken);
 
         var assignments = asgIds.Count == 0
             ? new Dictionary<Guid, string>()
             : await dbContext.Assignments
                 .AsNoTracking()
-                .Where(a => asgIds.Contains(a.Id) && !a.IsArchived)
+                .Where(a => asgIds.Contains(a.Id))
+                .VisibleToStudent(dbContext, studentId, now)
                 .ToDictionaryAsync(a => a.Id, a => a.Title, cancellationToken);
 
         var itemDtos = items.Select(i =>

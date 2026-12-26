@@ -24,7 +24,8 @@ public sealed record ClassGroupDto(
     int ActiveStudentCount,
     DateOnly StartDate,
     DateOnly? EndDate,
-    bool IsActive);
+    bool IsActive,
+    Guid? BranchId = null);
 
 public sealed record ClassSessionDto(
     Guid Id,
@@ -88,6 +89,11 @@ internal sealed class GetClassesQueryHandler(
             query = query.Where(x => accessibleClassIds.Contains(x.Class.Id));
         }
 
+        if (currentUser.BranchScope is { } branches)
+        {
+            query = query.Where(x => branches.Contains(x.Class.BranchId!.Value));
+        }
+
         if (request.CourseId.HasValue)
         {
             query = query.Where(x => x.Class.CourseId == request.CourseId.Value);
@@ -112,7 +118,8 @@ internal sealed class GetClassesQueryHandler(
                 x.Class.Enrollments.Count(e => e.Status == EnrollmentStatus.Active),
                 x.Class.StartDate,
                 x.Class.EndDate,
-                x.Class.IsActive))
+                x.Class.IsActive,
+                x.Class.BranchId))
             .ToListAsync(cancellationToken);
     }
 }
@@ -183,7 +190,8 @@ internal sealed class CreateClassGroupCommandHandler(
             0,
             classGroup.StartDate,
             classGroup.EndDate,
-            classGroup.IsActive);
+            classGroup.IsActive,
+            classGroup.BranchId);
     }
 }
 
@@ -332,6 +340,11 @@ internal sealed class GetClassSessionsQueryHandler(
                 includeCompleted: false,
                 cancellationToken);
             query = query.Where(s => accessibleClassIds.Contains(s.ClassGroupId));
+        }
+
+        if (currentUser.BranchScope is { } branches)
+        {
+            query = query.Where(s => branches.Contains(s.ClassGroup.BranchId!.Value));
         }
 
         if (request.ClassGroupId.HasValue)

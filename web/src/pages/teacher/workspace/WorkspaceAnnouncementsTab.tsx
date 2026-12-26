@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Megaphone, Pencil, Pin, Plus, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Megaphone, Pencil, Paperclip, Pin, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -14,6 +14,9 @@ import {
   Input,
   Textarea,
 } from '../../../components/ui';
+import { FileDropzone } from '../../../features/course/FileDropzone';
+import { ResourceLink } from '../../../features/center/ResourceLink';
+import type { FileAssetDto } from '../../../lib/files';
 import type {
   ArchiveToggleInput,
   ClassAnnouncementDto,
@@ -57,6 +60,8 @@ export function WorkspaceAnnouncementsTab({
   const [annTitle, setAnnTitle] = useState('');
   const [annContent, setAnnContent] = useState('');
   const [annPinned, setAnnPinned] = useState(false);
+  const [annFiles, setAnnFiles] = useState<FileAssetDto[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
 
   const [editTarget, setEditTarget] = useState<ClassAnnouncementDto | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -169,6 +174,18 @@ export function WorkspaceAnnouncementsTab({
                   </div>
                 </div>
                 <p className="text-ds-sm text-fg whitespace-pre-wrap">{a.content}</p>
+                {a.files && a.files.length > 0 && (
+                  <ul className="flex flex-wrap gap-2">
+                    {a.files.map((f) => (
+                      <li key={f.id}>
+                        <ResourceLink url={f.url} name={f.fileName} className="inline-flex max-w-full items-center gap-1.5 rounded-pill border border-border px-3 py-1 text-ds-xs text-fg hover:bg-surface-hover">
+                          <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{f.fileName}</span>
+                        </ResourceLink>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </Card>
             );
           })}
@@ -181,12 +198,13 @@ export function WorkspaceAnnouncementsTab({
           onSubmit={(e) => {
             e.preventDefault();
             onCreateAnnouncement(
-              { title: annTitle, content: annContent, isPinned: annPinned },
+              { title: annTitle, content: annContent, isPinned: annPinned, fileIds: annFiles.map((f) => f.id) },
               () => {
                 setAnnOpen(false);
                 setAnnTitle('');
                 setAnnContent('');
                 setAnnPinned(false);
+                setAnnFiles([]);
               },
             );
           }}
@@ -201,11 +219,12 @@ export function WorkspaceAnnouncementsTab({
             onChange={(e) => setAnnContent(e.target.value)}
           />
           <Checkbox checked={annPinned} onCheckedChange={setAnnPinned} label={t('workspace.pinAnnouncement')} />
+          <FileDropzone files={annFiles} onChange={setAnnFiles} onBusyChange={setIsUploading} />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setAnnOpen(false)}>
               {t('common.cancel')}
             </Button>
-            <Button type="submit" loading={isSubmitting}>
+            <Button type="submit" loading={isSubmitting} disabled={isUploading}>
               {t('common.save')}
             </Button>
           </div>

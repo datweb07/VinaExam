@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
+using VinaExam.Application.Features.Files;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
@@ -201,7 +202,8 @@ public sealed record ParentThreadMessageDto(
     string SenderName,
     UserRole SenderRole,
     string Body,
-    DateTimeOffset SentAt);
+    DateTimeOffset SentAt,
+    IReadOnlyList<FileAssetDto>? Files = null);
 
 public sealed record ParentThreadDetailDto(
     ParentThreadSummaryDto Thread,
@@ -374,6 +376,7 @@ internal sealed class GetParentThreadDetailQueryHandler(
             0,
             thread.CreatedAt);
 
+        var files = await dbContext.GetAttachedFilesAsync(FileOwnerType.ParentMessage, messages.Select(m => m.Id).ToList(), cancellationToken);
         var messageDtos = messages.Select(m => new ParentThreadMessageDto(
             m.Id,
             m.ThreadId,
@@ -381,7 +384,8 @@ internal sealed class GetParentThreadDetailQueryHandler(
             users.GetValueOrDefault(m.SenderUserId, string.Empty),
             m.SenderRole,
             m.Body,
-            m.SentAt)).ToList();
+            m.SentAt,
+            files[m.Id].ToList())).ToList();
 
         return new ParentThreadDetailDto(summary, messageDtos);
     }
@@ -392,7 +396,8 @@ public sealed record CreateParentThreadCommand(
     Guid TeacherUserId,
     Guid? ClassGroupId,
     string Subject,
-    string Body) : IRequest<ParentThreadSummaryDto>;
+    string Body,
+    IReadOnlyList<Guid>? FileIds = null) : IRequest<ParentThreadSummaryDto>;
 
 internal sealed class CreateParentThreadCommandValidator : AbstractValidator<CreateParentThreadCommand>
 {
@@ -402,12 +407,14 @@ internal sealed class CreateParentThreadCommandValidator : AbstractValidator<Cre
         RuleFor(x => x.TeacherUserId).NotEmpty();
         RuleFor(x => x.Subject).NotEmpty().MaximumLength(200);
         RuleFor(x => x.Body).NotEmpty().MaximumLength(4000);
+        RuleFor(x => x.FileIds).Must(f => f is null || f.Count <= 5).WithMessage("Attach at most 5 files.");
     }
 }
 
 internal sealed class CreateParentThreadCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    IFileAssetStore fileAssets,
     TimeProvider timeProvider) : IRequestHandler<CreateParentThreadCommand, ParentThreadSummaryDto>
 {
     public async Task<ParentThreadSummaryDto> Handle(
@@ -442,6 +449,8 @@ internal sealed class CreateParentThreadCommandHandler(
             request.Subject,
             now);
 
+        dbContext.ParentTeacherThreads.Add(thread); // Assigns the id the first message refers to.
+
         var firstMessage = ParentTeacherMessage.Create(
             thread.Id,
             parentId,
@@ -449,8 +458,8 @@ internal sealed class CreateParentThreadCommandHandler(
             request.Body,
             now);
 
-        dbContext.ParentTeacherThreads.Add(thread);
         dbContext.ParentTeacherMessages.Add(firstMessage);
+        await fileAssets.SetUsagesAsync(FileOwnerType.ParentMessage, firstMessage.Id, request.FileIds ?? [], cancellationToken);
 
         var names = await dbContext.Users
             .AsNoTracking()
@@ -495,7 +504,7 @@ internal sealed class CreateParentThreadCommandHandler(
     }
 }
 
-public sealed record ReplyParentThreadCommand(Guid ThreadId, string Body) : IRequest<ParentThreadMessageDto>;
+public sealed record ReplyParentThreadCommand(Guid ThreadId, string Body, IReadOnlyList<Guid>? FileIds = null) : IRequest<ParentThreadMessageDto>;
 
 internal sealed class ReplyParentThreadCommandValidator : AbstractValidator<ReplyParentThreadCommand>
 {
@@ -503,12 +512,14 @@ internal sealed class ReplyParentThreadCommandValidator : AbstractValidator<Repl
     {
         RuleFor(x => x.ThreadId).NotEmpty();
         RuleFor(x => x.Body).NotEmpty().MaximumLength(4000);
+        RuleFor(x => x.FileIds).Must(f => f is null || f.Count <= 5).WithMessage("Attach at most 5 files.");
     }
 }
 
 internal sealed class ReplyParentThreadCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    IFileAssetStore fileAssets,
     TimeProvider timeProvider) : IRequestHandler<ReplyParentThreadCommand, ParentThreadMessageDto>
 {
     public async Task<ParentThreadMessageDto> Handle(
@@ -541,6 +552,7 @@ internal sealed class ReplyParentThreadCommandHandler(
 
         var message = ParentTeacherMessage.Create(thread.Id, userId, role, request.Body, now);
         dbContext.ParentTeacherMessages.Add(message);
+        await fileAssets.SetUsagesAsync(FileOwnerType.ParentMessage, message.Id, request.FileIds ?? [], cancellationToken);
 
         var senderName = await dbContext.Users
             .AsNoTracking()

@@ -1,1 +1,1 @@
-export { ClassWorkspacePage } from './teacher/workspace/ClassWorkspacePage';
+export { ClassWorkspacePage, ClassWorkspaceRedirect } from './teacher/workspace/ClassWorkspacePage';

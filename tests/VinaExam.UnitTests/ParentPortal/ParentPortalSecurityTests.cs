@@ -284,6 +284,7 @@ public sealed class ParentPortalSecurityTests
         var handler = new ReplyParentThreadCommandHandler(
             db,
             CreateCurrentUser(attackerParentId, UserRole.Parent),
+            Substitute.For<IFileAssetStore>(),
             new FakeTimeProvider(FixedNow));
 
         var act = () => handler.Handle(new ReplyParentThreadCommand(thread.Id, "Sneaky reply"), CancellationToken.None);

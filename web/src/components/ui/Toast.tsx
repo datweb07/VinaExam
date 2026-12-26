@@ -9,6 +9,8 @@ export interface ToastItem {
   title: string;
   description?: string;
   tone?: ToastTone;
+  /** One follow-up such as undo; the message then stays long enough to reach it. */
+  action?: { label: string; onClick: () => void };
 }
 
 interface ToastContextValue {
@@ -35,7 +37,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (item: Omit<ToastItem, 'id'>) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       setItems((prev) => [...prev.slice(-3), { ...item, id }]);
-      window.setTimeout(() => dismiss(id), 4500);
+      window.setTimeout(() => dismiss(id), item.action ? 10_000 : 4500);
     },
     [dismiss]
   );
@@ -59,6 +61,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div className="flex-1 min-w-0">
               <div className="text-ds-sm font-medium text-fg">{item.title}</div>
               {item.description && <div className="text-ds-xs text-fg-secondary mt-0.5">{item.description}</div>}
+              {item.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismiss(item.id);
+                    item.action?.onClick();
+                  }}
+                  className="mt-1.5 text-ds-sm font-semibold text-accent underline-offset-2 hover:underline"
+                >
+                  {item.action.label}
+                </button>
+              )}
             </div>
             <button
               type="button"

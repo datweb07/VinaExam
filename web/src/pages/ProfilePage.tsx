@@ -20,6 +20,7 @@ import {
   useToast,
 } from '../components/ui';
 import { useLocale } from '../i18n/useLocale';
+import { useAction } from '../features/center/shared';
 import { api, extractErrorMessage, extractFieldErrors } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import type { AuthUser, NotificationPreferenceDto } from '../lib/types';
@@ -118,6 +119,15 @@ export function ProfilePage() {
       toast({ tone: 'success', title: t('phase24.enable2fa') });
     },
     onError: (err) => toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) }),
+  });
+
+  const [disableForm, setDisableForm] = useState({ password: '', code: '' });
+  const disable2fa = useAction(() => api.post('/auth/2fa/disable', { password: disableForm.password, code: disableForm.code.trim() }), {
+    success: t('center.twoFactorOff'),
+    onDone: () => {
+      setDisableForm({ password: '', code: '' });
+      setRecoveryCodes([]);
+    },
   });
 
   const revokeSessionMutation = useMutation({
@@ -506,6 +516,15 @@ export function ProfilePage() {
                 </div>
               </div>
             )}
+
+            <details className="max-w-md">
+              <summary className="cursor-pointer text-ds-sm text-fg-secondary">{t('center.disableTwoFactor')}</summary>
+              <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); disable2fa.mutate(); }}>
+                <Input type="password" autoComplete="current-password" required label={t('center.currentPassword')} value={disableForm.password} onChange={(e) => setDisableForm({ ...disableForm, password: e.target.value })} />
+                <Input required autoComplete="one-time-code" label={t('phase24.totpCode')} value={disableForm.code} onChange={(e) => setDisableForm({ ...disableForm, code: e.target.value })} />
+                <Button type="submit" size="sm" variant="danger" loading={disable2fa.isPending}>{t('center.disableTwoFactor')}</Button>
+              </form>
+            </details>
 
             {recoveryCodes.length > 0 && (
               <div className="rounded-control border border-warning/40 bg-warning-bg/30 p-3.5 space-y-2 max-w-md">

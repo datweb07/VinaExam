@@ -18,4 +18,4 @@ hero-teacher.webp - 960x720 - teacher guiding a classroom.
 student-exam.webp - 800x600 - student taking an exam on a laptop.
 center-manager.webp - 800x560 - center manager working at a computer.
 
-Large backgrounds include dark overlays. Missing files use a local gradient fallback.
+Since V3 the landing page uses only the three existing files below "Existing files retained". The others are optional ideas for later and nothing refers to them.

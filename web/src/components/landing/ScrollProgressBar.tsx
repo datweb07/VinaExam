@@ -1,7 +1,8 @@
-import { m, useReducedMotion, useScroll, useSpring } from 'motion/react';
+import { m, useScroll, useSpring } from 'motion/react';
+import { useLandingReducedMotion } from './story/useStageMode';
 
 export function ScrollProgressBar() {
-  const reduced = useReducedMotion();
+  const reduced = useLandingReducedMotion();
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
     stiffness: 240,

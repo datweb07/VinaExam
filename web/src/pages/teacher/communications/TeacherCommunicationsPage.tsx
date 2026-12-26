@@ -11,6 +11,7 @@ import {
   EyeOff,
   FileText,
   Lock,
+  MessageSquare,
   MessageSquarePlus,
   Paperclip,
   Printer,
@@ -20,6 +21,8 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import {
   Badge,
   Button,
@@ -38,6 +41,7 @@ import {
   useToast,
   type BadgeTone,
 } from '../../../components/ui';
+import { MessageThreads, useMessageThreads } from '../../../features/messages/MessageThreads';
 import { useLocale } from '../../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
@@ -49,6 +53,7 @@ import type {
   StudentLeaveRequestDto,
   StudentRequestStatus,
 } from '../../../lib/types';
+import { ResourceLink } from '../../../features/center/ResourceLink';
 
 type LeaveStatusFilter = 'All' | StudentRequestStatus;
 type TargetedAudienceGroup = 'All' | 'AbsentLastSession' | 'MissingAssignments' | 'LowScore';
@@ -172,6 +177,10 @@ function renderTemplatePreview(
 }
 
 export function TeacherCommunicationsPage() {
+  const { t } = useTranslation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const unreadMessages = (useMessageThreads().data ?? []).reduce((sum, th) => sum + th.unreadCount, 0);
+  const tab = searchParams.get('tab') ?? (searchParams.has('thread') ? 'messages' : 'leave-requests');
   const { locale } = useLocale();
   const isVi = locale === 'vi';
   const intlLocale = isVi ? 'vi-VN' : 'en-US';
@@ -777,15 +786,14 @@ export function TeacherCommunicationsPage() {
 
                 {req.attachmentUrl && (
                   <div className="pt-0.5">
-                    <a
-                      href={req.attachmentUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <ResourceLink
+                      url={req.attachmentUrl}
+                      name={`${req.studentName}`}
                       className="inline-flex items-center gap-1.5 text-ds-xs font-medium text-accent hover:underline"
                     >
                       <Paperclip className="h-3.5 w-3.5" />
                       {isVi ? 'Xem tệp đính kèm' : 'View attachment'}
-                    </a>
+                    </ResourceLink>
                   </div>
                 )}
 
@@ -1522,7 +1530,20 @@ export function TeacherCommunicationsPage() {
       </div>
 
       <Tabs
+        value={tab}
+        onValueChange={(value) => setSearchParams(value === 'leave-requests' ? {} : { tab: value }, { replace: true })}
         items={[
+          {
+            value: 'messages',
+            label: unreadMessages > 0 ? `${t('center.messages.inbox')} (${unreadMessages})` : t('center.messages.inbox'),
+            icon: <MessageSquare className="h-4 w-4" />,
+            content: (
+              <MessageThreads
+                activeId={searchParams.get('thread')}
+                onSelect={(thread) => setSearchParams({ tab: 'messages', thread }, { replace: true })}
+              />
+            ),
+          },
           {
             value: 'leave-requests',
             label: isVi ? 'Đơn xin nghỉ' : 'Leave Requests',

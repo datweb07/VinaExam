@@ -22,6 +22,9 @@ public static class PlatformSettingKeys
     public const string PublicChatEnabled = "public_chat.enabled";
     public const string PublicChatDailyLimit = "public_chat.daily_request_limit";
 
+    /// <summary>Written only by the feature rollout screen, so it is not among the freely editable keys.</summary>
+    public const string FeatureRollouts = "features.rollouts";
+
     public static readonly HashSet<string> AllowedKeys = new(StringComparer.OrdinalIgnoreCase)
     {
         DefaultTrialDays,

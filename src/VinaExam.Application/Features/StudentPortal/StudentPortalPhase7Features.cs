@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Features.CourseContent;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 
@@ -185,7 +186,7 @@ internal sealed class SearchStudentPortalQueryHandler(
             .Where(c => c.Name.Contains(normalized, StringComparison.OrdinalIgnoreCase)
                 || c.Code.Contains(normalized, StringComparison.OrdinalIgnoreCase))
             .Take(take)
-            .Select(c => new StudentSearchHitDto("class", c.Id, c.Name, c.Code, "/classes/workspace"))
+            .Select(c => new StudentSearchHitDto("class", c.Id, c.Name, c.Code, $"/classes/{c.Id}"))
             .ToList();
 
         // 2. Assignments (enrolled classes, non-archived; never exposes unpublished grades)
@@ -194,8 +195,8 @@ internal sealed class SearchStudentPortalQueryHandler(
             ? new List<StudentSearchHitDto>()
             : (await dbContext.Assignments
                 .AsNoTracking()
+                .VisibleToStudent(dbContext, studentId, now)
                 .Where(a => classIds.Contains(a.ClassGroupId)
-                    && !a.IsArchived
                     && (a.Title.ToLower().Contains(termLower)
                         || (a.Description != null && a.Description.ToLower().Contains(termLower))))
                 .OrderByDescending(a => a.DueAt)
@@ -215,9 +216,8 @@ internal sealed class SearchStudentPortalQueryHandler(
             ? new List<StudentSearchHitDto>()
             : (await dbContext.LearningMaterials
                 .AsNoTracking()
+                .VisibleToLearners(dbContext, now)
                 .Where(m => classIds.Contains(m.ClassGroupId)
-                    && !m.IsArchived
-                    && (!m.UnlockAt.HasValue || m.UnlockAt.Value <= now)
                     && (m.Title.ToLower().Contains(termLower)
                         || m.ChapterName.ToLower().Contains(termLower)
                         || (m.Description != null && m.Description.ToLower().Contains(termLower))))
@@ -244,9 +244,8 @@ internal sealed class SearchStudentPortalQueryHandler(
 
         var examHits = (await dbContext.Exams
             .AsNoTracking()
-            .Where(e => e.IsPublished
-                && !e.IsArchived
-                && ((e.AssignedClassGroupId.HasValue && classIds.Contains(e.AssignedClassGroupId.Value))
+            .VisibleToStudent(dbContext, studentId, classIds, now)
+            .Where(e => ((e.AssignedClassGroupId.HasValue && classIds.Contains(e.AssignedClassGroupId.Value))
                     || assignedExamIds.Contains(e.Id))
                 && e.Title.ToLower().Contains(termLower))
             .OrderByDescending(e => e.StartsAt ?? e.CreatedAt)

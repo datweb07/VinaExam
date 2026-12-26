@@ -4,6 +4,7 @@ using System.Text;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Features.Lms;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
@@ -1305,6 +1306,7 @@ internal sealed class GradeGroupAssignmentCommandHandler(
             throw new ForbiddenException("You do not have permission to grade assignments in this class.");
         }
 
+        await GradebookLock.EnsureOpenAsync(dbContext, assignment.ClassGroupId, cancellationToken);
         var group = await dbContext.ClassStudyGroups
             .AsNoTracking()
             .SingleOrDefaultAsync(g => g.Id == request.StudyGroupId && g.ClassGroupId == assignment.ClassGroupId, cancellationToken)

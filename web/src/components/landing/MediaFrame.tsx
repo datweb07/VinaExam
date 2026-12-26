@@ -50,7 +50,7 @@ export function MediaFrame({
           height={height}
           loading={priority ? 'eager' : 'lazy'}
           decoding={priority ? 'sync' : 'async'}
-          fetchPriority={priority ? 'high' : 'auto'}
+          {...{ fetchpriority: priority ? 'high' : 'auto' }}
           onError={() => setFailed(true)}
           className="h-full w-full object-cover"
         />

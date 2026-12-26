@@ -19,4 +19,7 @@ public sealed class StorageOptions
     public string? CloudinaryApiKey { get; init; }
 
     public string? CloudinaryApiSecret { get; init; }
+
+    /// <summary>First folder of every Cloudinary public ID. Use a separate one (e.g. vinaexam-dev) outside production.</summary>
+    public string CloudinaryRootFolder { get; init; } = "vinaexam";
 }

@@ -504,7 +504,7 @@ internal sealed class PublishAssignmentGradesCommandHandler(
                 $"Điểm bài tập đã công bố - {assignment.Title}",
                 $"Bài tập '{assignment.Title}' đã được công bố điểm ({sub.Score}/{assignment.MaxScore}).",
                 now,
-                "/classes/workspace"));
+                $"/student/assignments?assignment={assignment.Id}"));
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

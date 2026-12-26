@@ -7,6 +7,7 @@ using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Billing;
+using VinaExam.Domain.Operations;
 
 namespace VinaExam.Api.Controllers.V1;
 
@@ -27,6 +28,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Lists invoices (Admin sees all; Students see own; Parents see linked children).</summary>
     [HttpGet]
+    [CenterScope(StaffPermissions.FinanceInvoicesRead)]
     [ConditionalETag]
     [ProducesResponseType<PagedResult<InvoiceSummaryDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status304NotModified)]
@@ -37,15 +39,26 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Gets full invoice detail including VietQR payload (if unpaid) and immutable ledger history.</summary>
     [HttpGet("{id:guid}")]
+    [CenterScope(StaffPermissions.FinanceInvoicesRead)]
     [ProducesResponseType<InvoiceDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<InvoiceDetailDto>> GetById(Guid id, CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetInvoiceByIdQuery(id), cancellationToken));
 
+    /// <summary>PDF receipt for one recorded payment, for the payer or finance staff.</summary>
+    [HttpGet("{id:guid}/payments/{entryId:guid}/receipt.pdf")]
+    [CenterScope(StaffPermissions.FinanceInvoicesRead)]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
+    public async Task<IActionResult> GetReceipt(Guid id, Guid entryId, CancellationToken cancellationToken)
+    {
+        var file = await sender.Send(new GetTuitionReceiptQuery(id, entryId), cancellationToken);
+        return File(file.Content, "application/pdf", file.FileName);
+    }
+
     /// <summary>Creates a new tuition invoice (Admin only).</summary>
     [HttpPost]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinancePaymentsWrite)]
     [ProducesResponseType<InvoiceDetailDto>(StatusCodes.Status201Created)]
     public async Task<ActionResult<InvoiceDetailDto>> Create(
         [FromBody] CreateInvoiceCommand command,
@@ -57,7 +70,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Applies a discount / scholarship to an invoice (appends a Discount ledger entry).</summary>
     [HttpPost("{id:guid}/discount")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinancePaymentsWrite)]
     [ProducesResponseType<InvoiceDetailDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<InvoiceDetailDto>> ApplyDiscount(
         Guid id,
@@ -67,7 +80,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Records a manual cash/bank payment (supports partial payments).</summary>
     [HttpPost("{id:guid}/payments")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinancePaymentsWrite)]
     [ProducesResponseType<InvoiceDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<InvoiceDetailDto>> RecordPayment(
@@ -86,7 +99,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Records a partial or full refund (appends a Refund ledger entry).</summary>
     [HttpPost("{id:guid}/refunds")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinanceRefundsApprove)]
     [ProducesResponseType<InvoiceDetailDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<InvoiceDetailDto>> RecordRefund(
         Guid id,
@@ -98,7 +111,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Gets the financial dashboard summary (billed, collected, net revenue, outstanding, monthly &amp; by-class breakdown).</summary>
     [HttpGet("financial-summary")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinanceInvoicesRead)]
     [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
     [ConditionalETag]
     [ProducesResponseType<FinancialSummaryDto>(StatusCodes.Status200OK)]
@@ -108,7 +121,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Keyset-paginated append-only financial ledger entries (Admin only).</summary>
     [HttpGet("ledger")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinanceLedgerRead)]
     [ConditionalETag]
     [ProducesResponseType<KeysetPageResult<LedgerStreamItemDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status304NotModified)]
@@ -119,6 +132,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Gets installment schedule items for an invoice.</summary>
     [HttpGet("{id:guid}/installments")]
+    [CenterScope(StaffPermissions.FinanceInvoicesRead)]
     [ProducesResponseType<IReadOnlyList<InvoiceInstallmentDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<InvoiceInstallmentDto>>> GetInstallments(
         Guid id,
@@ -127,7 +141,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Generates an N-installment payment plan for an unpaid invoice (Admin only).</summary>
     [HttpPost("{id:guid}/installments")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinancePaymentsWrite)]
     [ProducesResponseType<IReadOnlyList<InvoiceInstallmentDto>>(StatusCodes.Status201Created)]
     public async Task<ActionResult<IReadOnlyList<InvoiceInstallmentDto>>> CreateInstallmentPlan(
         Guid id,
@@ -142,7 +156,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Lists refund approval requests (Admin only).</summary>
     [HttpGet("refund-requests")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinanceRefundsApprove)]
     [ProducesResponseType<IReadOnlyList<RefundApprovalRequestDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<RefundApprovalRequestDto>>> GetRefundRequests(
         [FromQuery] Domain.Billing.RefundRequestStatus? status,
@@ -165,7 +179,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Approves or rejects a refund request. Approval appends an immutable Refund ledger entry.</summary>
     [HttpPost("refund-requests/{requestId:guid}/resolve")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinanceRefundsApprove)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> ResolveRefundRequest(
         Guid requestId,
@@ -188,14 +202,14 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Lists all discount coupons and scholarship codes (Admin only).</summary>
     [HttpGet("coupons")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinanceInvoicesRead)]
     [ProducesResponseType<IReadOnlyList<DiscountCouponDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<DiscountCouponDto>>> GetCoupons(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetDiscountCouponsQuery(), cancellationToken));
 
     /// <summary>Creates a new discount coupon or scholarship code (Admin only).</summary>
     [HttpPost("coupons")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinancePaymentsWrite)]
     [ProducesResponseType<DiscountCouponDto>(StatusCodes.Status201Created)]
     public async Task<ActionResult<DiscountCouponDto>> CreateCoupon(
         [FromBody] CreateDiscountCouponCommand command,
@@ -207,7 +221,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Deactivates a discount coupon (Admin only).</summary>
     [HttpDelete("coupons/{couponId:guid}")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinancePaymentsWrite)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> DeleteCoupon(Guid couponId, CancellationToken cancellationToken)
     {
@@ -217,7 +231,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Applies a discount coupon to an invoice, posting an immutable Discount ledger entry (Admin only).</summary>
     [HttpPost("{id:guid}/apply-coupon")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinancePaymentsWrite)]
     [ProducesResponseType<object>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ApplyCoupon(
         Guid id,
@@ -230,7 +244,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Batch-generates tuition invoices for all active students in a class (idempotent, Admin only).</summary>
     [HttpPost("generate-for-class")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinancePaymentsWrite)]
     [ProducesResponseType<GenerateClassInvoicesResultDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<GenerateClassInvoicesResultDto>> GenerateForClass(
         [FromBody] GenerateClassInvoicesCommand command,
@@ -239,7 +253,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Records a counter cash/bank/card payment with an auto-generated receipt number (idempotent, Admin only).</summary>
     [HttpPost("{id:guid}/cash-payment")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinancePaymentsWrite)]
     [ProducesResponseType<CashPaymentReceiptDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<CashPaymentReceiptDto>> RecordCashPayment(
         Guid id,
@@ -256,7 +270,7 @@ public sealed class InvoicesController(ISender sender) : ControllerBase
 
     /// <summary>Returns receivable aging report grouped into 4 overdue buckets (Admin only).</summary>
     [HttpGet("aging-report")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.FinanceInvoicesRead)]
     [ConditionalETag]
     [ProducesResponseType<AgingReceivablesReportDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status304NotModified)]

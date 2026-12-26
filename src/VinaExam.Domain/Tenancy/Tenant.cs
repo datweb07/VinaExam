@@ -478,6 +478,9 @@ public sealed partial class Tenant : Entity, IAuditableEntity, IAuditLogged
         }
     }
 
+    /// <summary>Overwrites the counter with the real total of stored files.</summary>
+    public void SetStorageUsage(long totalBytes) => StorageUsedBytes = Math.Max(0L, totalBytes);
+
     public void AddStorageUsage(long deltaBytes)
     {
         StorageUsedBytes = Math.Max(0L, StorageUsedBytes + deltaBytes);

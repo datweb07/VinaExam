@@ -119,4 +119,37 @@ public sealed class TenantsController(ISender sender) : ControllerBase
         var created = await sender.Send(command, cancellationToken);
         return StatusCode(StatusCodes.Status201Created, created);
     }
+
+    /// <summary>Support access consent and the legal documents in force, with this center's acceptance of each.</summary>
+    [HttpGet("settings/governance")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<TenantGovernanceDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<TenantGovernanceDto>> GetGovernance(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetTenantGovernanceQuery(), cancellationToken));
+
+    [HttpGet("support-tickets")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<IReadOnlyList<PlatformSupportTicketDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<PlatformSupportTicketDto>>> GetSupportTickets(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetTenantSupportTicketsQuery(), cancellationToken));
+
+    [HttpGet("support-tickets/{ticketId:guid}")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<PlatformSupportTicketDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PlatformSupportTicketDetailDto>> GetSupportTicket(
+        Guid ticketId, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetTenantSupportTicketQuery(ticketId), cancellationToken));
+
+    [HttpPost("support-tickets/{ticketId:guid}/reply")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [ProducesResponseType<PlatformSupportTicketMessageDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PlatformSupportTicketMessageDto>> ReplySupportTicket(
+        Guid ticketId, [FromBody] SupportTicketReplyBody body, CancellationToken cancellationToken) =>
+        StatusCode(
+            StatusCodes.Status201Created,
+            await sender.Send(new ReplyTenantSupportTicketCommand(ticketId, body.Body), cancellationToken));
+
+    public sealed record SupportTicketReplyBody(string Body);
 }

@@ -83,7 +83,7 @@ export function StudentHelpPage() {
       icon: <CalendarOff className="h-4 w-4 text-accent" aria-hidden="true" />,
       titleKey: 'studentHelp.topics.leaveRequests.title',
       bodyKey: 'studentHelp.topics.leaveRequests.body',
-      actionTo: to('/classes/workspace'),
+      actionTo: to('/student/courses'),
       actionLabelKey: 'studentHelp.topics.leaveRequests.cta',
     },
   ];

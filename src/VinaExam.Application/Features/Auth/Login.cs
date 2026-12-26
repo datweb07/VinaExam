@@ -35,7 +35,28 @@ internal sealed class LoginCommandHandler(
     ICacheService cache,
     TimeProvider timeProvider) : IRequestHandler<LoginCommand, AuthResponse>
 {
+    private const int MaxAttempts = 4;
+
+    /// <summary>
+    /// Two sign-ins to one account at the same moment touch the same user row. The later one starts over with fresh
+    /// data, so failed attempts are still counted and a recovery code still works only once.
+    /// </summary>
     public async Task<AuthResponse> Handle(LoginCommand request, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await SignInAsync(request, cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < MaxAttempts)
+            {
+                dbContext.ClearChangeTracker();
+            }
+        }
+    }
+
+    private async Task<AuthResponse> SignInAsync(LoginCommand request, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var normalizedEmail = User.NormalizeEmail(request.Email);

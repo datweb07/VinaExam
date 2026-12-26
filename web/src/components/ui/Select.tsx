@@ -48,7 +48,7 @@ export function Select({
           id={id}
           aria-invalid={Boolean(error) || undefined}
           className={cn(
-            'flex h-10 w-full items-center justify-between gap-2 rounded-control border bg-bg px-3 text-ds-sm text-fg transition-colors',
+            'flex h-10 w-full items-center justify-between gap-2 rounded-control border bg-bg px-3 text-left text-ds-sm text-fg transition-colors [&>span:first-child]:truncate',
             'focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/25',
             'disabled:bg-surface disabled:text-fg-disabled disabled:cursor-not-allowed',
             error ? 'border-danger' : 'border-border-strong'

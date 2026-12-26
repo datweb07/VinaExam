@@ -485,7 +485,8 @@ public sealed record ProgressGradeDto(
     decimal MaxScore,
     decimal Weight,
     string? Comment,
-    DateTimeOffset GradedAt);
+    DateTimeOffset GradedAt,
+    bool IsExempt = false);
 
 public sealed record RecordProgressGradeCommand(
     Guid ClassGroupId,
@@ -524,6 +525,7 @@ internal sealed class RecordProgressGradeCommandHandler(
             ?? throw NotFoundException.For<ClassGroup>(request.ClassGroupId);
 
         UpdateQuestionCommandHandler.EnsureOwnerOrAdmin(classGroup.TeacherId, currentUser);
+        await GradebookLock.EnsureOpenAsync(dbContext, request.ClassGroupId, cancellationToken);
 
         var studentName = await dbContext.Users
             .AsNoTracking()
@@ -556,7 +558,8 @@ internal sealed class RecordProgressGradeCommandHandler(
             grade.MaxScore,
             grade.Weight,
             grade.Comment,
-            grade.GradedAt);
+            grade.GradedAt,
+            grade.IsExempt);
     }
 }
 
@@ -599,7 +602,8 @@ internal sealed class GetClassProgressGradesQueryHandler(
                 g.MaxScore,
                 g.Weight,
                 g.Comment,
-                g.GradedAt))
+                g.GradedAt,
+                g.IsExempt))
             .ToListAsync(cancellationToken);
     }
 }
@@ -628,6 +632,7 @@ internal sealed class UpdateProgressGradeCommandHandler(
             ?? throw NotFoundException.For<ClassGroup>(request.ClassGroupId);
 
         UpdateQuestionCommandHandler.EnsureOwnerOrAdmin(classGroup.TeacherId, currentUser);
+        await GradebookLock.EnsureOpenAsync(dbContext, request.ClassGroupId, cancellationToken);
 
         var grade = await dbContext.ProgressGrades
             .SingleOrDefaultAsync(g => g.Id == request.GradeId && g.ClassGroupId == request.ClassGroupId, cancellationToken)
@@ -653,7 +658,8 @@ internal sealed class UpdateProgressGradeCommandHandler(
             grade.MaxScore,
             grade.Weight,
             grade.Comment,
-            grade.GradedAt);
+            grade.GradedAt,
+            grade.IsExempt);
     }
 }
 
@@ -686,6 +692,7 @@ internal sealed class BatchRecordProgressGradesCommandHandler(
             ?? throw NotFoundException.For<ClassGroup>(request.ClassGroupId);
 
         UpdateQuestionCommandHandler.EnsureOwnerOrAdmin(classGroup.TeacherId, currentUser);
+        await GradebookLock.EnsureOpenAsync(dbContext, request.ClassGroupId, cancellationToken);
 
         if (request.Entries.Count == 0)
         {
@@ -745,6 +752,7 @@ internal sealed class BatchRecordProgressGradesCommandHandler(
             g.MaxScore,
             g.Weight,
             g.Comment,
-            g.GradedAt)).ToList();
+            g.GradedAt,
+            g.IsExempt)).ToList();
     }
 }

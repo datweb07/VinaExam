@@ -81,6 +81,16 @@ public sealed class ExamsController(ISender sender) : ControllerBase
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new PreviewGeneratedExamQuery(id, seed), cancellationToken));
 
+    /// <summary>Question sheets and answer keys as one PDF, for a test taken on paper.</summary>
+    [HttpGet("{id:guid}/print.pdf")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
+    public async Task<IActionResult> Print(Guid id, [FromQuery] int versions = 1, [FromQuery] int seed = 1, CancellationToken cancellationToken = default)
+    {
+        var file = await sender.Send(new PrintExamPaperQuery(id, versions, seed), cancellationToken);
+        return File(file.Content, "application/pdf", file.FileName);
+    }
+
     /// <summary>
     /// Returns score statistics (mean, median, min/max, pass rate, 10-bucket histogram, leaderboard) for an exam.
     /// </summary>

@@ -97,7 +97,7 @@ internal sealed class GetAtRiskStudentsQueryHandler(
 
         var grades = await dbContext.ProgressGrades
             .AsNoTracking()
-            .Where(g => classIds.Contains(g.ClassGroupId) && studentIds.Contains(g.StudentId) && g.MaxScore > 0)
+            .Where(g => classIds.Contains(g.ClassGroupId) && studentIds.Contains(g.StudentId) && g.MaxScore > 0 && !g.IsExempt)
             .OrderByDescending(g => g.GradedAt)
             .Select(g => new { g.ClassGroupId, g.StudentId, Score10 = g.Score / g.MaxScore * 10m, g.GradedAt })
             .ToListAsync(cancellationToken);
@@ -566,7 +566,7 @@ internal sealed class PreviewTargetedRecipientsQueryHandler(
             var cutoff = request.ScoreThreshold ?? 5.0m;
             var scores = await dbContext.ProgressGrades
                 .AsNoTracking()
-                .Where(g => g.ClassGroupId == request.ClassGroupId && g.MaxScore > 0)
+                .Where(g => g.ClassGroupId == request.ClassGroupId && g.MaxScore > 0 && !g.IsExempt)
                 .Select(g => new { g.StudentId, Score10 = g.Score / g.MaxScore * 10m })
                 .ToListAsync(cancellationToken);
 
@@ -601,7 +601,8 @@ public sealed record SendTargetedClassNotificationCommand(
     string Title,
     string Message,
     bool IncludeParents = true,
-    decimal? ScoreThreshold = null) : IRequest<SendTargetedNotificationResultDto>;
+    decimal? ScoreThreshold = null,
+    IReadOnlyList<Guid>? StudentIds = null) : IRequest<SendTargetedNotificationResultDto>;
 
 internal sealed class SendTargetedClassNotificationCommandHandler(
     IAppDbContext dbContext,
@@ -620,6 +621,11 @@ internal sealed class SendTargetedClassNotificationCommandHandler(
         var recipients = await sender.Send(
             new PreviewTargetedRecipientsQuery(request.ClassGroupId, request.AudienceGroup, request.ScoreThreshold),
             cancellationToken);
+        if (request.StudentIds is { Count: > 0 } chosen)
+        {
+            // Narrows the audience to the ticked students; it can never add somebody from outside the class.
+            recipients = recipients.Where(r => chosen.Contains(r.StudentId)).ToList();
+        }
 
         if (recipients.Count == 0)
         {
@@ -636,7 +642,7 @@ internal sealed class SendTargetedClassNotificationCommandHandler(
                 request.Title.Trim(),
                 request.Message.Trim(),
                 now,
-                "/classes/workspace"));
+                $"/classes/{request.ClassGroupId}"));
         }
 
         var parentCount = 0;

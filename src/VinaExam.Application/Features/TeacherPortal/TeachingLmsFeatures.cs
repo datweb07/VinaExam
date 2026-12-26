@@ -1,8 +1,10 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Features.Billing;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Features.ParentPortal;
+using VinaExam.Application.Features.CourseContent;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
@@ -18,11 +20,13 @@ public sealed record UpdateAnnouncementCommand(
     string Content,
     bool IsPinned,
     DateTimeOffset? ScheduledPublishAt = null,
-    string? AttachmentsJson = null) : IRequest;
+    string? AttachmentsJson = null,
+    IReadOnlyList<Guid>? FileIds = null) : IRequest;
 
 internal sealed class UpdateAnnouncementCommandHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<UpdateAnnouncementCommand>
+    ICurrentUser currentUser,
+    IFileAssetStore fileAssets) : IRequestHandler<UpdateAnnouncementCommand>
 {
     public async Task Handle(UpdateAnnouncementCommand request, CancellationToken cancellationToken)
     {
@@ -37,6 +41,11 @@ internal sealed class UpdateAnnouncementCommandHandler(
         }
 
         entity.Update(request.Title, request.Content, request.IsPinned, request.ScheduledPublishAt, request.AttachmentsJson);
+        if (request.FileIds is not null)
+        {
+            await fileAssets.SetUsagesAsync(FileOwnerType.Announcement, entity.Id, request.FileIds, cancellationToken);
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 }
@@ -275,7 +284,28 @@ internal sealed class CloneClassContentCommandHandler(
             }
         }
 
+        // Dates keep their distance to the first day of class (B9): clearing them would open scheduled content at once.
+        var starts = await dbContext.ClassGroups.AsNoTracking()
+            .Where(c => c.Id == request.SourceClassGroupId || c.Id == request.TargetClassGroupId)
+            .ToDictionaryAsync(c => c.Id, c => c.StartDate, cancellationToken);
+        if (!starts.TryGetValue(request.SourceClassGroupId, out var sourceStart)
+            || !starts.TryGetValue(request.TargetClassGroupId, out var targetStart))
+        {
+            throw new NotFoundException("The source or target class was not found.");
+        }
+
+        var offset = ContentSnapshots.OffsetBetween(sourceStart, targetStart);
+        var now = timeProvider.GetUtcNow();
         int annCount = 0, matCount = 0, assignCount = 0, planCount = 0;
+
+        // The course page may hold the opening time instead of the record itself.
+        var opening = (await (
+            from i in dbContext.ClassContentItems.AsNoTracking()
+            join sec in dbContext.ClassContentSections.AsNoTracking() on i.SectionId equals sec.Id
+            where i.ClassGroupId == request.SourceClassGroupId && i.ReferenceId != null
+            select new { i.Type, Reference = i.ReferenceId!.Value, Item = i.AvailableFrom, Section = sec.AvailableFrom })
+            .ToListAsync(cancellationToken))
+            .ToDictionary(x => (x.Type, x.Reference), x => x.Item > x.Section || x.Section is null ? x.Item : x.Section);
 
         if (request.IncludeAnnouncements)
         {
@@ -292,7 +322,7 @@ internal sealed class CloneClassContentCommandHandler(
                     a.Title,
                     a.Content,
                     a.IsPinned,
-                    scheduledPublishAt: null,
+                    scheduledPublishAt: a.ScheduledPublishAt > now ? a.ScheduledPublishAt?.Add(offset) : null,
                     attachmentsJson: a.AttachmentsJson));
             }
 
@@ -307,9 +337,10 @@ internal sealed class CloneClassContentCommandHandler(
                 .OrderBy(m => m.SortOrder)
                 .ToListAsync(cancellationToken);
 
+            var files = await LoadFileIdsAsync(FileOwnerType.Material, srcMat.Select(m => m.Id).ToList(), cancellationToken);
             foreach (var m in srcMat)
             {
-                dbContext.LearningMaterials.Add(LearningMaterial.Create(
+                var copy = LearningMaterial.Create(
                     request.TargetClassGroupId,
                     m.ChapterName,
                     m.Title,
@@ -318,8 +349,10 @@ internal sealed class CloneClassContentCommandHandler(
                     userId,
                     m.Description,
                     m.SortOrder,
-                    unlockAt: null,
-                    attachmentsJson: m.AttachmentsJson));
+                    (opening.GetValueOrDefault((ContentItemType.Material, m.Id)) ?? m.UnlockAt)?.Add(offset),
+                    m.AttachmentsJson);
+                dbContext.LearningMaterials.Add(copy);
+                ContentSnapshots.AddUsages(dbContext, FileOwnerType.Material, copy.Id, files[m.Id].ToList());
             }
 
             matCount = srcMat.Count;
@@ -332,22 +365,17 @@ internal sealed class CloneClassContentCommandHandler(
                 .Where(a => a.ClassGroupId == request.SourceClassGroupId && !a.IsArchived)
                 .ToListAsync(cancellationToken);
 
-            var defaultDue = timeProvider.GetUtcNow().AddDays(7);
+            var files = await LoadFileIdsAsync(FileOwnerType.Assignment, srcAssign.Select(x => x.Id).ToList(), cancellationToken);
             foreach (var a in srcAssign)
             {
-                dbContext.Assignments.Add(Assignment.Create(
+                var copy = ContentSnapshots.CreateAssignment(
                     request.TargetClassGroupId,
-                    a.Title,
-                    defaultDue,
-                    a.MaxScore,
-                    a.AllowLateSubmission,
                     userId,
-                    a.Description,
-                    a.LatePenaltyPercentPerDay,
-                    a.AllowResubmission,
-                    a.RubricId,
-                    a.GradeReleasePolicy,
-                    gradesPublishedAt: null));
+                    AssignmentSnapshot.From(a) with { OpensAt = opening.GetValueOrDefault((ContentItemType.Assignment, a.Id)) ?? a.OpensAt },
+                    offset,
+                    now);
+                dbContext.Assignments.Add(copy);
+                ContentSnapshots.AddUsages(dbContext, FileOwnerType.Assignment, copy.Id, files[a.Id].ToList());
             }
 
             assignCount = srcAssign.Count;
@@ -377,6 +405,15 @@ internal sealed class CloneClassContentCommandHandler(
         await dbContext.SaveChangesAsync(cancellationToken);
         return new CloneClassContentResultDto(annCount, matCount, assignCount, planCount);
     }
+
+    private async Task<ILookup<Guid, Guid>> LoadFileIdsAsync(
+        FileOwnerType type, List<Guid> ownerIds, CancellationToken cancellationToken) =>
+        (await dbContext.FileAssetUsages.AsNoTracking()
+            .Where(u => u.OwnerType == type && ownerIds.Contains(u.OwnerId))
+            .OrderBy(u => u.SortOrder)
+            .Select(u => new { u.OwnerId, u.FileAssetId })
+            .ToListAsync(cancellationToken))
+            .ToLookup(u => u.OwnerId, u => u.FileAssetId);
 }
 
 // --- 2. Session Logbook ("Sổ đầu bài") ---
@@ -1097,6 +1134,7 @@ public sealed record GetMyTeachingHoursQuery(int Year, int Month) : IRequest<Tea
 
 internal sealed class GetMyTeachingHoursQueryHandler(
     IAppDbContext dbContext,
+    ITenantContext tenantContext,
     ICurrentUser currentUser) : IRequestHandler<GetMyTeachingHoursQuery, TeacherMonthlyTeachingHoursDto>
 {
     public async Task<TeacherMonthlyTeachingHoursDto> Handle(
@@ -1109,8 +1147,7 @@ internal sealed class GetMyTeachingHoursQueryHandler(
             throw new DomainException("Year and Month must be valid calendar values.");
         }
 
-        var fromUtc = new DateTimeOffset(request.Year, request.Month, 1, 0, 0, 0, TimeSpan.Zero);
-        var toUtc = fromUtc.AddMonths(1);
+        var (fromUtc, toUtc) = await PayrollMonth.GetRangeAsync(dbContext, tenantContext, request.Year, request.Month, cancellationToken);
 
         // Exact same source of truth as PayrollController (ClassSessions where Status != Cancelled),
         // strictly scoped to authenticated teacherId and NEVER querying TeacherPayRates.

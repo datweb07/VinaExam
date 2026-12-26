@@ -14,13 +14,13 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { useState } from 'react';
+import { useLandingReducedMotion } from './story/useStageMode';
 import { LANDING_SAMPLE_DATA } from '../../config/landingFacts';
 import { cn } from '../../lib/cn';
 import { Badge, Card, Progress } from '../ui';
 import { LANDING_DURATION, LANDING_EASE } from './motion';
-import { Reveal } from './Reveal';
 import { Tilt3D } from './VisualPrimitives';
 
 interface FeatureTabsProps {
@@ -31,7 +31,7 @@ type TabKey = 'exam' | 'classroom' | 'tuition';
 
 export function FeatureTabs({ isEn }: FeatureTabsProps) {
   const [activeTab, setActiveTab] = useState<TabKey>('exam');
-  const reduced = useReducedMotion();
+  const reduced = useLandingReducedMotion();
 
   const tabs: Array<{ key: TabKey; label: string; icon: typeof ClipboardCheck }> = [
     { key: 'exam', label: isEn ? 'Exams & Grading' : 'Thi & chấm điểm', icon: ClipboardCheck },
@@ -139,7 +139,7 @@ export function FeatureTabs({ isEn }: FeatureTabsProps) {
   return (
     <section id="features" className="scroll-mt-20 bg-bg py-20 sm:py-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <Reveal className="max-w-2xl mb-10">
+        <div className="max-w-2xl mb-10">
           <p className="text-ds-xs font-semibold uppercase tracking-[0.14em] text-accent">
             {isEn ? 'Core modules' : 'Tính năng cốt lõi'}
           </p>
@@ -151,7 +151,7 @@ export function FeatureTabs({ isEn }: FeatureTabsProps) {
               ? 'Switch between modules to preview how teachers, students, and admins use VinaExam.'
               : 'Chọn từng nhóm tính năng để xem cách giáo viên, học viên và quản lý thao tác thực tế.'}
           </p>
-        </Reveal>
+        </div>
 
         <RadixTabs.Root
           value={activeTab}

@@ -22,6 +22,8 @@ public static class DependencyInjection
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
         services.AddSingleton<VinaExamMetrics>();
         services.AddSingleton<WorkerHeartbeatRegistry>();
+        services.AddScoped<Common.Interfaces.IStorageUsageService, Features.Files.StorageUsageService>();
+        services.AddScoped<Common.Interfaces.IFileAssetStore, Features.Files.FileAssetStore>();
         services.AddScoped<Common.Interfaces.ISessionIssuer, Features.Auth.SessionIssuer>();
 
         return services;

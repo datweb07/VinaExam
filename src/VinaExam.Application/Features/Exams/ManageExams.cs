@@ -5,6 +5,7 @@ using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Questions;
 using VinaExam.Application.Features.TeacherPortal;
+using VinaExam.Application.Features.CourseContent;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
@@ -26,7 +27,8 @@ public sealed record GetExamsQuery : PagedRequest, IRequest<PagedResult<ExamSumm
 
 internal sealed class GetExamsQueryHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<GetExamsQuery, PagedResult<ExamSummaryDto>>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<GetExamsQuery, PagedResult<ExamSummaryDto>>
 {
     public async Task<PagedResult<ExamSummaryDto>> Handle(GetExamsQuery request, CancellationToken cancellationToken)
     {
@@ -42,14 +44,7 @@ internal sealed class GetExamsQueryHandler(
                 .Select(en => en.ClassGroupId)
                 .ToListAsync(cancellationToken);
 
-            query = query.Where(e => e.IsPublished && !e.IsArchived && !e.IsTemplate);
-            query = query.Where(e =>
-                (e.AssignedClassGroupId == null && !dbContext.ExamAssignments.Any(a => a.ExamId == e.Id))
-                || (e.AssignedClassGroupId != null && enrolledClassIds.Contains(e.AssignedClassGroupId.Value))
-                || dbContext.ExamAssignments.Any(a =>
-                    a.ExamId == e.Id
-                    && (a.StudentId == studentId
-                        || (a.ClassGroupId != null && enrolledClassIds.Contains(a.ClassGroupId.Value)))));
+            query = query.VisibleToStudent(dbContext, studentId, enrolledClassIds, timeProvider.GetUtcNow());
         }
         else if (currentUser.Role == UserRole.Parent)
         {

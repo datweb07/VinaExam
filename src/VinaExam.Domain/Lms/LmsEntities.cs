@@ -681,6 +681,9 @@ public sealed class ProgressGrade : Entity, ITenantEntity, IAuditableEntity, IAu
 
     public decimal Weight { get; private set; } = 1.0m;
 
+    /// <summary>An exempt grade stays visible but does not count towards any average.</summary>
+    public bool IsExempt { get; private set; }
+
     public string? Comment { get; private set; }
 
     public Guid GradedByTeacherId { get; private set; }
@@ -769,6 +772,8 @@ public sealed class ProgressGrade : Entity, ITenantEntity, IAuditableEntity, IAu
         GradedByTeacherId = gradedByTeacherId;
         GradedAt = gradedAt;
     }
+
+    public void SetExempt(bool isExempt) => IsExempt = isExempt;
 }
 
 public sealed class ParentStudentLink : Entity, ITenantEntity, IAuditableEntity

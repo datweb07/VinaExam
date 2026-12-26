@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
 using VinaExam.Application.Features.Lms;
+using VinaExam.Domain.Operations;
 
 namespace VinaExam.Api.Controllers.V1;
 
@@ -24,7 +25,7 @@ public sealed class CoursesController(ISender sender) : ControllerBase
         Ok(await sender.Send(new GetCoursesQuery(), cancellationToken));
 
     [HttpPost("courses")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicCatalogManage)]
     [ProducesResponseType<CourseDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<CourseDto>> CreateCourse(
@@ -41,7 +42,7 @@ public sealed class CoursesController(ISender sender) : ControllerBase
         Ok(await sender.Send(new GetClassroomsQuery(), cancellationToken));
 
     [HttpPost("classrooms")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicCatalogManage)]
     [ProducesResponseType<ClassroomDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ClassroomDto>> CreateClassroom(
@@ -57,7 +58,7 @@ public sealed class CoursesController(ISender sender) : ControllerBase
     public sealed record UpdateClassroomBody(string Name, int Capacity, string? Location);
 
     [HttpPut("courses/{courseId:guid}")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicCatalogManage)]
     [ProducesResponseType<CourseDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<CourseDto>> UpdateCourse(
         Guid courseId,
@@ -68,7 +69,7 @@ public sealed class CoursesController(ISender sender) : ControllerBase
             cancellationToken));
 
     [HttpDelete("courses/{courseId:guid}")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicCatalogManage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> DeleteCourse(Guid courseId, CancellationToken cancellationToken)
     {
@@ -77,7 +78,7 @@ public sealed class CoursesController(ISender sender) : ControllerBase
     }
 
     [HttpPut("classrooms/{classroomId:guid}")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicCatalogManage)]
     [ProducesResponseType<ClassroomDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<ClassroomDto>> UpdateClassroom(
         Guid classroomId,
@@ -88,7 +89,7 @@ public sealed class CoursesController(ISender sender) : ControllerBase
             cancellationToken));
 
     [HttpDelete("classrooms/{classroomId:guid}")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicCatalogManage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> DeleteClassroom(Guid classroomId, CancellationToken cancellationToken)
     {

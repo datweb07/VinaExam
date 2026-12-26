@@ -1,3 +1,5 @@
+import type { FileAssetDto } from './files';
+
 export type UserRole = 'SuperAdmin' | 'Admin' | 'Teacher' | 'Student' | 'Parent';
 
 export interface AuthUser {
@@ -513,6 +515,7 @@ export interface ClassGroupDto {
   startDate: string;
   endDate?: string | null;
   isActive: boolean;
+  branchId?: string | null;
 }
 
 export interface ClassroomDto {
@@ -1176,6 +1179,12 @@ export interface StudentAssignmentItemDto {
   studyGroupName?: string | null;
   studyGroupMembers?: StudentStudyGroupMemberDto[] | null;
   submittedByStudentName?: string | null;
+  cutoffAt?: string | null;
+  allowedSubmissionKinds?: string;
+  allowedFileExtensions?: string[] | null;
+  maxFiles?: number;
+  maxSubmissions?: number;
+  submissionCount?: number;
 }
 
 export interface StudentMaterialItemDto {
@@ -1253,6 +1262,13 @@ export interface StudentEnrollmentRequestDto {
   reviewNote?: string | null;
   createdAt: string;
   reviewedAt?: string | null;
+  review?: {
+    targetActiveCount?: number | null;
+    targetMaxStudents?: number | null;
+    conflictingClassName?: string | null;
+    conflictStartsAt?: string | null;
+    outstandingBalance: number;
+  } | null;
 }
 
 export type ClassGroupStatus = 'Active' | 'Completed' | 'Cancelled';
@@ -1414,6 +1430,8 @@ export interface TeacherPayRateDto {
   ratePerSession: number;
   makeupBonusPerSession: number;
   effectiveFrom: string;
+  ratePerHour: number;
+  ratePerStudent: number;
 }
 
 export interface TeacherPayrollRowDto {
@@ -1426,6 +1444,12 @@ export interface TeacherPayrollRowDto {
   ratePerSession: number;
   makeupBonusPerSession: number;
   totalPayVnd: number;
+  ratePerHour: number;
+  ratePerStudent: number;
+  taughtHours: number;
+  attendedStudents: number;
+  sessionsWithoutAttendance: number;
+  adjustments: Array<{ id: string; amount: number; reason: string }>;
 }
 
 export interface MonthlyPayrollSummaryDto {
@@ -1433,6 +1457,7 @@ export interface MonthlyPayrollSummaryDto {
   month: number;
   grandTotalPayVnd: number;
   teachers: TeacherPayrollRowDto[];
+  closedAt?: string | null;
 }
 
 export interface InvoiceSummaryDto {
@@ -1636,6 +1661,7 @@ export interface ExamItemAnalysisDto {
 }
 
 export interface ClassAnnouncementDto {
+  files?: FileAssetDto[] | null;
   id: string;
   classGroupId: string;
   authorName: string;
@@ -1696,6 +1722,7 @@ export interface ClassGradebookDto {
     examWeight: number;
     progressWeight: number;
   };
+  options: { dropLowestAssignments: number; dropLowestProgress: number; lockedAt?: string | null };
   rows: Array<{
     studentId: string;
     studentName: string;
@@ -2077,6 +2104,7 @@ export interface ParentThreadMessageDto {
   senderRole: UserRole;
   body: string;
   sentAt: string;
+  files?: FileAssetDto[] | null;
 }
 
 export interface ParentThreadDetailDto {

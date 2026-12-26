@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Download,
+  Settings2,
   AlertTriangle,
   ArrowLeft,
   BookOpen,
@@ -25,6 +27,7 @@ import {
   Users,
 } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Badge,
   Button,
@@ -43,6 +46,9 @@ import {
   useToast,
 } from '../../../components/ui';
 import { TeacherExtensionRequestsPanel } from '../../../components/teacher/TeacherExtensionRequestsPanel';
+import { AssignmentSetupDialog } from '../../../features/assignments/AssignmentSetup';
+import { StudentWorkPanel } from '../../../features/assignments/StudentWorkPanel';
+import { useAction } from '../../../features/center/shared';
 import { useLocale } from '../../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
@@ -294,6 +300,17 @@ export function TeacherAssignmentsPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
+  const { t } = useTranslation();
+  const [setupId, setSetupId] = useState<string | null>(null);
+  const downloadAll = useAction(async () => {
+    const { data } = await api.get<Blob>(`/assignments/${gradingAssignment!.id}/submissions.zip`, { responseType: 'blob' });
+    const url = URL.createObjectURL(data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${gradingAssignment!.title}.zip`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  });
   const [activeTab, setActiveTab] = useState('assignments');
   const [selectedClassId, setSelectedClassId] = useState('');
 
@@ -1013,6 +1030,9 @@ export function TeacherAssignmentsPage() {
                   label={vi ? 'Chấm ẩn danh' : 'Anonymous grading'}
                 />
               </div>
+              <Button variant="secondary" size="sm" leftIcon={<Download className="h-4 w-4" />} loading={downloadAll.isPending} disabled={submissions.length === 0} onClick={() => downloadAll.mutate()}>
+                {t('center.work.downloadAll')}
+              </Button>
               {gradingAssignment.gradeReleasePolicy !== 'Immediate' && (
                 <Button
                   variant="secondary"
@@ -1159,6 +1179,10 @@ export function TeacherAssignmentsPage() {
                     </a>
                   </div>
                 )}
+              </Card>
+
+              <Card padding="md">
+                <StudentWorkPanel assignmentId={gradingAssignment.id} studentId={currentSubmission.studentId} isTeacher hideNames={anonymousMode} />
               </Card>
 
               {/* Grade History Viewer */}
@@ -1579,6 +1603,9 @@ export function TeacherAssignmentsPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button variant="secondary" size="sm" leftIcon={<Settings2 className="h-3.5 w-3.5" />} onClick={() => setSetupId(asg.id)}>
+                      {t('center.work.setup')}
+                    </Button>
                     <Button
                       variant="secondary"
                       size="sm"
@@ -1942,6 +1969,8 @@ export function TeacherAssignmentsPage() {
           },
         ]}
       />
+
+      {setupId && <AssignmentSetupDialog assignmentId={setupId} onClose={() => setSetupId(null)} />}
 
       {/* Create Assignment Dialog */}
       <Dialog

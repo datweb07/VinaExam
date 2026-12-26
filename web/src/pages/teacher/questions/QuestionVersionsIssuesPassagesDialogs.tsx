@@ -9,6 +9,7 @@ import type {
   QuestionVersionDto,
 } from '../../../lib/types';
 import type { CreatePassagePayload, UpdatePassagePayload } from './types';
+import { MathText } from '../../../components/math/MathText';
 
 interface QuestionVersionsDialogProps {
   open: boolean;
@@ -37,11 +38,11 @@ export function QuestionVersionsDialog({
                 <Badge tone="info">v{v.versionNumber}</Badge>
                 <span className="text-fg-secondary">{new Date(v.createdAt).toLocaleString()}</span>
               </div>
-              <p className="text-ds-sm text-fg whitespace-pre-wrap">{v.content}</p>
+              <p className="text-ds-sm text-fg whitespace-pre-wrap"><MathText>{v.content}</MathText></p>
               <div className="flex flex-wrap gap-1.5">
                 {v.options.map((opt) => (
                   <Badge key={opt.optionId} tone={opt.isCorrect ? 'success' : 'neutral'}>
-                    {opt.content}
+                    <MathText>{opt.content}</MathText>
                   </Badge>
                 ))}
               </div>

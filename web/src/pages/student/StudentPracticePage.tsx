@@ -40,6 +40,7 @@ import type {
   StudentPracticeHistoryDto,
   SubjectDto,
 } from '../../lib/types';
+import { MathText } from '../../components/math/MathText';
 
 const GOAL_PREFS_KEY = 'vinaexam_student_practice_goal_prefs';
 
@@ -425,10 +426,10 @@ export function StudentPracticePage() {
                   </div>
                 </div>
 
-                <p className="text-ds-sm font-medium text-fg whitespace-pre-wrap break-words">{m.content}</p>
+                <p className="text-ds-sm font-medium text-fg whitespace-pre-wrap break-words"><MathText>{m.content}</MathText></p>
                 {m.explanation && (
                   <p className="rounded-control bg-surface px-3 py-2 text-ds-xs text-fg-secondary">
-                    {m.explanation}
+                    <MathText>{m.explanation}</MathText>
                   </p>
                 )}
 

@@ -68,7 +68,7 @@ function formatGb(bytes: number): string {
 }
 
 export function AdminBillingPage() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -420,7 +420,7 @@ export function AdminBillingPage() {
                               : 'danger'
                         }
                       >
-                        {inv.status}
+                        {t(`status.${inv.status}`, { defaultValue: inv.status })}
                       </Badge>
                     </td>
                     <td className="px-4 py-2.5 text-right">

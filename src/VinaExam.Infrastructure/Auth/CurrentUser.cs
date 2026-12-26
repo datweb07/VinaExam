@@ -39,10 +39,21 @@ internal sealed class CurrentUser(IHttpContextAccessor httpContextAccessor) : IC
     {
         get
         {
+            if (Delegation is not null)
+            {
+                return UserRole.Admin;
+            }
+
             var raw = Principal?.FindFirstValue(ClaimTypes.Role);
             return Enum.TryParse<UserRole>(raw, out var role) ? role : null;
         }
     }
+
+    private StaffDelegation? Delegation => httpContextAccessor.HttpContext?.Features.Get<StaffDelegation>();
+
+    public bool IsDelegatedStaff => Delegation is not null;
+
+    public IReadOnlyList<Guid>? BranchScope => Delegation?.BranchIds;
 
     public bool IsAuthenticated => Principal?.Identity?.IsAuthenticated ?? false;
 

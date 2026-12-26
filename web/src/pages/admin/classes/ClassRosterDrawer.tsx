@@ -41,6 +41,8 @@ import type {
   ContactBookEntryDto,
   UserDto,
 } from '../../../lib/types';
+import { SettlementPanel } from '../../../features/finance/SettlementPanel';
+import { MoveStudentsDialog } from '../../../features/center/MoveStudentsDialog';
 
 function statusTone(status: string): BadgeTone {
   switch (status) {
@@ -76,6 +78,8 @@ export function ClassRosterDrawer({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const intlLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
+
+  const [isMoving, setIsMoving] = useState(false);
 
   // Waitlist add state
   const [waitlistStudentId, setWaitlistStudentId] = useState('');
@@ -121,6 +125,7 @@ export function ClassRosterDrawer({
   const otherEnrollments = enrollments.filter((e) => e.status !== 'Active' && e.status !== 'Waitlisted');
 
   const isFull = targetClass ? activeEnrollments.length >= targetClass.maxStudents : false;
+  const movable = enrollments.filter((e) => e.status === 'Active' || e.status === 'OnHold');
   const openSeats = targetClass ? Math.max(0, targetClass.maxStudents - activeEnrollments.length) : 0;
 
   function invalidateRoster() {
@@ -303,6 +308,12 @@ export function ClassRosterDrawer({
                           </Button>
                         </div>
                       </div>
+                    )}
+
+                    {movable.length > 0 && (
+                      <Button size="sm" variant="secondary" onClick={() => setIsMoving(true)}>
+                        {t('moveStudents.open')}
+                      </Button>
                     )}
 
                     {/* Quick add to waitlist when class is full */}
@@ -575,6 +586,8 @@ export function ClassRosterDrawer({
         )}
       </Drawer>
 
+      {isMoving && targetClass && <MoveStudentsDialog classId={targetClass.id} classes={allClasses} students={movable} onClose={() => setIsMoving(false)} />}
+
       {/* Hold Enrollment Dialog */}
       <Dialog
         open={Boolean(holdTarget)}
@@ -602,6 +615,7 @@ export function ClassRosterDrawer({
             value={holdReason}
             onChange={(e) => setHoldReason(e.target.value)}
           />
+          {holdTarget && <SettlementPanel enrollmentId={holdTarget.id} />}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setHoldTarget(null)}>
               {t('common.cancel')}
@@ -637,6 +651,7 @@ export function ClassRosterDrawer({
             value={dropReason}
             onChange={(e) => setDropReason(e.target.value)}
           />
+          {dropTarget && <SettlementPanel enrollmentId={dropTarget.id} />}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setDropTarget(null)}>
               {t('common.cancel')}
@@ -680,6 +695,7 @@ export function ClassRosterDrawer({
               <div className="text-ds-xs">{transferError}</div>
             </div>
           )}
+          {transferTarget && <SettlementPanel enrollmentId={transferTarget.id} />}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setTransferTarget(null)}>
               {t('common.cancel')}
