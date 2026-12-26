@@ -19,7 +19,9 @@ public sealed record GeneratedExamQuestion(
     decimal Points,
     int Order,
     IReadOnlyList<GeneratedExamOption> Options,
-    Guid? PassageId = null);
+    Guid? PassageId = null,
+    int? SectionOrder = null,
+    string? SectionTitle = null);
 
 public sealed record GeneratedExamPaper(
     int Seed,
@@ -37,12 +39,15 @@ public static class ExamPaperGenerator
         IReadOnlyList<Question> questionPool,
         int seed,
         bool shuffleQuestions = true,
-        bool shuffleOptions = true)
+        bool shuffleOptions = true,
+        IReadOnlyList<ExamFixedQuestion>? fixedQuestions = null,
+        IReadOnlyList<ExamSection>? sections = null)
     {
         ArgumentNullException.ThrowIfNull(matrixRules);
         ArgumentNullException.ThrowIfNull(questionPool);
 
-        if (matrixRules.Count == 0)
+        fixedQuestions ??= [];
+        if (matrixRules.Count == 0 && fixedQuestions.Count == 0)
         {
             throw new DomainException("Cannot generate an exam paper without matrix rules.");
         }
@@ -68,14 +73,30 @@ public static class ExamPaperGenerator
             .ThenBy(r => r.Difficulty)
             .ToList();
 
+        var fixedIds = fixedQuestions.Select(q => q.QuestionId).ToHashSet();
         var groupedPool = questionPool
+            .Where(q => !fixedIds.Contains(q.Id))
             .GroupBy(q => (q.TopicId, q.Difficulty))
             .ToDictionary(
                 g => g.Key,
                 g => g.OrderBy(q => q.Id).ThenBy(q => q.Content, StringComparer.Ordinal).ToList());
 
-        var selected = new List<(Question Question, decimal Points)>();
+        var selected = new List<(Question Question, decimal Points, int? Section)>();
         var seenQuestionIds = new HashSet<Guid>();
+        if (fixedQuestions.Count > 0)
+        {
+            var poolById = questionPool.Where(q => fixedIds.Contains(q.Id)).ToDictionary(q => q.Id);
+            foreach (var item in fixedQuestions.OrderBy(q => q.DisplayOrder))
+            {
+                if (!poolById.TryGetValue(item.QuestionId, out var question))
+                {
+                    throw new DomainException("A question picked for this exam is no longer approved or available.");
+                }
+
+                seenQuestionIds.Add(question.Id);
+                selected.Add((question, item.Points, item.SectionOrder));
+            }
+        }
 
         foreach (var rule in orderedRules)
         {
@@ -100,43 +121,22 @@ public static class ExamPaperGenerator
                     throw new DomainException($"Duplicate question '{q.Id}' detected in question pool.");
                 }
 
-                selected.Add((q, rule.PointsPerQuestion));
+                selected.Add((q, rule.PointsPerQuestion, rule.SectionOrder));
             }
         }
 
-        if (shuffleQuestions)
-        {
-            // Keep questions belonging to the same reading/audio passage contiguous as a single shuffle block.
-            var blocks = new List<List<(Question Question, decimal Points)>>();
-            var passageBlocks = new Dictionary<Guid, List<(Question Question, decimal Points)>>();
-
-            foreach (var item in selected)
-            {
-                if (item.Question.PassageId.HasValue)
-                {
-                    if (!passageBlocks.TryGetValue(item.Question.PassageId.Value, out var block))
-                    {
-                        block = [];
-                        passageBlocks[item.Question.PassageId.Value] = block;
-                        blocks.Add(block);
-                    }
-
-                    block.Add(item);
-                }
-                else
-                {
-                    blocks.Add([item]);
-                }
-            }
-
-            ShuffleInPlace(blocks, rng);
-            selected = blocks.SelectMany(b => b).ToList();
-        }
+        // Parts keep their order; questions move only inside their own part.
+        selected = selected
+            .GroupBy(x => x.Section ?? 0)
+            .OrderBy(g => g.Key)
+            .SelectMany(g => shuffleQuestions ? ShuffleKeepingPassages(g.ToList(), rng) : g.ToList())
+            .ToList();
+        var sectionTitles = (sections ?? []).ToDictionary(x => x.DisplayOrder, x => x.Title);
 
         var generatedQuestions = new List<GeneratedExamQuestion>(selected.Count);
         for (var i = 0; i < selected.Count; i++)
         {
-            var (question, points) = selected[i];
+            var (question, points, section) = selected[i];
             var options = question.Options
                 .OrderBy(o => o.DisplayOrder)
                 .ThenBy(o => o.Id)
@@ -161,11 +161,41 @@ public static class ExamPaperGenerator
                 points,
                 i + 1,
                 generatedOptions,
-                question.PassageId));
+                question.PassageId,
+                section,
+                section is { } order ? sectionTitles.GetValueOrDefault(order) : null));
         }
 
         var totalPoints = generatedQuestions.Sum(q => q.Points);
         return new GeneratedExamPaper(seed, generatedQuestions, totalPoints);
+    }
+
+    /// <summary>Questions of the same reading or audio passage stay next to each other.</summary>
+    private static List<(Question Question, decimal Points, int? Section)> ShuffleKeepingPassages(
+        List<(Question Question, decimal Points, int? Section)> items, Random rng)
+    {
+        var blocks = new List<List<(Question Question, decimal Points, int? Section)>>();
+        var passageBlocks = new Dictionary<Guid, List<(Question Question, decimal Points, int? Section)>>();
+        foreach (var item in items)
+        {
+            if (item.Question.PassageId is not { } passageId)
+            {
+                blocks.Add([item]);
+                continue;
+            }
+
+            if (!passageBlocks.TryGetValue(passageId, out var block))
+            {
+                block = [];
+                passageBlocks[passageId] = block;
+                blocks.Add(block);
+            }
+
+            block.Add(item);
+        }
+
+        ShuffleInPlace(blocks, rng);
+        return blocks.SelectMany(b => b).ToList();
     }
 
     private static void ShuffleInPlace<T>(List<T> items, Random rng)

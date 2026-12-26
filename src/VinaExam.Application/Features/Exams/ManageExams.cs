@@ -111,8 +111,8 @@ internal sealed class GetExamsQueryHandler(
                 e.StartsAt,
                 e.EndsAt,
                 e.PassScore,
-                e.MatrixRules.Sum(r => r.QuestionCount),
-                e.MatrixRules.Sum(r => r.QuestionCount * r.PointsPerQuestion),
+                e.MatrixRules.Sum(r => r.QuestionCount) + e.FixedQuestions.Count,
+                e.MatrixRules.Sum(r => r.QuestionCount * r.PointsPerQuestion) + e.FixedQuestions.Sum(q => q.Points),
                 e.IsPublished,
                 e.CreatedByTeacherId,
                 e.CreatedAt,
@@ -216,7 +216,9 @@ public sealed record CreateExamCommand(
     bool IsTemplate = false,
     IReadOnlyList<Guid>? AssignedClassGroupIds = null,
     IReadOnlyList<Guid>? AssignedStudentIds = null,
-    bool RequireScreenProctoring = false) : IRequest<ExamDetailDto>;
+    bool RequireScreenProctoring = false,
+    IReadOnlyList<ExamSectionInput>? Sections = null,
+    IReadOnlyList<ExamFixedQuestionInput>? FixedQuestions = null) : IRequest<ExamDetailDto>;
 
 internal sealed class CreateExamCommandValidator : AbstractValidator<CreateExamCommand>
 {
@@ -227,7 +229,12 @@ internal sealed class CreateExamCommandValidator : AbstractValidator<CreateExamC
         RuleFor(x => x.Description).MaximumLength(2000);
         RuleFor(x => x.DurationMinutes).InclusiveBetween(1, 480);
         RuleFor(x => x.PassScore).GreaterThanOrEqualTo(0);
-        RuleFor(x => x.MatrixRules).NotEmpty();
+        RuleFor(x => x.MatrixRules).NotNull();
+        RuleFor(x => x.MatrixRules).NotEmpty().When(x => x.FixedQuestions is not { Count: > 0 });
+        RuleFor(x => x.Sections).Must(s => s is null || s.Count <= 20).WithMessage("An exam can have at most 20 parts.");
+        RuleFor(x => x.FixedQuestions).Must(q => q is null || q.Count <= 200).WithMessage("At most 200 questions can be picked by hand.");
+        ExamStructureValidation.Sections(this, x => x.Sections);
+        ExamStructureValidation.FixedQuestions(this, x => x.FixedQuestions);
         RuleForEach(x => x.MatrixRules).ChildRules(r =>
         {
             r.RuleFor(x => x.TopicId).NotEmpty();
@@ -264,6 +271,8 @@ internal sealed class CreateExamCommandHandler(
             throw new NotFoundException($"Topic '{missingTopic}' does not belong to subject '{subject.Name}'.");
         }
 
+        await ExamPool.EnsureFixedQuestionsAsync(dbContext, request.SubjectId, (request.FixedQuestions ?? []).Select(q => q.QuestionId).ToList(), cancellationToken);
+
         var classIds = (request.AssignedClassGroupIds ?? [])
             .Concat(request.AssignedClassGroupId.HasValue ? [request.AssignedClassGroupId.Value] : [])
             .Distinct()
@@ -280,7 +289,7 @@ internal sealed class CreateExamCommandHandler(
             request.DurationMinutes,
             request.PassScore,
             teacherId,
-            request.MatrixRules,
+            [],
             request.Description,
             request.StartsAt,
             request.EndsAt,
@@ -295,7 +304,9 @@ internal sealed class CreateExamCommandHandler(
             request.LateEntryMinutes,
             request.CooldownMinutes,
             request.ScoringMethod,
-            request.IsTemplate);
+            request.IsTemplate,
+            allowEmptyMatrix: true);
+        exam.SetStructure(request.Sections ?? [], request.FixedQuestions ?? [], request.MatrixRules);
 
         exam.SetRequireScreenProctoring(request.RequireScreenProctoring);
         dbContext.Exams.Add(exam);
@@ -364,32 +375,27 @@ internal sealed class PublishExamCommandHandler(
     {
         var exam = await dbContext.Exams
             .Include(e => e.MatrixRules)
+            .Include(e => e.Sections)
+            .Include(e => e.FixedQuestions)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(e => e.Id == request.ExamId, cancellationToken)
             ?? throw NotFoundException.For<Exam>(request.ExamId);
 
         UpdateQuestionCommandHandler.EnsureOwnerOrAdmin(exam.CreatedByTeacherId, currentUser);
 
         // Verify the question bank has enough APPROVED questions to satisfy every matrix rule before publishing.
-        var topicIds = exam.MatrixRules.Select(r => r.TopicId).Distinct().ToList();
-        var availableCounts = await dbContext.Questions
-            .AsNoTracking()
-            .Where(q => q.SubjectId == exam.SubjectId
-                && topicIds.Contains(q.TopicId)
-                && q.ApprovalStatus == QuestionApprovalStatus.Approved)
-            .GroupBy(q => new { q.TopicId, q.Difficulty })
-            .Select(g => new { g.Key.TopicId, g.Key.Difficulty, Count = g.Count() })
-            .ToListAsync(cancellationToken);
-
-        var countMap = availableCounts.ToDictionary(x => (x.TopicId, x.Difficulty), x => x.Count);
-        foreach (var rule in exam.MatrixRules)
+        var (unusable, shortRules) = await ExamPool.CheckSupplyAsync(dbContext, exam, cancellationToken);
+        if (unusable > 0)
         {
-            var available = countMap.GetValueOrDefault((rule.TopicId, rule.Difficulty), 0);
-            if (available < rule.QuestionCount)
-            {
-                throw new DomainException(
-                    $"Cannot publish exam: topic '{rule.TopicId}' ({rule.Difficulty}) requires {rule.QuestionCount} questions, " +
-                    $"but only {available} exist in the question bank.");
-            }
+            throw new DomainException($"Cannot publish exam: {unusable} hand-picked question(s) are not approved or no longer exist.");
+        }
+
+        if (shortRules.Count > 0)
+        {
+            var (rule, available) = shortRules[0];
+            throw new DomainException(
+                $"Cannot publish exam: topic '{rule.TopicId}' ({rule.Difficulty}) requires {rule.QuestionCount} questions, " +
+                $"but only {available} exist in the question bank.");
         }
 
         exam.Publish();

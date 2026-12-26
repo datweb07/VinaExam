@@ -182,6 +182,11 @@ internal static class PracticePoolSafetyHelper
             .ToListAsync(cancellationToken))
             .ToHashSet();
 
+        lockedQuestionIds.UnionWith(await dbContext.ExamFixedQuestions.AsNoTracking()
+            .Where(q => activeOrUpcomingExamIds.Contains(q.ExamId))
+            .Select(q => q.QuestionId)
+            .ToListAsync(cancellationToken));
+
         return (lockedPairs, lockedQuestionIds);
     }
 

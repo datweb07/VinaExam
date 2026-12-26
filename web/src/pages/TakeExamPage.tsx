@@ -21,6 +21,7 @@ import { ExamNavigator } from '../components/exam/ExamNavigator';
 import { ExamToolbar } from '../components/exam/ExamToolbar';
 import { PassageSplitPane } from '../components/exam/PassageSplitPane';
 import { PreSubmitReviewDialog } from '../components/exam/PreSubmitReviewDialog';
+import { SectionHeading } from '../components/exam/SectionHeading';
 import { QuestionRenderer } from '../components/exam/QuestionRenderer';
 import {
   Badge,
@@ -735,6 +736,8 @@ export function TakeExamPage() {
                     {flagged[activeQuestion.questionId] ? t('exams.take.flagged') : t('exams.take.flag')}
                   </Button>
                 </div>
+
+                <SectionHeading sections={paper.sections} order={activeQuestion.sectionOrder} />
 
                 {/* Client-side Exam Tools (no grading impact) */}
                 <ExamToolbar

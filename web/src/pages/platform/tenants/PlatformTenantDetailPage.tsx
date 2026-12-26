@@ -45,6 +45,7 @@ import {
   TenantLimitsDialog,
   TenantPlanDialog,
 } from './TenantActionDialogs';
+import { CreateTicketDialog, TenantAdoptionCard } from './TenantAdoptionCard';
 import { TenantEntitlementOverridesCard } from './TenantEntitlementOverridesCard';
 
 interface TenantProfileResponse {
@@ -159,6 +160,7 @@ export function PlatformTenantDetailPage() {
   const [limitsOpen, setLimitsOpen] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [purgeOpen, setPurgeOpen] = useState(false);
+  const [isTicketOpen, setIsTicketOpen] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const [notifySubject, setNotifySubject] = useState('');
   const [notifyMessage, setNotifyMessage] = useState('');
@@ -467,6 +469,9 @@ export function PlatformTenantDetailPage() {
           <Button size="sm" variant="secondary" leftIcon={<UserPlus className="h-3.5 w-3.5" />} onClick={() => setReinviteOpen(true)}>
             {isEn ? 'Add / Invite Admin' : 'Thêm / Mời Admin'}
           </Button>
+          <Button size="sm" variant="secondary" leftIcon={<Plus className="h-3.5 w-3.5" />} onClick={() => setIsTicketOpen(true)}>
+            {t('adoption.createTicket')}
+          </Button>
           <Button size="sm" variant="secondary" leftIcon={<Headphones className="h-3.5 w-3.5" />} onClick={() => setSupportOpen(true)}>
             {isEn ? 'Support Access' : 'Hỗ trợ truy cập'}
           </Button>
@@ -556,6 +561,10 @@ export function PlatformTenantDetailPage() {
           </Button>
         </Card>
       )}
+
+      {isTicketOpen && <CreateTicketDialog tenantId={overview.id} onClose={() => setIsTicketOpen(false)} />}
+
+      <TenantAdoptionCard tenantId={overview.id} />
 
       {/* Row 1: Lifecycle Overview + Transparent Health Score */}
       <div className="grid gap-4 lg:grid-cols-3">

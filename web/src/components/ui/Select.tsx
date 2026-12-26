@@ -20,6 +20,8 @@ export interface SelectProps {
   disabled?: boolean;
   required?: boolean;
   className?: string;
+  /** The name for screen readers when there is no visible label. */
+  'aria-label'?: string;
 }
 
 export function Select({
@@ -33,6 +35,7 @@ export function Select({
   disabled,
   required,
   className,
+  'aria-label': ariaLabel,
 }: SelectProps) {
   const id = useId();
   return (
@@ -46,6 +49,7 @@ export function Select({
       <RadixSelect.Root value={value} onValueChange={onValueChange} disabled={disabled}>
         <RadixSelect.Trigger
           id={id}
+          aria-label={label ? undefined : ariaLabel}
           aria-invalid={Boolean(error) || undefined}
           className={cn(
             'flex h-10 w-full items-center justify-between gap-2 rounded-control border bg-bg px-3 text-left text-ds-sm text-fg transition-colors [&>span:first-child]:truncate',

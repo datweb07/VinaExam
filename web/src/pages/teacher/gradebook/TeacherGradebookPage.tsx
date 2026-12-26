@@ -40,6 +40,7 @@ import type {
 } from '../../../lib/types';
 import { useTranslation } from 'react-i18next';
 import { GradeGrid } from '../../../features/gradebook/GradeGrid';
+import { GradeGroups, type GradeGroupDraft } from '../../../features/gradebook/GradeGroups';
 
 interface ProgressGradeDto {
   id: string;
@@ -53,6 +54,7 @@ interface ProgressGradeDto {
   comment?: string | null;
   gradedAt: string;
   isExempt?: boolean;
+  gradeCategoryId?: string | null;
 }
 
 interface DraftWeights {
@@ -98,6 +100,8 @@ export function TeacherGradebookPage() {
     examWeight: 40,
     progressWeight: 20,
   });
+
+  const [draftGroups, setDraftGroups] = useState<GradeGroupDraft[]>([]);
 
   // Inline add / edit component grade form state
   const [editingGrade, setEditingGrade] = useState<ProgressGradeDto | null>(null);
@@ -174,6 +178,7 @@ export function TeacherGradebookPage() {
         examWeight: gradebook.weights.examWeight,
         progressWeight: gradebook.weights.progressWeight,
       });
+      setDraftGroups(gradebook.categories ?? []);
     }
   }, [
     activeClassId,
@@ -181,6 +186,7 @@ export function TeacherGradebookPage() {
     gradebook?.weights.assignmentWeight,
     gradebook?.weights.examWeight,
     gradebook?.weights.progressWeight,
+    gradebook?.categories,
   ]);
 
   // Reset edit mode when switching classes
@@ -194,13 +200,15 @@ export function TeacherGradebookPage() {
     (Number.isFinite(draftWeights.attendanceWeight) ? draftWeights.attendanceWeight : 0) +
       (Number.isFinite(draftWeights.assignmentWeight) ? draftWeights.assignmentWeight : 0) +
       (Number.isFinite(draftWeights.examWeight) ? draftWeights.examWeight : 0) +
-      (Number.isFinite(draftWeights.progressWeight) ? draftWeights.progressWeight : 0)
+      (Number.isFinite(draftWeights.progressWeight) ? draftWeights.progressWeight : 0) +
+      draftGroups.reduce((sum, g) => sum + (Number.isFinite(g.weight) ? g.weight : 0), 0)
   );
   const allWeightsNonNegative =
     draftWeights.attendanceWeight >= 0 &&
     draftWeights.assignmentWeight >= 0 &&
     draftWeights.examWeight >= 0 &&
-    draftWeights.progressWeight >= 0;
+    draftWeights.progressWeight >= 0 &&
+    draftGroups.every((g) => g.weight >= 0);
   const isWeightSumValid = Math.abs(weightSum - 100) < 0.001 && allWeightsNonNegative;
 
   const hasWeightChanges = Boolean(
@@ -208,25 +216,32 @@ export function TeacherGradebookPage() {
       (draftWeights.attendanceWeight !== gradebook.weights.attendanceWeight ||
         draftWeights.assignmentWeight !== gradebook.weights.assignmentWeight ||
         draftWeights.examWeight !== gradebook.weights.examWeight ||
-        draftWeights.progressWeight !== gradebook.weights.progressWeight)
+        draftWeights.progressWeight !== gradebook.weights.progressWeight ||
+        JSON.stringify(draftGroups) !== JSON.stringify(gradebook.categories ?? []))
   );
+  // A new, removed or re-ruled group changes the averages themselves, which only the server can work out.
+  const canPreview =
+    hasWeightChanges &&
+    isWeightSumValid &&
+    draftGroups.map((g) => `${g.id}:${g.dropLowest}`).join() === (gradebook?.categories ?? []).map((g) => `${g.id}:${g.dropLowest}`).join();
 
   const previewRows = useMemo(() => {
     if (!gradebook) return [];
     return gradebook.rows.map((row) => {
-      const projected = isWeightSumValid
+      const projected = canPreview
         ? round2(
             (row.attendanceScore10 * draftWeights.attendanceWeight +
               row.assignmentScore10 * draftWeights.assignmentWeight +
               row.examScore10 * draftWeights.examWeight +
-              row.progressScore10 * draftWeights.progressWeight) /
+              row.progressScore10 * draftWeights.progressWeight +
+              draftGroups.reduce((sum, g) => sum + (row.categoryScores?.find((s) => s.categoryId === g.id)?.score10 ?? 0) * g.weight, 0)) /
               100
           )
         : row.finalScore10;
       const delta = round2(projected - row.finalScore10);
       return { ...row, projectedFinal10: projected, delta };
     });
-  }, [gradebook, draftWeights, isWeightSumValid]);
+  }, [gradebook, draftWeights, draftGroups, canPreview]);
 
   const impactSummary = useMemo(() => {
     let improved = 0;
@@ -243,7 +258,7 @@ export function TeacherGradebookPage() {
   // Save weights mutation
   const saveWeightsMutation = useMutation({
     mutationFn: async () => {
-      await api.put(`/classes/${activeClassId}/gradebook/weights`, draftWeights);
+      await api.put(`/classes/${activeClassId}/gradebook/groups`, { ...draftWeights, categories: draftGroups });
     },
     onSuccess: () => {
       toast({
@@ -601,8 +616,8 @@ export function TeacherGradebookPage() {
                       title={vi ? 'Cấu hình trọng số tổng kết (%)' : 'Final Score Weights (%)'}
                       description={
                         vi
-                          ? 'Tổng 4 trọng số phải bằng 100%. Thay đổi sẽ hiển thị xem trước tác động ngay trên bảng điểm bên dưới.'
-                          : 'The four weights must sum to 100%. Draft changes preview live score deltas in the table below before saving.'
+                          ? 'Tổng các trọng số phải bằng 100%. Thay đổi sẽ hiển thị xem trước tác động ngay trên bảng điểm bên dưới.'
+                          : 'All weights must sum to 100%. Draft changes preview live score deltas in the table below before saving.'
                       }
                       action={
                         <Badge tone={isWeightSumValid ? 'success' : 'danger'}>
@@ -670,6 +685,8 @@ export function TeacherGradebookPage() {
                       />
                     </div>
 
+                    <GradeGroups groups={draftGroups} onChange={setDraftGroups} disabled={Boolean(gradebook.options.lockedAt)} />
+
                     {!isWeightSumValid && (
                       <div
                         role="alert"
@@ -684,7 +701,7 @@ export function TeacherGradebookPage() {
                       </div>
                     )}
 
-                    {hasWeightChanges && isWeightSumValid && (
+                    {canPreview && (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-info/30 bg-info-bg/60 px-3.5 py-2.5 text-ds-xs">
                         <div className="flex items-center gap-2 font-medium text-fg">
                           <SlidersHorizontal className="h-4 w-4 text-info shrink-0" />
@@ -714,13 +731,15 @@ export function TeacherGradebookPage() {
                           variant="secondary"
                           size="sm"
                           leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
-                          onClick={() =>
+                          onClick={() => {
                             setDraftWeights({
                               attendanceWeight: gradebook.weights.attendanceWeight,
                               assignmentWeight: gradebook.weights.assignmentWeight,
                               examWeight: gradebook.weights.examWeight,
                               progressWeight: gradebook.weights.progressWeight,
-                            })
+                            });
+                            setDraftGroups(gradebook.categories ?? []);
+                          }
                           }
                         >
                           {vi ? 'Khôi phục' : 'Reset'}
@@ -731,7 +750,7 @@ export function TeacherGradebookPage() {
                         size="sm"
                         leftIcon={<Save className="h-3.5 w-3.5" />}
                         loading={saveWeightsMutation.isPending}
-                        disabled={!isWeightSumValid || !hasWeightChanges}
+                        disabled={!isWeightSumValid || !hasWeightChanges || draftGroups.some((g) => !g.name.trim()) || Boolean(gradebook.options.lockedAt)}
                         onClick={() => saveWeightsMutation.mutate()}
                       >
                         {vi ? 'Lưu trọng số' : 'Save Weights'}
@@ -788,10 +807,13 @@ export function TeacherGradebookPage() {
                               <th className="px-4 py-2.5 text-right">
                                 {vi ? 'Thành phần' : 'Progress'} ({gradebook.weights.progressWeight}%)
                               </th>
+                              {(gradebook.categories ?? []).map((g) => (
+                                <th key={g.id} className="px-4 py-2.5 text-right">{g.name} ({g.weight}%)</th>
+                              ))}
                               <th className="px-4 py-2.5 text-right">
                                 {vi ? 'Tổng kết' : 'Final'}
                               </th>
-                              {hasWeightChanges && isWeightSumValid && (
+                              {canPreview && (
                                 <th className="px-4 py-2.5 text-right">
                                   {vi ? 'Dự kiến (Δ)' : 'Projected (Δ)'}
                                 </th>
@@ -809,10 +831,13 @@ export function TeacherGradebookPage() {
                                 <td className="px-4 py-2.5 text-right">{row.assignmentScore10.toFixed(2)}</td>
                                 <td className="px-4 py-2.5 text-right">{row.examScore10.toFixed(2)}</td>
                                 <td className="px-4 py-2.5 text-right">{row.progressScore10.toFixed(2)}</td>
+                                {(gradebook.categories ?? []).map((g) => (
+                                  <td key={g.id} className="px-4 py-2.5 text-right">{(row.categoryScores?.find((s) => s.categoryId === g.id)?.score10 ?? 0).toFixed(2)}</td>
+                                ))}
                                 <td className="px-4 py-2.5 text-right font-semibold text-fg">
                                   {row.finalScore10.toFixed(2)}
                                 </td>
-                                {hasWeightChanges && isWeightSumValid && (
+                                {canPreview && (
                                   <td className="px-4 py-2.5 text-right">
                                     <div className="inline-flex items-center justify-end gap-1.5">
                                       <span className="font-semibold text-fg">
@@ -847,7 +872,7 @@ export function TeacherGradebookPage() {
               label: t('grades.tab'),
               icon: <Pencil className="h-4 w-4" />,
               content: gradebook && !gradesQuery.isLoading && !enrollmentsQuery.isLoading ? (
-                <GradeGrid key={activeClassId} classId={activeClassId} students={gradableEnrollments} grades={grades} options={gradebook.options} />
+                <GradeGrid key={activeClassId} classId={activeClassId} students={gradableEnrollments} grades={grades} options={gradebook.options} categories={gradebook.categories ?? []} />
               ) : (
                 <CardSkeleton rows={5} />
               ),

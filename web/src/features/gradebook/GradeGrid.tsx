@@ -14,10 +14,11 @@ interface Props {
   students: Array<{ studentId: string; studentName: string }>;
   grades: GradeRecord[];
   options: ClassGradebookDto['options'];
+  categories: NonNullable<ClassGradebookDto['categories']>;
 }
 
 /** Type grades straight into a table. Give it `key={classId}` so drafts never leak into another class. */
-export function GradeGrid({ classId, students, grades, options }: Props) {
+export function GradeGrid({ classId, students, grades, options, categories }: Props) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const { dateTime } = useFormat();
@@ -62,6 +63,10 @@ export function GradeGrid({ classId, students, grades, options }: Props) {
   const saveDrop = useAction(
     () => api.put(`/classes/${classId}/gradebook/options`, { dropLowestAssignments: Number(drop.assignments), dropLowestProgress: Number(drop.progress) }),
     { refresh, success: t('grades.optionsSaved') }
+  );
+  const setGroup = useAction(
+    (x: { title: string; categoryId: string | null }) => api.put(`/classes/${classId}/gradebook/columns`, x),
+    { refresh, success: t('grades.groupSaved') }
   );
   const isDropChanged = Number(drop.assignments) !== options.dropLowestAssignments || Number(drop.progress) !== options.dropLowestProgress;
 
@@ -111,6 +116,18 @@ export function GradeGrid({ classId, students, grades, options }: Props) {
                     <th key={c.key} scope="col" className="min-w-[7rem] px-2 py-2.5 font-medium">
                       <span className="block break-words text-fg">{c.title}</span>
                       {t('grades.columnInfo', { max: c.maxScore, weight: c.weight })}
+                      {categories.length > 0 && grid.columns.includes(c) && (
+                        <select
+                          aria-label={t('grades.columnGroup', { title: c.title })}
+                          disabled={isLocked || setGroup.isPending}
+                          value={c.categoryId ?? ''}
+                          onChange={(e) => setGroup.mutate({ title: c.title, categoryId: e.target.value || null })}
+                          className="mt-1 block h-8 w-full max-w-[9rem] rounded-control border border-border bg-bg px-1.5 text-ds-xs text-fg disabled:bg-surface disabled:text-fg-secondary"
+                        >
+                          <option value="">{t('grades.defaultGroup')}</option>
+                          {categories.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                        </select>
+                      )}
                     </th>
                   ))}
                 </tr>

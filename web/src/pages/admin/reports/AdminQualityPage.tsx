@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, Input, Progress, Tabs } from '../../../components/ui';
 import { isoDate, monthStart, PageHeader, QueryView } from '../../../features/center/shared';
+import { TermSelect } from '../../../features/center/Terms';
 import { api } from '../../../lib/api';
 
 interface SurveyReport {
@@ -39,8 +40,14 @@ export function AdminQualityPage() {
 
 function Surveys() {
   const { t } = useTranslation();
-  const query = useQuery({ queryKey: ['class-surveys'], queryFn: async () => (await api.get<SurveyReport>('/reports/class-surveys')).data });
+  const [academicTermId, setTermId] = useState<string | null>(null);
+  const query = useQuery({
+    queryKey: ['class-surveys', academicTermId],
+    queryFn: async () => (await api.get<SurveyReport>('/reports/class-surveys', { params: { academicTermId } })).data,
+  });
   return (
+    <div className="space-y-4">
+    <div className="sm:w-64"><TermSelect value={academicTermId} onChange={setTermId} /></div>
     <QueryView query={query} isEmpty={(d) => d.classes.length === 0} emptyTitle={t('quality.noSurveys')} emptyDescription={t('quality.noSurveysHint')}>
       {(data) => (
         <div className="space-y-4">
@@ -83,6 +90,7 @@ function Surveys() {
         </div>
       )}
     </QueryView>
+    </div>
   );
 }
 

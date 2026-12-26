@@ -330,6 +330,20 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<SubmissionComment> SubmissionComments => Set<SubmissionComment>();
 
+    public DbSet<AcademicTerm> AcademicTerms => Set<AcademicTerm>();
+
+    public DbSet<GradeCategory> GradeCategories => Set<GradeCategory>();
+
+    public DbSet<ExamSection> ExamSections => Set<ExamSection>();
+
+    public DbSet<ExamFixedQuestion> ExamFixedQuestions => Set<ExamFixedQuestion>();
+
+    public DbSet<PlacementTest> PlacementTests => Set<PlacementTest>();
+
+    public DbSet<PlacementBand> PlacementBands => Set<PlacementBand>();
+
+    public DbSet<DemoDataItem> DemoDataItems => Set<DemoDataItem>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public void ClearChangeTracker() => ChangeTracker.Clear();

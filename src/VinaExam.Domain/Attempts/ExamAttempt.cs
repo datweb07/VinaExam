@@ -145,7 +145,8 @@ public sealed class ExamAttempt : Entity, ITenantEntity, IAuditableEntity
                 q.Order,
                 q.Points,
                 q.Options.Select(o => o.OptionId).ToList(),
-                versionId));
+                versionId,
+                q.SectionOrder));
         }
 
         return attempt;

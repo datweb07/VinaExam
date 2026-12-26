@@ -156,6 +156,7 @@ public static class DependencyInjection
         services.AddScoped<CacheInvalidationSaveChangesInterceptor>();
         services.AddScoped<SlowQueryLoggingInterceptor>();
         services.AddScoped<DevDataSeeder>();
+        services.AddScoped<IDemoDataRemover, DemoDataRemover>();
 
         // The connection string is resolved lazily (per DbContext creation), so tests and hosting
         // platforms can override it through any configuration source.

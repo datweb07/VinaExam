@@ -61,6 +61,8 @@ internal sealed class GetStudentExamLobbyQueryHandler(
             .AsNoTracking()
             .Include(e => e.Subject)
             .Include(e => e.MatrixRules)
+            .Include(e => e.FixedQuestions)
+            .AsSplitQuery()
             .VisibleToStudent(dbContext, studentId, classIds, now)
             .SingleOrDefaultAsync(e => e.Id == request.ExamId, cancellationToken)
             ?? throw NotFoundException.For<Exam>(request.ExamId);
@@ -105,8 +107,8 @@ internal sealed class GetStudentExamLobbyQueryHandler(
             && now > exam.StartsAt.Value
             && now <= exam.StartsAt.Value.AddMinutes(exam.LateEntryMinutes.Value);
 
-        var totalQuestions = exam.MatrixRules.Sum(r => r.QuestionCount);
-        var totalPoints = exam.MatrixRules.Sum(r => r.QuestionCount * r.PointsPerQuestion);
+        var totalQuestions = exam.TotalQuestions;
+        var totalPoints = exam.TotalPoints;
 
         return new StudentExamLobbyDto(
             exam.Id,

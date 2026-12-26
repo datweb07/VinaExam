@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Card, DataTable, Drawer, Input, Select, Switch, Textarea } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { LeadPlacement } from './LeadPlacement';
 import { isoDate, QueryView, useAction, useFormat } from './shared';
 
 const KINDS = ['Call', 'Message', 'Meeting', 'Note'] as const;
@@ -45,6 +46,7 @@ export function LeadCareDrawer({ lead, onClose }: { lead: { id: string; fullName
             </ol>
           )}
         </QueryView>
+        <LeadPlacement leadId={lead.id} />
       </div>
     </Drawer>
   );

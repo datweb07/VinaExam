@@ -13,6 +13,7 @@ import {
   useToast,
 } from '../../../components/ui';
 import { api, extractErrorMessage } from '../../../lib/api';
+import { cn } from '../../../lib/cn';
 import type {
   AttemptScoringMethod,
   ClassGroupDto,
@@ -20,7 +21,8 @@ import type {
   ResultVisibilityPolicy,
   SubjectDto,
 } from '../../../lib/types';
-import type { MatrixRuleDraft } from './types';
+import { FixedQuestionsEditor, SectionSelect, SectionsEditor } from './ExamStructureEditor';
+import type { ExamSectionDraft, FixedQuestionDraft, MatrixRuleDraft } from './types';
 
 interface ExamCreateDialogProps {
   open: boolean;
@@ -56,6 +58,8 @@ export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: Exam
   const [isTemplate, setIsTemplate] = useState(false);
   const [requireScreenProctoring, setRequireScreenProctoring] = useState(false);
   const [rules, setRules] = useState<MatrixRuleDraft[]>([]);
+  const [sections, setSections] = useState<ExamSectionDraft[]>([]);
+  const [fixedQuestions, setFixedQuestions] = useState<FixedQuestionDraft[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -74,6 +78,8 @@ export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: Exam
         ? [{ topicId: sub.topics[0].id, difficulty: 'Easy', questionCount: 5, pointsPerQuestion: 2 }]
         : []
     );
+    setSections([]);
+    setFixedQuestions([]);
     setFormError(null);
   }, [open, subjects]);
 
@@ -93,6 +99,8 @@ export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: Exam
         shuffleQuestions,
         shuffleOptions,
         matrixRules: rules,
+        sections: sections.map((s) => ({ title: s.title.trim(), instructions: s.instructions.trim() || null })),
+        fixedQuestions: fixedQuestions.map(({ questionId, points, sectionOrder }) => ({ questionId, points, sectionOrder })),
         maxAttempts,
         wrongAnswerPenaltyRatio: wrongPenalty,
         resultPolicy,
@@ -120,8 +128,27 @@ export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: Exam
     createExamMutation.mutate();
   }
 
-  const totalDraftQuestions = rules.reduce((s, r) => s + r.questionCount, 0);
-  const totalDraftPoints = rules.reduce((s, r) => s + r.questionCount * r.pointsPerQuestion, 0);
+  // With parts, everything belongs to one of them; without parts, nothing does.
+  function changeSections(next: ExamSectionDraft[]) {
+    const place = <T extends { sectionOrder?: number | null }>(x: T): T => ({ ...x, sectionOrder: x.sectionOrder ?? 0 });
+    setSections(next);
+    setRules((all) => all.map(place));
+    setFixedQuestions((all) => all.map(place));
+  }
+
+  function removeSection(index: number) {
+    const left = sections.length - 1;
+    const place = <T extends { sectionOrder?: number | null }>(x: T): T => {
+      const order = x.sectionOrder ?? 0;
+      return { ...x, sectionOrder: left === 0 ? null : order > index ? order - 1 : Math.min(order, left - 1) };
+    };
+    setSections(sections.filter((_, i) => i !== index));
+    setRules((all) => all.map(place));
+    setFixedQuestions((all) => all.map(place));
+  }
+
+  const totalDraftQuestions = fixedQuestions.length + rules.reduce((s, r) => s + r.questionCount, 0);
+  const totalDraftPoints = fixedQuestions.reduce((s, q) => s + q.points, 0) + rules.reduce((s, r) => s + r.questionCount * r.pointsPerQuestion, 0);
 
   return (
     <Dialog
@@ -138,6 +165,8 @@ export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: Exam
             onValueChange={(v) => {
               setSubjectId(v);
               const nextSub = subjects.find((s) => s.id === v);
+              setSections([]);
+              setFixedQuestions([]);
               setRules(
                 nextSub?.topics[0]
                   ? [{ topicId: nextSub.topics[0].id, difficulty: 'Easy', questionCount: 5, pointsPerQuestion: 2 }]
@@ -291,6 +320,9 @@ export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: Exam
           />
         </div>
 
+        <SectionsEditor sections={sections} onChange={changeSections} onRemove={removeSection} />
+        <FixedQuestionsEditor subjectId={activeFormSubject?.id ?? ''} sections={sections} questions={fixedQuestions} onChange={setFixedQuestions} />
+
         {/* Matrix Rules */}
         <div className="space-y-2.5 pt-2 border-t border-border-subtle">
           <div className="flex items-center justify-between">
@@ -305,7 +337,7 @@ export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: Exam
                 if (!firstTopic) return;
                 setRules((prev) => [
                   ...prev,
-                  { topicId: firstTopic, difficulty: 'Medium', questionCount: 2, pointsPerQuestion: 2 },
+                  { topicId: firstTopic, difficulty: 'Medium', questionCount: 2, pointsPerQuestion: 2, sectionOrder: sections.length > 0 ? 0 : null },
                 ]);
               }}
             >
@@ -315,7 +347,13 @@ export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: Exam
 
           <div className="space-y-2">
             {rules.map((rule, idx) => (
-              <div key={idx} className="grid gap-2 sm:grid-cols-[1.5fr_1fr_80px_90px_auto] items-end rounded-control border border-border p-2.5 bg-surface/50">
+              <div key={idx} className={cn('grid items-end gap-2 rounded-control border border-border bg-surface/50 p-2.5', sections.length > 0 ? 'sm:grid-cols-[1fr_1.3fr_1fr_70px_80px_auto]' : 'sm:grid-cols-[1.5fr_1fr_80px_90px_auto]')}>
+                <SectionSelect
+                  sections={sections}
+                  label={idx === 0 ? t('examParts.part') : undefined}
+                  value={rule.sectionOrder}
+                  onChange={(sectionOrder) => setRules((prev) => prev.map((r, i) => (i === idx ? { ...r, sectionOrder } : r)))}
+                />
                 <Select
                   label={idx === 0 ? t('exams.teacher.topic') : undefined}
                   value={rule.topicId}
@@ -362,7 +400,7 @@ export function ExamCreateDialog({ open, onOpenChange, subjects, classes }: Exam
                 <IconButton
                   aria-label={t('common.delete')}
                   variant="danger"
-                  disabled={rules.length <= 1}
+                  disabled={rules.length + fixedQuestions.length <= 1}
                   onClick={() => setRules((prev) => prev.filter((_, i) => i !== idx))}
                 >
                   <Trash2 className="h-4 w-4" />

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Diagnostics;
@@ -447,6 +448,19 @@ public sealed record CreatePlatformSupportTicketCommand(
     SupportTicketPriority Priority,
     string InitialMessage,
     string? ReporterEmail = null) : IRequest<PlatformSupportTicketDto>;
+
+internal sealed class CreatePlatformSupportTicketCommandValidator : AbstractValidator<CreatePlatformSupportTicketCommand>
+{
+    public CreatePlatformSupportTicketCommandValidator()
+    {
+        RuleFor(x => x.TenantId).NotEmpty();
+        RuleFor(x => x.Subject).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.Category).NotEmpty().MaximumLength(64);
+        RuleFor(x => x.Priority).IsInEnum();
+        RuleFor(x => x.InitialMessage).NotEmpty().MaximumLength(4000);
+        RuleFor(x => x.ReporterEmail).EmailAddress().MaximumLength(256).When(x => !string.IsNullOrWhiteSpace(x.ReporterEmail));
+    }
+}
 
 internal sealed class CreatePlatformSupportTicketCommandHandler(
     IAppDbContext dbContext,

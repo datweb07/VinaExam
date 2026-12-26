@@ -90,7 +90,8 @@ public sealed record PaperQuestionModel(
     IReadOnlyList<string> Choices,
     IReadOnlyList<string> Items,
     int AnswerLines,
-    string Answer);
+    string Answer,
+    string? SectionTitle = null);
 
 public sealed record PaperVersionModel(string Code, decimal TotalPoints, IReadOnlyList<PaperQuestionModel> Questions);
 

@@ -951,14 +951,16 @@ public sealed record GradebookRowDto(
     decimal AssignmentScore10,
     decimal ExamScore10,
     decimal ProgressScore10,
-    decimal FinalScore10);
+    decimal FinalScore10,
+    IReadOnlyList<GradeCategoryScoreDto>? CategoryScores = null);
 
 public sealed record ClassGradebookDto(
     Guid ClassGroupId,
     string ClassName,
     GradebookWeightsDto Weights,
     IReadOnlyList<GradebookRowDto> Rows,
-    GradebookOptionsDto Options);
+    GradebookOptionsDto Options,
+    IReadOnlyList<GradeCategoryDto>? Categories = null);
 
 public sealed record GetClassGradebookQuery(Guid ClassGroupId) : IRequest<ClassGradebookDto>;
 
@@ -995,6 +997,8 @@ internal sealed class GetClassGradebookQueryHandler(
             ? new GradebookWeightsDto(config.AttendanceWeight, config.AssignmentWeight, config.ExamWeight, config.ProgressWeight)
             : new GradebookWeightsDto(10m, 30m, 40m, 20m);
         var options = GradebookOptionsDto.From(config);
+        var categories = (await GradeCategories.ByClassAsync(dbContext, [request.ClassGroupId], cancellationToken)).GetValueOrDefault(request.ClassGroupId) ?? [];
+        var categoryDtos = categories.Select(c => new GradeCategoryDto(c.Id, c.Name, c.Weight, c.DropLowest)).ToList();
 
         var students = await (
             from e in dbContext.Enrollments.AsNoTracking()
@@ -1006,7 +1010,7 @@ internal sealed class GetClassGradebookQueryHandler(
 
         if (students.Count == 0)
         {
-            return new ClassGradebookDto(classGroup.Id, classGroup.Name, weights, [], options);
+            return new ClassGradebookDto(classGroup.Id, classGroup.Name, weights, [], options, categoryDtos);
         }
 
         var studentIds = students.Select(s => s.StudentId).ToList();
@@ -1046,13 +1050,13 @@ internal sealed class GetClassGradebookQueryHandler(
 
         var progressGrades = await dbContext.ProgressGrades.AsNoTracking()
             .Where(g => g.ClassGroupId == request.ClassGroupId && studentIds.Contains(g.StudentId) && g.MaxScore > 0 && !g.IsExempt)
-            .Select(g => new { g.StudentId, Ratio = (g.Score / g.MaxScore) * 10m, g.Weight })
+            .Select(g => new { g.StudentId, Ratio = (g.Score / g.MaxScore) * 10m, g.Weight, g.GradeCategoryId })
             .ToListAsync(cancellationToken);
 
         var attendanceByStudent = attendance.ToLookup(a => a.StudentId);
         var assignmentByStudent = assignmentScores.ToLookup(a => a.StudentId, a => a.Ratio);
         var examByStudent = examScores.ToLookup(e => e.StudentId, e => e.Ratio);
-        var progressByStudent = progressGrades.ToLookup(p => p.StudentId, p => (p.Ratio, p.Weight));
+        var progressByStudent = progressGrades.ToLookup(p => p.StudentId, p => (CategoryId: p.GradeCategoryId, Score10: p.Ratio, p.Weight));
 
         var rows = students.Select(st =>
         {
@@ -1071,7 +1075,9 @@ internal sealed class GetClassGradebookQueryHandler(
             var stExam = examByStudent[st.StudentId].ToList();
             var examScore10 = stExam.Count == 0 ? 0m : Math.Round(stExam.Average(), 2, MidpointRounding.AwayFromZero);
 
-            var progScore10 = GradebookCalculator.Average(progressByStudent[st.StudentId], options.DropLowestProgress);
+            var progScore10 = GradebookCalculator.Average(
+                progressByStudent[st.StudentId].Where(p => p.CategoryId is null).Select(p => (p.Score10, p.Weight)), options.DropLowestProgress);
+            var categoryScores = GradeCategories.Score(categories, progressByStudent[st.StudentId].ToList());
 
             var final10 = GradebookCalculator.ComputeFinalScore(
                 attScore10,
@@ -1081,7 +1087,8 @@ internal sealed class GetClassGradebookQueryHandler(
                 weights.AttendanceWeight,
                 weights.AssignmentWeight,
                 weights.ExamWeight,
-                weights.ProgressWeight);
+                weights.ProgressWeight,
+                GradeCategories.Weighted(categories, categoryScores));
 
             return new GradebookRowDto(
                 st.StudentId,
@@ -1091,10 +1098,11 @@ internal sealed class GetClassGradebookQueryHandler(
                 asgScore10,
                 examScore10,
                 progScore10,
-                final10);
+                final10,
+                categoryScores);
         }).ToList();
 
-        return new ClassGradebookDto(classGroup.Id, classGroup.Name, weights, rows, options);
+        return new ClassGradebookDto(classGroup.Id, classGroup.Name, weights, rows, options, categoryDtos);
     }
 }
 
@@ -1125,12 +1133,13 @@ internal sealed class UpdateGradebookWeightsCommandHandler(
         }
 
         await GradebookLock.EnsureOpenAsync(dbContext, request.ClassGroupId, cancellationToken);
+        var otherGroups = await dbContext.GradeCategories.Where(c => c.ClassGroupId == request.ClassGroupId).SumAsync(c => c.Weight, cancellationToken);
         var existing = await dbContext.GradebookWeightConfigs
             .SingleOrDefaultAsync(w => w.ClassGroupId == request.ClassGroupId, cancellationToken);
 
         if (existing is not null)
         {
-            existing.Update(request.AttendanceWeight, request.AssignmentWeight, request.ExamWeight, request.ProgressWeight);
+            existing.Update(request.AttendanceWeight, request.AssignmentWeight, request.ExamWeight, request.ProgressWeight, otherGroups);
         }
         else
         {
@@ -1139,7 +1148,8 @@ internal sealed class UpdateGradebookWeightsCommandHandler(
                 request.AttendanceWeight,
                 request.AssignmentWeight,
                 request.ExamWeight,
-                request.ProgressWeight);
+                request.ProgressWeight,
+                otherGroups);
             dbContext.GradebookWeightConfigs.Add(existing);
         }
 
@@ -1159,7 +1169,14 @@ internal sealed class ExportClassGradebookCsvQueryHandler(ISender sender)
     {
         var book = await sender.Send(new GetClassGradebookQuery(request.ClassGroupId), cancellationToken);
         var sb = new StringBuilder();
-        sb.AppendLine("StudentName,Email,Attendance10,Assignment10,Exam10,Progress10,Final10");
+        var categories = book.Categories ?? [];
+        sb.Append("StudentName,Email,Attendance10,Assignment10,Exam10,Progress10,");
+        foreach (var category in categories)
+        {
+            sb.Append(Platform.PlatformCsvHelper.Escape(category.Name)).Append(',');
+        }
+
+        sb.AppendLine("Final10");
         foreach (var r in book.Rows)
         {
             sb.AppendLine(string.Join(',',
@@ -1169,7 +1186,7 @@ internal sealed class ExportClassGradebookCsvQueryHandler(ISender sender)
                 r.AssignmentScore10.ToString(CultureInfo.InvariantCulture),
                 r.ExamScore10.ToString(CultureInfo.InvariantCulture),
                 r.ProgressScore10.ToString(CultureInfo.InvariantCulture),
-                r.FinalScore10.ToString(CultureInfo.InvariantCulture)));
+                string.Concat((r.CategoryScores ?? []).Select(s => s.Score10.ToString(CultureInfo.InvariantCulture) + ",")) + r.FinalScore10.ToString(CultureInfo.InvariantCulture)));
         }
 
         return ($"gradebook-{book.ClassGroupId:N}.csv", Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray());

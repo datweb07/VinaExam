@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, Input, Select, Textarea, useToast } from '../../../components/ui';
+import { TermSelect } from '../../../features/center/Terms';
 import { api, extractErrorMessage } from '../../../lib/api';
 import type {
   ClassGroupDto,
@@ -32,6 +33,7 @@ export function CreateClassDialog({ open, onOpenChange, courses, teachers }: Cre
   const [maxStudents, setMaxStudents] = useState(25);
   const [startDate, setStartDate] = useState(todayIsoDate);
   const [endDate, setEndDate] = useState('');
+  const [academicTermId, setAcademicTermId] = useState<string | null>(null);
 
   const createMutation = useMutation({
     mutationFn: async () => {
@@ -43,6 +45,7 @@ export function CreateClassDialog({ open, onOpenChange, courses, teachers }: Cre
         maxStudents,
         startDate,
         endDate: endDate || null,
+        academicTermId,
       });
     },
     onSuccess: () => {
@@ -105,6 +108,7 @@ export function CreateClassDialog({ open, onOpenChange, courses, teachers }: Cre
             onChange={(e) => setEndDate(e.target.value)}
           />
         </div>
+        <TermSelect value={academicTermId} onChange={setAcademicTermId} noneLabel={t('terms.none')} />
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
@@ -136,6 +140,7 @@ export function EditClassDialog({ target, onClose, teachers }: EditClassDialogPr
   const [endDate, setEndDate] = useState('');
   const [status, setStatus] = useState<ClassGroupStatus>('Active');
   const [branchId, setBranchId] = useState('none');
+  const [academicTermId, setAcademicTermId] = useState<string | null>(null);
   const branches = useQuery({
     queryKey: ['admin-branches'],
     queryFn: async () => (await api.get<Array<{ id: string; name: string; isActive: boolean }>>('/admin/branches')).data,
@@ -152,6 +157,7 @@ export function EditClassDialog({ target, onClose, teachers }: EditClassDialogPr
     setEndDate(target.endDate ?? '');
     setStatus(target.isActive ? 'Active' : 'Cancelled');
     setBranchId(target.branchId ?? 'none');
+    setAcademicTermId(target.academicTermId ?? null);
   }, [target]);
 
   const updateMutation = useMutation({
@@ -167,6 +173,9 @@ export function EditClassDialog({ target, onClose, teachers }: EditClassDialogPr
       });
       if (branchId !== (target.branchId ?? 'none')) {
         await api.put(`/admin/classes/${target.id}/branch`, { branchId: branchId === 'none' ? null : branchId });
+      }
+      if (academicTermId !== (target.academicTermId ?? null)) {
+        await api.put(`/classes/${target.id}/academic-term`, { academicTermId });
       }
     },
     onSuccess: () => {
@@ -230,6 +239,7 @@ export function EditClassDialog({ target, onClose, teachers }: EditClassDialogPr
             { value: 'Cancelled', label: t('lms.classStatus.Cancelled') },
           ]}
         />
+        <TermSelect value={academicTermId} onChange={setAcademicTermId} noneLabel={t('terms.none')} />
         {(branches.data?.length ?? 0) > 0 && (
           <Select
             label={t('center.branch')}

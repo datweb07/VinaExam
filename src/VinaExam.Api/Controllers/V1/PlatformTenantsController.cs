@@ -136,6 +136,12 @@ public sealed class PlatformTenantsController(ISender sender) : ControllerBase
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetPlatformTenantProfileQuery(id), cancellationToken));
 
+    /// <summary>Feature use and missing setup steps, counted from existing rows only (N4).</summary>
+    [HttpGet("tenants/{id:guid}/adoption")]
+    [ProducesResponseType<TenantAdoptionDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<TenantAdoptionDto>> GetTenantAdoption(Guid id, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetTenantAdoptionQuery(id), cancellationToken));
+
     [HttpGet("tenants/{id:guid}/overrides")]
     [ProducesResponseType<IReadOnlyList<TenantEntitlementOverrideDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<TenantEntitlementOverrideDto>>> GetTenantOverrides(

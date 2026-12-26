@@ -153,7 +153,7 @@ internal sealed class CourseContentState
                 .Where(e => examIds.Contains(e.Id))
                 .Select(e => new ExamReference(
                     e.Id, e.Title, e.Description, e.DurationMinutes, e.StartsAt, e.EndsAt, e.IsPublished, e.IsArchived,
-                    e.MatrixRules.Sum(r => r.QuestionCount * r.PointsPerQuestion)))
+                    e.MatrixRules.Sum(r => r.QuestionCount * r.PointsPerQuestion) + e.FixedQuestions.Sum(q => q.Points)))
                 .ToDictionaryAsync(e => e.Id, cancellationToken);
 
         var sessionIds = Ids(ContentItemType.OnlineSession);

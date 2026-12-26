@@ -70,12 +70,15 @@ internal sealed class PrintExamPaperQueryHandler(
         var versions = papers.Select((paper, index) =>
         {
             Guid? lastPassage = null;
+            int? lastSection = null;
             var questions = paper.Questions.Select(q =>
             {
                 var passage = q.PassageId is { } id && id != lastPassage && passages.TryGetValue(id, out var p) ? $"{p.Title}\n{p.Content}" : null;
                 lastPassage = q.PassageId;
                 var (choices, items, lines, answer) = Lay(q, stored[q.QuestionId], paper.Seed);
-                return new PaperQuestionModel(q.Order, q.Content, q.Points, passage, q.ImageUrl is not null, choices, items, lines, answer);
+                var section = q.SectionOrder != lastSection ? q.SectionTitle : null;
+                lastSection = q.SectionOrder;
+                return new PaperQuestionModel(q.Order, q.Content, q.Points, passage, q.ImageUrl is not null, choices, items, lines, answer, section);
             }).ToList();
             return new PaperVersionModel((101 + index).ToString(System.Globalization.CultureInfo.InvariantCulture), paper.TotalPoints, questions);
         }).ToList();

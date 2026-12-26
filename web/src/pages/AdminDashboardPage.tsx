@@ -28,6 +28,7 @@ import {
   ErrorState,
   StatCard,
 } from '../components/ui';
+import { DemoDataCard } from '../features/center/DemoDataCard';
 import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -168,6 +169,8 @@ export function AdminDashboardPage() {
           </Link>
         </div>
       </div>
+
+      <DemoDataCard />
 
       {dashboardQuery.isError ? (
         <ErrorState

@@ -374,6 +374,13 @@ export interface AttemptQuestionViewDto {
   matchingLeftItems?: string[] | null;
   matchingRightItems?: string[] | null;
   orderingItems?: string[] | null;
+  sectionOrder?: number | null;
+}
+
+export interface ExamSectionViewDto {
+  order: number;
+  title: string;
+  instructions?: string | null;
 }
 
 export interface StudentExamLobbyDto {
@@ -415,6 +422,7 @@ export interface AttemptPaperDto {
   remainingSeconds: number;
   maxScore: number;
   questions: AttemptQuestionViewDto[];
+  sections?: ExamSectionViewDto[] | null;
 }
 
 export interface AttemptResultDto {
@@ -516,6 +524,7 @@ export interface ClassGroupDto {
   endDate?: string | null;
   isActive: boolean;
   branchId?: string | null;
+  academicTermId?: string | null;
 }
 
 export interface ClassroomDto {
@@ -765,6 +774,7 @@ export interface StudentClassGradesDto {
   progressScore10: number;
   finalScore10: number;
   components: StudentGradeComponentItemDto[];
+  groups?: Array<{ name: string; weight: number; score10: number }> | null;
 }
 
 export interface StudentClassAttendanceSummaryDto {
@@ -1732,7 +1742,9 @@ export interface ClassGradebookDto {
     examScore10: number;
     progressScore10: number;
     finalScore10: number;
+    categoryScores?: Array<{ categoryId: string; score10: number }> | null;
   }>;
+  categories?: Array<{ id: string; name: string; weight: number; dropLowest: number }> | null;
 }
 
 export interface InvoiceInstallmentDto {

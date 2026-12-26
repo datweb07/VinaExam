@@ -5,6 +5,19 @@ export interface MatrixRuleDraft {
   difficulty: Difficulty;
   questionCount: number;
   pointsPerQuestion: number;
+  sectionOrder?: number | null;
+}
+
+export interface ExamSectionDraft {
+  title: string;
+  instructions: string;
+}
+
+export interface FixedQuestionDraft {
+  questionId: string;
+  content: string;
+  points: number;
+  sectionOrder: number | null;
 }
 
 export interface PrePublishCheckItem {

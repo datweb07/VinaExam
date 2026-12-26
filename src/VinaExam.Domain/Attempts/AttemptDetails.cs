@@ -30,13 +30,16 @@ public sealed class AttemptQuestion : Entity, ITenantEntity
     /// <summary>Optional immutable <see cref="QuestionVersion"/> snapshot pinned when the attempt started.</summary>
     public Guid? QuestionVersionId { get; private set; }
 
+    public int? SectionOrder { get; private set; }
+
     public static AttemptQuestion Create(
         Guid attemptId,
         Guid questionId,
         int displayOrder,
         decimal points,
         IReadOnlyList<Guid> orderedOptionIds,
-        Guid? questionVersionId = null)
+        Guid? questionVersionId = null,
+        int? sectionOrder = null)
     {
         ArgumentNullException.ThrowIfNull(orderedOptionIds);
 
@@ -48,6 +51,7 @@ public sealed class AttemptQuestion : Entity, ITenantEntity
             Points = points,
             OptionOrderCsv = string.Join(',', orderedOptionIds),
             QuestionVersionId = questionVersionId,
+            SectionOrder = sectionOrder,
         };
     }
 

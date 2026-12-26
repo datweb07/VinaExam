@@ -208,7 +208,9 @@ public sealed class ExamsController(ISender sender) : ControllerBase
         int? LateEntryMinutes = null,
         int CooldownMinutes = 0,
         AttemptScoringMethod ScoringMethod = AttemptScoringMethod.Highest,
-        bool IsTemplate = false);
+        bool IsTemplate = false,
+        IReadOnlyList<ExamSectionInput>? Sections = null,
+        IReadOnlyList<ExamFixedQuestionInput>? FixedQuestions = null);
 
     public sealed record DuplicateExamRequest(
         string? NewTitle = null,
@@ -257,8 +259,17 @@ public sealed class ExamsController(ISender sender) : ControllerBase
                 request.LateEntryMinutes,
                 request.CooldownMinutes,
                 request.ScoringMethod,
-                request.IsTemplate),
+                request.IsTemplate,
+                request.Sections,
+                request.FixedQuestions),
             cancellationToken));
+
+    /// <summary>Parts and hand-picked questions, for the exam editor.</summary>
+    [HttpGet("{id:guid}/structure")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<ExamStructureDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ExamStructureDto>> GetStructure(Guid id, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetExamStructureQuery(id), cancellationToken));
 
     /// <summary>Unpublishes an exam (only allowed if no attempts exist yet).</summary>
     [HttpPost("{id:guid}/unpublish")]

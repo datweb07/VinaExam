@@ -313,6 +313,20 @@ public interface IAppDbContext
 
     DbSet<SubmissionComment> SubmissionComments { get; }
 
+    DbSet<AcademicTerm> AcademicTerms { get; }
+
+    DbSet<GradeCategory> GradeCategories { get; }
+
+    DbSet<ExamSection> ExamSections { get; }
+
+    DbSet<ExamFixedQuestion> ExamFixedQuestions { get; }
+
+    DbSet<PlacementTest> PlacementTests { get; }
+
+    DbSet<PlacementBand> PlacementBands { get; }
+
+    DbSet<DemoDataItem> DemoDataItems { get; }
+
     void ClearChangeTracker();
 
     void RestoreSoftDeleted(ISoftDeletable entity);

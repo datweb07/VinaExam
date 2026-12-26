@@ -20,16 +20,20 @@ public sealed record GetLeadActivitiesQuery(Guid LeadId) : IRequest<IReadOnlyLis
 
 internal sealed class GetLeadActivitiesQueryHandler(
     IAppDbContext dbContext,
+    ICurrentUser currentUser,
     ITenantContext tenantContext) : IRequestHandler<GetLeadActivitiesQuery, IReadOnlyList<LeadActivityDto>>
 {
-    public async Task<IReadOnlyList<LeadActivityDto>> Handle(GetLeadActivitiesQuery request, CancellationToken cancellationToken) =>
-        await (from a in dbContext.LeadActivities.AsNoTracking()
+    public async Task<IReadOnlyList<LeadActivityDto>> Handle(GetLeadActivitiesQuery request, CancellationToken cancellationToken)
+    {
+        await PlacementTests.GetLeadAsync(dbContext, currentUser, request.LeadId, cancellationToken);
+        return await (from a in dbContext.LeadActivities.AsNoTracking()
                join u in dbContext.Users.AsNoTracking().IncludeSoftDeletedForTenant(tenantContext) on a.AuthorUserId equals u.Id
                where a.LeadId == request.LeadId
                orderby a.CreatedAt descending
                select new LeadActivityDto(a.Id, a.Kind, a.Content, u.FullName, a.CreatedAt))
             .Take(200)
             .ToListAsync(cancellationToken);
+    }
 }
 
 public sealed record AddLeadActivityCommand(Guid LeadId, LeadActivityKind Kind, string Content, DateTimeOffset? NextFollowUpAt) : IRequest<Guid>;
@@ -53,6 +57,7 @@ internal sealed class AddLeadActivityCommandHandler(
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
         var lead = await dbContext.AdmissionLeads.SingleOrDefaultAsync(l => l.Id == request.LeadId, cancellationToken)
             ?? throw NotFoundException.For<AdmissionLead>(request.LeadId);
+        currentUser.EnsureBranch(lead.BranchId);
         var activity = LeadActivity.Create(lead.Id, userId, request.Kind, request.Content, timeProvider.GetUtcNow());
         dbContext.LeadActivities.Add(activity);
         if (lead.Status != LeadStatus.Converted)

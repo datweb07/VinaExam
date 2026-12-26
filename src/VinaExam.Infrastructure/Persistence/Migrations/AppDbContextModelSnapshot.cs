@@ -189,6 +189,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("QuestionVersionId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("SectionOrder")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -1264,6 +1267,44 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.ToTable("ExamAssignments", (string)null);
                 });
 
+            modelBuilder.Entity("VinaExam.Domain.Exams.ExamFixedQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Points")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("SectionOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId");
+
+                    b.HasIndex("QuestionId");
+
+                    b.HasIndex("TenantId", "ExamId");
+
+                    b.HasIndex("TenantId", "QuestionId");
+
+                    b.ToTable("ExamFixedQuestions", (string)null);
+                });
+
             modelBuilder.Entity("VinaExam.Domain.Exams.ExamMatrixRule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1283,6 +1324,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(10,2)");
 
                     b.Property<int>("QuestionCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("SectionOrder")
                         .HasColumnType("integer");
 
                     b.Property<Guid>("TenantId")
@@ -1332,6 +1376,39 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("ExamReminderDispatches", (string)null);
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Exams.ExamSection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Instructions")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId");
+
+                    b.HasIndex("TenantId", "ExamId");
+
+                    b.ToTable("ExamSections", (string)null);
                 });
 
             modelBuilder.Entity("VinaExam.Domain.Exams.RegradeRun", b =>
@@ -1395,6 +1472,51 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .IsDescending(false, false, true);
 
                     b.ToTable("RegradeRuns", (string)null);
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Lms.AcademicTerm", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "SchoolYear", "Name")
+                        .IsUnique();
+
+                    b.ToTable("AcademicTerms", (string)null);
                 });
 
             modelBuilder.Entity("VinaExam.Domain.Lms.Assignment", b =>
@@ -2282,6 +2404,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AcademicTermId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("AtRiskAbsenceThreshold")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -2362,6 +2487,8 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AcademicTermId");
 
                     b.HasIndex("CourseId");
 
@@ -3219,6 +3346,54 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.ToTable("FileAssetUsages", (string)null);
                 });
 
+            modelBuilder.Entity("VinaExam.Domain.Lms.GradeCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClassGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DropLowest")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Weight")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClassGroupId");
+
+                    b.HasIndex("TenantId", "ClassGroupId");
+
+                    b.ToTable("GradeCategories", (string)null);
+                });
+
             modelBuilder.Entity("VinaExam.Domain.Lms.GradeChangeLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3848,6 +4023,9 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("GradeCategoryId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("GradedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -3889,6 +4067,8 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ClassGroupId");
+
+                    b.HasIndex("GradeCategoryId");
 
                     b.HasIndex("TenantId", "StudentId");
 
@@ -5728,6 +5908,37 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.ToTable("CourseCertificateRules", (string)null);
                 });
 
+            modelBuilder.Entity("VinaExam.Domain.Operations.DemoDataItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EntityName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "EntityId")
+                        .IsUnique();
+
+                    b.ToTable("DemoDataItems", (string)null);
+                });
+
             modelBuilder.Entity("VinaExam.Domain.Operations.LeadActivity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5761,6 +5972,120 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "LeadId", "CreatedAt");
 
                     b.ToTable("LeadActivities", (string)null);
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Operations.PlacementBand", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("MinPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourseId");
+
+                    b.HasIndex("ExamId");
+
+                    b.HasIndex("TenantId", "ExamId", "MinPercent")
+                        .IsUnique();
+
+                    b.ToTable("PlacementBands", (string)null);
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Operations.PlacementTest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AnswersJson")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DeadlineAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("HasUngradedAnswers")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("LeadId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("MaxScore")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("PaperJson")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("Score")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId");
+
+                    b.HasIndex("LeadId");
+
+                    b.HasIndex("TenantId", "LeadId");
+
+                    b.HasIndex("TenantId", "TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("PlacementTests", (string)null);
                 });
 
             modelBuilder.Entity("VinaExam.Domain.Operations.RecurringBillingSchedule", b =>
@@ -8994,6 +9319,21 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.Navigation("Exam");
                 });
 
+            modelBuilder.Entity("VinaExam.Domain.Exams.ExamFixedQuestion", b =>
+                {
+                    b.HasOne("VinaExam.Domain.Exams.Exam", null)
+                        .WithMany("FixedQuestions")
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("VinaExam.Domain.Questions.Question", null)
+                        .WithMany()
+                        .HasForeignKey("QuestionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("VinaExam.Domain.Exams.ExamMatrixRule", b =>
                 {
                     b.HasOne("VinaExam.Domain.Exams.Exam", null)
@@ -9009,6 +9349,15 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Topic");
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Exams.ExamSection", b =>
+                {
+                    b.HasOne("VinaExam.Domain.Exams.Exam", null)
+                        .WithMany("Sections")
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("VinaExam.Domain.Lms.AssignmentOverride", b =>
@@ -9051,6 +9400,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("VinaExam.Domain.Lms.ClassGroup", b =>
                 {
+                    b.HasOne("VinaExam.Domain.Lms.AcademicTerm", null)
+                        .WithMany()
+                        .HasForeignKey("AcademicTermId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("VinaExam.Domain.Lms.Course", "Course")
                         .WithMany()
                         .HasForeignKey("CourseId")
@@ -9117,6 +9471,15 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("VinaExam.Domain.Lms.GradeCategory", b =>
+                {
+                    b.HasOne("VinaExam.Domain.Lms.ClassGroup", null)
+                        .WithMany()
+                        .HasForeignKey("ClassGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("VinaExam.Domain.Lms.ParentTeacherMessage", b =>
                 {
                     b.HasOne("VinaExam.Domain.Lms.ParentTeacherThread", null)
@@ -9133,6 +9496,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ClassGroupId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("VinaExam.Domain.Lms.GradeCategory", null)
+                        .WithMany()
+                        .HasForeignKey("GradeCategoryId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("ClassGroup");
                 });
@@ -9160,6 +9528,36 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
                     b.HasOne("VinaExam.Domain.Operations.ConsentForm", null)
                         .WithMany()
                         .HasForeignKey("ConsentFormId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Operations.PlacementBand", b =>
+                {
+                    b.HasOne("VinaExam.Domain.Lms.Course", null)
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VinaExam.Domain.Exams.Exam", null)
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("VinaExam.Domain.Operations.PlacementTest", b =>
+                {
+                    b.HasOne("VinaExam.Domain.Exams.Exam", null)
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VinaExam.Domain.Operations.AdmissionLead", null)
+                        .WithMany()
+                        .HasForeignKey("LeadId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -9293,7 +9691,11 @@ namespace VinaExam.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("VinaExam.Domain.Exams.Exam", b =>
                 {
+                    b.Navigation("FixedQuestions");
+
                     b.Navigation("MatrixRules");
+
+                    b.Navigation("Sections");
                 });
 
             modelBuilder.Entity("VinaExam.Domain.Lms.ClassGroup", b =>

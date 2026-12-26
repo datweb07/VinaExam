@@ -1,3 +1,4 @@
+using VinaExam.Application.Features.Exams;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Questions;
 
@@ -25,7 +26,8 @@ public sealed record AttemptQuestionViewDto(
     AttemptPassageViewDto? Passage = null,
     IReadOnlyList<string>? MatchingLeftItems = null,
     IReadOnlyList<string>? MatchingRightItems = null,
-    IReadOnlyList<string>? OrderingItems = null);
+    IReadOnlyList<string>? OrderingItems = null,
+    int? SectionOrder = null);
 
 /// <summary>
 /// Active exam paper returned to the student on start/resume.
@@ -41,7 +43,8 @@ public sealed record AttemptPaperDto(
     DateTimeOffset ServerTimeUtc,
     int RemainingSeconds,
     decimal MaxScore,
-    IReadOnlyList<AttemptQuestionViewDto> Questions);
+    IReadOnlyList<AttemptQuestionViewDto> Questions,
+    IReadOnlyList<ExamSectionDto>? Sections = null);
 
 public sealed record AutosaveResponse(
     Guid AttemptId,

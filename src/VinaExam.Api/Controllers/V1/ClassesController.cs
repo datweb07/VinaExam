@@ -62,8 +62,9 @@ public sealed class ClassesController(ISender sender) : ControllerBase
         [FromQuery] Guid? courseId,
         [FromQuery] Guid? teacherId,
         [FromQuery] Guid? studentId,
+        [FromQuery] Guid? academicTermId,
         CancellationToken cancellationToken) =>
-        Ok(await sender.Send(new GetClassesQuery(courseId, teacherId, studentId), cancellationToken));
+        Ok(await sender.Send(new GetClassesQuery(courseId, teacherId, studentId, academicTermId), cancellationToken));
 
     [HttpPost("classes")]
     [RequireStaffPermission(StaffPermissions.AcademicClassesManage)]
@@ -75,6 +76,51 @@ public sealed class ClassesController(ISender sender) : ControllerBase
     {
         var created = await sender.Send(command, cancellationToken);
         return Created($"/api/v1/classes/{created.Id}", created);
+    }
+
+    // --- School years and terms (A12) ---
+
+    public sealed record AcademicTermBody(string SchoolYear, string Name, DateOnly StartDate, DateOnly EndDate);
+
+    public sealed record ClassTermBody(Guid? AcademicTermId);
+
+    public sealed record TermLockBody(bool IsLocked);
+
+    [HttpGet("academic-terms")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    public async Task<ActionResult<IReadOnlyList<AcademicTermDto>>> GetTerms(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetAcademicTermsQuery(), cancellationToken));
+
+    [HttpPost("academic-terms")]
+    [RequireStaffPermission(StaffPermissions.AcademicClassesManage)]
+    public async Task<ActionResult<Guid>> CreateTerm([FromBody] AcademicTermBody body, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new SaveAcademicTermCommand(null, body.SchoolYear, body.Name, body.StartDate, body.EndDate), cancellationToken));
+
+    [HttpPut("academic-terms/{termId:guid}")]
+    [RequireStaffPermission(StaffPermissions.AcademicClassesManage)]
+    public async Task<ActionResult<Guid>> UpdateTerm(Guid termId, [FromBody] AcademicTermBody body, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new SaveAcademicTermCommand(termId, body.SchoolYear, body.Name, body.StartDate, body.EndDate), cancellationToken));
+
+    [HttpDelete("academic-terms/{termId:guid}")]
+    [RequireStaffPermission(StaffPermissions.AcademicClassesManage)]
+    public async Task<IActionResult> DeleteTerm(Guid termId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new DeleteAcademicTermCommand(termId), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Locks or unlocks the gradebooks of every class in the term. Returns how many classes changed.</summary>
+    [HttpPut("academic-terms/{termId:guid}/gradebook-lock")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    public async Task<ActionResult<int>> SetTermLock(Guid termId, [FromBody] TermLockBody body, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new SetTermGradebookLockCommand(termId, body.IsLocked), cancellationToken));
+
+    [HttpPut("classes/{classId:guid}/academic-term")]
+    [RequireStaffPermission(StaffPermissions.AcademicClassesManage, branchAware: true)]
+    public async Task<IActionResult> SetClassTerm(Guid classId, [FromBody] ClassTermBody body, CancellationToken cancellationToken)
+    {
+        await sender.Send(new SetClassTermCommand(classId, body.AcademicTermId), cancellationToken);
+        return NoContent();
     }
 
     [HttpGet("sessions")]

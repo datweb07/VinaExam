@@ -185,6 +185,10 @@ public sealed class ClassGroup : Entity, ITenantEntity, IAuditableEntity, ISoftD
 
     public void SetBranch(Guid? branchId) => BranchId = branchId;
 
+    public Guid? AcademicTermId { get; private set; }
+
+    public void SetAcademicTerm(Guid? academicTermId) => AcademicTermId = academicTermId;
+
     public IReadOnlyCollection<ClassSession> Sessions => _sessions.AsReadOnly();
 
     public IReadOnlyCollection<Enrollment> Enrollments => _enrollments.AsReadOnly();
@@ -683,6 +687,11 @@ public sealed class ProgressGrade : Entity, ITenantEntity, IAuditableEntity, IAu
 
     /// <summary>An exempt grade stays visible but does not count towards any average.</summary>
     public bool IsExempt { get; private set; }
+
+    /// <summary>A group added by the center. Empty means the built-in group for other grades.</summary>
+    public Guid? GradeCategoryId { get; private set; }
+
+    public void SetCategory(Guid? gradeCategoryId) => GradeCategoryId = gradeCategoryId;
 
     public string? Comment { get; private set; }
 

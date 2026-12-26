@@ -602,7 +602,10 @@ public sealed record StudentGradeComponentItemDto(
     decimal Score,
     decimal MaxScore,
     DateTimeOffset? RecordedAt,
-    bool IsExempt = false);
+    bool IsExempt = false,
+    string? GroupName = null);
+
+public sealed record StudentGradeGroupDto(string Name, decimal Weight, decimal Score10);
 
 public sealed record StudentClassGradesDto(
     Guid ClassGroupId,
@@ -614,7 +617,8 @@ public sealed record StudentClassGradesDto(
     decimal ExamScore10,
     decimal ProgressScore10,
     decimal FinalScore10,
-    IReadOnlyList<StudentGradeComponentItemDto> Components);
+    IReadOnlyList<StudentGradeComponentItemDto> Components,
+    IReadOnlyList<StudentGradeGroupDto>? Groups = null);
 
 public sealed record GetStudentGradesQuery : IRequest<IReadOnlyList<StudentClassGradesDto>>;
 
@@ -702,9 +706,12 @@ internal sealed class GetStudentGradesQueryHandler(
                 g.MaxScore,
                 g.Weight,
                 g.IsExempt,
+                g.GradeCategoryId,
                 RecordedAt = g.GradedAt,
             })
             .ToListAsync(cancellationToken);
+
+        var categoriesByClass = await GradeCategories.ByClassAsync(dbContext, classIds, cancellationToken);
 
         // Class-assigned exams
         var legacyClassExams = await dbContext.Exams
@@ -772,7 +779,10 @@ internal sealed class GetStudentGradesQueryHandler(
 
             var clsProg = progByClass[cls.Id].ToList();
             var progScore10 = GradebookCalculator.Average(
-                clsProg.Where(p => !p.IsExempt).Select(p => (p.Score / p.MaxScore * 10m, p.Weight)), options.DropLowestProgress);
+                clsProg.Where(p => !p.IsExempt && p.GradeCategoryId is null).Select(p => (p.Score / p.MaxScore * 10m, p.Weight)), options.DropLowestProgress);
+            var categories = categoriesByClass.GetValueOrDefault(cls.Id) ?? [];
+            var categoryScores = GradeCategories.Score(
+                categories, clsProg.Where(p => !p.IsExempt).Select(p => (p.GradeCategoryId, p.Score / p.MaxScore * 10m, p.Weight)).ToList());
 
             var final10 = GradebookCalculator.ComputeFinalScore(
                 attScore10,
@@ -782,7 +792,8 @@ internal sealed class GetStudentGradesQueryHandler(
                 weights.AttendanceWeight,
                 weights.AssignmentWeight,
                 weights.ExamWeight,
-                weights.ProgressWeight);
+                weights.ProgressWeight,
+                GradeCategories.Weighted(categories, categoryScores));
 
             var components = new List<StudentGradeComponentItemDto>();
             components.AddRange(clsAsg.Select(x =>
@@ -790,7 +801,8 @@ internal sealed class GetStudentGradesQueryHandler(
             components.AddRange(clsExams.Select(a =>
                 new StudentGradeComponentItemDto("Exam", a.Exam.Title, a.Score ?? 0m, a.MaxScore, a.SubmittedAt)));
             components.AddRange(clsProg.Select(p =>
-                new StudentGradeComponentItemDto("Progress", p.Title, p.Score, p.MaxScore, p.RecordedAt, p.IsExempt)));
+                new StudentGradeComponentItemDto("Progress", p.Title, p.Score, p.MaxScore, p.RecordedAt, p.IsExempt,
+                    categories.Find(c => c.Id == p.GradeCategoryId)?.Name)));
 
             return new StudentClassGradesDto(
                 cls.Id,
@@ -802,7 +814,8 @@ internal sealed class GetStudentGradesQueryHandler(
                 examScore10,
                 progScore10,
                 final10,
-                components.OrderByDescending(c => c.RecordedAt).ToList());
+                components.OrderByDescending(c => c.RecordedAt).ToList(),
+                categories.Zip(categoryScores, (c, s) => new StudentGradeGroupDto(c.Name, c.Weight, s.Score10)).ToList());
         }).ToList();
     }
 }

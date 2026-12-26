@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Features.CourseContent;
+using VinaExam.Application.Features.Exams;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
@@ -31,6 +32,9 @@ internal sealed class StartExamAttemptCommandHandler(
         var exam = await dbContext.Exams
             .AsNoTracking()
             .Include(e => e.MatrixRules)
+            .Include(e => e.Sections)
+            .Include(e => e.FixedQuestions)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(e => e.Id == request.ExamId, cancellationToken)
             ?? throw NotFoundException.For<Exam>(request.ExamId);
 
@@ -166,23 +170,10 @@ internal sealed class StartExamAttemptCommandHandler(
         }
 
         // Generate a fresh seeded paper from APPROVED questions using split query to avoid option duplication.
-        var topicIds = exam.MatrixRules.Select(r => r.TopicId).Distinct().ToList();
-        var pool = await dbContext.Questions
-            .AsNoTracking()
-            .Include(q => q.Options)
-            .AsSplitQuery()
-            .Where(q => q.SubjectId == exam.SubjectId
-                && topicIds.Contains(q.TopicId)
-                && q.ApprovalStatus == QuestionApprovalStatus.Approved)
-            .ToListAsync(cancellationToken);
+        var pool = await ExamPool.LoadAsync(dbContext, exam, cancellationToken);
 
         var seed = RandomNumberGenerator.GetInt32(1, int.MaxValue);
-        var paper = ExamPaperGenerator.Generate(
-            exam.MatrixRules.ToList(),
-            pool,
-            seed,
-            exam.ShuffleQuestions,
-            exam.ShuffleOptions);
+        var paper = ExamPool.Generate(exam, pool, seed);
 
         // Pin immutable QuestionVersion snapshots for every selected question (lazy-create v1 for legacy questions).
         var selectedQuestionIds = paper.Questions.Select(q => q.QuestionId).Distinct().ToList();
@@ -284,12 +275,12 @@ internal sealed class StartExamAttemptCommandHandler(
                     p => new AttemptPassageViewDto(p.Id, p.Title, p.Content, p.AudioUrl, p.ImageUrl),
                     cancellationToken);
 
-        return BuildFreshPaperDto(attempt, exam.Title, pool, passagesById, now);
+        return BuildFreshPaperDto(attempt, exam, pool, passagesById, now);
     }
 
     private static AttemptPaperDto BuildFreshPaperDto(
         ExamAttempt attempt,
-        string examTitle,
+        Exam exam,
         IReadOnlyList<Question> pool,
         Dictionary<Guid, AttemptPassageViewDto> passagesById,
         DateTimeOffset now)
@@ -322,21 +313,22 @@ internal sealed class StartExamAttemptCommandHandler(
                     rawOptions,
                     [],
                     textAnswer: null,
-                    passage);
+                    passage) with { SectionOrder = aq.SectionOrder };
             })
             .ToList();
 
         return new AttemptPaperDto(
             attempt.Id,
             attempt.ExamId,
-            examTitle,
+            exam.Title,
             attempt.Status,
             attempt.StartedAt,
             attempt.ExpiresAt,
             now,
             attempt.GetRemainingSeconds(now),
             attempt.MaxScore,
-            questionViews);
+            questionViews,
+            exam.Sections.OrderBy(s => s.DisplayOrder).Select(s => new ExamSectionDto(s.DisplayOrder, s.Title, s.Instructions)).ToList());
     }
 }
 
@@ -477,7 +469,7 @@ internal static class AttemptPaperLoader
                         rawOptions,
                         selected,
                         existingAns?.TextAnswer,
-                        passage);
+                        passage) with { SectionOrder = aq.SectionOrder };
                 }
 
                 questionsById.TryGetValue(aq.QuestionId, out var question);
@@ -498,9 +490,16 @@ internal static class AttemptPaperLoader
                     fallbackOptions,
                     selected,
                     existingAns?.TextAnswer,
-                    passage);
+                    passage) with { SectionOrder = aq.SectionOrder };
             })
             .ToList();
+
+        var sections = attemptQuestions.TrueForAll(q => q.SectionOrder is null)
+            ? []
+            : await dbContext.ExamSections.AsNoTracking()
+                .Where(s => s.ExamId == attempt.ExamId).OrderBy(s => s.DisplayOrder)
+                .Select(s => new ExamSectionDto(s.DisplayOrder, s.Title, s.Instructions))
+                .ToListAsync(cancellationToken);
 
         return new AttemptPaperDto(
             attempt.Id,
@@ -512,7 +511,8 @@ internal static class AttemptPaperLoader
             now,
             attempt.GetRemainingSeconds(now),
             attempt.MaxScore,
-            questionViews);
+            questionViews,
+            sections);
     }
 
     /// <summary>

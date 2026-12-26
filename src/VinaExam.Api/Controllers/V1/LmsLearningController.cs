@@ -500,6 +500,34 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
 
     public sealed record GradeCellsRequest(IReadOnlyList<GradeCellInput> Cells);
 
+    public sealed record GradeGroupsRequest(
+        decimal AttendanceWeight, decimal AssignmentWeight, decimal ExamWeight, decimal ProgressWeight, IReadOnlyList<GradeCategoryInput> Categories);
+
+    public sealed record GradeColumnRequest(string Title, Guid? CategoryId);
+
+    /// <summary>Saves the built-in weights and the grade groups the center added. Together they must add up to 100.</summary>
+    [HttpPut("classes/{classId:guid}/gradebook/groups")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SaveGradeGroups(Guid classId, [FromBody] GradeGroupsRequest request, CancellationToken cancellationToken)
+    {
+        await sender.Send(
+            new SaveGradeGroupsCommand(
+                classId, request.AttendanceWeight, request.AssignmentWeight, request.ExamWeight, request.ProgressWeight, request.Categories),
+            cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Moves a grade column to a grade group.</summary>
+    [HttpPut("classes/{classId:guid}/gradebook/columns")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SetGradeColumnCategory(Guid classId, [FromBody] GradeColumnRequest request, CancellationToken cancellationToken)
+    {
+        await sender.Send(new SetGradeColumnCategoryCommand(classId, request.Title, request.CategoryId), cancellationToken);
+        return NoContent();
+    }
+
     /// <summary>Sets how many of the lowest grades are left out of each average.</summary>
     [HttpPut("classes/{classId:guid}/gradebook/options")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]

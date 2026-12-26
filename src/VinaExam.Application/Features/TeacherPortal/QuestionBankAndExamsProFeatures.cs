@@ -3,6 +3,7 @@ using System.Text;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Features.Exams;
 using VinaExam.Application.Features.Questions;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
@@ -269,9 +270,14 @@ internal sealed class BulkSetPracticeEligibilityCommandHandler(
                 .ToListAsync(cancellationToken);
 
             var poolSet = openExamPools.Select(p => (p.TopicId, p.Difficulty)).ToHashSet();
+            var picked = await dbContext.Exams.AsNoTracking()
+                .Where(e => e.IsPublished && !e.IsArchived && !e.IsTemplate && (e.EndsAt == null || e.EndsAt > now))
+                .SelectMany(e => e.FixedQuestions.Select(f => f.QuestionId))
+                .Where(id => request.QuestionIds.Contains(id))
+                .ToListAsync(cancellationToken);
             foreach (var q in questions)
             {
-                if (poolSet.Contains((q.TopicId, q.Difficulty)))
+                if (poolSet.Contains((q.TopicId, q.Difficulty)) || picked.Contains(q.Id))
                 {
                     warningIds.Add(q.Id);
                 }
@@ -509,6 +515,9 @@ internal sealed class GetExamPrePublishChecklistQueryHandler(
         var exam = await dbContext.Exams
             .AsNoTracking()
             .Include(e => e.MatrixRules)
+            .Include(e => e.Sections)
+            .Include(e => e.FixedQuestions)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(e => e.Id == request.ExamId, cancellationToken)
             ?? throw NotFoundException.For<Exam>(request.ExamId);
 
@@ -540,29 +549,16 @@ internal sealed class GetExamPrePublishChecklistQueryHandler(
             $"Pass score {exam.PassScore} / {totalPts}"));
 
         // Verify approved question supply per matrix rule
-        var unapprovedPoolIssues = 0;
-        foreach (var rule in exam.MatrixRules)
-        {
-            var approvedCount = await dbContext.Questions
-                .AsNoTracking()
-                .CountAsync(
-                    q => q.TopicId == rule.TopicId
-                        && q.Difficulty == rule.Difficulty
-                        && q.ApprovalStatus == QuestionApprovalStatus.Approved,
-                    cancellationToken);
-            if (approvedCount < rule.QuestionCount)
-            {
-                unapprovedPoolIssues++;
-            }
-        }
+        var (unusable, shortRules) = await ExamPool.CheckSupplyAsync(dbContext, exam, cancellationToken);
+        var unapprovedPoolIssues = shortRules.Count + unusable;
 
         checks.Add(new ExamChecklistItemDto(
             "approved_pool",
             "error",
             unapprovedPoolIssues == 0,
             unapprovedPoolIssues == 0
-                ? "All matrix rules have enough approved questions."
-                : $"{unapprovedPoolIssues} matrix rule(s) lack enough approved questions."));
+                ? "All matrix rules and picked questions have approved questions."
+                : $"{shortRules.Count} matrix rule(s) lack enough approved questions, {unusable} picked question(s) cannot be used."));
 
         var assignedClassIds = await dbContext.ExamAssignments
             .AsNoTracking()
@@ -655,20 +651,19 @@ internal sealed class CreateExamFromTemplateCommandHandler(
         var template = await dbContext.Exams
             .AsNoTracking()
             .Include(e => e.MatrixRules)
+            .Include(e => e.Sections)
+            .Include(e => e.FixedQuestions)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(e => e.Id == request.TemplateExamId, cancellationToken)
             ?? throw NotFoundException.For<Exam>(request.TemplateExamId);
-
-        var rules = template.MatrixRules
-            .Select(r => new ExamMatrixRuleInput(r.TopicId, r.Difficulty, r.QuestionCount, r.PointsPerQuestion))
-            .ToList();
 
         var created = Exam.Create(
             template.SubjectId,
             request.Title,
             template.DurationMinutes,
-            template.PassScore,
+            0m,
             teacherId,
-            rules,
+            [],
             template.Description,
             request.StartsAt,
             request.EndsAt,
@@ -683,7 +678,9 @@ internal sealed class CreateExamFromTemplateCommandHandler(
             isTemplate: false,
             lateEntryMinutes: template.LateEntryMinutes,
             cooldownMinutes: template.CooldownMinutes,
-            scoringMethod: template.ScoringMethod);
+            scoringMethod: template.ScoringMethod,
+            allowEmptyMatrix: true);
+        created.CopyStructure(template, template.PassScore);
 
         dbContext.Exams.Add(created);
         await dbContext.SaveChangesAsync(cancellationToken);

@@ -711,9 +711,10 @@ public sealed class GradebookWeightConfig : Entity, ITenantEntity, IAuditableEnt
         decimal attendanceWeight,
         decimal assignmentWeight,
         decimal examWeight,
-        decimal progressWeight)
+        decimal progressWeight,
+        decimal otherGroupsWeight = 0m)
     {
-        ValidateWeights(attendanceWeight, assignmentWeight, examWeight, progressWeight);
+        ValidateWeights(attendanceWeight, assignmentWeight, examWeight, progressWeight, otherGroupsWeight);
         return new GradebookWeightConfig
         {
             ClassGroupId = classGroupId,
@@ -724,9 +725,9 @@ public sealed class GradebookWeightConfig : Entity, ITenantEntity, IAuditableEnt
         };
     }
 
-    public void Update(decimal attendanceWeight, decimal assignmentWeight, decimal examWeight, decimal progressWeight)
+    public void Update(decimal attendanceWeight, decimal assignmentWeight, decimal examWeight, decimal progressWeight, decimal otherGroupsWeight = 0m)
     {
-        ValidateWeights(attendanceWeight, assignmentWeight, examWeight, progressWeight);
+        ValidateWeights(attendanceWeight, assignmentWeight, examWeight, progressWeight, otherGroupsWeight);
         AttendanceWeight = attendanceWeight;
         AssignmentWeight = assignmentWeight;
         ExamWeight = examWeight;
@@ -746,14 +747,14 @@ public sealed class GradebookWeightConfig : Entity, ITenantEntity, IAuditableEnt
 
     public void SetLocked(DateTimeOffset? lockedAt) => LockedAt = lockedAt;
 
-    private static void ValidateWeights(decimal att, decimal asg, decimal ex, decimal prog)
+    private static void ValidateWeights(decimal att, decimal asg, decimal ex, decimal prog, decimal other)
     {
         if (att < 0m || asg < 0m || ex < 0m || prog < 0m)
         {
             throw new DomainException("Gradebook weights cannot be negative.");
         }
 
-        if (att + asg + ex + prog != 100m)
+        if (att + asg + ex + prog + other != 100m)
         {
             throw new DomainException("Gradebook weights must sum to exactly 100.");
         }
@@ -783,13 +784,15 @@ public static class GradebookCalculator
         decimal attendanceWeight,
         decimal assignmentWeight,
         decimal examWeight,
-        decimal progressWeight)
+        decimal progressWeight,
+        IEnumerable<(decimal Score10, decimal Weight)>? otherGroups = null)
     {
         var weighted =
             (attendanceScore10 * attendanceWeight
             + assignmentScore10 * assignmentWeight
             + examScore10 * examWeight
-            + progressScore10 * progressWeight) / 100m;
+            + progressScore10 * progressWeight
+            + (otherGroups?.Sum(g => g.Score10 * g.Weight) ?? 0m)) / 100m;
 
         return Math.Round(Math.Clamp(weighted, 0m, 10m), 2, MidpointRounding.AwayFromZero);
     }
