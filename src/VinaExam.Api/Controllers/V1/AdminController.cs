@@ -42,6 +42,26 @@ public sealed class AdminController(ISender sender) : ControllerBase
         return NoContent();
     }
 
+    // --- Sample data for a new center (N8) ---
+
+    [HttpGet("demo-data")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    public async Task<ActionResult<DemoDataStatusDto>> GetDemoData(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetDemoDataStatusQuery(), cancellationToken));
+
+    [HttpPost("demo-data")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
+    public async Task<ActionResult<int>> CreateDemoData(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new CreateDemoDataCommand(), cancellationToken));
+
+    /// <summary>Deletes the sample data for good. Refused as a whole when real records use it.</summary>
+    [HttpDelete("demo-data")]
+    [Authorize(Policy = Policies.AdminOnly)]
+    [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
+    public async Task<ActionResult<int>> DeleteDemoData(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new DeleteDemoDataCommand(), cancellationToken));
+
     // --- Phase 2.3: Real Operational Dashboard & Reports ---
 
     /// <summary>Returns real-time operational KPIs, action queues, today's sessions, and upcoming exams.</summary>
@@ -60,8 +80,9 @@ public sealed class AdminController(ISender sender) : ControllerBase
         [FromQuery] DateOnly? fromDate,
         [FromQuery] DateOnly? toDate,
         [FromQuery] Guid? classGroupId,
+        [FromQuery] Guid? academicTermId,
         CancellationToken cancellationToken) =>
-        Ok(await sender.Send(new GetAdminOperationsReportQuery(fromDate, toDate, classGroupId), cancellationToken));
+        Ok(await sender.Send(new GetAdminOperationsReportQuery(fromDate, toDate, classGroupId, academicTermId), cancellationToken));
 
     // --- Phase 2.4: Center-wide Broadcast Announcements & Email Outbox ---
 

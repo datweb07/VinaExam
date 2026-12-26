@@ -47,8 +47,8 @@ public sealed class CenterCareController(ISender sender) : ControllerBase
 
     [HttpGet("reports/class-surveys")]
     [RequireStaffPermission(StaffPermissions.ReportsRead, branchAware: true)]
-    public async Task<ActionResult<ClassSurveyReportResult>> GetClassSurveyReport(CancellationToken cancellationToken) =>
-        Ok(await sender.Send(new GetClassSurveyReportQuery(), cancellationToken));
+    public async Task<ActionResult<ClassSurveyReportResult>> GetClassSurveyReport([FromQuery] Guid? academicTermId, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetClassSurveyReportQuery(academicTermId), cancellationToken));
 
     [HttpGet("reports/room-usage")]
     [RequireStaffPermission(StaffPermissions.ReportsRead, branchAware: true)]
@@ -75,6 +75,82 @@ public sealed class CenterCareController(ISender sender) : ControllerBase
     public async Task<ActionResult<LeadConversionReportDto>> GetLeadConversion(
         [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetLeadConversionReportQuery(from, to), cancellationToken));
+
+    // --- Placement tests for leads (A7) ---
+
+    [HttpGet("placement/exams")]
+    [RequireStaffPermission(StaffPermissions.LeadsManage, branchAware: true)]
+    public async Task<ActionResult<IReadOnlyList<PlacementExamDto>>> GetPlacementExams(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetPlacementExamsQuery(), cancellationToken));
+
+    [HttpGet("placement/exams/{examId:guid}/bands")]
+    [RequireStaffPermission(StaffPermissions.LeadsManage, branchAware: true)]
+    public async Task<ActionResult<IReadOnlyList<PlacementBandInput>>> GetPlacementBands(Guid examId, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetPlacementBandsQuery(examId), cancellationToken));
+
+    public sealed record PlacementBandsBody(IReadOnlyList<PlacementBandInput> Bands);
+
+    [HttpPut("placement/exams/{examId:guid}/bands")]
+    [RequireStaffPermission(StaffPermissions.LeadsManage)]
+    public async Task<IActionResult> SavePlacementBands(Guid examId, [FromBody] PlacementBandsBody body, CancellationToken cancellationToken)
+    {
+        await sender.Send(new SavePlacementBandsCommand(examId, body.Bands), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpGet("leads/{leadId:guid}/placement-tests")]
+    [RequireStaffPermission(StaffPermissions.LeadsManage, branchAware: true)]
+    public async Task<ActionResult<IReadOnlyList<PlacementTestDto>>> GetPlacementTests(Guid leadId, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetPlacementTestsQuery(leadId), cancellationToken));
+
+    public sealed record CreatePlacementTestBody(Guid ExamId, int ValidDays = 7);
+
+    [HttpPost("leads/{leadId:guid}/placement-tests")]
+    [RequireStaffPermission(StaffPermissions.LeadsManage, branchAware: true)]
+    public async Task<ActionResult<PlacementLinkDto>> CreatePlacementTest(
+        Guid leadId, [FromBody] CreatePlacementTestBody body, CancellationToken cancellationToken) =>
+        Created(string.Empty, await sender.Send(new CreatePlacementTestCommand(leadId, body.ExamId, body.ValidDays), cancellationToken));
+
+    [HttpGet("placement-tests/{testId:guid}/answers")]
+    [RequireStaffPermission(StaffPermissions.LeadsManage, branchAware: true)]
+    public async Task<ActionResult<IReadOnlyList<PlacementAnswerDto>>> GetPlacementAnswers(Guid testId, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetPlacementAnswersQuery(testId), cancellationToken));
+
+    [HttpPost("placement-tests/{testId:guid}/revoke")]
+    [RequireStaffPermission(StaffPermissions.LeadsManage, branchAware: true)]
+    public async Task<IActionResult> RevokePlacementTest(Guid testId, CancellationToken cancellationToken)
+    {
+        await sender.Send(new RevokePlacementTestCommand(testId), cancellationToken);
+        return NoContent();
+    }
+
+    public sealed record PlacementTokenBody(string Token);
+
+    public sealed record PlacementAnswersBody(string Token, IReadOnlyList<PlacementAnswerInput>? Answers);
+
+    /// <summary>Shows what the link is for, or the paper again when the test is already running.</summary>
+    [HttpPost("public/placement/{slug}/open")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitSettings.PublicFormPolicyName)]
+    public async Task<ActionResult<PublicPlacementDto>> OpenPlacement(string slug, [FromBody] PlacementTokenBody body, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new PublicPlacementCommand(slug, body.Token, PlacementStep.Open), cancellationToken));
+
+    [HttpPost("public/placement/{slug}/start")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitSettings.PublicFormPolicyName)]
+    public async Task<ActionResult<PublicPlacementDto>> StartPlacement(string slug, [FromBody] PlacementTokenBody body, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new PublicPlacementCommand(slug, body.Token, PlacementStep.Start), cancellationToken));
+
+    // Several leads may take the test on the Wi-Fi of the center, so saving and handing in use the wider limit.
+    [HttpPut("public/placement/{slug}/answers")]
+    [AllowAnonymous]
+    public async Task<ActionResult<PublicPlacementDto>> SavePlacement(string slug, [FromBody] PlacementAnswersBody body, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new PublicPlacementCommand(slug, body.Token, PlacementStep.Save, body.Answers), cancellationToken));
+
+    [HttpPost("public/placement/{slug}/submit")]
+    [AllowAnonymous]
+    public async Task<ActionResult<PublicPlacementDto>> SubmitPlacement(string slug, [FromBody] PlacementAnswersBody body, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new PublicPlacementCommand(slug, body.Token, PlacementStep.Submit, body.Answers), cancellationToken));
 
     // --- Admission page (A6) ---
 

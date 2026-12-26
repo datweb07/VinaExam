@@ -49,6 +49,11 @@ internal sealed class ExamConfiguration : IEntityTypeConfiguration<Exam>
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.Navigation(e => e.MatrixRules).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.HasMany(e => e.Sections).WithOne().HasForeignKey(s => s.ExamId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(e => e.Sections).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasMany(e => e.FixedQuestions).WithOne().HasForeignKey(q => q.ExamId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(e => e.FixedQuestions).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }
 

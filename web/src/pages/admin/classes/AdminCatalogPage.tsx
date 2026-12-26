@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Building2, Edit3, Plus, Trash2, Users } from 'lucide-react';
+import { BookOpen, Building2, CalendarRange, Edit3, Plus, Trash2, Users } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -19,6 +19,7 @@ import {
 } from '../../../components/ui';
 import { useLocale } from '../../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../../lib/api';
+import { TermsTab } from '../../../features/center/Terms';
 import { CoursesRoomsTab } from './CoursesRoomsTab';
 import { useAdminClassesData } from './useAdminClassesData';
 
@@ -279,6 +280,7 @@ export function AdminCatalogPage() {
               </div>
             ),
           },
+          { value: 'terms', label: t('terms.tab'), icon: <CalendarRange className="h-4 w-4" />, content: <TermsTab /> },
           {
             value: 'workload',
             label: t('catalog.workloadTab'),

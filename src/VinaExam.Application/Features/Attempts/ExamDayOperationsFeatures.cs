@@ -176,7 +176,7 @@ internal sealed class GetExamLiveMonitorQueryHandler(
                 e.Title,
                 e.AssignedClassGroupId,
                 e.ResultsPublishedAt,
-                TotalQuestions = e.MatrixRules.Sum(r => r.QuestionCount),
+                TotalQuestions = e.MatrixRules.Sum(r => r.QuestionCount) + e.FixedQuestions.Count,
             })
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw NotFoundException.For<Exam>(request.ExamId);

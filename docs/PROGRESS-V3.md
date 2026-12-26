@@ -7,10 +7,10 @@
 | 2. Trang khóa học | Xong |
 | 3. P0 | Xong |
 | 4. Landing | Xong |
-| 5. P1 | Còn 6 mục, xem `BACKLOG-V3.md` |
-| 6. Kiểm thử | Xong phần tự động, xem mục "Chưa kiểm tra" trong `TEST-REPORT-V3.md` |
+| 5. P1 | Đã viết xong |
+| 6. Kiểm thử | Chưa chạy lại đủ sau sáu mục P1 cuối, xem mục "Chưa kiểm tra" trong `TEST-REPORT-V3.md` |
 
-Thay đổi nằm trên nhánh `feat/v3-lms-upgrade`, **chưa commit, chưa push**.
+Sáu mục P1 cuối nằm trên nhánh `feat/v3-completion`, **chưa commit, chưa push**.
 
 ## Chạy tiếp
 
@@ -21,4 +21,3 @@ dotnet run --project src/VinaExam.Api          # cần ASPNETCORE_URLS=http://lo
 cd web && VITE_PROXY_TARGET=http://localhost:5080 npm run dev
 ```
 
-Việc kế tiếp nên làm: T7 (nhóm điểm tùy chỉnh), rồi A12 (kỳ học), vì cả hai cùng dùng phần khóa sổ điểm vừa có.

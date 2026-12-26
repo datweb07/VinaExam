@@ -223,7 +223,8 @@ public sealed record AdminOperationsReportDto(
 public sealed record GetAdminOperationsReportQuery(
     DateOnly? FromDate = null,
     DateOnly? ToDate = null,
-    Guid? ClassGroupId = null) : IRequest<AdminOperationsReportDto>;
+    Guid? ClassGroupId = null,
+    Guid? AcademicTermId = null) : IRequest<AdminOperationsReportDto>;
 
 internal sealed class GetAdminOperationsReportQueryHandler(IAppDbContext dbContext)
     : IRequestHandler<GetAdminOperationsReportQuery, AdminOperationsReportDto>
@@ -244,6 +245,11 @@ internal sealed class GetAdminOperationsReportQueryHandler(IAppDbContext dbConte
         if (request.ClassGroupId.HasValue)
         {
             clsQuery = clsQuery.Where(c => c.Id == request.ClassGroupId.Value);
+        }
+
+        if (request.AcademicTermId.HasValue)
+        {
+            clsQuery = clsQuery.Where(c => c.AcademicTermId == request.AcademicTermId.Value);
         }
 
         var rawFill = await clsQuery
@@ -274,6 +280,7 @@ internal sealed class GetAdminOperationsReportQueryHandler(IAppDbContext dbConte
                        select new
                        {
                            c.Id,
+                           c.AcademicTermId,
                            ClassName = c.Name,
                            a.StudentId,
                            u.FullName,
@@ -295,6 +302,11 @@ internal sealed class GetAdminOperationsReportQueryHandler(IAppDbContext dbConte
         if (toUtc.HasValue)
         {
             attQuery = attQuery.Where(x => x.StartsAt <= toUtc.Value);
+        }
+
+        if (request.AcademicTermId.HasValue)
+        {
+            attQuery = attQuery.Where(x => x.AcademicTermId == request.AcademicTermId.Value);
         }
 
         var attRows = await attQuery.ToListAsync(cancellationToken);
@@ -343,6 +355,13 @@ internal sealed class GetAdminOperationsReportQueryHandler(IAppDbContext dbConte
             attemptQuery = attemptQuery.Where(a => (a.SubmittedAt ?? a.CreatedAt) <= toUtc.Value);
         }
 
+        if (request.AcademicTermId is { } termId)
+        {
+            attemptQuery = attemptQuery.Where(a => dbContext.ClassGroups.Any(c => c.AcademicTermId == termId
+                && (a.Exam.AssignedClassGroupId == c.Id
+                    || dbContext.ExamAssignments.Any(x => x.ExamId == a.ExamId && x.ClassGroupId == c.Id))));
+        }
+
         var attemptRows = await attemptQuery
             .Select(a => new
             {
@@ -376,6 +395,11 @@ internal sealed class GetAdminOperationsReportQueryHandler(IAppDbContext dbConte
         if (request.ClassGroupId.HasValue)
         {
             enrQuery = enrQuery.Where(e => e.ClassGroupId == request.ClassGroupId.Value);
+        }
+
+        if (request.AcademicTermId.HasValue)
+        {
+            enrQuery = enrQuery.Where(e => e.ClassGroup.AcademicTermId == request.AcademicTermId.Value);
         }
 
         var enrRows = await enrQuery

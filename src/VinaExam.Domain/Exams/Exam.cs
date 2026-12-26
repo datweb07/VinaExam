@@ -14,11 +14,14 @@ public sealed record ExamMatrixRuleInput(
     Guid TopicId,
     Difficulty Difficulty,
     int QuestionCount,
-    decimal PointsPerQuestion);
+    decimal PointsPerQuestion,
+    int? SectionOrder = null);
 
 public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletable, IAuditLogged
 {
     private readonly List<ExamMatrixRule> _matrixRules = [];
+    private readonly List<ExamSection> _sections = [];
+    private readonly List<ExamFixedQuestion> _fixedQuestions = [];
 
     private Exam()
     {
@@ -89,6 +92,10 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
 
     public IReadOnlyCollection<ExamMatrixRule> MatrixRules => _matrixRules.AsReadOnly();
 
+    public IReadOnlyCollection<ExamSection> Sections => _sections.AsReadOnly();
+
+    public IReadOnlyCollection<ExamFixedQuestion> FixedQuestions => _fixedQuestions.AsReadOnly();
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public Guid? CreatedBy { get; private set; }
@@ -101,9 +108,9 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
 
     public DateTimeOffset? DeletedAt { get; private set; }
 
-    public int TotalQuestions => _matrixRules.Sum(r => r.QuestionCount);
+    public int TotalQuestions => _matrixRules.Sum(r => r.QuestionCount) + _fixedQuestions.Count;
 
-    public decimal TotalPoints => _matrixRules.Sum(r => r.QuestionCount * r.PointsPerQuestion);
+    public decimal TotalPoints => _matrixRules.Sum(r => r.QuestionCount * r.PointsPerQuestion) + _fixedQuestions.Sum(q => q.Points);
 
     public static Exam Create(
         Guid subjectId,
@@ -126,7 +133,8 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
         int? lateEntryMinutes = null,
         int cooldownMinutes = 0,
         AttemptScoringMethod scoringMethod = AttemptScoringMethod.Highest,
-        bool isTemplate = false)
+        bool isTemplate = false,
+        bool allowEmptyMatrix = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(matrixRules);
@@ -159,7 +167,12 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
             IsArchived = false,
         };
 
-        exam.ReplaceMatrixRules(matrixRules);
+        var rules = matrixRules.ToList();
+        if (rules.Count > 0 || !allowEmptyMatrix)
+        {
+            exam.ReplaceMatrixRules(rules);
+        }
+
         return exam;
     }
 
@@ -229,7 +242,9 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
         int? lateEntryMinutes,
         int cooldownMinutes,
         AttemptScoringMethod scoringMethod,
-        bool isTemplate)
+        bool isTemplate,
+        IReadOnlyList<ExamSectionInput>? sections = null,
+        IReadOnlyList<ExamFixedQuestionInput>? fixedQuestions = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ValidateScheduleAndPolicies(durationMinutes, passScore, startsAt, endsAt, maxAttempts, wrongAnswerPenaltyRatio, lateEntryMinutes, cooldownMinutes);
@@ -253,7 +268,17 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
         ScoringMethod = scoringMethod;
         IsTemplate = isTemplate;
 
-        ReplaceMatrixRules(matrixRules);
+        // Callers that do not know about parts and picked questions leave them as they are.
+        if (sections is null && fixedQuestions is null)
+        {
+            ReplaceMatrixRules(matrixRules);
+            return;
+        }
+
+        SetStructure(
+            sections ?? _sections.OrderBy(s => s.DisplayOrder).Select(s => new ExamSectionInput(s.Title, s.Instructions)).ToList(),
+            fixedQuestions ?? _fixedQuestions.OrderBy(q => q.DisplayOrder).Select(q => new ExamFixedQuestionInput(q.QuestionId, q.Points, q.SectionOrder)).ToList(),
+            matrixRules.ToList());
     }
 
     /// <summary>Safe update allowed after attempts exist - never alters matrix, duration, or pass score.</summary>
@@ -294,14 +319,14 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
     {
         var copyTitle = string.IsNullOrWhiteSpace(newTitle) ? $"{Title} (Copy)" : newTitle.Trim();
         var copiedRules = _matrixRules
-            .Select(r => new ExamMatrixRuleInput(r.TopicId, r.Difficulty, r.QuestionCount, r.PointsPerQuestion))
+            .Select(r => new ExamMatrixRuleInput(r.TopicId, r.Difficulty, r.QuestionCount, r.PointsPerQuestion, r.SectionOrder))
             .ToList();
 
-        return Create(
+        var copy = Create(
             SubjectId,
             copyTitle,
             DurationMinutes,
-            PassScore,
+            0m,
             newOwnerTeacherId,
             copiedRules,
             Description,
@@ -318,7 +343,22 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
             LateEntryMinutes,
             CooldownMinutes,
             ScoringMethod,
-            asTemplate);
+            asTemplate,
+            allowEmptyMatrix: true);
+        copy.CopyStructure(this, PassScore);
+        return copy;
+    }
+
+    /// <summary>Takes over the parts, hand-picked questions and matrix of another exam, then the pass score they allow.</summary>
+    public void CopyStructure(Exam source, decimal passScore)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        PassScore = 0m;
+        SetStructure(
+            source.Sections.OrderBy(s => s.DisplayOrder).Select(s => new ExamSectionInput(s.Title, s.Instructions)).ToList(),
+            source.FixedQuestions.OrderBy(q => q.DisplayOrder).Select(q => new ExamFixedQuestionInput(q.QuestionId, q.Points, q.SectionOrder)).ToList(),
+            source.MatrixRules.Select(r => new ExamMatrixRuleInput(r.TopicId, r.Difficulty, r.QuestionCount, r.PointsPerQuestion, r.SectionOrder)).ToList());
+        PassScore = passScore;
     }
 
     public bool IsLateEntryClosed(DateTimeOffset now) =>
@@ -350,7 +390,7 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
         ArgumentNullException.ThrowIfNull(matrixRules);
 
         var rules = matrixRules.ToList();
-        if (rules.Count == 0)
+        if (rules.Count == 0 && _fixedQuestions.Count == 0)
         {
             throw new DomainException("Exam matrix must contain at least one rule.");
         }
@@ -365,10 +405,13 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
             throw new DomainException("Exam matrix cannot contain duplicate (Topic, Difficulty) rules.");
         }
 
+        // A caller that does not know about parts must not move a rule out of its part.
+        var sectionByRule = _matrixRules.ToDictionary(r => (r.TopicId, r.Difficulty), r => r.SectionOrder);
         _matrixRules.Clear();
         foreach (var rule in rules)
         {
-            _matrixRules.Add(ExamMatrixRule.Create(Id, rule.TopicId, rule.Difficulty, rule.QuestionCount, rule.PointsPerQuestion));
+            _matrixRules.Add(ExamMatrixRule.Create(Id, rule.TopicId, rule.Difficulty, rule.QuestionCount, rule.PointsPerQuestion,
+                rule.SectionOrder ?? sectionByRule.GetValueOrDefault((rule.TopicId, rule.Difficulty)) ?? (_sections.Count > 0 ? 0 : null)));
         }
 
         if (PassScore > TotalPoints)
@@ -377,9 +420,44 @@ public sealed class Exam : Entity, ITenantEntity, IAuditableEntity, ISoftDeletab
         }
     }
 
+    /// <summary>
+    /// Sets the parts, the hand-picked questions and the matrix together. With parts, everything belongs to one of them.
+    /// </summary>
+    public void SetStructure(
+        IReadOnlyList<ExamSectionInput> sections,
+        IReadOnlyList<ExamFixedQuestionInput> fixedQuestions,
+        IReadOnlyList<ExamMatrixRuleInput> matrixRules)
+    {
+        ArgumentNullException.ThrowIfNull(sections);
+        ArgumentNullException.ThrowIfNull(fixedQuestions);
+        ArgumentNullException.ThrowIfNull(matrixRules);
+        var orders = fixedQuestions.Select(q => q.SectionOrder).Concat(matrixRules.Select(r => r.SectionOrder)).ToList();
+        if (sections.Count == 0 ? orders.Any(o => o.HasValue) : orders.Any(o => o is null || o < 0 || o >= sections.Count))
+        {
+            throw new DomainException("Every question and matrix rule must belong to a part of this exam.");
+        }
+
+        if (sections.Where((_, index) => !orders.Contains(index)).Any())
+        {
+            throw new DomainException("Every part needs at least one question or matrix rule.");
+        }
+
+        if (fixedQuestions.Select(q => q.QuestionId).Distinct().Count() != fixedQuestions.Count)
+        {
+            throw new DomainException("A question can be picked only once in an exam.");
+        }
+
+        _sections.Clear();
+        _sections.AddRange(sections.Select((s, index) => ExamSection.Create(Id, index, s.Title, s.Instructions)));
+        _fixedQuestions.Clear();
+        _fixedQuestions.AddRange(fixedQuestions.Select((q, index) => ExamFixedQuestion.Create(Id, q.QuestionId, q.Points, index, q.SectionOrder)));
+        _matrixRules.Clear();
+        ReplaceMatrixRules(matrixRules);
+    }
+
     public void Publish()
     {
-        if (_matrixRules.Count == 0)
+        if (_matrixRules.Count == 0 && _fixedQuestions.Count == 0)
         {
             throw new DomainException("Cannot publish an exam without matrix rules.");
         }

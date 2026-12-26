@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CalendarPlus, Edit3, Users, XCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, Card, Progress, type BadgeTone } from '../../../components/ui';
+import { useTerms } from '../../../features/center/Terms';
 import { api } from '../../../lib/api';
 import type { ClassGroupDto, ClassSessionProgressDto } from '../../../lib/types';
 
@@ -28,6 +29,7 @@ export function ClassCard({ cls, onEdit, onCancel, onCreateMakeup, onManageClass
     staleTime: 60_000,
   });
 
+  const term = useTerms().data?.find((x) => x.id === cls.academicTermId);
   const progress = progressQuery.data;
   const status = progress?.status ?? (cls.isActive ? 'Active' : 'Cancelled');
   const planned = progress?.plannedTotalSessions ?? 0;
@@ -48,6 +50,7 @@ export function ClassCard({ cls, onEdit, onCancel, onCreateMakeup, onManageClass
               <Badge tone={classStatusTone(status, cls.isActive)}>
                 {t(`lms.classStatus.${status}`, { defaultValue: status })}
               </Badge>
+              {term && <Badge tone="neutral">{term.name} · {term.schoolYear}</Badge>}
             </div>
             <h3 className="mt-1 text-ds-base font-semibold text-fg truncate">{cls.name}</h3>
             <p className="text-ds-xs text-fg-secondary truncate">{cls.courseName}</p>

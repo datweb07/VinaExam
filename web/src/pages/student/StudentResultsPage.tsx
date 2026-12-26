@@ -418,6 +418,12 @@ export function StudentResultsPage() {
                     </div>
                     <div className="mt-0.5 text-ds-base font-semibold text-fg">{cls.progressScore10}/10</div>
                   </div>
+                  {cls.groups?.map((g) => (
+                    <div key={g.name} className="rounded-control border border-border-subtle bg-bg p-2.5">
+                      <div className="break-words text-fg-secondary">{g.name} ({g.weight}%)</div>
+                      <div className="mt-0.5 text-ds-base font-semibold text-fg">{g.score10}/10</div>
+                    </div>
+                  ))}
                 </div>
               </div>
             ))}

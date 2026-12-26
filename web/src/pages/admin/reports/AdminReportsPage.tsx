@@ -17,8 +17,10 @@ import {
   StatCard,
   Tabs,
 } from '../../../components/ui';
+import { TermSelect } from '../../../features/center/Terms';
 import { useLocale } from '../../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../../lib/api';
+import { ExamsOverview } from './ExamsOverview';
 import type { ClassGroupDto, FinancialSummaryDto } from '../../../lib/types';
 
 interface AdminOperationsReportDto {
@@ -85,6 +87,7 @@ export function AdminReportsPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [classGroupId, setClassGroupId] = useState('__all__');
+  const [termId, setTermId] = useState<string | null>(null);
 
   const classesQuery = useQuery({
     queryKey: ['reports-classes'],
@@ -92,12 +95,13 @@ export function AdminReportsPage() {
   });
 
   const opsQuery = useQuery({
-    queryKey: ['admin-ops-report', fromDate, toDate, classGroupId],
+    queryKey: ['admin-ops-report', fromDate, toDate, classGroupId, termId],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (fromDate) params.set('fromDate', fromDate);
       if (toDate) params.set('toDate', toDate);
       if (classGroupId !== '__all__') params.set('classGroupId', classGroupId);
+      if (termId) params.set('academicTermId', termId);
       const qs = params.toString();
       return (await api.get<AdminOperationsReportDto>(qs ? `/admin/reports/operations?${qs}` : '/admin/reports/operations')).data;
     },
@@ -126,7 +130,16 @@ export function AdminReportsPage() {
 
       {/* Filters */}
       <Card padding="sm">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <TermSelect
+            value={termId}
+            onChange={(id, term) => {
+              setTermId(id);
+              setClassGroupId('__all__');
+              setFromDate(term?.startDate ?? '');
+              setToDate(term?.endDate ?? '');
+            }}
+          />
           <Input label={t('finance.fromDate')} type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
           <Input label={t('finance.toDate')} type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
           <Select
@@ -135,7 +148,7 @@ export function AdminReportsPage() {
             onValueChange={setClassGroupId}
             options={[
               { value: '__all__', label: t('common.all') },
-              ...(classesQuery.data ?? []).map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` })),
+              ...(classesQuery.data ?? []).filter((c) => !termId || c.academicTermId === termId).map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` })),
             ]}
           />
         </div>
@@ -362,6 +375,7 @@ export function AdminReportsPage() {
                 </div>
               ),
             },
+            { value: 'allExams', label: t('examsOverview.tab'), icon: <ClipboardCheck className="h-4 w-4" />, content: <ExamsOverview /> },
             {
               value: 'exams',
               label: t('reports.examsTab'),

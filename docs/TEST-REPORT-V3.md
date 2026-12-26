@@ -6,9 +6,9 @@ Ngày chạy: 26/12/2026, trên máy local với PostgreSQL trong Docker.
 
 | Bộ | Trước V3 | Hiện tại | Lệnh |
 |---|---|---|---|
-| Unit .NET | 347 | 370/370 | `dotnet test tests/VinaExam.UnitTests` |
+| Unit .NET | 347 | 378/378 | `dotnet test tests/VinaExam.UnitTests` |
 | Kiến trúc | 9 | 9/9 | `dotnet test tests/VinaExam.ArchitectureTests` |
-| Tích hợp (Testcontainers) | 131 | 167/167 | `dotnet test tests/VinaExam.IntegrationTests` |
+| Tích hợp (Testcontainers) | 131 | 175/175 | `dotnet test tests/VinaExam.IntegrationTests` |
 | Vitest | 30 | 48/48 | `npx vitest run src` |
 | E2E Playwright | kịch bản cũ đạt 1/6 | 14/14 | `E2E_CHANNEL=chrome E2E_BASE_URL=http://localhost:4173 npx playwright test` |
 | Build web | đạt | đạt | `npm run build` |
@@ -31,6 +31,16 @@ E2E cũ mở địa chỉ `/vi/t/...` không tồn tại. Địa chỉ và cách
 | Việc cần làm; học phí gia đình | Học sinh, phụ huynh | E2E | Đạt | |
 | Chặn truy cập chéo vai trò | Học sinh | E2E | Đạt (403) | |
 
+### Sáu mục P1 cuối (bấm thử bằng trình duyệt Chrome, bản dev)
+
+| Chức năng | Vai trò | Kết quả |
+|---|---|---|
+| Tạo đề hai phần, chọn câu cố định | Giáo viên | Đạt |
+| Đặt khoảng điểm, tạo link kiểm tra đầu vào | Admin | Đạt |
+| Làm bài trên màn hình 390px, tải lại trang, nộp bài | Khách | Đạt; mã bí mật không xuất hiện trong địa chỉ gọi tới máy chủ |
+| Xem kết quả, lớp gợi ý, bài làm | Admin | Đạt |
+| Tất cả đề thi; mức độ sử dụng và tạo ticket | Admin, nền tảng | Đạt |
+
 ## Dịch vụ thật và database
 
 | Hạng mục | Kết quả |
@@ -49,10 +59,13 @@ E2E cũ mở địa chỉ `/vi/t/...` không tồn tại. Địa chỉ và cách
 
 ## Chưa kiểm tra
 
+- **Sau sáu mục P1 cuối chưa chạy lại:** `npm run build`, E2E và quét toàn bộ màn hình. Lượt quét bị dừng vì máy hết tài nguyên. Vitest và kiểm tra kiểu chạy đạt trước vài chỉnh sửa giao diện nhỏ cuối cùng.
+- Giao diện nhóm điểm, kỳ học, nút tạo và xóa dữ liệu mẫu chưa bấm thử; phần máy chủ đã có test tích hợp.
+- Bấm tự động từng nút: đã viết kịch bản nhưng chưa chạy.
 - Đăng nhập Google thật và đồng bộ Google Calendar.
 - Sinh câu hỏi và chấm tự luận bằng AI thật.
 - Email thật (chỉ dùng Mailpit).
 - Lighthouse, trình đọc màn hình, Safari và Firefox.
 - Tải lớn, và thời gian chạy SQL trên dữ liệu lớn.
-- Chạy toàn bộ bằng Docker Compose với nginx sau các thay đổi cuối.
+- Docker Compose với nginx: build dừng giữa chừng vì ổ C hết chỗ, chưa có kết quả.
 - Chưa thao tác tay mọi nút trên mọi màn hình; việc quét chỉ chứng minh trang mở không lỗi.

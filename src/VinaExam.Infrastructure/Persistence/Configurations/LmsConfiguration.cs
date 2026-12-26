@@ -65,6 +65,8 @@ internal sealed class ClassGroupConfiguration : IEntityTypeConfiguration<ClassGr
             .HasFilter("\"IsDeleted\" = true")
             .HasDatabaseName("IX_ClassGroups_TenantId_DeletedAt_Trash_Partial");
 
+        builder.HasOne<AcademicTerm>().WithMany().HasForeignKey(c => c.AcademicTermId).OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(c => c.Course)
             .WithMany()
             .HasForeignKey(c => c.CourseId)
@@ -177,6 +179,8 @@ internal sealed class ProgressGradeConfiguration : IEntityTypeConfiguration<Prog
         builder.HasIndex(g => new { g.TenantId, g.StudentId });
         builder.HasIndex(g => new { g.TenantId, g.StudentId, g.GradedAt, g.Id })
             .IsDescending(false, false, true, true);
+
+        builder.HasOne<GradeCategory>().WithMany().HasForeignKey(g => g.GradeCategoryId).OnDelete(DeleteBehavior.SetNull);
 
         builder.HasOne(g => g.ClassGroup)
             .WithMany()

@@ -35,7 +35,9 @@ public sealed record UpdateExamCommand(
     int? LateEntryMinutes = null,
     int CooldownMinutes = 0,
     AttemptScoringMethod ScoringMethod = AttemptScoringMethod.Highest,
-    bool IsTemplate = false) : IRequest<ExamDetailDto>;
+    bool IsTemplate = false,
+    IReadOnlyList<ExamSectionInput>? Sections = null,
+    IReadOnlyList<ExamFixedQuestionInput>? FixedQuestions = null) : IRequest<ExamDetailDto>;
 
 internal sealed class UpdateExamCommandValidator : AbstractValidator<UpdateExamCommand>
 {
@@ -57,6 +59,10 @@ internal sealed class UpdateExamCommandValidator : AbstractValidator<UpdateExamC
             r.RuleFor(x => x.QuestionCount).InclusiveBetween(1, 200);
             r.RuleFor(x => x.PointsPerQuestion).GreaterThan(0);
         }).When(x => x.MatrixRules is not null);
+        RuleFor(x => x.Sections).Must(s => s is null || s.Count <= 20).WithMessage("An exam can have at most 20 parts.");
+        RuleFor(x => x.FixedQuestions).Must(q => q is null || q.Count <= 200).WithMessage("At most 200 questions can be picked by hand.");
+        ExamStructureValidation.Sections(this, x => x.Sections);
+        ExamStructureValidation.FixedQuestions(this, x => x.FixedQuestions);
     }
 }
 
@@ -70,6 +76,9 @@ internal sealed class UpdateExamCommandHandler(
     {
         var exam = await dbContext.Exams
             .Include(e => e.MatrixRules)
+            .Include(e => e.Sections)
+            .Include(e => e.FixedQuestions)
+            .AsSplitQuery()
             .Include(e => e.Subject)
             .SingleOrDefaultAsync(e => e.Id == request.ExamId, cancellationToken)
             ?? throw NotFoundException.For<Exam>(request.ExamId);
@@ -80,7 +89,8 @@ internal sealed class UpdateExamCommandHandler(
 
         if (attemptCount > 0)
         {
-            var matrixChanged = request.MatrixRules is not null && !AreMatrixRulesEquivalent(exam.MatrixRules, request.MatrixRules);
+            var matrixChanged = (request.MatrixRules is not null && !AreMatrixRulesEquivalent(exam.MatrixRules, request.MatrixRules))
+                || !IsStructureEquivalent(exam, request);
             if (matrixChanged || request.DurationMinutes != exam.DurationMinutes || request.PassScore != exam.PassScore)
             {
                 throw new DomainException(
@@ -105,7 +115,7 @@ internal sealed class UpdateExamCommandHandler(
         else
         {
             var rules = request.MatrixRules
-                ?? exam.MatrixRules.Select(r => new ExamMatrixRuleInput(r.TopicId, r.Difficulty, r.QuestionCount, r.PointsPerQuestion)).ToList();
+                ?? exam.MatrixRules.Select(r => new ExamMatrixRuleInput(r.TopicId, r.Difficulty, r.QuestionCount, r.PointsPerQuestion, r.SectionOrder)).ToList();
 
             var requestedTopicIds = rules.Select(r => r.TopicId).Distinct().ToList();
             var validTopicIds = await dbContext.Topics
@@ -120,7 +130,16 @@ internal sealed class UpdateExamCommandHandler(
                 throw new NotFoundException($"Topic '{missingTopic}' does not belong to subject '{exam.Subject.Name}'.");
             }
 
+            await ExamPool.EnsureFixedQuestionsAsync(
+                dbContext, exam.SubjectId, (request.FixedQuestions ?? []).Select(q => q.QuestionId).ToList(), cancellationToken);
+
             dbContext.ExamMatrixRules.RemoveRange(exam.MatrixRules);
+            if (request.Sections is not null || request.FixedQuestions is not null)
+            {
+                dbContext.ExamSections.RemoveRange(exam.Sections);
+                dbContext.ExamFixedQuestions.RemoveRange(exam.FixedQuestions);
+            }
+
             exam.UpdateFull(
                 request.Title,
                 request.Description,
@@ -140,7 +159,9 @@ internal sealed class UpdateExamCommandHandler(
                 request.LateEntryMinutes,
                 request.CooldownMinutes,
                 request.ScoringMethod,
-                request.IsTemplate);
+                request.IsTemplate,
+                request.Sections,
+                request.FixedQuestions);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -151,6 +172,12 @@ internal sealed class UpdateExamCommandHandler(
 
         return await new GetExamByIdQueryHandler(dbContext).Handle(new GetExamByIdQuery(exam.Id), cancellationToken);
     }
+
+    private static bool IsStructureEquivalent(Exam exam, UpdateExamCommand request) =>
+        (request.Sections is null || exam.Sections.OrderBy(s => s.DisplayOrder).Select(s => (s.Title, s.Instructions ?? string.Empty))
+            .SequenceEqual(request.Sections.Select(s => (s.Title.Trim(), s.Instructions?.Trim() ?? string.Empty))))
+        && (request.FixedQuestions is null || exam.FixedQuestions.OrderBy(q => q.DisplayOrder).Select(q => (q.QuestionId, q.Points, q.SectionOrder))
+            .SequenceEqual(request.FixedQuestions.Select(q => (q.QuestionId, q.Points, q.SectionOrder))));
 
     private static bool AreMatrixRulesEquivalent(
         IReadOnlyCollection<ExamMatrixRule> existing,
@@ -275,6 +302,9 @@ internal sealed class DuplicateExamCommandHandler(
         var source = await dbContext.Exams
             .AsNoTracking()
             .Include(e => e.MatrixRules)
+            .Include(e => e.Sections)
+            .Include(e => e.FixedQuestions)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(e => e.Id == request.ExamId, cancellationToken)
             ?? throw NotFoundException.For<Exam>(request.ExamId);
 

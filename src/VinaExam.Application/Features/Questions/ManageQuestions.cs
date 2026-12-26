@@ -288,6 +288,11 @@ internal sealed class DeleteQuestionCommandHandler(
 
         UpdateQuestionCommandHandler.EnsureOwnerOrAdmin(question.CreatedByTeacherId, currentUser);
 
+        if (await dbContext.Exams.AnyAsync(e => !e.IsArchived && e.FixedQuestions.Any(f => f.QuestionId == question.Id), cancellationToken))
+        {
+            throw new ConflictException("This question was picked for an exam. Remove it from the exam first.");
+        }
+
         dbContext.Questions.Remove(question); // Converted to soft delete by AuditableEntityInterceptor.
         await dbContext.SaveChangesAsync(cancellationToken);
     }

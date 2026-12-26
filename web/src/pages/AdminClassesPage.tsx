@@ -27,6 +27,7 @@ import {
   Tabs,
   useToast,
 } from '../components/ui';
+import { TermSelect } from '../features/center/Terms';
 import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage } from '../lib/api';
 import type { ClassGroupDto, ClassSessionDto } from '../lib/types';
@@ -67,6 +68,9 @@ export function AdminClassesPage() {
   const [rosterClassTarget, setRosterClassTarget] = useState<ClassGroupDto | null>(null);
   const [profileStudentId, setProfileStudentId] = useState<string | null>(null);
   const [selectedSession, setSelectedSession] = useState<ClassSessionDto | null>(null);
+
+  const [termId, setTermId] = useState<string | null>(null);
+  const shownClasses = termId ? data.classes.filter((c) => c.academicTermId === termId) : data.classes;
 
   const [enClassId, setEnClassId] = useState('');
   const [enStudentId, setEnStudentId] = useState('');
@@ -158,7 +162,8 @@ export function AdminClassesPage() {
               icon: <GraduationCap className="h-4 w-4" />,
               content: (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap justify-end gap-2">
+                  <div className="flex flex-wrap items-end justify-end gap-2">
+                    <div className="mr-auto w-full sm:w-64"><TermSelect value={termId} onChange={setTermId} /></div>
                     <Link to={to('/admin/schedule')}>
                       <Button variant="secondary" size="sm" leftIcon={<CalendarDays className="h-4 w-4" />}>
                         {t('nav.admin.schedule')}
@@ -184,11 +189,11 @@ export function AdminClassesPage() {
                     </Button>
                   </div>
 
-                  {data.classes.length === 0 ? (
+                  {shownClasses.length === 0 ? (
                     <EmptyState icon={<GraduationCap className="h-5 w-5" />} title={t('common.noData')} />
                   ) : (
                     <div className="grid gap-4 md:grid-cols-2">
-                      {data.classes.map((cls) => (
+                      {shownClasses.map((cls) => (
                         <ClassCard
                           key={cls.id}
                           cls={cls}

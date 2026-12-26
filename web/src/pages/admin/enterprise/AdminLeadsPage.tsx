@@ -20,6 +20,7 @@ import {
   type BadgeTone,
 } from '../../../components/ui';
 import { AdmissionPageSettings, LeadCareDrawer, LeadConversionReport } from '../../../features/center/LeadCare';
+import { PlacementSettings } from '../../../features/center/LeadPlacement';
 import { useAuth } from '../../../lib/auth';
 import { useLocale } from '../../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../../lib/api';
@@ -219,7 +220,7 @@ export function AdminLeadsPage() {
   });
 
   const isAdmin = useAuth().user?.role === 'Admin';
-  const [view, setView] = useState<'list' | 'report' | 'admission'>('list');
+  const [view, setView] = useState<'list' | 'report' | 'placement' | 'admission'>('list');
   const [careTarget, setCareTarget] = useState<{ id: string; fullName: string } | null>(null);
   const leads = leadsQuery.data ?? [];
 
@@ -240,7 +241,7 @@ export function AdminLeadsPage() {
       </div>
 
       <div role="tablist" aria-label={t('nav.admin.leads')} className="flex flex-wrap gap-2">
-        {(isAdmin ? (['list', 'report', 'admission'] as const) : (['list', 'report'] as const)).map((v) => (
+        {(isAdmin ? (['list', 'report', 'placement', 'admission'] as const) : (['list', 'report', 'placement'] as const)).map((v) => (
           <Button key={v} role="tab" aria-selected={view === v} size="sm" variant={view === v ? 'primary' : 'secondary'} onClick={() => setView(v)}>
             {t(`center.leads.views.${v}`)}
           </Button>
@@ -248,7 +249,7 @@ export function AdminLeadsPage() {
       </div>
       {careTarget && <LeadCareDrawer lead={careTarget} onClose={() => setCareTarget(null)} />}
 
-      {view === 'report' ? <LeadConversionReport /> : view === 'admission' ? <AdmissionPageSettings /> : <>
+      {view === 'report' ? <LeadConversionReport /> : view === 'placement' ? <PlacementSettings /> : view === 'admission' ? <AdmissionPageSettings /> : <>
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="w-full sm:max-w-xs">

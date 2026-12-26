@@ -20,7 +20,7 @@ public sealed record ClassSurveyReportDto(
 
 public sealed record ClassSurveyReportResult(int MinimumResponses, IReadOnlyList<ClassSurveyReportDto> Classes);
 
-public sealed record GetClassSurveyReportQuery : IRequest<ClassSurveyReportResult>;
+public sealed record GetClassSurveyReportQuery(Guid? AcademicTermId = null) : IRequest<ClassSurveyReportResult>;
 
 internal sealed class GetClassSurveyReportQueryHandler(IAppDbContext dbContext, ICurrentUser currentUser)
     : IRequestHandler<GetClassSurveyReportQuery, ClassSurveyReportResult>
@@ -34,6 +34,11 @@ internal sealed class GetClassSurveyReportQueryHandler(IAppDbContext dbContext, 
         if (currentUser.BranchScope is { } scope)
         {
             classes = classes.Where(c => c.BranchId != null && scope.Contains(c.BranchId.Value));
+        }
+
+        if (request.AcademicTermId.HasValue)
+        {
+            classes = classes.Where(c => c.AcademicTermId == request.AcademicTermId.Value);
         }
 
         var rows = await (

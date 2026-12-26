@@ -25,7 +25,8 @@ public sealed record ClassGroupDto(
     DateOnly StartDate,
     DateOnly? EndDate,
     bool IsActive,
-    Guid? BranchId = null);
+    Guid? BranchId = null,
+    Guid? AcademicTermId = null);
 
 public sealed record ClassSessionDto(
     Guid Id,
@@ -43,7 +44,7 @@ public sealed record ClassSessionDto(
     bool HasSubstituteTeacher = false,
     string? CancelReason = null);
 
-public sealed record GetClassesQuery(Guid? CourseId, Guid? TeacherId, Guid? StudentId = null) : IRequest<IReadOnlyList<ClassGroupDto>>;
+public sealed record GetClassesQuery(Guid? CourseId, Guid? TeacherId, Guid? StudentId = null, Guid? AcademicTermId = null) : IRequest<IReadOnlyList<ClassGroupDto>>;
 
 internal sealed class GetClassesQueryHandler(
     IAppDbContext dbContext,
@@ -99,6 +100,11 @@ internal sealed class GetClassesQueryHandler(
             query = query.Where(x => x.Class.CourseId == request.CourseId.Value);
         }
 
+        if (request.AcademicTermId.HasValue)
+        {
+            query = query.Where(x => x.Class.AcademicTermId == request.AcademicTermId.Value);
+        }
+
         if (request.TeacherId.HasValue && currentUser.Role != UserRole.Teacher)
         {
             query = query.Where(x => x.Class.TeacherId == request.TeacherId.Value);
@@ -119,7 +125,8 @@ internal sealed class GetClassesQueryHandler(
                 x.Class.StartDate,
                 x.Class.EndDate,
                 x.Class.IsActive,
-                x.Class.BranchId))
+                x.Class.BranchId,
+                x.Class.AcademicTermId))
             .ToListAsync(cancellationToken);
     }
 }
@@ -131,7 +138,8 @@ public sealed record CreateClassGroupCommand(
     Guid TeacherId,
     int MaxStudents,
     DateOnly StartDate,
-    DateOnly? EndDate) : IRequest<ClassGroupDto>;
+    DateOnly? EndDate,
+    Guid? AcademicTermId = null) : IRequest<ClassGroupDto>;
 
 internal sealed class CreateClassGroupCommandValidator : AbstractValidator<CreateClassGroupCommand>
 {
@@ -175,6 +183,16 @@ internal sealed class CreateClassGroupCommandHandler(
             request.StartDate,
             request.EndDate);
 
+        if (request.AcademicTermId is { } termId)
+        {
+            if (!await dbContext.AcademicTerms.AnyAsync(t => t.Id == termId, cancellationToken))
+            {
+                throw NotFoundException.For<AcademicTerm>(termId);
+            }
+
+            classGroup.SetAcademicTerm(termId);
+        }
+
         dbContext.ClassGroups.Add(classGroup);
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -191,7 +209,8 @@ internal sealed class CreateClassGroupCommandHandler(
             classGroup.StartDate,
             classGroup.EndDate,
             classGroup.IsActive,
-            classGroup.BranchId);
+            classGroup.BranchId,
+            classGroup.AcademicTermId);
     }
 }
 

@@ -22,25 +22,14 @@ internal sealed class PreviewGeneratedExamQueryHandler(IAppDbContext dbContext)
         var exam = await dbContext.Exams
             .AsNoTracking()
             .Include(e => e.MatrixRules)
+            .Include(e => e.Sections)
+            .Include(e => e.FixedQuestions)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(e => e.Id == request.ExamId, cancellationToken)
             ?? throw NotFoundException.For<Exam>(request.ExamId);
 
-        var topicIds = exam.MatrixRules.Select(r => r.TopicId).Distinct().ToList();
-        var pool = await dbContext.Questions
-            .AsNoTracking()
-            .Include(q => q.Options)
-            .AsSplitQuery()
-            .Where(q => q.SubjectId == exam.SubjectId
-                && topicIds.Contains(q.TopicId)
-                && q.ApprovalStatus == QuestionApprovalStatus.Approved)
-            .ToListAsync(cancellationToken);
-
+        var pool = await ExamPool.LoadAsync(dbContext, exam, cancellationToken);
         var seed = request.Seed ?? RandomNumberGenerator.GetInt32(1, int.MaxValue);
-        return ExamPaperGenerator.Generate(
-            exam.MatrixRules.ToList(),
-            pool,
-            seed,
-            exam.ShuffleQuestions,
-            exam.ShuffleOptions);
+        return ExamPool.Generate(exam, pool, seed);
     }
 }

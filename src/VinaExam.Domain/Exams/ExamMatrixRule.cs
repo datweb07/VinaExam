@@ -23,12 +23,15 @@ public sealed class ExamMatrixRule : Entity, ITenantEntity
 
     public decimal PointsPerQuestion { get; private set; }
 
+    public int? SectionOrder { get; private set; }
+
     public static ExamMatrixRule Create(
         Guid examId,
         Guid topicId,
         Difficulty difficulty,
         int questionCount,
-        decimal pointsPerQuestion)
+        decimal pointsPerQuestion,
+        int? sectionOrder = null)
     {
         if (questionCount <= 0)
         {
@@ -47,6 +50,7 @@ public sealed class ExamMatrixRule : Entity, ITenantEntity
             Difficulty = difficulty,
             QuestionCount = questionCount,
             PointsPerQuestion = pointsPerQuestion,
+            SectionOrder = sectionOrder,
         };
     }
 }

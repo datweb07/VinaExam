@@ -66,6 +66,7 @@ const AdminSupportPage = lazy(() => import('./pages/admin/system/AdminSupportPag
 const AdminParentCarePage = lazy(() => import('./pages/admin/care/AdminParentCarePage').then((m) => ({ default: m.AdminParentCarePage })));
 const ParentEnrollmentPage = lazy(() => import('./pages/parent/ParentEnrollmentPage').then((m) => ({ default: m.ParentEnrollmentPage })));
 const ParentCenterPage = lazy(() => import('./pages/parent/ParentCenterPage').then((m) => ({ default: m.ParentCenterPage })));
+const PlacementPage = lazy(() => import('./pages/public/PlacementPage').then((m) => ({ default: m.PlacementPage })));
 const AdmissionPage = lazy(() => import('./pages/public/AdmissionPage').then((m) => ({ default: m.AdmissionPage })));
 const UnsubscribePage = lazy(() => import('./pages/public/UnsubscribePage').then((m) => ({ default: m.UnsubscribePage })));
 const ReleaseNotesPage = lazy(() => import('./pages/ReleaseNotesPage').then((m) => ({ default: m.ReleaseNotesPage })));
@@ -323,6 +324,7 @@ export function App() {
           <Route path="reset-password" element={<ResetPasswordPage />} />
           <Route path="verify/:code" element={<VerifyCertificatePage />} />
           <Route path="admission/:slug" element={<AdmissionPage />} />
+          <Route path="placement/:slug" element={<PlacementPage />} />
           <Route path="unsubscribe" element={<UnsubscribePage />} />
 
           {/* Focused Exam Taking Mode (no distracting sidebar/top-nav) */}

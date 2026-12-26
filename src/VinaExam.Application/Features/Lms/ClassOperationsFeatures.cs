@@ -196,7 +196,8 @@ internal sealed class UpdateClassGroupCommandHandler(IAppDbContext dbContext)
             classGroup.StartDate,
             classGroup.EndDate,
             classGroup.IsActive,
-            classGroup.BranchId);
+            classGroup.BranchId,
+            classGroup.AcademicTermId);
     }
 }
 

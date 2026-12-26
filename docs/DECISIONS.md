@@ -900,3 +900,30 @@ Liên kết tự động với user cùng email đã xác minh giúp họ dùng 
 - **Context:** Hai lần đăng nhập cùng lúc cùng sửa một dòng người dùng và một bên nhận 409.
 - **Decision:** Giữ kiểm tra phiên bản, đọc lại tài khoản và chạy lại toàn bộ bước đăng nhập, tối đa 4 lần.
 - **Consequences:** Bộ đếm nhập sai và mã khôi phục 2FA dùng một lần vẫn đúng.
+
+---
+
+## ADR-076: Kiểm tra đầu vào bằng link bí mật dùng một lần
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** Khách tiềm năng chưa có tài khoản nhưng cần làm bài.
+- **Decision:** Mã nằm sau dấu `#` của link và gửi trong thân yêu cầu, database chỉ lưu mã băm. Link có hạn 1–30 ngày, chỉ bắt đầu được một lần, hủy được. Link sai, hết hạn hoặc đã hủy đều trả cùng một lỗi 404.
+- **Consequences:** Mã không lọt vào nhật ký máy chủ. Làm mất link thì phải tạo link mới.
+
+---
+
+## ADR-077: Câu cố định dùng phiên bản đã duyệt hiện hành
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** Câu hỏi có thể được sửa sau khi đưa vào đề.
+- **Decision:** Đề trỏ tới câu hỏi; phiên bản được chốt khi bắt đầu làm bài. Câu cố định được lấy trước, ma trận bốc phần còn lại.
+- **Consequences:** Sửa câu hỏi có hiệu lực cho lượt làm sau, không đổi bài đã làm.
+
+---
+
+## ADR-078: Dữ liệu mẫu chỉ có ở trung tâm trống và xóa trọn gói
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** Xóa nhầm dữ liệu thật là lỗi không thể khôi phục.
+- **Decision:** Chỉ tạo khi trung tâm chưa có dữ liệu thật. Khi xóa, nếu có bản ghi thật đang dùng dữ liệu mẫu thì từ chối và không xóa gì.
+- **Consequences:** Trung tâm phải gỡ phần dùng chung trước khi xóa được dữ liệu mẫu.

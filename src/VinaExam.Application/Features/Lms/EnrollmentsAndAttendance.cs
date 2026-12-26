@@ -486,7 +486,8 @@ public sealed record ProgressGradeDto(
     decimal Weight,
     string? Comment,
     DateTimeOffset GradedAt,
-    bool IsExempt = false);
+    bool IsExempt = false,
+    Guid? GradeCategoryId = null);
 
 public sealed record RecordProgressGradeCommand(
     Guid ClassGroupId,
@@ -544,6 +545,7 @@ internal sealed class RecordProgressGradeCommandHandler(
             teacherId,
             timeProvider.GetUtcNow(),
             request.Comment);
+        grade.SetCategory((await GradeCategories.ByColumnAsync(dbContext, request.ClassGroupId, cancellationToken)).TryGetValue(grade.Title, out var category) ? category : null);
 
         dbContext.ProgressGrades.Add(grade);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -559,7 +561,8 @@ internal sealed class RecordProgressGradeCommandHandler(
             grade.Weight,
             grade.Comment,
             grade.GradedAt,
-            grade.IsExempt);
+            grade.IsExempt,
+            grade.GradeCategoryId);
     }
 }
 
@@ -603,7 +606,8 @@ internal sealed class GetClassProgressGradesQueryHandler(
                 g.Weight,
                 g.Comment,
                 g.GradedAt,
-                g.IsExempt))
+                g.IsExempt,
+                g.GradeCategoryId))
             .ToListAsync(cancellationToken);
     }
 }
@@ -659,7 +663,8 @@ internal sealed class UpdateProgressGradeCommandHandler(
             grade.Weight,
             grade.Comment,
             grade.GradedAt,
-            grade.IsExempt);
+            grade.IsExempt,
+            grade.GradeCategoryId);
     }
 }
 
@@ -732,6 +737,12 @@ internal sealed class BatchRecordProgressGradesCommandHandler(
                 item.Comment));
         }
 
+        var categories = await GradeCategories.ByColumnAsync(dbContext, request.ClassGroupId, cancellationToken);
+        foreach (var grade in created)
+        {
+            grade.SetCategory(categories.TryGetValue(grade.Title, out var category) ? category : null);
+        }
+
         dbContext.ProgressGrades.AddRange(created);
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -753,6 +764,7 @@ internal sealed class BatchRecordProgressGradesCommandHandler(
             g.Weight,
             g.Comment,
             g.GradedAt,
-            g.IsExempt)).ToList();
+            g.IsExempt,
+            g.GradeCategoryId)).ToList();
     }
 }

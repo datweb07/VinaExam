@@ -136,6 +136,7 @@ internal sealed class SaveGradeCellsCommandHandler(IAppDbContext dbContext, ICur
         var grades = await dbContext.ProgressGrades
             .Where(g => g.ClassGroupId == request.ClassGroupId && gradeIds.Contains(g.Id))
             .ToDictionaryAsync(g => g.Id, cancellationToken);
+        var categories = await GradeCategories.ByColumnAsync(dbContext, request.ClassGroupId, cancellationToken);
         var now = timeProvider.GetUtcNow();
         foreach (var cell in request.Cells)
         {
@@ -159,6 +160,7 @@ internal sealed class SaveGradeCellsCommandHandler(IAppDbContext dbContext, ICur
             if (grade is null)
             {
                 grade = ProgressGrade.Create(request.ClassGroupId, cell.StudentId, cell.Title, score, cell.MaxScore, cell.Weight, actorId, now);
+                grade.SetCategory(categories.TryGetValue(grade.Title, out var category) ? category : null);
                 dbContext.ProgressGrades.Add(grade);
             }
             else

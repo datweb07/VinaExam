@@ -349,6 +349,11 @@ internal sealed class QuestPdfDocumentGenerator : IPdfDocumentGenerator
                             col.Item().Column(block =>
                             {
                                 block.Spacing(3);
+                                if (q.SectionTitle is not null)
+                                {
+                                    block.Item().PaddingTop(6).PaddingBottom(4).Text(q.SectionTitle).FontSize(12).Bold();
+                                }
+
                                 if (q.Passage is not null)
                                 {
                                     block.Item().PaddingBottom(4).BorderLeft(1).BorderColor(line).PaddingLeft(8).Text(q.Passage);

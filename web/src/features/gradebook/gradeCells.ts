@@ -7,6 +7,7 @@ export interface GradeRecord {
   weight: number;
   isExempt?: boolean;
   gradedAt: string;
+  gradeCategoryId?: string | null;
 }
 
 export interface GradeColumn {
@@ -14,6 +15,7 @@ export interface GradeColumn {
   title: string;
   maxScore: number;
   weight: number;
+  categoryId?: string | null;
 }
 
 /** What the teacher typed: a number, empty to clear, or "M" (miễn) / "E" (exempt). */
@@ -39,7 +41,7 @@ export function toGrid(grades: GradeRecord[]) {
   let repeated = 0;
   for (const g of [...grades].sort((a, b) => a.gradedAt.localeCompare(b.gradedAt))) {
     const key = columnKey(g);
-    if (!columns.has(key)) columns.set(key, { key, title: g.title, maxScore: g.maxScore, weight: g.weight });
+    if (!columns.has(key)) columns.set(key, { key, title: g.title, maxScore: g.maxScore, weight: g.weight, categoryId: g.gradeCategoryId });
     if (cells.has(`${g.studentId}|${key}`)) repeated += 1;
     cells.set(`${g.studentId}|${key}`, g);
   }
