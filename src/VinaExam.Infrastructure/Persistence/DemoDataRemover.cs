@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using VinaExam.Application.Common.Interfaces;
-using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Billing;
 using VinaExam.Domain.Exams;
