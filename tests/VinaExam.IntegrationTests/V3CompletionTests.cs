@@ -7,7 +7,6 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using VinaExam.Application.Common.Interfaces;
-using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Features.Auth;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;

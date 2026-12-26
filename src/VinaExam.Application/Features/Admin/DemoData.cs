@@ -49,6 +49,8 @@ internal sealed class CreateDemoDataCommandHandler(
     IPasswordHasher passwordHasher,
     TimeProvider timeProvider) : IRequestHandler<CreateDemoDataCommand, int>
 {
+    private static readonly string[] StudentNames = ["Trần Gia Bảo", "Lê Khánh Chi", "Phạm Đức Duy", "Hoàng Thu Hà", "Vũ Quốc Khánh"];
+
     public async Task<int> Handle(CreateDemoDataCommand request, CancellationToken cancellationToken)
     {
         if (await dbContext.DemoDataItems.AnyAsync(cancellationToken) || await DemoData.HasRealDataAsync(dbContext, tenantContext, cancellationToken))
@@ -77,7 +79,7 @@ internal sealed class CreateDemoDataCommandHandler(
         }
 
         var teacher = AddUser("giaovien", "Nguyễn Minh Anh", UserRole.Teacher);
-        var students = new[] { "Trần Gia Bảo", "Lê Khánh Chi", "Phạm Đức Duy", "Hoàng Thu Hà", "Vũ Quốc Khánh" }
+        var students = StudentNames
             .Select((name, i) => AddUser($"hocvien{i + 1}", name, UserRole.Student)).ToList();
         var parent = AddUser("phuhuynh", "Trần Văn Bình", UserRole.Parent);
         Add(dbContext.ParentStudentLinks, ParentStudentLink.Create(parent.Id, students[0].Id, "Phụ huynh"));
