@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
+using VinaExam.Application.Features.Billing;
 using VinaExam.Application.Features.Lms;
 using VinaExam.Application.Features.ParentPortal;
 using VinaExam.Domain.Lms;
@@ -70,6 +71,12 @@ public sealed class ParentPortalController(ISender sender) : ControllerBase
             cancellationToken));
 
     /// <summary>Lists leave requests for linked children.</summary>
+    [HttpGet("me/tuition")]
+    [Authorize(Policy = Policies.ParentOnly)]
+    public async Task<ActionResult<FamilyTuitionDto>> GetFamilyTuition(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetFamilyTuitionQuery(), cancellationToken));
+
+    /// <summary>Lists leave requests of the linked children.</summary>
     [HttpGet("me/leave-requests")]
     [Authorize(Policy = Policies.ParentOnly)]
     [ProducesResponseType<IReadOnlyList<StudentLeaveRequestDto>>(StatusCodes.Status200OK)]
@@ -160,6 +167,30 @@ public sealed class ParentPortalController(ISender sender) : ControllerBase
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetParentMessageRecipientsQuery(studentId), cancellationToken));
 
+    /// <summary>Lists enrollment, hold and transfer requests of the parent's children.</summary>
+    [HttpGet("me/enrollment-requests")]
+    [Authorize(Policy = Policies.ParentOnly)]
+    public async Task<ActionResult<IReadOnlyList<StudentEnrollmentRequestDto>>> GetEnrollmentRequests(
+        [FromQuery] Guid? studentId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentEnrollmentRequestsQuery(MyOnly: true, Status: null, ChildId: studentId), cancellationToken));
+
+    /// <summary>Sends an enrollment, hold or transfer request on behalf of a linked child.</summary>
+    [HttpPost("me/enrollment-requests")]
+    [Authorize(Policy = Policies.ParentOnly)]
+    public async Task<ActionResult<StudentEnrollmentRequestDto>> CreateEnrollmentRequest(
+        [FromBody] CreateStudentEnrollmentRequestCommand command,
+        CancellationToken cancellationToken) =>
+        Created(string.Empty, await sender.Send(command, cancellationToken));
+
+    /// <summary>Lists classes that are open for enrollment.</summary>
+    [HttpGet("me/open-classes")]
+    [Authorize(Policy = Policies.ParentOnly)]
+    public async Task<ActionResult<IReadOnlyList<OpenClassCatalogItemDto>>> GetOpenClasses(
+        [FromQuery] Guid studentId,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetOpenClassesCatalogQuery(studentId), cancellationToken));
+
     /// <summary>Lists parent–teacher message threads scoped to the authenticated Parent, Teacher, or Admin.</summary>
     [HttpGet("messages/threads")]
     [ProducesResponseType<IReadOnlyList<ParentThreadSummaryDto>>(StatusCodes.Status200OK)]
@@ -189,7 +220,7 @@ public sealed class ParentPortalController(ISender sender) : ControllerBase
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetParentThreadDetailQuery(threadId), cancellationToken));
 
-    public sealed record ReplyThreadRequest(string Body);
+    public sealed record ReplyThreadRequest(string Body, IReadOnlyList<Guid>? FileIds = null);
 
     /// <summary>Appends a reply to an existing parent–teacher message thread.</summary>
     [HttpPost("messages/threads/{threadId:guid}/replies")]
@@ -199,7 +230,7 @@ public sealed class ParentPortalController(ISender sender) : ControllerBase
         [FromBody] ReplyThreadRequest request,
         CancellationToken cancellationToken)
     {
-        var created = await sender.Send(new ReplyParentThreadCommand(threadId, request.Body), cancellationToken);
+        var created = await sender.Send(new ReplyParentThreadCommand(threadId, request.Body, request.FileIds), cancellationToken);
         return Created($"/api/v1/parents/messages/threads/{threadId}", created);
     }
 

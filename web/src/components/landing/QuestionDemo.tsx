@@ -1,12 +1,12 @@
 import { ArrowRight, CheckCircle2, Laptop, RotateCcw, XCircle } from 'lucide-react';
-import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { useState, type FormEvent } from 'react';
+import { useLandingReducedMotion } from './story/useStageMode';
 import { LANDING_FACTS, LANDING_MEDIA } from '../../config/landingFacts';
 import { cn } from '../../lib/cn';
 import { Badge, Button, Card } from '../ui';
 import { MediaFrame } from './MediaFrame';
 import { LANDING_DURATION, LANDING_EASE } from './motion';
-import { Reveal } from './Reveal';
 
 interface QuestionDemoProps {
   isEn: boolean;
@@ -95,7 +95,7 @@ const DEMO_QUESTIONS: DemoQuestion[] = [
 ];
 
 export default function QuestionDemo({ isEn }: QuestionDemoProps) {
-  const reduced = useReducedMotion();
+  const reduced = useLandingReducedMotion();
   const [index, setIndex] = useState(0);
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
   const [fillValue, setFillValue] = useState('');
@@ -144,7 +144,7 @@ export default function QuestionDemo({ isEn }: QuestionDemoProps) {
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
           {/* Left: Context + Student Exam Photo */}
-          <Reveal className="space-y-5 lg:col-span-5">
+          <div className="space-y-5 lg:col-span-5">
             <div className="space-y-2">
               <p className="text-ds-xs font-semibold uppercase tracking-[0.14em] text-accent">
                 {isEn ? 'Interactive preview' : 'Trải nghiệm trực tiếp'}
@@ -168,10 +168,10 @@ export default function QuestionDemo({ isEn }: QuestionDemoProps) {
               placeholderLabel={isEn ? media.placeholderEn : media.placeholderVi}
               icon={<Laptop className="h-5 w-5" aria-hidden="true" />}
             />
-          </Reveal>
+          </div>
 
           {/* Right: Interactive Question Card */}
-          <Reveal delay={0.08} className="lg:col-span-7">
+          <div className="lg:col-span-7">
             <Card padding="lg" className="bg-bg space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
                 <div className="flex items-center gap-2">
@@ -383,7 +383,7 @@ export default function QuestionDemo({ isEn }: QuestionDemoProps) {
                 </div>
               </div>
             </Card>
-          </Reveal>
+          </div>
         </div>
       </div>
     </section>

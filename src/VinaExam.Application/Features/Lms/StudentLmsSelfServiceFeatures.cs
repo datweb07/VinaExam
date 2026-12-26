@@ -1,9 +1,13 @@
+using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Features.ParentPortal;
 using VinaExam.Application.Features.TeacherPortal;
+using VinaExam.Application.Features.CourseContent;
+using VinaExam.Application.Features.Files;
+using VinaExam.Domain.Billing;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
@@ -291,7 +295,13 @@ public sealed record StudentAssignmentItemDto(
     IReadOnlyList<AssignmentAttachmentDto>? Attachments = null,
     string? StudyGroupName = null,
     IReadOnlyList<StudentStudyGroupMemberDto>? StudyGroupMembers = null,
-    string? SubmittedByStudentName = null);
+    string? SubmittedByStudentName = null,
+    DateTimeOffset? CutoffAt = null,
+    AssignmentSubmissionKinds AllowedSubmissionKinds = AssignmentSubmissionKinds.Any,
+    IReadOnlyList<string>? AllowedFileExtensions = null,
+    int MaxFiles = Assignment.DefaultMaxFiles,
+    int MaxSubmissions = 0,
+    int SubmissionCount = 0);
 
 public sealed record GetStudentAllAssignmentsQuery(
     Guid? ClassGroupId = null,
@@ -304,6 +314,7 @@ internal static class StudentAssignmentProjectionHelper
 {
     public static StudentAssignmentItemDto Project(
         Assignment assignment,
+        AssignmentSchedule schedule,
         string classCode,
         string className,
         AssignmentSubmission? sub,
@@ -344,11 +355,13 @@ internal static class StudentAssignmentProjectionHelper
                 ? "AwaitingRelease"
                 : sub.Status.ToString();
 
-        var isPastDue = now > assignment.DueAt;
         var hasRequiredGroup = !assignment.IsGroupAssignment || resolvedStudyGroupId.HasValue;
         var canSubmit = hasRequiredGroup
-            && (sub is null || (assignment.AllowResubmission && sub.Status != AssignmentSubmissionStatus.Graded))
-            && (!isPastDue || assignment.AllowLateSubmission);
+            && (sub is null
+                || (assignment.AllowResubmission
+                    && sub.Status != AssignmentSubmissionStatus.Graded
+                    && (schedule.MaxSubmissions == 0 || sub.SubmissionCount < schedule.MaxSubmissions)))
+            && !schedule.IsClosed(now, assignment.AllowLateSubmission);
 
         return new StudentAssignmentItemDto(
             assignment.Id,
@@ -357,7 +370,7 @@ internal static class StudentAssignmentProjectionHelper
             className,
             assignment.Title,
             assignment.Description,
-            assignment.DueAt,
+            schedule.DueAt,
             assignment.MaxScore,
             assignment.AllowLateSubmission,
             status,
@@ -384,7 +397,13 @@ internal static class StudentAssignmentProjectionHelper
             attachments,
             studyGroupName,
             studyGroupMembers,
-            submittedByStudentName);
+            submittedByStudentName,
+            schedule.CutoffAt,
+            assignment.AllowedSubmissionKinds,
+            assignment.AllowedFileExtensions?.Split(','),
+            assignment.MaxFiles,
+            schedule.MaxSubmissions,
+            sub?.SubmissionCount ?? 0);
     }
 }
 
@@ -503,10 +522,14 @@ internal sealed class GetStudentAllAssignmentsQueryHandler(
 
         var assignments = await dbContext.Assignments
             .AsNoTracking()
-            .Where(a => classIds.Contains(a.ClassGroupId) && !a.IsArchived)
+            .Where(a => classIds.Contains(a.ClassGroupId))
+            .VisibleToStudent(dbContext, studentId, now)
             .OrderBy(a => a.DueAt)
             .ToListAsync(cancellationToken);
+        var locked = await LearnerContentLocks.GetLockedReferencesAsync(dbContext, studentId, classIds, now, cancellationToken);
+        assignments.RemoveAll(a => locked.Contains((ContentItemType.Assignment, a.Id)));
 
+        var schedules = await AssignmentRules.GetSchedulesAsync(dbContext, assignments, studentId, cancellationToken);
         var assignmentIds = assignments.Select(a => a.Id).ToList();
         var submissions = assignmentIds.Count == 0
             ? new Dictionary<Guid, AssignmentSubmission>()
@@ -594,6 +617,7 @@ internal sealed class GetStudentAllAssignmentsQueryHandler(
             ? []
             : await dbContext.AssignmentSubmissionAttachments
                 .AsNoTracking()
+                .Current()
                 .Where(a => relevantStudentIdsForAttachments.Contains(a.StudentId) && assignmentIds.Contains(a.AssignmentId))
                 .OrderBy(a => a.CreatedAt)
                 .ToListAsync(cancellationToken);
@@ -636,6 +660,7 @@ internal sealed class GetStudentAllAssignmentsQueryHandler(
 
             return StudentAssignmentProjectionHelper.Project(
                 a,
+                schedules[a.Id],
                 cls.Code,
                 cls.Name,
                 sub,
@@ -688,7 +713,7 @@ internal sealed class GetStudentAssignmentDetailQueryHandler(
         var now = timeProvider.GetUtcNow();
 
         var row = await (
-            from a in dbContext.Assignments.AsNoTracking()
+            from a in dbContext.Assignments.AsNoTracking().VisibleToStudent(dbContext, studentId, now)
             join c in dbContext.ClassGroups.AsNoTracking() on a.ClassGroupId equals c.Id
             join e in dbContext.Enrollments.AsNoTracking() on c.Id equals e.ClassGroupId
             where a.Id == request.AssignmentId
@@ -697,6 +722,8 @@ internal sealed class GetStudentAssignmentDetailQueryHandler(
             select new { Assignment = a, ClassCode = c.Code, ClassName = c.Name })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Assignment '{request.AssignmentId}' was not found.");
+        await LearnerContentLocks.EnsureUnlockedAsync(
+            dbContext, studentId, [row.Assignment.ClassGroupId], ContentItemType.Assignment, row.Assignment.Id, now, cancellationToken);
 
         var sub = await dbContext.AssignmentSubmissions
             .AsNoTracking()
@@ -764,6 +791,7 @@ internal sealed class GetStudentAssignmentDetailQueryHandler(
 
         var attachments = (await dbContext.AssignmentSubmissionAttachments
             .AsNoTracking()
+            .Current()
             .Where(a => a.AssignmentId == row.Assignment.Id && attachmentOwnerIds.Contains(a.StudentId))
             .OrderBy(a => a.CreatedAt)
             .ToListAsync(cancellationToken))
@@ -778,6 +806,7 @@ internal sealed class GetStudentAssignmentDetailQueryHandler(
 
         return StudentAssignmentProjectionHelper.Project(
             row.Assignment,
+            await AssignmentRules.GetScheduleAsync(dbContext, row.Assignment, studentId, cancellationToken),
             row.ClassCode,
             row.ClassName,
             sub,
@@ -817,7 +846,8 @@ public sealed record GetStudentAllMaterialsQuery(
 
 internal sealed class GetStudentAllMaterialsQueryHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<GetStudentAllMaterialsQuery, IReadOnlyList<StudentMaterialItemDto>>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IRequestHandler<GetStudentAllMaterialsQuery, IReadOnlyList<StudentMaterialItemDto>>
 {
     public async Task<IReadOnlyList<StudentMaterialItemDto>> Handle(
         GetStudentAllMaterialsQuery request,
@@ -844,9 +874,11 @@ internal sealed class GetStudentAllMaterialsQueryHandler(
 
         var classById = classes.ToDictionary(c => c.Id);
 
+        var now = timeProvider.GetUtcNow();
         var query = dbContext.LearningMaterials
             .AsNoTracking()
-            .Where(m => classIds.Contains(m.ClassGroupId));
+            .Where(m => classIds.Contains(m.ClassGroupId))
+            .VisibleToLearners(dbContext, now);
 
         if (request.Type.HasValue)
         {
@@ -866,13 +898,16 @@ internal sealed class GetStudentAllMaterialsQueryHandler(
             .ThenByDescending(m => m.CreatedAt)
             .ToListAsync(cancellationToken);
 
-        var matIds = materials.Select(m => m.Id).ToList();
+        var locked = await LearnerContentLocks.GetLockedReferencesAsync(dbContext, studentId, classIds, now, cancellationToken);
+        materials.RemoveAll(m => locked.Contains((ContentItemType.Material, m.Id)));
+
+        var matIds = materials.Select(m => (Guid?)m.Id).ToList();
         var progressByMat = matIds.Count == 0
             ? new Dictionary<Guid, StudentMaterialProgress>()
             : await dbContext.StudentMaterialProgresses
                 .AsNoTracking()
                 .Where(p => p.StudentId == studentId && matIds.Contains(p.LearningMaterialId))
-                .ToDictionaryAsync(p => p.LearningMaterialId, cancellationToken);
+                .ToDictionaryAsync(p => p.LearningMaterialId!.Value, cancellationToken);
 
         var list = materials.Select(m =>
         {
@@ -917,8 +952,10 @@ internal sealed class UpdateStudentMaterialProgressCommandHandler(
         var studentId = currentUser.UserId
             ?? throw new UnauthorizedException("Authenticated student identity is required.");
 
+        var now = timeProvider.GetUtcNow();
         var mat = await dbContext.LearningMaterials
             .AsNoTracking()
+            .VisibleToLearners(dbContext, now)
             .SingleOrDefaultAsync(m => m.Id == request.LearningMaterialId, cancellationToken)
             ?? throw NotFoundException.For<LearningMaterial>(request.LearningMaterialId);
 
@@ -934,7 +971,8 @@ internal sealed class UpdateStudentMaterialProgressCommandHandler(
             throw new ForbiddenException("You are not enrolled in this class.");
         }
 
-        var now = timeProvider.GetUtcNow();
+        await LearnerContentLocks.EnsureUnlockedAsync(
+            dbContext, studentId, [mat.ClassGroupId], ContentItemType.Material, mat.Id, now, cancellationToken);
         var existing = await dbContext.StudentMaterialProgresses
             .SingleOrDefaultAsync(
                 p => p.StudentId == studentId && p.LearningMaterialId == request.LearningMaterialId,
@@ -1179,10 +1217,23 @@ public sealed record CreateStudentLeaveRequestCommand(
     Guid? ClassSessionId,
     string Reason,
     string? AttachmentUrl,
-    string? MakeupPreference) : IRequest<StudentLeaveRequestDto>;
+    string? MakeupPreference,
+    Guid? FileId = null) : IRequest<StudentLeaveRequestDto>;
+
+internal sealed class CreateStudentLeaveRequestCommandValidator : AbstractValidator<CreateStudentLeaveRequestCommand>
+{
+    public CreateStudentLeaveRequestCommandValidator()
+    {
+        RuleFor(x => x.ClassGroupId).NotEmpty();
+        RuleFor(x => x.Reason).NotEmpty().MaximumLength(1500);
+        RuleFor(x => x.AttachmentUrl).MaximumLength(1000);
+        RuleFor(x => x.MakeupPreference).MaximumLength(500);
+    }
+}
 
 internal sealed class CreateStudentLeaveRequestCommandHandler(
     IAppDbContext dbContext,
+    IFileAssetStore files,
     ICurrentUser currentUser) : IRequestHandler<CreateStudentLeaveRequestCommand, StudentLeaveRequestDto>
 {
     public async Task<StudentLeaveRequestDto> Handle(
@@ -1216,10 +1267,15 @@ internal sealed class CreateStudentLeaveRequestCommandHandler(
             studentId,
             request.Reason,
             request.ClassSessionId,
-            request.AttachmentUrl,
+            request.FileId is { } fileId ? FileAssetUrls.ContentUrl(fileId) : request.AttachmentUrl,
             request.MakeupPreference);
 
         dbContext.StudentLeaveRequests.Add(entity);
+        if (request.FileId.HasValue)
+        {
+            await files.SetUsagesAsync(FileOwnerType.LeaveRequest, entity.Id, [request.FileId.Value], cancellationToken);
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
 
         var studentName = await dbContext.Users
@@ -1335,7 +1391,7 @@ internal sealed class ResolveStudentLeaveRequestCommandHandler(
                 ? (request.Approve ? "Giáo viên/trung tâm đã chấp thuận yêu cầu xin nghỉ của bạn." : "Yêu cầu xin nghỉ của bạn chưa được chấp thuận.")
                 : request.ReviewNote,
             now,
-            "/classes/workspace"));
+            $"/classes/{entity.ClassGroupId}?tab=self-service"));
 
         var parentIds = await dbContext.ParentStudentLinks
             .AsNoTracking()
@@ -1377,7 +1433,7 @@ public sealed record OpenClassCatalogItemDto(
     DateOnly? EndDate,
     string? MyEnrollmentStatus);
 
-public sealed record GetOpenClassesCatalogQuery : IRequest<IReadOnlyList<OpenClassCatalogItemDto>>;
+public sealed record GetOpenClassesCatalogQuery(Guid? StudentId = null) : IRequest<IReadOnlyList<OpenClassCatalogItemDto>>;
 
 internal sealed class GetOpenClassesCatalogQueryHandler(
     IAppDbContext dbContext,
@@ -1390,6 +1446,12 @@ internal sealed class GetOpenClassesCatalogQueryHandler(
     {
         var studentId = currentUser.UserId
             ?? throw new UnauthorizedException("Authenticated student identity is required.");
+        if (currentUser.Role == UserRole.Parent)
+        {
+            var childId = request.StudentId ?? throw new DomainException("Choose a child first.");
+            await ParentScopeHelper.RequireLinkedChildAsync(dbContext, studentId, childId, cancellationToken);
+            studentId = childId;
+        }
 
         var myEnrollments = await dbContext.Enrollments
             .AsNoTracking()
@@ -1444,13 +1506,32 @@ public sealed record StudentEnrollmentRequestDto(
     StudentRequestStatus Status,
     string? ReviewNote,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ReviewedAt);
+    DateTimeOffset? ReviewedAt,
+    EnrollmentRequestReviewDto? Review = null);
+
+/// <summary>What the reviewer needs before approving; only filled for pending requests in the center queue.</summary>
+public sealed record EnrollmentRequestReviewDto(
+    int? TargetActiveCount,
+    int? TargetMaxStudents,
+    string? ConflictingClassName,
+    DateTimeOffset? ConflictStartsAt,
+    decimal OutstandingBalance);
 
 public sealed record CreateStudentEnrollmentRequestCommand(
     EnrollmentRequestType RequestType,
     Guid? TargetClassGroupId,
     Guid? FromClassGroupId,
-    string? Reason) : IRequest<StudentEnrollmentRequestDto>;
+    string? Reason,
+    Guid? StudentId = null) : IRequest<StudentEnrollmentRequestDto>;
+
+internal sealed class CreateStudentEnrollmentRequestCommandValidator : AbstractValidator<CreateStudentEnrollmentRequestCommand>
+{
+    public CreateStudentEnrollmentRequestCommandValidator()
+    {
+        RuleFor(x => x.RequestType).IsInEnum();
+        RuleFor(x => x.Reason).MaximumLength(1000);
+    }
+}
 
 internal sealed class CreateStudentEnrollmentRequestCommandHandler(
     IAppDbContext dbContext,
@@ -1460,8 +1541,42 @@ internal sealed class CreateStudentEnrollmentRequestCommandHandler(
         CreateStudentEnrollmentRequestCommand request,
         CancellationToken cancellationToken)
     {
-        var studentId = currentUser.UserId
+        var userId = currentUser.UserId
             ?? throw new UnauthorizedException("Authenticated student identity is required.");
+        var studentId = userId;
+        if (currentUser.Role == UserRole.Parent)
+        {
+            studentId = request.StudentId ?? throw new DomainException("Choose which child this request is for.");
+            await ParentScopeHelper.RequireLinkedChildAsync(dbContext, userId, studentId, cancellationToken);
+        }
+
+        if (request.TargetClassGroupId.HasValue
+            && !await dbContext.ClassGroups.AnyAsync(c => c.Id == request.TargetClassGroupId && c.IsActive, cancellationToken))
+        {
+            throw NotFoundException.For<ClassGroup>(request.TargetClassGroupId.Value);
+        }
+
+        if (request.FromClassGroupId.HasValue
+            && request.RequestType != EnrollmentRequestType.Enroll
+            && !await dbContext.Enrollments.AnyAsync(
+                e => e.ClassGroupId == request.FromClassGroupId
+                    && e.StudentId == studentId
+                    && (e.Status == EnrollmentStatus.Active || e.Status == EnrollmentStatus.OnHold),
+                cancellationToken))
+        {
+            throw new DomainException("The student is not in this class.");
+        }
+
+        if (await dbContext.StudentEnrollmentRequests.AnyAsync(
+                r => r.StudentId == studentId
+                    && r.Status == StudentRequestStatus.Pending
+                    && r.RequestType == request.RequestType
+                    && r.TargetClassGroupId == request.TargetClassGroupId
+                    && r.FromClassGroupId == request.FromClassGroupId,
+                cancellationToken))
+        {
+            throw new ConflictException("The same request is already waiting for a decision.");
+        }
 
         var entity = StudentEnrollmentRequest.Create(
             studentId,
@@ -1496,13 +1611,15 @@ internal sealed class CreateStudentEnrollmentRequestCommandHandler(
     }
 }
 
-public sealed record GetStudentEnrollmentRequestsQuery(bool MyOnly = true, StudentRequestStatus? Status = null)
+public sealed record GetStudentEnrollmentRequestsQuery(
+    bool MyOnly = true, StudentRequestStatus? Status = null, Guid? ChildId = null)
     : IRequest<IReadOnlyList<StudentEnrollmentRequestDto>>;
 
 internal sealed class GetStudentEnrollmentRequestsQueryHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
-    ITenantContext tenantContext)
+    ITenantContext tenantContext,
+    TimeProvider timeProvider)
     : IRequestHandler<GetStudentEnrollmentRequestsQuery, IReadOnlyList<StudentEnrollmentRequestDto>>
 {
     public async Task<IReadOnlyList<StudentEnrollmentRequestDto>> Handle(
@@ -1513,7 +1630,15 @@ internal sealed class GetStudentEnrollmentRequestsQueryHandler(
         if (request.MyOnly || currentUser.Role == UserRole.Student)
         {
             var studentId = currentUser.UserId ?? Guid.Empty;
-            query = query.Where(r => r.StudentId == studentId);
+            query = currentUser.Role == UserRole.Parent
+                ? query.Where(r => dbContext.ParentStudentLinks.Any(l => l.ParentId == studentId && l.StudentId == r.StudentId)
+                    && (request.ChildId == null || r.StudentId == request.ChildId))
+                : query.Where(r => r.StudentId == studentId);
+        }
+        else if (currentUser.BranchScope is { } branches)
+        {
+            query = query.Where(r => dbContext.ClassGroups.Any(c =>
+                c.Id == (r.TargetClassGroupId ?? r.FromClassGroupId) && branches.Contains(c.BranchId!.Value)));
         }
 
         if (request.Status.HasValue)
@@ -1522,6 +1647,9 @@ internal sealed class GetStudentEnrollmentRequestsQueryHandler(
         }
 
         var rows = await query.OrderByDescending(r => r.CreatedAt).Take(100).ToListAsync(cancellationToken);
+        var reviews = request.MyOnly || currentUser.Role != UserRole.Admin
+            ? []
+            : await LoadReviewsAsync(rows.Where(r => r.Status == StudentRequestStatus.Pending).ToList(), cancellationToken);
         var userIds = rows.Select(r => r.StudentId).Distinct().ToList();
         var classIds = rows
             .SelectMany(r => new[] { r.TargetClassGroupId, r.FromClassGroupId })
@@ -1555,7 +1683,61 @@ internal sealed class GetStudentEnrollmentRequestsQueryHandler(
             r.Status,
             r.ReviewNote,
             r.CreatedAt,
-            r.ReviewedAt)).ToList();
+            r.ReviewedAt,
+            reviews.GetValueOrDefault(r.Id))).ToList();
+    }
+
+    private async Task<Dictionary<Guid, EnrollmentRequestReviewDto>> LoadReviewsAsync(
+        List<StudentEnrollmentRequest> pending,
+        CancellationToken cancellationToken)
+    {
+        if (pending.Count == 0)
+        {
+            return [];
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var studentIds = pending.Select(r => r.StudentId).Distinct().ToList();
+        var targetIds = pending.Where(r => r.TargetClassGroupId.HasValue).Select(r => r.TargetClassGroupId!.Value).Distinct().ToList();
+        var sizes = await dbContext.ClassGroups.AsNoTracking()
+            .Where(c => targetIds.Contains(c.Id))
+            .Select(c => new { c.Id, c.Name, c.MaxStudents, Active = c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active) })
+            .ToDictionaryAsync(c => c.Id, cancellationToken);
+        var balances = await dbContext.Invoices.AsNoTracking()
+            .Where(i => studentIds.Contains(i.StudentId)
+                && i.Status != InvoiceStatus.Cancelled && i.Status != InvoiceStatus.Refunded)
+            .GroupBy(i => i.StudentId)
+            .Select(g => new { g.Key, Due = g.Sum(i => i.OriginalAmount - i.DiscountAmount - i.PaidAmount) })
+            .ToDictionaryAsync(x => x.Key, x => x.Due, cancellationToken);
+        var memberships = await dbContext.Enrollments.AsNoTracking()
+            .Where(e => studentIds.Contains(e.StudentId) && e.Status == EnrollmentStatus.Active)
+            .Select(e => new { e.StudentId, e.ClassGroupId })
+            .ToListAsync(cancellationToken);
+        var classIds = memberships.Select(m => m.ClassGroupId).Concat(targetIds).Distinct().ToList();
+        var sessions = (await dbContext.ClassSessions.AsNoTracking()
+            .Where(s => classIds.Contains(s.ClassGroupId) && s.EndsAt > now && s.Status != ClassSessionStatus.Cancelled)
+            .Select(s => new { s.ClassGroupId, ClassName = s.ClassGroup.Name, s.StartsAt, s.EndsAt })
+            .ToListAsync(cancellationToken))
+            .ToLookup(s => s.ClassGroupId, s => (new TimeInterval(s.StartsAt, s.EndsAt), s.ClassName));
+
+        return pending.ToDictionary(r => r.Id, r =>
+        {
+            var size = r.TargetClassGroupId.HasValue ? sizes.GetValueOrDefault(r.TargetClassGroupId.Value) : null;
+            IReadOnlyList<ScheduleConflict> conflicts = size is null
+                ? []
+                : ScheduleConflictDetector.FindStudentConflicts(
+                    r.StudentId,
+                    sessions[size.Id].ToList(),
+                    memberships.Where(m => m.StudentId == r.StudentId && m.ClassGroupId != size.Id && m.ClassGroupId != r.FromClassGroupId)
+                        .SelectMany(m => sessions[m.ClassGroupId]).ToList());
+            var conflict = conflicts.Count > 0 ? conflicts[0] : null;
+            return new EnrollmentRequestReviewDto(
+                size?.Active,
+                size?.MaxStudents,
+                conflict?.ExistingLabel,
+                conflict?.ProposedInterval.StartsAt,
+                Math.Max(0, balances.GetValueOrDefault(r.StudentId)));
+        });
     }
 }
 
@@ -1564,6 +1746,7 @@ public sealed record ResolveStudentEnrollmentRequestCommand(Guid RequestId, bool
 internal sealed class ResolveStudentEnrollmentRequestCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    ISender sender,
     TimeProvider timeProvider) : IRequestHandler<ResolveStudentEnrollmentRequestCommand>
 {
     public async Task Handle(ResolveStudentEnrollmentRequestCommand request, CancellationToken cancellationToken)
@@ -1585,9 +1768,57 @@ internal sealed class ResolveStudentEnrollmentRequestCommandHandler(
                 ? (request.Approve ? "Trung tâm đã duyệt yêu cầu của bạn." : "Yêu cầu của bạn chưa được chấp thuận.")
                 : request.ReviewNote,
             now,
-            "/classes/workspace"));
+            "/student/courses"));
+        if (entity.CreatedBy is { } requester && requester != entity.StudentId)
+        {
+            dbContext.Notifications.Add(Notification.Create(
+                requester,
+                NotificationType.System,
+                request.Approve ? "Yêu cầu về lớp học của con đã được duyệt" : "Yêu cầu về lớp học của con bị từ chối",
+                string.IsNullOrWhiteSpace(request.ReviewNote) ? "Xem chi tiết trong mục Ghi danh." : request.ReviewNote,
+                now,
+                "/parent/enrollment"));
+        }
+
+        // The decision and the class change are saved together: these commands use the same unit of work,
+        // so a full class or a clash leaves the request pending.
+        if (request.Approve)
+        {
+            await ApplyAsync(entity, cancellationToken);
+        }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task ApplyAsync(StudentEnrollmentRequest entity, CancellationToken cancellationToken)
+    {
+        if (entity.TargetClassGroupId is { } targetId && currentUser.BranchScope is not null)
+        {
+            currentUser.EnsureBranch(await dbContext.ClassGroups
+                .Where(c => c.Id == targetId).Select(c => c.BranchId).SingleOrDefaultAsync(cancellationToken));
+        }
+
+        if (entity.RequestType == EnrollmentRequestType.Enroll)
+        {
+            await sender.Send(new EnrollStudentCommand(entity.TargetClassGroupId!.Value, entity.StudentId), cancellationToken);
+            return;
+        }
+
+        var enrollmentId = await dbContext.Enrollments
+            .Where(e => e.ClassGroupId == entity.FromClassGroupId
+                && e.StudentId == entity.StudentId
+                && (e.Status == EnrollmentStatus.Active || e.Status == EnrollmentStatus.OnHold))
+            .Select(e => (Guid?)e.Id)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("The student is no longer in this class.");
+        if (entity.RequestType == EnrollmentRequestType.Hold)
+        {
+            await sender.Send(new HoldEnrollmentCommand(enrollmentId, null, entity.Reason), cancellationToken);
+        }
+        else
+        {
+            await sender.Send(new TransferEnrollmentCommand(enrollmentId, entity.TargetClassGroupId!.Value, entity.Reason), cancellationToken);
+        }
     }
 }
 

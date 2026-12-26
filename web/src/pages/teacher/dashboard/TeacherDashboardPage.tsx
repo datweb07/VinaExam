@@ -1105,7 +1105,7 @@ export function TeacherDashboardPage() {
                     {/* Quick Links Footer */}
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border-subtle pt-3 text-ds-xs font-medium">
                       <Link
-                        to={to('/classes/workspace')}
+                        to={to(`/classes/${cls.classGroupId}`)}
                         className="text-info hover:underline"
                       >
                         {isVi ? 'Không gian lớp' : 'Workspace'}

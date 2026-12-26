@@ -38,6 +38,8 @@ import type {
   ClassGradebookDto,
   ClassGroupDto,
 } from '../../../lib/types';
+import { useTranslation } from 'react-i18next';
+import { GradeGrid } from '../../../features/gradebook/GradeGrid';
 
 interface ProgressGradeDto {
   id: string;
@@ -50,6 +52,7 @@ interface ProgressGradeDto {
   weight: number;
   comment?: string | null;
   gradedAt: string;
+  isExempt?: boolean;
 }
 
 interface DraftWeights {
@@ -78,6 +81,7 @@ function normalizeText(value: string): string {
 }
 
 export function TeacherGradebookPage() {
+  const { t } = useTranslation();
   const { locale } = useLocale();
   const vi = locale === 'vi';
   const intlLocale = vi ? 'vi-VN' : 'en-US';
@@ -839,6 +843,16 @@ export function TeacherGradebookPage() {
               ),
             },
             {
+              value: 'table',
+              label: t('grades.tab'),
+              icon: <Pencil className="h-4 w-4" />,
+              content: gradebook && !gradesQuery.isLoading && !enrollmentsQuery.isLoading ? (
+                <GradeGrid key={activeClassId} classId={activeClassId} students={gradableEnrollments} grades={grades} options={gradebook.options} />
+              ) : (
+                <CardSkeleton rows={5} />
+              ),
+            },
+            {
               value: 'components',
               label: `${vi ? 'Điểm thành phần & Nhập nhanh' : 'Component Grades & Batch Import'} (${grades.length})`,
               icon: <ClipboardList className="h-4 w-4" />,
@@ -1072,7 +1086,7 @@ export function TeacherGradebookPage() {
                                 <td className="px-4 py-2.5 font-medium text-fg">{g.studentName}</td>
                                 <td className="px-4 py-2.5 text-fg">{g.title}</td>
                                 <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-fg">
-                                  {g.score} / {g.maxScore}
+                                  {g.isExempt ? t('grades.exempt') : `${g.score} / ${g.maxScore}`}
                                 </td>
                                 <td className="px-4 py-2.5 text-right tabular-nums text-fg-secondary">
                                   ×{g.weight}

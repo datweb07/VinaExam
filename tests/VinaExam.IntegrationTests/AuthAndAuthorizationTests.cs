@@ -58,6 +58,14 @@ public sealed class AuthAndAuthorizationTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Login_FromSeveralDevicesAtOnce_SucceedsOnEachOne()
+    {
+        var sessions = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => LoginAsync("student@vinaexam.vn", "Student@123")));
+
+        sessions.Select(s => s.RefreshToken).Should().OnlyHaveUniqueItems();
+    }
+
+    [Fact]
     public async Task Login_WithWrongPassword_Returns401ProblemDetails()
     {
         using var client = CreateClient();

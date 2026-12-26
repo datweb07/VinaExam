@@ -44,6 +44,11 @@ public static class ErrorCodes
     public const string FileTypeNotAllowed = "FILE_TYPE_NOT_ALLOWED";
     public const string FileTooLarge = "FILE_TOO_LARGE";
     public const string AssignmentAttachmentLimitExceeded = "ASSIGNMENT_ATTACHMENT_LIMIT_EXCEEDED";
+    public const string AssignmentClosed = "ASSIGNMENT_CLOSED";
+    public const string SubmissionLimitReached = "SUBMISSION_LIMIT_REACHED";
+    public const string FileInUse = "FILE_IN_USE";
+    public const string PrerequisiteCycle = "PREREQUISITE_CYCLE";
+    public const string ContentLocked = "CONTENT_LOCKED";
     public const string StorageQuotaExceeded = "STORAGE_QUOTA_EXCEEDED";
     public const string InternalServerError = "INTERNAL_SERVER_ERROR";
 }

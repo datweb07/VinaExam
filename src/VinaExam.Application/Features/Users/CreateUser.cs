@@ -34,10 +34,12 @@ internal sealed class CreateUserCommandValidator : AbstractValidator<CreateUserC
 internal sealed class CreateUserCommandHandler(
     IAppDbContext dbContext,
     IPasswordHasher passwordHasher,
-    ITenantContext tenantContext) : IRequestHandler<CreateUserCommand, UserDto>
+    ITenantContext tenantContext,
+    ICurrentUser currentUser) : IRequestHandler<CreateUserCommand, UserDto>
 {
     public async Task<UserDto> Handle(CreateUserCommand request, CancellationToken cancellationToken)
     {
+        currentUser.EnsureCanManageAccount(request.Role);
         if (request.Role == UserRole.SuperAdmin)
         {
             throw new ForbiddenException("SuperAdmin accounts cannot be created inside a tenant.");

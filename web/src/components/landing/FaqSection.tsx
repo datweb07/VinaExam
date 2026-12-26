@@ -1,10 +1,10 @@
 import { ChevronDown } from 'lucide-react';
-import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
+import { useLandingReducedMotion } from './story/useStageMode';
 import { LANDING_FACTS } from '../../config/landingFacts';
 import { legalEntity } from '../../config/legalEntity';
 import { cn } from '../../lib/cn';
 import { LANDING_DURATION, LANDING_EASE } from './motion';
-import { Reveal } from './Reveal';
 
 interface FaqSectionProps {
   isEn: boolean;
@@ -13,7 +13,7 @@ interface FaqSectionProps {
 }
 
 export function FaqSection({ isEn, openFaq, onToggleFaq }: FaqSectionProps) {
-  const reduced = useReducedMotion();
+  const reduced = useLandingReducedMotion();
 
   const faqs = isEn
     ? [
@@ -72,14 +72,14 @@ export function FaqSection({ isEn, openFaq, onToggleFaq }: FaqSectionProps) {
   return (
     <section id="faq" className="scroll-mt-20 border-t border-border bg-surface py-20 sm:py-24">
       <div className="mx-auto max-w-4xl px-4 sm:px-6">
-        <Reveal className="text-center mb-10">
+        <div className="text-center mb-10">
           <p className="text-ds-xs font-semibold uppercase tracking-[0.14em] text-accent">
             FAQ
           </p>
           <h2 className="mt-2 text-ds-xl sm:text-ds-2xl font-semibold tracking-tight text-fg">
             {isEn ? 'Frequently asked questions' : 'Câu hỏi thường gặp'}
           </h2>
-        </Reveal>
+        </div>
 
         <div className="divide-y divide-border rounded-card border border-border bg-bg overflow-hidden">
           {faqs.map((item, idx) => {

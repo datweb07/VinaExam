@@ -17,6 +17,7 @@ import {
 } from '../../../components/ui';
 import { api, extractErrorMessage } from '../../../lib/api';
 import { formatStorageBytes, formatVnd } from '../shared/types';
+import { FeatureRollouts } from '../../../features/center/FeatureRollouts';
 
 interface FeatureCatalogItem {
   key: string;
@@ -486,6 +487,8 @@ export function PlatformPlansPage() {
           </div>
         </form>
       </Dialog>
+
+      {catalogQuery.data && <FeatureRollouts features={catalogQuery.data} />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { Printer, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -11,6 +11,7 @@ import {
   ErrorState,
   IconButton,
   Input,
+  Select,
   useToast,
 } from '../../../components/ui';
 import { useLocale } from '../../../i18n/useLocale';
@@ -21,6 +22,9 @@ import type {
   ExamAssignmentDto,
   GeneratedExamPaperDto,
 } from '../../../lib/types';
+import { MathText } from '../../../components/math/MathText';
+import { useAction } from '../../../features/center/shared';
+import { saveBlob } from '../../../lib/files';
 
 interface ExamOperationsDialogsProps {
   accomExamId: string | null;
@@ -55,6 +59,11 @@ export function ExamOperationsDialogs({
 
   // Preview state
   const [previewSeed, setPreviewSeed] = useState<number | undefined>(undefined);
+  const [versions, setVersions] = useState('2');
+  const printPaper = useAction(async () => {
+    const response = await api.get<Blob>(`/exams/${previewExamId}/print.pdf`, { params: { versions, seed: previewSeed || 1 }, responseType: 'blob' });
+    saveBlob(response.data, `exam-${versions}-versions.pdf`);
+  });
 
   // Assignments state
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
@@ -241,6 +250,15 @@ export function ExamOperationsDialogs({
         size="lg"
         footer={
           <>
+            <Select
+              aria-label={t('exams.print.versions')}
+              value={versions}
+              onValueChange={setVersions}
+              options={['1', '2', '3', '4', '6', '8'].map((value) => ({ value, label: `${t('exams.print.versions')}: ${value}` }))}
+            />
+            <Button variant="secondary" loading={printPaper.isPending} leftIcon={<Printer className="h-4 w-4" />} onClick={() => printPaper.mutate()}>
+              {t('exams.print.action')}
+            </Button>
             <Button
               variant="secondary"
               leftIcon={<RefreshCw className="h-4 w-4" />}
@@ -261,17 +279,18 @@ export function ExamOperationsDialogs({
           />
         ) : previewQuery.data ? (
           <div className="space-y-3">
+            <p className="text-ds-xs text-fg-secondary">{t('exams.print.hint')}</p>
             {previewQuery.data.questions.map((q) => (
               <div key={q.questionId} className="rounded-control border border-border p-3.5 space-y-2">
                 <div className="flex justify-between gap-2 text-ds-sm font-medium text-fg">
                   <span>
-                    {t('exams.take.questionNumber', { number: q.order })}. {q.content}
+                    {t('exams.take.questionNumber', { number: q.order })}. <MathText>{q.content}</MathText>
                   </span>
                   <Badge tone="neutral">{t('exams.take.points', { points: q.points })}</Badge>
                 </div>
                 <ul className="space-y-1 pl-4 text-ds-xs text-fg-secondary list-disc">
                   {q.options.map((o) => (
-                    <li key={o.optionId}>{o.content}</li>
+                    <li key={o.optionId}><MathText>{o.content}</MathText></li>
                   ))}
                 </ul>
               </div>

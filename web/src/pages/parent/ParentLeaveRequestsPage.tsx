@@ -20,6 +20,8 @@ import { useLocale } from '../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import type { ClassGroupDto, ClassSessionDto, StudentLeaveRequestDto } from '../../lib/types';
+import { LeaveEvidence } from '../../features/center/LeaveEvidence';
+import type { FileAssetDto } from '../../lib/files';
 
 export function ParentLeaveRequestsPage() {
   const { t } = useTranslation();
@@ -82,6 +84,8 @@ export function ParentLeaveRequestsPage() {
     enabled: !!user?.id,
   });
 
+  const [evidence, setEvidence] = useState<FileAssetDto | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
   const createMutation = useMutation({
     mutationFn: async () =>
       (
@@ -91,11 +95,13 @@ export function ParentLeaveRequestsPage() {
           classSessionId: formSessionId || null,
           reason: reason.trim(),
           makeupPreference: makeupPreference.trim() || null,
+          fileId: evidence?.id ?? null,
         })
       ).data,
     onSuccess: () => {
       setReason('');
       setMakeupPreference('');
+      setEvidence(null);
       setFormSessionId('');
       toast({ tone: 'success', title: t('parent.leave.createSuccess') });
       void queryClient.invalidateQueries({ queryKey: ['parent', user?.id, 'leave-requests'] });
@@ -234,11 +240,13 @@ export function ParentLeaveRequestsPage() {
               />
             </div>
 
+            <LeaveEvidence file={evidence} onChange={setEvidence} onBusyChange={setIsUploading} />
+
             <div className="flex justify-end">
               <Button
                 type="submit"
                 loading={createMutation.isPending}
-                disabled={!formStudentId || !formClassId || !reason.trim()}
+                disabled={!formStudentId || !formClassId || !reason.trim() || isUploading}
               >
                 <Plus className="mr-1.5 h-4 w-4" />
                 {t('parent.leave.submitButton')}

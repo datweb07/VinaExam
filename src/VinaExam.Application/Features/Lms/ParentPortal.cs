@@ -125,7 +125,7 @@ internal sealed class GetMyChildrenOverviewQueryHandler(
         var perParentRowCap = Math.Min(200, Math.Max(20, studentIds.Count * 20));
         var grades = await dbContext.ProgressGrades
             .AsNoTracking()
-            .Where(g => studentIds.Contains(g.StudentId))
+            .Where(g => studentIds.Contains(g.StudentId) && !g.IsExempt)
             .OrderByDescending(g => g.GradedAt)
             .ThenByDescending(g => g.Id)
             .Take(perParentRowCap)

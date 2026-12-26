@@ -70,7 +70,7 @@ export function StudentOnboardingChecklist() {
       icon: <BookOpen className="h-4 w-4" aria-hidden="true" />,
       title: t('studentOnboarding.stepJoinClassTitle'),
       description: t('studentOnboarding.stepJoinClassDesc'),
-      actionTo: to('/classes/workspace'),
+      actionTo: to('/student/courses'),
       actionLabel: t('studentOnboarding.stepJoinClassCta'),
     },
     {

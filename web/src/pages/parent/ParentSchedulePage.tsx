@@ -207,7 +207,7 @@ export function ParentSchedulePage() {
                       : 'accent'
                 }
               >
-                {selectedSession.status}
+                {t(`status.${selectedSession.status}`, { defaultValue: selectedSession.status })}
               </Badge>
               {selectedSession.isMakeup && <Badge tone="warning">{t('parent.schedule.makeupBadge')}</Badge>}
             </div>

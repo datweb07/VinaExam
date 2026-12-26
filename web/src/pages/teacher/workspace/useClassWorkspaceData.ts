@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../../../components/ui';
 import { useLocale } from '../../../i18n/useLocale';
@@ -28,16 +27,15 @@ import type {
 interface UseClassWorkspaceDataOptions {
   isStaff: boolean;
   isStudent: boolean;
+  classId: string;
 }
 
-export function useClassWorkspaceData({ isStaff, isStudent }: UseClassWorkspaceDataOptions) {
+export function useClassWorkspaceData({ isStaff, isStudent, classId }: UseClassWorkspaceDataOptions) {
   const { t } = useTranslation();
   const { locale } = useLocale();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const isVi = locale === 'vi';
-
-  const [selectedClassId, setSelectedClassId] = useState('');
 
   const classesQuery = useQuery({
     queryKey: ['workspace-classes'],
@@ -45,7 +43,7 @@ export function useClassWorkspaceData({ isStaff, isStudent }: UseClassWorkspaceD
   });
 
   const classes = classesQuery.data ?? [];
-  const activeClassId = selectedClassId || classes[0]?.id || '';
+  const activeClassId = classId;
 
   const announcementsQuery = useQuery({
     queryKey: ['class-announcements', activeClassId],
@@ -376,8 +374,6 @@ export function useClassWorkspaceData({ isStaff, isStudent }: UseClassWorkspaceD
   }
 
   return {
-    selectedClassId,
-    setSelectedClassId,
     classes,
     activeClassId,
     classesQuery,

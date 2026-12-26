@@ -5,6 +5,7 @@ import { useLocale } from '../../i18n/useLocale';
 import { cn } from '../../lib/cn';
 import type { InvoiceDetailDto, InvoiceInstallmentDto } from '../../lib/types';
 import { Badge, Button, Card, IconButton, useToast, type BadgeTone } from '../ui';
+import { ReceiptButton } from '../../features/finance/ReceiptButton';
 
 export function invoiceStatusTone(status: string): BadgeTone {
   switch (status) {
@@ -266,6 +267,7 @@ export function InvoiceDocumentView({
                 <div className="text-[11px] text-fg-disabled tabular-nums mt-0.5">
                   {new Date(entry.occurredAt).toLocaleString(intlLocale)}
                 </div>
+                {entry.type === 'Payment' && <ReceiptButton invoiceId={detail.id} entryId={entry.id} invoiceCode={detail.invoiceCode} />}
               </div>
               <span
                 className={cn(

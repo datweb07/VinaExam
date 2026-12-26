@@ -26,7 +26,12 @@ interface PlatformSupportTicketDto {
   updatedAt: string;
   resolvedAt?: string | null;
   messageCount: number;
+  firstRepliedAt?: string | null;
+  replyDueAt?: string | null;
+  isReplyOverdue?: boolean;
 }
+
+const TEMPLATES = ['received', 'details', 'fixed'] as const;
 
 interface PlatformSupportTicketDetailDto {
   ticket: PlatformSupportTicketDto;
@@ -41,7 +46,7 @@ interface PlatformSupportTicketDetailDto {
 }
 
 export function PlatformSupportInboxPage() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
   const { to } = useLocale();
   const { toast } = useToast();
@@ -159,25 +164,30 @@ export function PlatformSupportInboxPage() {
             />
           ) : (
             <div className="divide-y divide-border max-h-[560px] overflow-y-auto">
-              {tickets.map((t) => (
+              {tickets.map((ticket) => (
                 <button
-                  key={t.id}
+                  key={ticket.id}
                   type="button"
-                  onClick={() => setSelectedId(t.id)}
+                  onClick={() => setSelectedId(ticket.id)}
                   className={`w-full text-left py-3 px-2 rounded-ds-sm transition-colors ${
-                    selectedId === t.id ? 'bg-accent/10' : 'hover:bg-surface-muted/60'
+                    selectedId === ticket.id ? 'bg-accent/10' : 'hover:bg-surface-muted/60'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-ds-xs font-semibold text-accent">{t.ticketCode}</span>
-                    <Badge tone={t.status === 'Resolved' || t.status === 'Closed' ? 'success' : t.priority === 'Urgent' ? 'danger' : 'warning'}>
-                      {t.status}
+                    <span className="font-mono text-ds-xs font-semibold text-accent">{ticket.ticketCode}</span>
+                    <Badge tone={ticket.status === 'Resolved' || ticket.status === 'Closed' ? 'success' : ticket.priority === 'Urgent' ? 'danger' : 'warning'}>
+                      {ticket.status}
                     </Badge>
                   </div>
-                  <p className="text-ds-sm font-medium text-fg truncate mt-0.5">{t.subject}</p>
+                  <p className="text-ds-sm font-medium text-fg truncate mt-0.5">{ticket.subject}</p>
                   <p className="text-ds-xs text-fg-secondary mt-0.5">
-                    /t/{t.tenantSlug} · {t.reporterEmail} · {t.messageCount} msg
+                    /t/{ticket.tenantSlug} · {ticket.reporterEmail} · {ticket.messageCount} msg
                   </p>
+                  {ticket.replyDueAt && (
+                    <p className={`mt-0.5 text-ds-xs ${ticket.isReplyOverdue ? 'font-medium text-danger' : 'text-fg-secondary'}`}>
+                      {t(ticket.isReplyOverdue ? 'support.replyLate' : 'support.replyDue', { time: formatDateTime(ticket.replyDueAt) })}
+                    </p>
+                  )}
                 </button>
               ))}
             </div>
@@ -209,6 +219,11 @@ export function PlatformSupportInboxPage() {
                     </Link>{' '}
                     · {detail.ticket.reporterEmail}
                   </p>
+                  {detail.ticket.firstRepliedAt && (
+                    <p className="text-ds-xs text-fg-secondary">
+                      {t('support.firstReply', { hours: ((Date.parse(detail.ticket.firstRepliedAt) - Date.parse(detail.ticket.createdAt)) / 3_600_000).toFixed(1) })}
+                    </p>
+                  )}
                 </div>
                 <div className="w-40">
                   <Select
@@ -254,6 +269,14 @@ export function PlatformSupportInboxPage() {
               </div>
 
               <form onSubmit={handleReply} className="space-y-3 border-t border-border pt-3">
+                <div className="flex flex-wrap items-center gap-1.5 text-ds-xs text-fg-secondary">
+                  {t('support.templates')}
+                  {TEMPLATES.map((name) => (
+                    <Button key={name} type="button" size="sm" variant="secondary" onClick={() => setReplyBody((body) => [body.trim(), t(`support.template.${name}.body`)].filter(Boolean).join('\n\n'))}>
+                      {t(`support.template.${name}.name`)}
+                    </Button>
+                  ))}
+                </div>
                 <Textarea
                   label={isEn ? 'Reply / Note' : 'Nội dung phản hồi / ghi chú'}
                   value={replyBody}

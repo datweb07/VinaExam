@@ -23,13 +23,15 @@ public sealed record BranchDto(
 
 public sealed record GetBranchesQuery : IRequest<IReadOnlyList<BranchDto>>;
 
-internal sealed class GetBranchesQueryHandler(IAppDbContext dbContext)
+internal sealed class GetBranchesQueryHandler(IAppDbContext dbContext, ICurrentUser currentUser)
     : IRequestHandler<GetBranchesQuery, IReadOnlyList<BranchDto>>
 {
     public async Task<IReadOnlyList<BranchDto>> Handle(GetBranchesQuery request, CancellationToken cancellationToken)
     {
+        var scope = currentUser.BranchScope;
         var branches = await dbContext.Branches
             .AsNoTracking()
+            .Where(b => scope == null || scope.Contains(b.Id))
             .OrderBy(b => b.Code)
             .ToListAsync(cancellationToken);
 

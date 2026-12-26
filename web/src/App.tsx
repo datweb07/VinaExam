@@ -59,9 +59,23 @@ const AdminBranchesPage = lazy(() =>
 const AdminRecurringBillingPage = lazy(() =>
   import('./pages/admin/enterprise/AdminRecurringBillingPage').then((m) => ({ default: m.AdminRecurringBillingPage }))
 );
+const AdminEnrollmentRequestsPage = lazy(() => import('./pages/admin/classes/AdminEnrollmentRequestsPage').then((m) => ({ default: m.AdminEnrollmentRequestsPage })));
+const AdminCashBookPage = lazy(() => import('./pages/admin/finance/AdminCashBookPage').then((m) => ({ default: m.AdminCashBookPage })));
+const AdminQualityPage = lazy(() => import('./pages/admin/reports/AdminQualityPage').then((m) => ({ default: m.AdminQualityPage })));
+const AdminSupportPage = lazy(() => import('./pages/admin/system/AdminSupportPage').then((m) => ({ default: m.AdminSupportPage })));
+const AdminParentCarePage = lazy(() => import('./pages/admin/care/AdminParentCarePage').then((m) => ({ default: m.AdminParentCarePage })));
+const ParentEnrollmentPage = lazy(() => import('./pages/parent/ParentEnrollmentPage').then((m) => ({ default: m.ParentEnrollmentPage })));
+const ParentCenterPage = lazy(() => import('./pages/parent/ParentCenterPage').then((m) => ({ default: m.ParentCenterPage })));
+const AdmissionPage = lazy(() => import('./pages/public/AdmissionPage').then((m) => ({ default: m.AdmissionPage })));
+const UnsubscribePage = lazy(() => import('./pages/public/UnsubscribePage').then((m) => ({ default: m.UnsubscribePage })));
+const ReleaseNotesPage = lazy(() => import('./pages/ReleaseNotesPage').then((m) => ({ default: m.ReleaseNotesPage })));
 const AiAssistantPage = lazy(() => import('./pages/AiAssistantPage').then((m) => ({ default: m.AiAssistantPage })));
 const AttemptResultPage = lazy(() => import('./pages/AttemptResultPage').then((m) => ({ default: m.AttemptResultPage })));
 const ClassWorkspacePage = lazy(() => import('./pages/ClassWorkspacePage').then((m) => ({ default: m.ClassWorkspacePage })));
+const ClassWorkspaceRedirect = lazy(() => import('./pages/ClassWorkspacePage').then((m) => ({ default: m.ClassWorkspaceRedirect })));
+const StudentCoursesPage = lazy(() => import('./pages/student/StudentCoursesPage').then((m) => ({ default: m.StudentCoursesPage })));
+const StudentTodoPage = lazy(() => import('./pages/student/StudentTodoPage').then((m) => ({ default: m.StudentTodoPage })));
+const ParentCoursePage = lazy(() => import('./pages/parent/ParentCoursePage').then((m) => ({ default: m.ParentCoursePage })));
 const DesignSystemPage = lazy(() => import('./pages/DesignSystemPage').then((m) => ({ default: m.DesignSystemPage })));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
 const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
@@ -279,6 +293,7 @@ export function App() {
         <Route path="/dpa" element={<Navigate to={buildLocalePath(getStoredLocale(), '/dpa')} replace />} />
         <Route path="/cookies" element={<Navigate to={buildLocalePath(getStoredLocale(), '/cookies')} replace />} />
         <Route path="/status" element={<Navigate to={buildLocalePath(getStoredLocale(), '/status')} replace />} />
+        <Route path="/unsubscribe" element={<RootLocaleRedirect />} />
         <Route path="/verify/:code" element={<VerifyCertificatePage />} />
         <Route path="/t/:tenantSlug/:lang" element={<LocaleWrapper />}>
           <Route path="login" element={<LoginRoute />} />
@@ -307,6 +322,8 @@ export function App() {
           <Route path="forgot-password" element={<ForgotPasswordPage />} />
           <Route path="reset-password" element={<ResetPasswordPage />} />
           <Route path="verify/:code" element={<VerifyCertificatePage />} />
+          <Route path="admission/:slug" element={<AdmissionPage />} />
+          <Route path="unsubscribe" element={<UnsubscribePage />} />
 
           {/* Focused Exam Taking Mode (no distracting sidebar/top-nav) */}
           <Route
@@ -743,6 +760,14 @@ export function App() {
               }
             />
             <Route
+              path="admin/support"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminSupportPage />
+                </RoleGuard>
+              }
+            />
+            <Route
               path="admin/settings"
               element={
                 <RoleGuard allowedRoles={['Admin']}>
@@ -851,6 +876,38 @@ export function App() {
               element={
                 <RoleGuard allowedRoles={['Admin']}>
                   <AdminDataExportPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/enrollment-requests"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminEnrollmentRequestsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/cash-book"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminCashBookPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/quality"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminQualityPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="admin/parent-care"
+              element={
+                <RoleGuard allowedRoles={['Admin']}>
+                  <AdminParentCarePage />
                 </RoleGuard>
               }
             />
@@ -985,6 +1042,22 @@ export function App() {
               }
             />
             <Route
+              path="parent/enrollment"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentEnrollmentPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="parent/center"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentCenterPage />
+                </RoleGuard>
+              }
+            />
+            <Route
               path="parent/invoices"
               element={
                 <RoleGuard allowedRoles={['Parent']}>
@@ -1006,10 +1079,43 @@ export function App() {
               path="classes/workspace"
               element={
                 <RoleGuard allowedRoles={['Admin', 'Teacher', 'Student']}>
+                  <ClassWorkspaceRedirect />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="classes/:classId"
+              element={
+                <RoleGuard allowedRoles={['Admin', 'Teacher', 'Student']}>
                   <ClassWorkspacePage />
                 </RoleGuard>
               }
             />
+            <Route
+              path="student/todo"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <StudentTodoPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="student/courses"
+              element={
+                <RoleGuard allowedRoles={['Student']}>
+                  <StudentCoursesPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="parent/courses/:studentId/:classId"
+              element={
+                <RoleGuard allowedRoles={['Parent']}>
+                  <ParentCoursePage />
+                </RoleGuard>
+              }
+            />
+            <Route path="whats-new" element={<ReleaseNotesPage />} />
             <Route path="profile" element={<ProfilePage />} />
 
             {/* Dev-only Design System showcase */}

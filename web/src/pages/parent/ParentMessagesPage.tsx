@@ -1,58 +1,41 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, MessageSquare, Plus, Send } from 'lucide-react';
+import { Plus, Send } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ParentChildSelector } from '../../components/parent/ParentChildSelector';
 import { useParentChild } from '../../components/parent/ParentChildContext';
 import {
-  Badge,
   Button,
-  Card,
-  CardSkeleton,
   Dialog,
-  EmptyState,
-  ErrorState,
   Input,
   Textarea,
   useToast,
 } from '../../components/ui';
-import { useLocale } from '../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../lib/api';
+import { AttachmentPicker, MessageThreads } from '../../features/messages/MessageThreads';
 import { useAuth } from '../../lib/auth';
+import type { FileAssetDto } from '../../lib/files';
 import type {
   ParentMessageRecipientDto,
-  ParentThreadDetailDto,
   ParentThreadSummaryDto,
 } from '../../lib/types';
 
 export function ParentMessagesPage() {
   const { t } = useTranslation();
-  const { locale } = useLocale();
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { selectedChildId } = useParentChild();
 
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-  const [replyBody, setReplyBody] = useState('');
+  const [files, setFiles] = useState<FileAssetDto[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
   const [selectedRecipientKey, setSelectedRecipientKey] = useState('');
   const [subject, setSubject] = useState('');
   const [initialBody, setInitialBody] = useState('');
 
   const studentParam = selectedChildId === 'all' ? undefined : selectedChildId;
-
-  const threadsQuery = useQuery({
-    queryKey: ['parent', user?.id, 'message-threads', studentParam ?? 'all'],
-    queryFn: async () =>
-      (
-        await api.get<ParentThreadSummaryDto[]>('/parents/messages/threads', {
-          params: studentParam ? { studentId: studentParam } : {},
-        })
-      ).data,
-    enabled: !!user?.id,
-    refetchInterval: 20_000,
-  });
 
   const recipientsQuery = useQuery({
     queryKey: ['parent', user?.id, 'message-recipients', studentParam ?? 'all'],
@@ -63,13 +46,6 @@ export function ParentMessagesPage() {
         })
       ).data,
     enabled: !!user?.id && composeOpen,
-  });
-
-  const detailQuery = useQuery({
-    queryKey: ['parent', user?.id, 'message-thread-detail', activeThreadId],
-    queryFn: async () => (await api.get<ParentThreadDetailDto>(`/parents/messages/threads/${activeThreadId}`)).data,
-    enabled: !!user?.id && !!activeThreadId,
-    refetchInterval: 15_000,
   });
 
   const createMutation = useMutation({
@@ -85,6 +61,7 @@ export function ParentMessagesPage() {
           classGroupId: rec.classGroupId ?? null,
           subject: subject.trim(),
           body: initialBody.trim(),
+          fileIds: files.map((f) => f.id),
         })
       ).data;
     },
@@ -92,41 +69,15 @@ export function ParentMessagesPage() {
       setComposeOpen(false);
       setSubject('');
       setInitialBody('');
+      setFiles([]);
       setSelectedRecipientKey('');
       setActiveThreadId(created.id);
       toast({ tone: 'success', title: t('parent.messages.createSuccess') });
-      void queryClient.invalidateQueries({ queryKey: ['parent', user?.id, 'message-threads'] });
+      void queryClient.invalidateQueries({ queryKey: ['message-threads'] });
       void queryClient.invalidateQueries({ queryKey: ['parent-nav-badges', user?.id] });
     },
     onError: (err) => {
       toast({ tone: 'danger', title: t('parent.messages.createError'), description: extractErrorMessage(err) });
-    },
-  });
-
-  const replyMutation = useMutation({
-    mutationFn: async () =>
-      (
-        await api.post(`/parents/messages/threads/${activeThreadId}/replies`, {
-          body: replyBody.trim(),
-        })
-      ).data,
-    onSuccess: () => {
-      setReplyBody('');
-      void queryClient.invalidateQueries({ queryKey: ['parent', user?.id, 'message-thread-detail', activeThreadId] });
-      void queryClient.invalidateQueries({ queryKey: ['parent', user?.id, 'message-threads'] });
-    },
-    onError: (err) => {
-      toast({ tone: 'danger', title: t('parent.messages.replyError'), description: extractErrorMessage(err) });
-    },
-  });
-
-  const statusMutation = useMutation({
-    mutationFn: async (status: 'Open' | 'Resolved') => {
-      await api.patch(`/parents/messages/threads/${activeThreadId}/status`, { status });
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['parent', user?.id, 'message-thread-detail', activeThreadId] });
-      void queryClient.invalidateQueries({ queryKey: ['parent', user?.id, 'message-threads'] });
     },
   });
 
@@ -135,16 +86,6 @@ export function ParentMessagesPage() {
     if (!selectedRecipientKey || !subject.trim() || !initialBody.trim()) return;
     createMutation.mutate();
   }
-
-  function handleReply(e: FormEvent) {
-    e.preventDefault();
-    if (!activeThreadId || !replyBody.trim()) return;
-    replyMutation.mutate();
-  }
-
-  const threads = threadsQuery.data ?? [];
-  const activeDetail = detailQuery.data;
-  const dateLocale = locale === 'en' ? 'en-US' : 'vi-VN';
 
   return (
     <div className="space-y-6">
@@ -161,149 +102,7 @@ export function ParentMessagesPage() {
 
       <ParentChildSelector allowAll />
 
-      {threadsQuery.isLoading ? (
-        <CardSkeleton />
-      ) : threadsQuery.isError ? (
-        <ErrorState title={t('common.errorLoading')} onRetry={() => void threadsQuery.refetch()} />
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-12">
-          {/* Thread list */}
-          <Card className="lg:col-span-5 divide-y divide-border-subtle p-0 overflow-hidden">
-            {threads.length === 0 ? (
-              <div className="p-6">
-                <EmptyState
-                  icon={<MessageSquare className="h-10 w-10 text-fg-muted" />}
-                  title={t('parent.messages.emptyTitle')}
-                  description={t('parent.messages.emptyDescription')}
-                />
-              </div>
-            ) : (
-              threads.map((th) => {
-                const isSelected = activeThreadId === th.id;
-                return (
-                  <button
-                    key={th.id}
-                    type="button"
-                    onClick={() => setActiveThreadId(th.id)}
-                    className={`w-full p-4 text-left transition-colors ${isSelected ? 'bg-accent-soft/40' : 'hover:bg-surface-sunken'
-                      }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="font-semibold text-sm text-fg line-clamp-1">{th.subject}</span>
-                      {th.unreadCount > 0 && <Badge tone="accent">{th.unreadCount}</Badge>}
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-fg-secondary">
-                      <span>{th.teacherName}</span>
-                      <span>·</span>
-                      <span>{th.studentName}</span>
-                      {th.className && (
-                        <>
-                          <span>·</span>
-                          <span>{th.className}</span>
-                        </>
-                      )}
-                    </div>
-                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-fg-muted">
-                      <Badge tone={th.status === 'Open' ? 'accent' : 'neutral'}>{th.status}</Badge>
-                      <span>
-                        {new Date(th.lastMessageAt).toLocaleString(dateLocale, {
-                          month: 'short',
-                          day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </Card>
-
-          {/* Conversation detail */}
-          <Card className="lg:col-span-7 flex flex-col min-h-[420px]">
-            {!activeThreadId ? (
-              <div className="flex flex-1 items-center justify-center">
-                <EmptyState
-                  icon={<MessageSquare className="h-10 w-10 text-fg-muted" />}
-                  title={t('parent.messages.selectThreadTitle')}
-                  description={t('parent.messages.selectThreadDesc')}
-                />
-              </div>
-            ) : detailQuery.isLoading ? (
-              <CardSkeleton />
-            ) : detailQuery.isError || !activeDetail ? (
-              <ErrorState title={t('common.errorLoading')} onRetry={() => void detailQuery.refetch()} />
-            ) : (
-              <>
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border-subtle pb-3">
-                  <div>
-                    <h2 className="font-semibold text-fg">{activeDetail.thread.subject}</h2>
-                    <p className="text-xs text-fg-secondary">
-                      {activeDetail.thread.teacherName} · {activeDetail.thread.studentName}
-                      {activeDetail.thread.className ? ` · ${activeDetail.thread.className}` : ''}
-                    </p>
-                  </div>
-                  {activeDetail.thread.status === 'Open' ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      loading={statusMutation.isPending}
-                      onClick={() => statusMutation.mutate('Resolved')}
-                    >
-                      <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-                      {t('parent.messages.markResolved')}
-                    </Button>
-                  ) : (
-                    <Badge tone="neutral">{activeDetail.thread.status}</Badge>
-                  )}
-                </div>
-
-                <div className="flex-1 space-y-3 overflow-y-auto py-4 max-h-[380px]">
-                  {activeDetail.messages.map((msg) => {
-                    const isMine = msg.senderUserId === user?.id;
-                    return (
-                      <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
-                        <div
-                          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm ${isMine
-                              ? 'bg-accent-solid text-accent-solid-fg'
-                              : 'bg-surface-sunken text-fg'
-                            }`}
-                        >
-                          <div className="mb-0.5 text-[11px] font-medium opacity-80">{msg.senderName}</div>
-                          <p className="whitespace-pre-wrap">{msg.body}</p>
-                        </div>
-                        <span className="mt-1 text-[10px] text-fg-muted">
-                          {new Date(msg.sentAt).toLocaleString(dateLocale, {
-                            month: 'short',
-                            day: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {activeDetail.thread.status !== 'Closed' && (
-                  <form onSubmit={handleReply} className="mt-auto flex gap-2 border-t border-border-subtle pt-3">
-                    <Input
-                      value={replyBody}
-                      onChange={(e) => setReplyBody(e.target.value)}
-                      placeholder={t('parent.messages.replyPlaceholder')}
-                      maxLength={4000}
-                    />
-                    <Button type="submit" loading={replyMutation.isPending} disabled={!replyBody.trim()}>
-                      <Send className="h-4 w-4" />
-                    </Button>
-                  </form>
-                )}
-              </>
-            )}
-          </Card>
-        </div>
-      )}
+      <MessageThreads studentId={studentParam} activeId={activeThreadId} onSelect={setActiveThreadId} />
 
       {/* Compose New Thread Dialog */}
       <Dialog
@@ -363,6 +162,7 @@ export function ParentMessagesPage() {
               required
             />
           </div>
+          <AttachmentPicker files={files} setFiles={setFiles} onBusyChange={setIsUploading} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setComposeOpen(false)}>
               {t('common.cancel')}
@@ -370,7 +170,7 @@ export function ParentMessagesPage() {
             <Button
               type="submit"
               loading={createMutation.isPending}
-              disabled={!selectedRecipientKey || !subject.trim() || !initialBody.trim()}
+              disabled={!selectedRecipientKey || !subject.trim() || !initialBody.trim() || isUploading || files.length > 5}
             >
               <Send className="mr-1.5 h-4 w-4" />
               {t('parent.messages.sendButton')}

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { ParentChildSelector } from '../../components/parent/ParentChildSelector';
 import { useParentChild } from '../../components/parent/ParentChildContext';
 import {
@@ -23,12 +24,14 @@ import {
   ErrorState,
   StatCard,
 } from '../../components/ui';
+import { ResourceLink } from '../../features/center/ResourceLink';
+import { CourseCards } from '../../features/course/CourseCards';
 import { useLocale } from '../../i18n/useLocale';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import type { ParentLearningOverviewDto } from '../../lib/types';
 
-type LearningTab = 'assignments' | 'classes' | 'announcements' | 'materials';
+type LearningTab = 'courses' | 'assignments' | 'classes' | 'announcements' | 'materials';
 
 export function ParentLearningPage() {
   const { t } = useTranslation();
@@ -36,7 +39,9 @@ export function ParentLearningPage() {
   const { user } = useAuth();
   const { selectedChildId } = useParentChild();
 
-  const [tab, setTab] = useState<LearningTab>('assignments');
+  const [params, setParams] = useSearchParams();
+  const tab = (params.get('tab') as LearningTab | null) ?? 'courses';
+  const setTab = (value: LearningTab) => setParams({ tab: value }, { replace: true });
   const [classFilter, setClassFilter] = useState<string>('all');
 
   const studentParam = selectedChildId === 'all' ? undefined : selectedChildId;
@@ -124,6 +129,7 @@ export function ParentLearningPage() {
             <div className="inline-flex flex-wrap gap-1 rounded-xl border border-border-subtle bg-surface-raised p-1">
               {(
                 [
+                  { id: 'courses', label: t('center.courses'), count: data.classes.length },
                   { id: 'assignments', label: t('parent.learning.tabAssignments'), count: data.assignments.length },
                   { id: 'classes', label: t('parent.learning.tabClasses'), count: data.classes.length },
                   { id: 'announcements', label: t('parent.learning.tabAnnouncements'), count: data.announcements.length },
@@ -162,6 +168,8 @@ export function ParentLearningPage() {
           </div>
 
           {/* Tab content */}
+          {tab === 'courses' &&
+            (studentParam ? <CourseCards studentId={studentParam} /> : <Card><EmptyState icon={<BookOpen className="h-5 w-5" />} title={t('course.my.chooseChild')} /></Card>)}
           {tab === 'assignments' && (
             <Card className="space-y-3">
               {data.assignments.length === 0 ? (
@@ -317,15 +325,14 @@ export function ParentLearningPage() {
                         </div>
                         {m.description && <p className="text-xs text-fg-muted">{m.description}</p>}
                       </div>
-                      <a
-                        href={m.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <ResourceLink
+                        url={m.url}
+                        name={m.title}
                         className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
                       >
                         {t('parent.learning.openMaterial')}
                         <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
+                      </ResourceLink>
                     </div>
                   ))}
                 </div>

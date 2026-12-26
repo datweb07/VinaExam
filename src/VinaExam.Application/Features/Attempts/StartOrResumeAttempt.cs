@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
+using VinaExam.Application.Features.CourseContent;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Exams;
@@ -109,6 +110,21 @@ internal sealed class StartExamAttemptCommandHandler(
                 {
                     throw new ForbiddenException("This exam is restricted to assigned classes or students.");
                 }
+
+                var myClassIds = await dbContext.Enrollments.AsNoTracking()
+                    .Where(e => allowedClassIds.Contains(e.ClassGroupId)
+                        && e.StudentId == studentId
+                        && e.Status == Domain.Lms.EnrollmentStatus.Active)
+                    .Select(e => e.ClassGroupId)
+                    .ToListAsync(cancellationToken);
+                if (!await dbContext.Exams.VisibleToStudent(dbContext, studentId, myClassIds, now).AnyAsync(e => e.Id == exam.Id, cancellationToken))
+                {
+                    // Same answer as a missing exam: the teacher hid it on the course page.
+                    throw NotFoundException.For<Exam>(request.ExamId);
+                }
+
+                await LearnerContentLocks.EnsureUnlockedAsync(
+                    dbContext, studentId, myClassIds, Domain.Lms.ContentItemType.Exam, exam.Id, now, cancellationToken);
             }
         }
 

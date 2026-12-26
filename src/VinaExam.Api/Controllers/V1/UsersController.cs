@@ -8,6 +8,7 @@ using VinaExam.Api.Common;
 using VinaExam.Application.Common.Pagination;
 using VinaExam.Application.Features.Onboarding;
 using VinaExam.Application.Features.Users;
+using VinaExam.Domain.Operations;
 
 namespace VinaExam.Api.Controllers.V1;
 
@@ -24,7 +25,7 @@ public sealed class UsersController(
 {
     /// <summary>Lists users with pagination, filtering, and sorting (Admin only).</summary>
     [HttpGet]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.UsersRead)]
     [ProducesResponseType<PagedResult<UserDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<PagedResult<UserDto>>> GetUsers(
@@ -34,6 +35,7 @@ public sealed class UsersController(
 
     /// <summary>Gets a user by ID. Admins may view any user; other roles may only view themselves.</summary>
     [HttpGet("{id:guid}")]
+    [CenterScope(StaffPermissions.UsersRead)]
     [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -54,7 +56,7 @@ public sealed class UsersController(
 
     /// <summary>Creates a new user account (Admin only).</summary>
     [HttpPost]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.UsersManage)]
     [ProducesResponseType<UserDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -68,7 +70,7 @@ public sealed class UsersController(
 
     /// <summary>Bulk imports users from a CSV file (columns: Email,FullName,Password,Role). Respects tenant plan limits and optional bulk email invitations.</summary>
     [HttpPost("import")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.UsersManage)]
     [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
     [RequestSizeLimit(5 * 1024 * 1024)]
     [ProducesResponseType<ImportUsersResult>(StatusCodes.Status200OK)]
@@ -91,7 +93,7 @@ public sealed class UsersController(
 
     /// <summary>Suspends a user in the current tenant, revoking all active refresh tokens immediately.</summary>
     [HttpPost("{id:guid}/suspend")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.UsersManage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Suspend(
         Guid id,
@@ -104,7 +106,7 @@ public sealed class UsersController(
 
     /// <summary>Reactivates a suspended user in the current tenant.</summary>
     [HttpPost("{id:guid}/unsuspend")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.UsersManage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Unsuspend(Guid id, CancellationToken cancellationToken)
     {
@@ -124,7 +126,7 @@ public sealed class UsersController(
 
     /// <summary>Updates a user's profile fields (Admin only).</summary>
     [HttpPut("{id:guid}")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.UsersManage)]
     [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<UserDto>> UpdateUser(
         Guid id,
@@ -144,7 +146,7 @@ public sealed class UsersController(
 
     /// <summary>Sends a password reset email link to the user via Outbox (never exposes raw passwords).</summary>
     [HttpPost("{id:guid}/reset-password")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.UsersManage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> SendPasswordReset(
         Guid id,

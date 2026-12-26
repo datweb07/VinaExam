@@ -59,6 +59,7 @@ import {
   BatchClassInvoicesDialog,
   CounterCashPaymentDialog,
 } from './admin/finance/InvoiceProDialogs';
+import { ReceiptButton } from '../features/finance/ReceiptButton';
 
 function invoiceStatusTone(status: string): BadgeTone {
   switch (status) {
@@ -406,7 +407,7 @@ export function AdminInvoicesPage() {
           }
         />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr] items-start">
+        <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr] items-start [&>*]:min-w-0">
           {/* Left: Invoice List */}
           <div className="space-y-3">
             <Card padding="none" className="divide-y divide-border-subtle overflow-hidden">
@@ -678,7 +679,7 @@ export function AdminInvoicesPage() {
                         <div className="flex items-center gap-2">
                           <span className="font-mono font-semibold tabular-nums text-fg">{formatVnd(inst.amount)}</span>
                           <Badge tone={inst.status === 'Paid' ? 'success' : inst.status === 'Overdue' ? 'danger' : 'neutral'}>
-                            {inst.status}
+                            {t(`status.${inst.status}`, { defaultValue: inst.status })}
                           </Badge>
                         </div>
                       </div>
@@ -703,6 +704,7 @@ export function AdminInvoicesPage() {
                         <div className="text-[11px] text-fg-disabled tabular-nums mt-0.5">
                           {new Date(entry.occurredAt).toLocaleString(intlLocale)}
                         </div>
+                        {entry.type === 'Payment' && <ReceiptButton invoiceId={detail.id} entryId={entry.id} invoiceCode={detail.invoiceCode} />}
                       </div>
                       <span
                         className={cn(
@@ -794,7 +796,7 @@ export function AdminInvoicesPage() {
                         </div>
                         <div className="flex items-center gap-2">
                           <Badge tone={req.status === 'Approved' ? 'success' : req.status === 'Rejected' ? 'danger' : 'warning'}>
-                            {req.status}
+                            {t(`status.${req.status}`, { defaultValue: req.status })}
                           </Badge>
                           {req.status === 'Pending' && (
                             <>
@@ -908,7 +910,7 @@ export function AdminInvoicesPage() {
               label={t('billing.originalAmount')}
               type="number"
               min={1000}
-              step={50000}
+              step={1000}
               required
               value={cOriginalAmount}
               onChange={(e) => setCOriginalAmount(Number(e.target.value))}
@@ -917,7 +919,7 @@ export function AdminInvoicesPage() {
               label={t('billing.discountAmount')}
               type="number"
               min={0}
-              step={50000}
+              step={1000}
               value={cDiscountAmount}
               onChange={(e) => setCDiscountAmount(Number(e.target.value))}
             />
@@ -953,7 +955,7 @@ export function AdminInvoicesPage() {
             label={t('billing.amount')}
             type="number"
             min={1000}
-            step={50000}
+            step={1000}
             required
             value={dAmount}
             onChange={(e) => setDAmount(Number(e.target.value))}
@@ -988,7 +990,7 @@ export function AdminInvoicesPage() {
             label={t('billing.amount')}
             type="number"
             min={1000}
-            step={50000}
+            step={1000}
             required
             value={pAmount}
             onChange={(e) => setPAmount(Number(e.target.value))}
@@ -1027,7 +1029,7 @@ export function AdminInvoicesPage() {
             label={t('billing.amount')}
             type="number"
             min={1000}
-            step={50000}
+            step={1000}
             required
             value={rfAmount}
             onChange={(e) => setRfAmount(Number(e.target.value))}

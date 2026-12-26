@@ -115,6 +115,7 @@ public static class DependencyInjection
         services.AddHostedService<TenantSignupLifecycleWorker>();
         services.AddHostedService<ExamReminderWorker>();
         services.AddHostedService<RecurringBillingWorker>();
+        services.AddHostedService<ChildAlertWorker>();
         services.AddSingleton<ICaptchaVerifier, FakeCaptchaVerifier>();
 
         // Persist ASP.NET Core Data Protection keys in PostgreSQL so encrypted tenant secrets
@@ -125,19 +126,22 @@ public static class DependencyInjection
         services.AddScoped<ITenantContext, TenantContext>();
         services.AddScoped<IEntitlementService, EntitlementService>();
         services.AddSingleton<ITenantSecretProtector, TenantSecretProtector>();
+        services.AddSingleton<IRichTextSanitizer, VinaExam.Infrastructure.Content.RichTextSanitizer>();
 
+        services.AddHttpClient(CloudinaryFileStorageService.HttpClientName);
         services.AddScoped<IFileStorageService>(sp =>
         {
             var storageOptions = sp.GetRequiredService<IOptions<StorageOptions>>();
             var tenantContext = sp.GetRequiredService<ITenantContext>();
             return string.Equals(storageOptions.Value.Provider, "Cloudinary", StringComparison.OrdinalIgnoreCase)
-                ? new CloudinaryFileStorageService(storageOptions, tenantContext)
+                ? new CloudinaryFileStorageService(storageOptions, tenantContext, sp.GetRequiredService<IHttpClientFactory>())
                 : new LocalFileStorageService(storageOptions, tenantContext);
         });
         services.AddSingleton<IQuestionImportParser, QuestionImportParser>();
         services.AddSingleton<IPdfDocumentGenerator, QuestPdfDocumentGenerator>();
 
         services.AddScoped<ICurrentUser, CurrentUser>();
+        services.AddScoped<IStaffPermissionService, StaffPermissionService>();
         services.AddSingleton<IPasswordHasher, AspNetPasswordHasher>();
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddScoped<IGoogleTokenVerifier, GoogleTokenVerifier>();

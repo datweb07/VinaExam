@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Billing;
+using VinaExam.Application.Features.CourseContent;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 
@@ -40,6 +41,7 @@ internal sealed class GetStudentNavBadgesQueryHandler(
             ? 0
             : await dbContext.Assignments
                 .AsNoTracking()
+                .VisibleToStudent(dbContext, studentId, now)
                 .Where(a =>
                     enrolledClassIds.Contains(a.ClassGroupId)
                     && a.DueAt >= now
@@ -49,14 +51,7 @@ internal sealed class GetStudentNavBadgesQueryHandler(
 
         var upcomingExamsCount = await dbContext.Exams
             .AsNoTracking()
-            .Where(e => e.IsPublished && !e.IsArchived && !e.IsTemplate)
-            .Where(e =>
-                (e.AssignedClassGroupId == null && !dbContext.ExamAssignments.Any(a => a.ExamId == e.Id))
-                || (e.AssignedClassGroupId != null && enrolledClassIds.Contains(e.AssignedClassGroupId.Value))
-                || dbContext.ExamAssignments.Any(a =>
-                    a.ExamId == e.Id
-                    && (a.StudentId == studentId
-                        || (a.ClassGroupId != null && enrolledClassIds.Contains(a.ClassGroupId.Value)))))
+            .VisibleToStudent(dbContext, studentId, enrolledClassIds, now)
             .Where(e => (e.EndsAt == null || e.EndsAt > now) && (e.StartsAt == null || e.StartsAt <= soonCutoff))
             .CountAsync(cancellationToken);
 

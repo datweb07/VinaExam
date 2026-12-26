@@ -181,6 +181,10 @@ public interface IAppDbContext
 
     DbSet<TeacherPayRate> TeacherPayRates { get; }
 
+    DbSet<PayrollAdjustment> PayrollAdjustments { get; }
+
+    DbSet<PayrollPeriod> PayrollPeriods { get; }
+
     DbSet<TenantInvitation> TenantInvitations { get; }
 
     DbSet<ClassJoinCode> ClassJoinCodes { get; }
@@ -260,6 +264,54 @@ public interface IAppDbContext
     DbSet<StudentSelfStudyGroup> StudentSelfStudyGroups { get; }
 
     DbSet<StudentSelfStudyGroupMember> StudentSelfStudyGroupMembers { get; }
+
+    DbSet<ClassContentLayout> ClassContentLayouts { get; }
+
+    DbSet<ClassContentSection> ClassContentSections { get; }
+
+    DbSet<ClassContentItem> ClassContentItems { get; }
+
+    DbSet<ContentItemPrerequisite> ContentItemPrerequisites { get; }
+
+    DbSet<CourseContentTemplate> CourseContentTemplates { get; }
+
+    DbSet<StudentCoursePreference> StudentCoursePreferences { get; }
+
+    DbSet<FileAsset> FileAssets { get; }
+
+    DbSet<FileAssetUsage> FileAssetUsages { get; }
+
+    DbSet<AssignmentSubmissionVersion> AssignmentSubmissionVersions { get; }
+
+    DbSet<AssignmentOverride> AssignmentOverrides { get; }
+
+    DbSet<AdmissionPage> AdmissionPages { get; }
+
+    DbSet<StudentRecord> StudentRecords { get; }
+
+    DbSet<LeadActivity> LeadActivities { get; }
+
+    DbSet<CashVoucher> CashVouchers { get; }
+
+    DbSet<ConsentForm> ConsentForms { get; }
+
+    DbSet<ConsentFormResponse> ConsentFormResponses { get; }
+
+    DbSet<CenterFeedback> CenterFeedbacks { get; }
+
+    DbSet<CenterFeedbackMessage> CenterFeedbackMessages { get; }
+
+    DbSet<ChildAlertRule> ChildAlertRules { get; }
+
+    DbSet<ChildAlertLog> ChildAlertLogs { get; }
+
+    DbSet<CourseCertificateRule> CourseCertificateRules { get; }
+
+    DbSet<CourseCertificate> CourseCertificates { get; }
+
+    DbSet<ReleaseNote> ReleaseNotes { get; }
+
+    DbSet<SubmissionComment> SubmissionComments { get; }
 
     void ClearChangeTracker();
 

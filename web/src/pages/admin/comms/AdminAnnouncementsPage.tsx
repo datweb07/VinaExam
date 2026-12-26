@@ -233,7 +233,7 @@ export function AdminAnnouncementsPage() {
                             </td>
                             <td className="px-4 py-2.5">
                               <Badge tone={m.status === 'Sent' ? 'success' : m.status === 'Failed' ? 'danger' : 'warning'}>
-                                {m.status} ({m.attempts})
+                                {t(`status.${m.status}`, { defaultValue: m.status })} ({m.attempts})
                               </Badge>
                             </td>
                             <td className="px-4 py-2.5 text-ds-xs font-mono text-fg-secondary whitespace-nowrap">

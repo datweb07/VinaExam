@@ -64,6 +64,13 @@ internal sealed class EntitlementService(
             features.Add("analytics.clo_mapping");
         }
 
+        var rollouts = FeatureRollout.Parse(await dbContext.PlatformSettings
+            .AsNoTracking()
+            .Where(s => s.Key == PlatformSettingKeys.FeatureRollouts)
+            .Select(s => s.Value)
+            .SingleOrDefaultAsync(cancellationToken));
+        features.UnionWith(rollouts.Where(r => r.Value.Includes(r.Key, tenant.Id)).Select(r => r.Key));
+
         var effectiveMaxUsers = tenant.MaxUsers;
         var effectiveMaxStorage = tenant.MaxStorageBytes;
         var effectiveAiLimit = plan?.AiMonthlyRequests ?? 0;
@@ -95,6 +102,9 @@ internal sealed class EntitlementService(
                     break;
             }
         }
+
+        // Switching a feature off beats the plan, the rollout and any override for a single center.
+        features.ExceptWith(rollouts.Where(r => r.Value.IsOff).Select(r => r.Key));
 
         var overrideDtos = activeOverrides
             .Select(o => new ActiveEntitlementOverrideDto(

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Features.Lms;
+using VinaExam.Application.Features.Files;
 using VinaExam.Domain.Billing;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
@@ -566,7 +567,8 @@ public sealed record CreateParentLeaveRequestCommand(
     Guid? ClassSessionId,
     string Reason,
     string? AttachmentUrl = null,
-    string? MakeupPreference = null) : IRequest<StudentLeaveRequestDto>;
+    string? MakeupPreference = null,
+    Guid? FileId = null) : IRequest<StudentLeaveRequestDto>;
 
 internal sealed class CreateParentLeaveRequestCommandValidator : AbstractValidator<CreateParentLeaveRequestCommand>
 {
@@ -582,6 +584,7 @@ internal sealed class CreateParentLeaveRequestCommandValidator : AbstractValidat
 
 internal sealed class CreateParentLeaveRequestCommandHandler(
     IAppDbContext dbContext,
+    IFileAssetStore files,
     ICurrentUser currentUser,
     TimeProvider timeProvider) : IRequestHandler<CreateParentLeaveRequestCommand, StudentLeaveRequestDto>
 {
@@ -627,10 +630,14 @@ internal sealed class CreateParentLeaveRequestCommandHandler(
             request.StudentId,
             request.Reason,
             request.ClassSessionId,
-            request.AttachmentUrl,
+            request.FileId is { } fileId ? FileAssetUrls.ContentUrl(fileId) : request.AttachmentUrl,
             request.MakeupPreference);
 
         dbContext.StudentLeaveRequests.Add(entity);
+        if (request.FileId.HasValue)
+        {
+            await files.SetUsagesAsync(FileOwnerType.LeaveRequest, entity.Id, [request.FileId.Value], cancellationToken);
+        }
 
         var studentName = await dbContext.Users
             .AsNoTracking()

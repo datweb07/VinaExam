@@ -14,6 +14,8 @@ import {
   type QuestionShareScope,
   type SaveQuestionPayload,
 } from './types';
+import { MathText } from '../../../components/math/MathText';
+import { splitMath } from '../../../lib/math';
 
 const NO_FOLDER_VALUE = '__none__';
 
@@ -261,6 +263,12 @@ export function QuestionFormDialog({
             value={qContent}
             onChange={(e) => setQContent(e.target.value)}
           />
+          <p className="text-ds-xs text-fg-secondary">{t('exams.mathHint')}</p>
+          {splitMath(qContent).some((part) => part.kind !== 'text') && (
+            <div className="whitespace-pre-wrap rounded-control border border-border bg-surface px-3 py-2 text-ds-sm text-fg">
+              <MathText>{qContent}</MathText>
+            </div>
+          )}
         </div>
 
         {!editingQuestion && duplicates.length > 0 && (

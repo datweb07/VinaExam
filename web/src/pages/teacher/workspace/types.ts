@@ -17,6 +17,7 @@ export interface CreateAnnouncementInput {
   title: string;
   content: string;
   isPinned: boolean;
+  fileIds: string[];
 }
 
 export interface UpdateAnnouncementInput {
@@ -31,6 +32,7 @@ export interface CreateMaterialInput {
   title: string;
   type: MaterialType;
   url: string;
+  fileIds: string[];
 }
 
 export interface UpdateMaterialInput {

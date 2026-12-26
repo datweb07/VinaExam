@@ -210,6 +210,21 @@ public sealed class PlatformSupportTicket : Entity
     }
 
     public void Touch(DateTimeOffset now) => UpdatedAt = now;
+
+    /// <summary>The center answered, so the ticket is back in the support team's queue. Closed tickets stay closed.</summary>
+    public void RecordCustomerReply(DateTimeOffset now)
+    {
+        if (Status == SupportTicketStatus.Closed)
+            throw new DomainException("This ticket is closed. Please open a new one.");
+
+        if (Status is SupportTicketStatus.WaitingCustomer or SupportTicketStatus.Resolved)
+        {
+            Status = SupportTicketStatus.Open;
+            ResolvedAt = null;
+        }
+
+        UpdatedAt = now;
+    }
 }
 
 public sealed class PlatformSupportTicketMessage : Entity

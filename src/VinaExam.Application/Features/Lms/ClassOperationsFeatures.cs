@@ -195,7 +195,8 @@ internal sealed class UpdateClassGroupCommandHandler(IAppDbContext dbContext)
             activeCount,
             classGroup.StartDate,
             classGroup.EndDate,
-            classGroup.IsActive);
+            classGroup.IsActive,
+            classGroup.BranchId);
     }
 }
 
@@ -695,6 +696,7 @@ public sealed record TransferEnrollmentCommand(
 
 internal sealed class TransferEnrollmentCommandHandler(
     IAppDbContext dbContext,
+    ICurrentUser currentUser,
     TimeProvider timeProvider) : IRequestHandler<TransferEnrollmentCommand, EnrollmentDto>
 {
     public async Task<EnrollmentDto> Handle(TransferEnrollmentCommand request, CancellationToken cancellationToken)
@@ -718,6 +720,8 @@ internal sealed class TransferEnrollmentCommandHandler(
             .AsNoTracking()
             .SingleOrDefaultAsync(c => c.Id == request.TargetClassGroupId && c.IsActive, cancellationToken)
             ?? throw NotFoundException.For<ClassGroup>(request.TargetClassGroupId);
+        currentUser.EnsureBranch(source.ClassGroup.BranchId);
+        currentUser.EnsureBranch(targetClass.BranchId);
 
         var targetActiveCount = await dbContext.Enrollments
             .CountAsync(e => e.ClassGroupId == targetClass.Id && e.Status == EnrollmentStatus.Active, cancellationToken);
@@ -769,6 +773,85 @@ internal sealed class TransferEnrollmentCommandHandler(
             student.FullName,
             transferred.Status,
             transferred.EnrolledAt);
+    }
+}
+
+public sealed record MoveStudentsResultDto(int Moved);
+
+/// <summary>
+/// Moves several students to another class in one step, to merge or split classes. Everyone moves, or nobody does.
+/// Grades, attendance and invoices stay with the class where they were recorded.
+/// </summary>
+public sealed record MoveStudentsCommand(Guid SourceClassGroupId, Guid TargetClassGroupId, IReadOnlyList<Guid> EnrollmentIds, string Reason)
+    : IRequest<MoveStudentsResultDto>;
+
+internal sealed class MoveStudentsCommandValidator : AbstractValidator<MoveStudentsCommand>
+{
+    public MoveStudentsCommandValidator()
+    {
+        RuleFor(x => x.TargetClassGroupId).NotEmpty().NotEqual(x => x.SourceClassGroupId);
+        RuleFor(x => x.EnrollmentIds).NotEmpty().Must(ids => ids is null || ids.Count <= 200).WithMessage("At most 200 students can be moved at once.");
+        RuleFor(x => x.Reason).NotEmpty().MaximumLength(300);
+    }
+}
+
+internal sealed class MoveStudentsCommandHandler(IAppDbContext dbContext, ICurrentUser currentUser, TimeProvider timeProvider)
+    : IRequestHandler<MoveStudentsCommand, MoveStudentsResultDto>
+{
+    public async Task<MoveStudentsResultDto> Handle(MoveStudentsCommand request, CancellationToken cancellationToken)
+    {
+        var source = await dbContext.ClassGroups.AsNoTracking().SingleOrDefaultAsync(c => c.Id == request.SourceClassGroupId, cancellationToken)
+            ?? throw NotFoundException.For<ClassGroup>(request.SourceClassGroupId);
+        var target = await dbContext.ClassGroups.AsNoTracking().SingleOrDefaultAsync(c => c.Id == request.TargetClassGroupId && c.IsActive, cancellationToken)
+            ?? throw NotFoundException.For<ClassGroup>(request.TargetClassGroupId);
+        currentUser.EnsureBranch(source.BranchId);
+        currentUser.EnsureBranch(target.BranchId);
+
+        var ids = request.EnrollmentIds.Distinct().ToList();
+        var moving = await dbContext.Enrollments
+            .Where(e => e.ClassGroupId == source.Id && ids.Contains(e.Id)
+                && (e.Status == EnrollmentStatus.Active || e.Status == EnrollmentStatus.OnHold))
+            .ToListAsync(cancellationToken);
+        if (moving.Count != ids.Count)
+        {
+            throw new DomainException("Some of the chosen students are no longer active in this class. Reload the list and try again.");
+        }
+
+        var studentIds = moving.Select(e => e.StudentId).ToList();
+        var known = await dbContext.Enrollments.CountAsync(e => e.ClassGroupId == target.Id && studentIds.Contains(e.StudentId), cancellationToken);
+        if (known > 0)
+        {
+            throw new ConflictException($"{known} of the chosen students already have a record in the target class.");
+        }
+
+        var seatsTaken = await dbContext.Enrollments.CountAsync(e => e.ClassGroupId == target.Id && e.Status == EnrollmentStatus.Active, cancellationToken);
+        if (seatsTaken + moving.Count > target.MaxStudents)
+        {
+            throw new ConflictException($"Target class has {Math.Max(0, target.MaxStudents - seatsTaken)} free seats for {moving.Count} students.");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var parents = (await dbContext.ParentStudentLinks.AsNoTracking()
+            .Where(l => studentIds.Contains(l.StudentId))
+            .Select(l => new { l.StudentId, l.ParentId })
+            .ToListAsync(cancellationToken)).ToLookup(l => l.StudentId, l => l.ParentId);
+        foreach (var enrollment in moving)
+        {
+            enrollment.Drop($"Transferred to {target.Name}: {request.Reason.Trim()}");
+            dbContext.Enrollments.Add(Enrollment.CreateTransferred(target.Id, enrollment.StudentId, source.Id, now, request.Reason));
+            foreach (var userId in parents[enrollment.StudentId].Append(enrollment.StudentId).Distinct())
+            {
+                dbContext.Notifications.Add(Notification.Create(
+                    userId,
+                    NotificationType.System,
+                    $"Thông báo chuyển lớp: {target.Name}",
+                    $"Học viên đã được chuyển từ lớp \"{source.Name}\" sang lớp \"{target.Name}\".",
+                    now));
+            }
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return new MoveStudentsResultDto(moving.Count);
     }
 }
 

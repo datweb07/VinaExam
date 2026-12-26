@@ -1,0 +1,18 @@
+# Optional: run the local API with real third-party services (Cloudinary, AI, Google sign-in).
+#   bash scripts/check-local-env.sh   (or scripts/check-local-env.ps1)
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.services.yml up -d
+# Only whitelisted keys belong in .env.services.local. `environment` wins over `env_file`, so the database,
+# mail and signing key below always stay local even if a forbidden key slips into that file.
+services:
+  api:
+    env_file:
+      - .env.services.local
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-vinaexam};Username=${POSTGRES_USER:-vinaexam};Password=${POSTGRES_PASSWORD:-VinaExam@Dev123}"
+      Jwt__SecretKey: VinaExam-Local-Dev-Only-Signing-Key-Change-In-Prod-2026!
+      Billing__SePayApiKey: VinaExam-Local-Dev-SePay-Key
+      Email__Provider: Smtp
+      Email__Host: mailpit
+      Email__Port: "1025"
+      Storage__CloudinaryRootFolder: vinaexam-dev

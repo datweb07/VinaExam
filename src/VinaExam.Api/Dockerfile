@@ -23,7 +23,7 @@ RUN dotnet publish src/VinaExam.Api/VinaExam.Api.csproj \
         -o /app/publish \
         --no-restore \
         -p:UseAppHost=false \
-    && mkdir -p /app/publish/logs
+    && mkdir -p /app/publish/logs /app/publish/uploads
 
 # ---------- 2. Runtime (chiseled = distroless Ubuntu: no shell, no package manager) ----------
 # "-extra" adds ICU (Vietnamese culture formatting) + tzdata (Asia/Ho_Chi_Minh schedules).

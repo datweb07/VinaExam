@@ -190,6 +190,246 @@ internal sealed class QuestPdfDocumentGenerator : IPdfDocumentGenerator
         }).GeneratePdf();
     }
 
+    public byte[] GenerateCourseCertificatePdf(CourseCertificateDocumentModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var accent = NormalizeHexColor(model.TenantAccentColor, "#134BCE");
+        const string ink = "#0A070A";
+        const string secondary = "#5B5560";
+
+        return Document.Create(container => container.Page(page =>
+        {
+            page.Size(PageSizes.A4.Landscape());
+            page.Margin(36);
+            page.PageColor(Colors.White);
+            page.DefaultTextStyle(x => x.FontSize(12).FontColor(ink));
+            page.Content().Border(2).BorderColor(accent).Padding(40).Column(col =>
+            {
+                col.Spacing(16);
+                col.Item().AlignCenter().Text(model.TenantName).FontSize(16).SemiBold().FontColor(accent);
+                col.Item().PaddingTop(16).AlignCenter().Text("CHỨNG NHẬN HOÀN THÀNH KHÓA HỌC").FontSize(26).Bold();
+                col.Item().AlignCenter().Text("Certificate of Completion").FontSize(13).FontColor(secondary);
+                col.Item().PaddingTop(20).AlignCenter().Text(model.StudentName).FontSize(30).Bold().FontColor(accent);
+                col.Item().AlignCenter().Text("đã hoàn thành khóa học / has completed the course").FontColor(secondary);
+                col.Item().AlignCenter().Text(model.CourseName).FontSize(20).SemiBold();
+                col.Item().PaddingTop(24).AlignCenter().Text($"Ngày cấp / Issued on: {model.IssuedOn:dd/MM/yyyy}");
+                col.Item().AlignCenter().Text($"Mã xác thực / Verification code: {model.Code}").FontSize(10);
+                col.Item().AlignCenter().Text(model.VerificationUrl).FontSize(9).FontColor(secondary);
+            });
+        })).GeneratePdf();
+    }
+
+    public byte[] GenerateTuitionReceiptPdf(TuitionReceiptDocumentModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var accent = NormalizeHexColor(model.TenantAccentColor, "#134BCE");
+        const string secondary = "#5B5560";
+        const string border = "#DAD6DC";
+        var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+
+        return Document.Create(container => container.Page(page =>
+        {
+            page.Size(PageSizes.A5.Landscape());
+            page.Margin(32);
+            page.PageColor(Colors.White);
+            page.DefaultTextStyle(x => x.FontSize(10.5f).FontColor("#0A070A"));
+            page.Header().Row(row =>
+            {
+                row.RelativeItem().Column(col =>
+                {
+                    col.Item().Text(model.TenantName).FontSize(13).SemiBold().FontColor(accent);
+                    col.Item().Text("BIÊN NHẬN HỌC PHÍ").FontSize(16).Bold();
+                });
+                row.ConstantItem(170).AlignRight().Column(col =>
+                {
+                    col.Item().AlignRight().Text($"Số: {model.ReceiptNumber}");
+                    col.Item().AlignRight().Text(model.PaidAtLocal.ToString("dd/MM/yyyy HH:mm", vi)).FontColor(secondary);
+                });
+            });
+            page.Content().PaddingTop(14).Table(table =>
+            {
+                table.ColumnsDefinition(c =>
+                {
+                    c.ConstantColumn(130);
+                    c.RelativeColumn();
+                });
+                void Row(string label, string value, bool strong = false)
+                {
+                    table.Cell().BorderBottom(0.5f).BorderColor(border).PaddingVertical(5).Text(label).FontColor(secondary);
+                    var cell = table.Cell().BorderBottom(0.5f).BorderColor(border).PaddingVertical(5).Text(value);
+                    if (strong)
+                    {
+                        cell.Bold();
+                    }
+                }
+
+                Row("Học viên", model.StudentName, true);
+                if (model.ClassName is not null)
+                {
+                    Row("Lớp", model.ClassName);
+                }
+
+                Row("Nội dung", string.IsNullOrWhiteSpace(model.Description) ? model.InvoiceCode : $"{model.Description} ({model.InvoiceCode})");
+                Row("Phải đóng", $"{model.InvoiceAmount.ToString("N0", vi)} đ");
+                Row("Đã thu lần này", $"{model.PaidAmount.ToString("N0", vi)} đ", true);
+                Row("Còn lại", $"{model.RemainingAmount.ToString("N0", vi)} đ");
+            });
+            page.Footer().Text("Biên nhận xác nhận khoản đã thu, không thay thế hóa đơn điện tử theo quy định về thuế.").FontSize(8.5f).FontColor(secondary);
+        })).GeneratePdf();
+    }
+
+    public byte[] GeneratePayslipPdf(PayslipDocumentModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var accent = NormalizeHexColor(model.TenantAccentColor, "#134BCE");
+        const string border = "#DAD6DC";
+        var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+
+        return Document.Create(container => container.Page(page =>
+        {
+            page.Size(PageSizes.A5);
+            page.Margin(32);
+            page.PageColor(Colors.White);
+            page.DefaultTextStyle(x => x.FontSize(10.5f).FontColor("#0A070A"));
+            page.Header().Column(col =>
+            {
+                col.Item().Text(model.TenantName).FontSize(13).SemiBold().FontColor(accent);
+                col.Item().Text($"PHIẾU LƯƠNG THÁNG {model.Month:00}/{model.Year}").FontSize(16).Bold();
+                col.Item().PaddingTop(4).Text(model.TeacherName).FontSize(12);
+            });
+            page.Content().PaddingTop(14).Table(table =>
+            {
+                table.ColumnsDefinition(c =>
+                {
+                    c.RelativeColumn();
+                    c.ConstantColumn(110);
+                });
+                foreach (var line in model.Lines)
+                {
+                    table.Cell().BorderBottom(0.5f).BorderColor(border).PaddingVertical(5).Text(line.Label);
+                    table.Cell().BorderBottom(0.5f).BorderColor(border).PaddingVertical(5).AlignRight().Text($"{line.Amount.ToString("N0", vi)} đ");
+                }
+
+                table.Cell().PaddingVertical(7).Text("Tổng nhận").Bold();
+                table.Cell().PaddingVertical(7).AlignRight().Text($"{model.Total.ToString("N0", vi)} đ").Bold();
+            });
+        })).GeneratePdf();
+    }
+
+    public byte[] GenerateExamPaperPdf(ExamPaperDocumentModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        const string line = "#8A8490";
+        var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+
+        return Document.Create(container =>
+        {
+            foreach (var version in model.Versions)
+            {
+                container.Page(page =>
+                {
+                    Setup(page, version.Code);
+                    page.Content().Column(col =>
+                    {
+                        col.Spacing(10);
+                        col.Item().Row(row =>
+                        {
+                            row.RelativeItem().Column(left =>
+                            {
+                                left.Item().Text(model.TenantName).SemiBold();
+                                left.Item().Text(model.ExamTitle).FontSize(15).Bold();
+                                left.Item().Text($"Môn: {model.SubjectName}. Thời gian: {model.DurationMinutes} phút. Tổng điểm: {version.TotalPoints.ToString("0.##", vi)}");
+                            });
+                            row.ConstantItem(90).AlignRight().Border(1).Padding(6).AlignCenter().Text($"Mã đề {version.Code}").Bold();
+                        });
+                        col.Item().Text("Họ và tên: ................................................................  Lớp: ........................  Điểm: ................");
+                        col.Item().LineHorizontal(0.75f).LineColor(line);
+                        foreach (var q in version.Questions)
+                        {
+                            col.Item().Column(block =>
+                            {
+                                block.Spacing(3);
+                                if (q.Passage is not null)
+                                {
+                                    block.Item().PaddingBottom(4).BorderLeft(1).BorderColor(line).PaddingLeft(8).Text(q.Passage);
+                                }
+
+                                block.Item().Text(text =>
+                                {
+                                    text.Span($"Câu {q.Number} ({q.Points.ToString("0.##", vi)} điểm). ").Bold();
+                                    text.Span(q.Content);
+                                });
+                                if (q.HasImage)
+                                {
+                                    block.Item().Text("(Câu này có hình: giáo viên phát hình kèm theo)").Italic().FontColor(line);
+                                }
+
+                                foreach (var item in q.Items)
+                                {
+                                    block.Item().PaddingLeft(12).Text(item);
+                                }
+
+                                for (var i = 0; i < q.Choices.Count; i++)
+                                {
+                                    block.Item().PaddingLeft(12).Text($"{(char)('A' + i)}. {q.Choices[i]}");
+                                }
+
+                                for (var i = 0; i < q.AnswerLines; i++)
+                                {
+                                    block.Item().Height(18).BorderBottom(0.5f).BorderColor(line);
+                                }
+                            });
+                        }
+                    });
+                });
+            }
+
+            foreach (var version in model.Versions)
+            {
+                container.Page(page =>
+                {
+                    Setup(page, version.Code);
+                    page.Content().Column(col =>
+                    {
+                        col.Spacing(8);
+                        col.Item().Text($"ĐÁP ÁN, mã đề {version.Code}").FontSize(15).Bold();
+                        col.Item().Text($"{model.ExamTitle}. Chỉ dành cho giáo viên.").FontColor(line);
+                        col.Item().Table(table =>
+                        {
+                            table.ColumnsDefinition(c =>
+                            {
+                                c.ConstantColumn(60);
+                                c.RelativeColumn();
+                                c.ConstantColumn(60);
+                            });
+                            foreach (var q in version.Questions)
+                            {
+                                table.Cell().BorderBottom(0.5f).BorderColor(line).PaddingVertical(4).Text($"Câu {q.Number}");
+                                table.Cell().BorderBottom(0.5f).BorderColor(line).PaddingVertical(4).Text(q.Answer.Length == 0 ? "Chấm tay" : q.Answer).SemiBold();
+                                table.Cell().BorderBottom(0.5f).BorderColor(line).PaddingVertical(4).AlignRight().Text($"{q.Points.ToString("0.##", vi)} đ");
+                            }
+                        });
+                    });
+                });
+            }
+        }).GeneratePdf();
+
+        static void Setup(PageDescriptor page, string code)
+        {
+            page.Size(PageSizes.A4);
+            page.Margin(40);
+            page.PageColor(Colors.White);
+            page.DefaultTextStyle(x => x.FontSize(11));
+            page.Footer().AlignCenter().Text(text =>
+            {
+                text.Span($"Mã đề {code}, trang ");
+                text.CurrentPageNumber();
+                text.Span("/");
+                text.TotalPages();
+            });
+        }
+    }
+
     public byte[] GenerateStudentReportCardPdf(StudentReportCardDocumentModel model)
     {
         ArgumentNullException.ThrowIfNull(model);

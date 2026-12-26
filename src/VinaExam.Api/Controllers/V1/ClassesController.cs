@@ -5,8 +5,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using VinaExam.Api.Auth;
 using VinaExam.Api.Common;
+using VinaExam.Application.Features.Billing;
 using VinaExam.Application.Features.Lms;
 using VinaExam.Domain.Lms;
+using VinaExam.Domain.Operations;
 
 namespace VinaExam.Api.Controllers.V1;
 
@@ -54,6 +56,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
         string? Comment);
 
     [HttpGet("classes")]
+    [CenterScope(StaffPermissions.AcademicClassesManage)]
     [ProducesResponseType<IReadOnlyList<ClassGroupDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<ClassGroupDto>>> GetClasses(
         [FromQuery] Guid? courseId,
@@ -63,7 +66,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
         Ok(await sender.Send(new GetClassesQuery(courseId, teacherId, studentId), cancellationToken));
 
     [HttpPost("classes")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicClassesManage)]
     [ProducesResponseType<ClassGroupDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ClassGroupDto>> CreateClass(
@@ -75,6 +78,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
     }
 
     [HttpGet("sessions")]
+    [CenterScope(StaffPermissions.AcademicScheduleManage)]
     [ProducesResponseType<IReadOnlyList<ClassSessionDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<ClassSessionDto>>> GetSessions(
         [FromQuery] Guid? classGroupId,
@@ -90,7 +94,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Schedules a single class session after checking classroom, teacher, and student conflicts.</summary>
     [HttpPost("classes/{classId:guid}/sessions")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicScheduleManage, branchAware: true)]
     [ProducesResponseType<ClassSessionDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ClassSessionDto>> ScheduleSession(
@@ -112,7 +116,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Generates and schedules weekly recurring sessions with full conflict detection.</summary>
     [HttpPost("classes/{classId:guid}/sessions/recurring")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicScheduleManage, branchAware: true)]
     [ProducesResponseType<IReadOnlyList<ClassSessionDto>>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<IReadOnlyList<ClassSessionDto>>> ScheduleRecurring(
@@ -138,6 +142,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Lists all enrollments (active, waitlisted, on-hold, dropped, completed) for a class.</summary>
     [HttpGet("classes/{classId:guid}/enrollments")]
+    [CenterScope(StaffPermissions.AcademicClassesManage)]
     [Authorize(Policy = Policies.TeacherOrAdmin)]
     [ProducesResponseType<IReadOnlyList<ClassEnrollmentDetailDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<ClassEnrollmentDetailDto>>> GetClassEnrollments(
@@ -147,7 +152,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Enrolls a student into a class after checking capacity and student schedule conflicts.</summary>
     [HttpPost("classes/{classId:guid}/enrollments")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicClassesManage, branchAware: true)]
     [ProducesResponseType<EnrollmentDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<EnrollmentDto>> EnrollStudent(
@@ -307,7 +312,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Updates a class group's name, assigned teacher, capacity, dates, or status.</summary>
     [HttpPut("classes/{classId:guid}")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicClassesManage, branchAware: true)]
     [ProducesResponseType<ClassGroupDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<ClassGroupDto>> UpdateClass(
         Guid classId,
@@ -319,7 +324,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Cancels a class, cancels its future sessions, and notifies enrolled students &amp; teacher.</summary>
     [HttpPost("classes/{classId:guid}/cancel")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicClassesManage, branchAware: true)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> CancelClass(
         Guid classId,
@@ -340,7 +345,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Reschedules an existing session after checking classroom &amp; teacher conflicts.</summary>
     [HttpPut("sessions/{sessionId:guid}/reschedule")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicScheduleManage, branchAware: true)]
     [ProducesResponseType<ClassSessionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ClassSessionDto>> RescheduleSession(
@@ -353,7 +358,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Cancels a single class session with reason and notifies students &amp; teacher.</summary>
     [HttpPost("sessions/{sessionId:guid}/cancel")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicScheduleManage, branchAware: true)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> CancelSession(
         Guid sessionId,
@@ -366,7 +371,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Assigns a substitute teacher to a session after verifying schedule availability.</summary>
     [HttpPost("sessions/{sessionId:guid}/substitute")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicScheduleManage, branchAware: true)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> AssignSubstitute(
@@ -380,7 +385,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Schedules a makeup session for a class after checking conflicts.</summary>
     [HttpPost("classes/{classId:guid}/sessions/makeup")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicScheduleManage, branchAware: true)]
     [ProducesResponseType<ClassSessionDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ClassSessionDto>> CreateMakeupSession(
@@ -412,7 +417,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Adds a tenant holiday date (Admin only).</summary>
     [HttpPost("holidays")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicScheduleManage)]
     [ProducesResponseType<TenantHolidayDto>(StatusCodes.Status201Created)]
     public async Task<ActionResult<TenantHolidayDto>> CreateHoliday(
         [FromBody] CreateTenantHolidayCommand command,
@@ -424,7 +429,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Removes a tenant holiday date (Admin only).</summary>
     [HttpDelete("holidays/{holidayId:guid}")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicScheduleManage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> DeleteHoliday(Guid holidayId, CancellationToken cancellationToken)
     {
@@ -432,9 +437,16 @@ public sealed class ClassesController(ISender sender) : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Value of the unused tuition, to decide a hold, transfer or refund. Changes nothing.</summary>
+    [HttpGet("enrollments/{enrollmentId:guid}/settlement")]
+    [RequireStaffPermission(StaffPermissions.FinanceInvoicesRead, branchAware: true)]
+    public async Task<ActionResult<EnrollmentSettlementDto>> GetSettlement(
+        Guid enrollmentId, [FromQuery] bool chargeExcused = true, CancellationToken cancellationToken = default) =>
+        Ok(await sender.Send(new GetEnrollmentSettlementQuery(enrollmentId, chargeExcused), cancellationToken));
+
     /// <summary>Puts an active student enrollment on hold (bảo lưu).</summary>
     [HttpPost("enrollments/{enrollmentId:guid}/hold")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicClassesManage, branchAware: true)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> HoldEnrollment(
         Guid enrollmentId,
@@ -447,7 +459,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Resumes an on-hold enrollment back to Active after verifying class capacity.</summary>
     [HttpPost("enrollments/{enrollmentId:guid}/resume")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicClassesManage, branchAware: true)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> ResumeEnrollment(Guid enrollmentId, CancellationToken cancellationToken)
     {
@@ -457,7 +469,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Drops a student enrollment with optional reason.</summary>
     [HttpPost("enrollments/{enrollmentId:guid}/drop")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicClassesManage, branchAware: true)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> DropEnrollment(
         Guid enrollmentId,
@@ -470,13 +482,25 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Transfers a student from their current class to another class (checks capacity &amp; notifies student/parents).</summary>
     [HttpPost("enrollments/{enrollmentId:guid}/transfer")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(StaffPermissions.AcademicClassesManage, branchAware: true)]
     [ProducesResponseType<EnrollmentDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<EnrollmentDto>> TransferEnrollment(
         Guid enrollmentId,
         [FromBody] TransferEnrollmentRequest request,
         CancellationToken cancellationToken) =>
         Ok(await sender.Send(new TransferEnrollmentCommand(enrollmentId, request.TargetClassGroupId, request.Reason), cancellationToken));
+
+    public sealed record MoveStudentsRequest(Guid TargetClassGroupId, IReadOnlyList<Guid> EnrollmentIds, string Reason);
+
+    /// <summary>Moves several students to another class at once, to merge or split classes.</summary>
+    [HttpPost("classes/{classId:guid}/move-students")]
+    [RequireStaffPermission(StaffPermissions.AcademicClassesManage, branchAware: true)]
+    [ProducesResponseType<MoveStudentsResultDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<MoveStudentsResultDto>> MoveStudents(
+        Guid classId,
+        [FromBody] MoveStudentsRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new MoveStudentsCommand(classId, request.TargetClassGroupId, request.EnrollmentIds, request.Reason), cancellationToken));
 
     /// <summary>Lists contact book entries (sổ liên lạc) for a class.</summary>
     [HttpGet("classes/{classId:guid}/contact-book")]
@@ -513,6 +537,7 @@ public sealed class ClassesController(ISender sender) : ControllerBase
 
     /// <summary>Returns a 360-degree student profile summary (enrollments, attendance rate, exam history, contact book).</summary>
     [HttpGet("students/{studentId:guid}/profile")]
+    [CenterScope(StaffPermissions.UsersRead)]
     [ProducesResponseType<StudentProfileSummaryDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<StudentProfileSummaryDto>> GetStudentProfile(
         Guid studentId,

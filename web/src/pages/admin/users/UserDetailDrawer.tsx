@@ -3,6 +3,7 @@ import {
   KeyRound,
   Lock,
   LogOut,
+  IdCard,
   Monitor,
   Save,
   ShieldOff,
@@ -29,6 +30,7 @@ import {
 } from '../../../components/ui';
 import { useLocale } from '../../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../../lib/api';
+import { StudentRecordForm } from './StudentRecordForm';
 import type { UserActiveSessionDto, UserDto, UserRole } from '../../../lib/types';
 
 interface UserDetailDrawerProps {
@@ -377,6 +379,9 @@ export function UserDetailDrawer({
                     </div>
                   ),
                 },
+                ...(u.role === 'Student'
+                  ? [{ value: 'record', label: t('center.record.title'), icon: <IdCard className="h-4 w-4" />, content: <StudentRecordForm studentId={u.id} /> }]
+                  : []),
                 {
                   value: 'sessions',
                   label: `${t('users.ops.sessionsTab')} (${sessionsQuery.data?.length ?? 0})`,

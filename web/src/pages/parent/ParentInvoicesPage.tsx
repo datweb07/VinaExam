@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Receipt, RefreshCw, Search, Wallet } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Receipt, RefreshCw, Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InvoiceDocumentView, invoiceStatusTone } from '../../components/billing/InvoiceDocumentView';
 import { ParentChildSelector } from '../../components/parent/ParentChildSelector';
@@ -15,7 +15,6 @@ import {
   ErrorState,
   Input,
   Pagination,
-  StatCard,
 } from '../../components/ui';
 import { useLocale } from '../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../lib/api';
@@ -27,6 +26,7 @@ import type {
   InvoiceSummaryDto,
   PagedResult,
 } from '../../lib/types';
+import { FamilyTuition } from '../../features/finance/FamilyTuition';
 
 export function ParentInvoicesPage() {
   const { t } = useTranslation();
@@ -81,14 +81,8 @@ export function ParentInvoicesPage() {
     enabled: Boolean(activeId),
   });
 
-  const summary = useMemo(() => {
-    const unpaidCount = invoices.filter((i) => i.balanceDue > 0).length;
-    const totalBalanceDue = invoices.reduce((sum, i) => sum + i.balanceDue, 0);
-    const totalPaid = invoices.reduce((sum, i) => sum + i.paidAmount, 0);
-    return { unpaidCount, totalBalanceDue, totalPaid };
-  }, [invoices]);
-
   function handleRefresh() {
+    void queryClient.invalidateQueries({ queryKey: ['family-tuition'] });
     void queryClient.invalidateQueries({ queryKey: ['parent', user?.id, 'invoices'] });
     void queryClient.invalidateQueries({ queryKey: ['parent', user?.id, 'invoice-detail', activeId] });
     void queryClient.invalidateQueries({ queryKey: ['parent', user?.id, 'invoice-installments', activeId] });
@@ -108,29 +102,9 @@ export function ParentInvoicesPage() {
         </Button>
       </div>
 
-      <ParentChildSelector allowAll />
+      <FamilyTuition />
 
-      {/* Summary KPIs */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard
-          label={t('parent.invoices.kpiUnpaidCount')}
-          value={summary.unpaidCount}
-          icon={<Receipt className="h-5 w-5" />}
-          tone={summary.unpaidCount > 0 ? 'danger' : 'default'}
-        />
-        <StatCard
-          label={t('parent.invoices.kpiBalanceDue')}
-          value={formatVnd(summary.totalBalanceDue)}
-          icon={<Wallet className="h-5 w-5" />}
-          tone={summary.totalBalanceDue > 0 ? 'warning' : 'default'}
-        />
-        <StatCard
-          label={t('parent.invoices.kpiTotalPaid')}
-          value={formatVnd(summary.totalPaid)}
-          icon={<CheckCircle2 className="h-5 w-5" />}
-          tone="success"
-        />
-      </div>
+      <ParentChildSelector allowAll />
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
@@ -204,7 +178,7 @@ export function ParentInvoicesPage() {
                         <div className="font-semibold text-sm text-fg">{inv.invoiceCode}</div>
                         <div className="text-xs text-fg-secondary">{inv.studentName}</div>
                       </div>
-                      <Badge tone={invoiceStatusTone(inv.status)}>{inv.status}</Badge>
+                      <Badge tone={invoiceStatusTone(inv.status)}>{t(`status.${inv.status}`, { defaultValue: inv.status })}</Badge>
                     </div>
                     <p className="mt-1 line-clamp-1 text-xs text-fg-muted">{inv.description}</p>
                     <div className="mt-2 flex items-center justify-between text-xs">

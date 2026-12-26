@@ -62,6 +62,7 @@ import {
 } from './QuestionVersionsIssuesPassagesDialogs';
 import type { ImportErrorItem, Phase5QuestionDto, QuestionShareScope } from './types';
 import { useTeacherQuestionsData } from './useTeacherQuestionsData';
+import { MathText } from '../../../components/math/MathText';
 
 const ALL_FOLDERS_VALUE = '__all__';
 
@@ -593,7 +594,7 @@ export function TeacherQuestionsPage() {
                         </Badge>
                       ))}
                     </div>
-                    <p className="text-ds-sm font-medium text-fg pt-1 whitespace-pre-wrap">{q.content}</p>
+                    <p className="text-ds-sm font-medium text-fg pt-1 whitespace-pre-wrap"><MathText>{q.content}</MathText></p>
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
@@ -707,7 +708,7 @@ export function TeacherQuestionsPage() {
                       }
                     >
                       {opt.isCorrect && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
-                      {opt.content}
+                      <MathText>{opt.content}</MathText>
                     </span>
                   ))}
                 </div>
@@ -715,7 +716,7 @@ export function TeacherQuestionsPage() {
                 {q.explanation && (
                   <p className="text-ds-xs text-fg-secondary bg-surface rounded-control px-3 py-2">
                     <strong className="text-fg">{t('questions.explanation')}: </strong>
-                    {q.explanation}
+                    <MathText>{q.explanation}</MathText>
                   </p>
                 )}
               </Card>

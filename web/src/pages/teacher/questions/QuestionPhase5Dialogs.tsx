@@ -29,6 +29,7 @@ import type {
   QuestionShareScope,
   UpsertFolderPayload,
 } from './types';
+import { MathText } from '../../../components/math/MathText';
 
 function shareScopeLabel(scope: QuestionShareScope | undefined, isEn: boolean): string {
   switch (scope) {
@@ -282,7 +283,7 @@ export function StudentPreviewDialog({ question, onClose }: StudentPreviewDialog
         </div>
 
         <div className="rounded-control border border-border bg-surface p-4 space-y-3">
-          <p className="text-ds-md font-medium text-fg whitespace-pre-wrap">{question.content}</p>
+          <p className="text-ds-md font-medium text-fg whitespace-pre-wrap"><MathText>{question.content}</MathText></p>
 
           {question.imageUrl && (
             <img
@@ -352,7 +353,7 @@ export function StudentPreviewDialog({ question, onClose }: StudentPreviewDialog
                     <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current text-ds-xs font-semibold">
                       {String.fromCharCode(65 + idx)}
                     </span>
-                    <span>{opt.content}</span>
+                    <span><MathText>{opt.content}</MathText></span>
                   </span>
                   {showCorrect && <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />}
                 </button>
@@ -364,7 +365,7 @@ export function StudentPreviewDialog({ question, onClose }: StudentPreviewDialog
         {revealAnswer && question.explanation && (
           <div className="rounded-control bg-surface border border-border-subtle px-3.5 py-2.5 text-ds-xs text-fg-secondary">
             <strong className="text-fg">{t('questions.explanation')}: </strong>
-            {question.explanation}
+            <MathText>{question.explanation}</MathText>
           </div>
         )}
 

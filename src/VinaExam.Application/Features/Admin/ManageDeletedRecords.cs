@@ -4,6 +4,7 @@ using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Common;
+using VinaExam.Domain.Lms;
 
 namespace VinaExam.Application.Features.Admin;
 
@@ -56,6 +57,18 @@ internal sealed class GetDeletedRecordsQueryHandler(
                 .Select(x => new DeletedRecordDto(x.Id, "Classes", $"{x.Code} - {x.Name}", x.DeletedAt))
                 .ToListAsync(cancellationToken),
 
+            "materials" => await dbContext.LearningMaterials.IncludeSoftDeletedForTenant(tenantContext).AsNoTracking()
+                .Where(x => x.IsDeleted)
+                .OrderByDescending(x => x.DeletedAt)
+                .Select(x => new DeletedRecordDto(x.Id, "Materials", x.Title, x.DeletedAt))
+                .ToListAsync(cancellationToken),
+
+            "assignments" => await dbContext.Assignments.IncludeSoftDeletedForTenant(tenantContext).AsNoTracking()
+                .Where(x => x.IsDeleted)
+                .OrderByDescending(x => x.DeletedAt)
+                .Select(x => new DeletedRecordDto(x.Id, "Assignments", x.Title, x.DeletedAt))
+                .ToListAsync(cancellationToken),
+
             _ => throw new DomainException($"Unsupported entity type '{request.EntityType}'."),
         };
     }
@@ -84,6 +97,10 @@ internal sealed class RestoreDeletedRecordCommandHandler(
                 .SingleOrDefaultAsync(x => x.Id == request.Id && x.IsDeleted, cancellationToken),
             "classes" => await dbContext.ClassGroups.IncludeSoftDeletedForTenant(tenantContext)
                 .SingleOrDefaultAsync(x => x.Id == request.Id && x.IsDeleted, cancellationToken),
+            "materials" => await dbContext.LearningMaterials.IncludeSoftDeletedForTenant(tenantContext)
+                .SingleOrDefaultAsync(x => x.Id == request.Id && x.IsDeleted, cancellationToken),
+            "assignments" => await dbContext.Assignments.IncludeSoftDeletedForTenant(tenantContext)
+                .SingleOrDefaultAsync(x => x.Id == request.Id && x.IsDeleted, cancellationToken),
             _ => throw new DomainException($"Unsupported entity type '{request.EntityType}'."),
         };
 
@@ -93,6 +110,27 @@ internal sealed class RestoreDeletedRecordCommandHandler(
         }
 
         dbContext.RestoreSoftDeleted(target);
+        if (target is LearningMaterial or Assignment)
+        {
+            // Deleting took it off the course page as well, so put that entry back too.
+            var entry = await dbContext.ClassContentItems.IncludeSoftDeletedForTenant(tenantContext)
+                .Where(i => i.ReferenceId == request.Id && i.IsDeleted)
+                .OrderByDescending(i => i.DeletedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (entry is not null && await dbContext.ClassContentSections.AnyAsync(s => s.Id == entry.SectionId, cancellationToken))
+            {
+                dbContext.RestoreSoftDeleted(entry);
+            }
+
+            if (target is LearningMaterial material)
+            {
+                material.SetArchived(false);
+            }
+            else if (target is Assignment assignment)
+            {
+                assignment.SetArchived(false);
+            }
+        }
 
         dbContext.AuditLogs.Add(AuditLog.Create(
             currentUser.UserId,

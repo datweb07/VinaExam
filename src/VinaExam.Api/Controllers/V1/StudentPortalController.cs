@@ -214,6 +214,11 @@ public sealed class StudentPortalController(ISender sender) : ControllerBase
 
     public sealed record SubmitClassFeedbackRequest(int Rating, string? Comment);
 
+    /// <summary>Assignments, exams, course content and tuition the student still has to take care of.</summary>
+    [HttpGet("todo")]
+    public async Task<ActionResult<IReadOnlyList<StudentWorkItemDto>>> GetTodo(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetStudentOpenWorkQuery(), cancellationToken));
+
     /// <summary>Returns the authenticated student's study groups and teammates (full names only, minor-safe per ADR-051).</summary>
     [HttpGet("study-groups")]
     [ProducesResponseType<IReadOnlyList<StudentStudyGroupDto>>(StatusCodes.Status200OK)]

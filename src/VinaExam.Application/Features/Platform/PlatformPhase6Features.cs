@@ -318,7 +318,10 @@ public sealed record PlatformSupportTicketDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     DateTimeOffset? ResolvedAt,
-    int MessageCount);
+    int MessageCount,
+    DateTimeOffset? FirstRepliedAt = null,
+    DateTimeOffset? ReplyDueAt = null,
+    bool IsReplyOverdue = false);
 
 public sealed record PlatformSupportTicketMessageDto(
     Guid Id,
@@ -336,7 +339,42 @@ public sealed record GetPlatformSupportTicketsQuery(
     SupportTicketStatus? Status = null,
     Guid? TenantId = null) : IRequest<IReadOnlyList<PlatformSupportTicketDto>>;
 
-internal sealed class GetPlatformSupportTicketsQueryHandler(IAppDbContext dbContext)
+/// <summary>How long a center may wait for an answer. The clock starts at its first message nobody has answered.</summary>
+internal static class SupportReplyTarget
+{
+    public static TimeSpan For(SupportTicketPriority priority) => TimeSpan.FromHours(priority switch
+    {
+        SupportTicketPriority.Urgent => 4,
+        SupportTicketPriority.High => 8,
+        SupportTicketPriority.Normal => 24,
+        _ => 72,
+    });
+
+    public static (DateTimeOffset? FirstRepliedAt, DateTimeOffset? ReplyDueAt, bool IsOverdue) Evaluate(
+        PlatformSupportTicket ticket, IEnumerable<(bool IsStaff, DateTimeOffset At)> publicMessages, DateTimeOffset now)
+    {
+        DateTimeOffset? firstReply = null;
+        DateTimeOffset? waitingSince = null;
+        foreach (var (isStaff, at) in publicMessages.OrderBy(m => m.At))
+        {
+            if (isStaff)
+            {
+                firstReply ??= at;
+                waitingSince = null;
+            }
+            else
+            {
+                waitingSince ??= at;
+            }
+        }
+
+        var isWaiting = ticket.Status is SupportTicketStatus.Open or SupportTicketStatus.InProgress;
+        var dueAt = isWaiting && waitingSince.HasValue ? waitingSince + For(ticket.Priority) : null;
+        return (firstReply, dueAt, dueAt < now);
+    }
+}
+
+internal sealed class GetPlatformSupportTicketsQueryHandler(IAppDbContext dbContext, TimeProvider timeProvider)
     : IRequestHandler<GetPlatformSupportTicketsQuery, IReadOnlyList<PlatformSupportTicketDto>>
 {
     public async Task<IReadOnlyList<PlatformSupportTicketDto>> Handle(
@@ -349,25 +387,29 @@ internal sealed class GetPlatformSupportTicketsQueryHandler(IAppDbContext dbCont
 
         var tickets = await query.OrderByDescending(t => t.UpdatedAt).Take(150).ToListAsync(cancellationToken);
         var ids = tickets.Select(t => t.Id).ToList();
-        var msgCounts = ids.Count == 0
-            ? new Dictionary<Guid, int>()
-            : await dbContext.PlatformSupportTicketMessages
+        var messages = (await dbContext.PlatformSupportTicketMessages
                 .AsNoTracking()
                 .Where(m => ids.Contains(m.TicketId))
-                .GroupBy(m => m.TicketId)
-                .Select(g => new { TicketId = g.Key, Count = g.Count() })
-                .ToDictionaryAsync(x => x.TicketId, x => x.Count, cancellationToken);
+                .Select(m => new { m.TicketId, m.IsPlatformStaff, m.IsInternalNote, m.CreatedAt })
+                .ToListAsync(cancellationToken))
+            .ToLookup(m => m.TicketId);
+        var now = timeProvider.GetUtcNow();
 
-        return tickets.Select(t => new PlatformSupportTicketDto(
-            t.Id, t.TicketCode, t.TenantId, t.TenantSlug, t.Subject, t.Category,
-            t.Priority, t.Status, t.ReporterEmail, t.AssignedToEmail,
-            t.CreatedAt, t.UpdatedAt, t.ResolvedAt, msgCounts.GetValueOrDefault(t.Id))).ToList();
+        return tickets.Select(t =>
+        {
+            var (firstReply, dueAt, isOverdue) = SupportReplyTarget.Evaluate(
+                t, messages[t.Id].Where(m => !m.IsInternalNote).Select(m => (m.IsPlatformStaff, m.CreatedAt)), now);
+            return new PlatformSupportTicketDto(
+                t.Id, t.TicketCode, t.TenantId, t.TenantSlug, t.Subject, t.Category,
+                t.Priority, t.Status, t.ReporterEmail, t.AssignedToEmail,
+                t.CreatedAt, t.UpdatedAt, t.ResolvedAt, messages[t.Id].Count(), firstReply, dueAt, isOverdue);
+        }).ToList();
     }
 }
 
 public sealed record GetPlatformSupportTicketDetailQuery(Guid TicketId) : IRequest<PlatformSupportTicketDetailDto>;
 
-internal sealed class GetPlatformSupportTicketDetailQueryHandler(IAppDbContext dbContext)
+internal sealed class GetPlatformSupportTicketDetailQueryHandler(IAppDbContext dbContext, TimeProvider timeProvider)
     : IRequestHandler<GetPlatformSupportTicketDetailQuery, PlatformSupportTicketDetailDto>
 {
     public async Task<PlatformSupportTicketDetailDto> Handle(
@@ -387,11 +429,13 @@ internal sealed class GetPlatformSupportTicketDetailQueryHandler(IAppDbContext d
                 m.Id, m.AuthorEmail, m.IsPlatformStaff, m.IsInternalNote, m.Body, m.CreatedAt))
             .ToListAsync(cancellationToken);
 
+        var (firstReply, dueAt, isOverdue) = SupportReplyTarget.Evaluate(
+            ticket, messages.Where(m => !m.IsInternalNote).Select(m => (m.IsPlatformStaff, m.CreatedAt)), timeProvider.GetUtcNow());
         return new PlatformSupportTicketDetailDto(
             new PlatformSupportTicketDto(
                 ticket.Id, ticket.TicketCode, ticket.TenantId, ticket.TenantSlug, ticket.Subject, ticket.Category,
                 ticket.Priority, ticket.Status, ticket.ReporterEmail, ticket.AssignedToEmail,
-                ticket.CreatedAt, ticket.UpdatedAt, ticket.ResolvedAt, messages.Count),
+                ticket.CreatedAt, ticket.UpdatedAt, ticket.ResolvedAt, messages.Count, firstReply, dueAt, isOverdue),
             messages);
     }
 }

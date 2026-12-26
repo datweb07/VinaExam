@@ -2,7 +2,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, Download, Handshake, Plus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge, Button, Card, Dialog, EmptyState, Input, Select, Skeleton, Textarea, useToast } from '../../../components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  EmptyState,
+  Input,
+  Select,
+  Skeleton,
+  Switch,
+  Textarea,
+  useToast,
+} from '../../../components/ui';
+import { useAction } from '../../../features/center/shared';
 import { api, extractErrorMessage } from '../../../lib/api';
 import { formatDateTime, formatVnd } from '../shared/types';
 
@@ -53,6 +66,27 @@ interface PlatformRetentionCohortsDto {
   cohorts: RetentionCohortRowDto[];
 }
 
+function EditPartnerDialog({ partner, onClose }: { partner: PlatformPartnerDto; onClose: () => void }) {
+  const { t } = useTranslation();
+  const [form, setForm] = useState({ name: partner.name, contactEmail: partner.contactEmail, percent: String(partner.commissionPercent), isActive: partner.isActive, notes: partner.notes ?? '' });
+  const save = useAction(
+    () => api.put(`/platform/growth/partners/${partner.id}`, { name: form.name.trim(), contactEmail: form.contactEmail.trim(), commissionPercent: Number(form.percent), isActive: form.isActive, notes: form.notes.trim() || null }),
+    { refresh: [['platform-partners']], success: t('center.saved'), onDone: onClose }
+  );
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()} title={t('center.platform.editPartner', { code: partner.code })}>
+      <form className="space-y-4" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
+        <Input label={t('center.platform.partnerName')} required maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <Input label="Email" type="email" value={form.contactEmail} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} />
+        <Input label={t('center.platform.commission')} type="number" min={0} max={100} step={0.5} required value={form.percent} onChange={(e) => setForm({ ...form, percent: e.target.value })} />
+        <Textarea label={t('center.platform.notes')} rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+        <Switch checked={form.isActive} onCheckedChange={(isActive) => setForm({ ...form, isActive })} label={t('center.platform.partnerActive')} />
+        <div className="flex justify-end"><Button type="submit" loading={save.isPending}>{t('common.save')}</Button></div>
+      </form>
+    </Dialog>
+  );
+}
+
 export function PlatformPartnersAndCohortsPage() {
   const { i18n } = useTranslation();
   const isEn = i18n.language === 'en';
@@ -67,6 +101,9 @@ export function PlatformPartnersAndCohortsPage() {
   const [contactEmail, setContactEmail] = useState('');
   const [commissionPercent, setCommissionPercent] = useState('10');
   const [notes, setNotes] = useState('');
+
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState<PlatformPartnerDto | null>(null);
 
   const partnersQuery = useQuery({
     queryKey: ['platform-partners'],
@@ -232,6 +269,7 @@ export function PlatformPartnersAndCohortsPage() {
                       <th className="py-2 pr-3">{isEn ? 'Pending / Approved' : 'Chờ / Đã duyệt'}</th>
                       <th className="py-2 pr-3">{isEn ? 'Paid' : 'Đã chi trả'}</th>
                       <th className="py-2">{isEn ? 'Status' : 'Trạng thái'}</th>
+                      <th><span className="sr-only">{t('common.edit')}</span></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -252,6 +290,9 @@ export function PlatformPartnersAndCohortsPage() {
                           <Badge tone={p.isActive ? 'success' : 'neutral'}>
                             {p.isActive ? (isEn ? 'Active' : 'Hoạt động') : isEn ? 'Inactive' : 'Tạm dừng'}
                           </Badge>
+                        </td>
+                        <td className="py-2.5 text-right">
+                          <Button size="sm" variant="text" onClick={() => setEditing(p)}>{t('common.edit')}</Button>
                         </td>
                       </tr>
                     ))}
@@ -474,6 +515,7 @@ export function PlatformPartnersAndCohortsPage() {
           </div>
         </form>
       </Dialog>
+      {editing && <EditPartnerDialog partner={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }

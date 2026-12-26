@@ -301,7 +301,7 @@ public sealed record UploadQuestionImageCommand(
 
 internal sealed class UploadQuestionImageCommandHandler(
     IAppDbContext dbContext,
-    IFileStorageService fileStorage,
+    IFileAssetStore fileAssets,
     ICurrentUser currentUser) : IRequestHandler<UploadQuestionImageCommand, StoredFileResult>
 {
     private static readonly HashSet<string> AllowedContentTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -325,16 +325,11 @@ internal sealed class UploadQuestionImageCommandHandler(
 
         UpdateQuestionCommandHandler.EnsureOwnerOrAdmin(question.CreatedByTeacherId, currentUser);
 
-        var stored = await fileStorage.UploadAsync(
-            request.FileStream,
-            request.FileName,
-            request.ContentType,
-            "questions",
-            cancellationToken);
-
-        question.SetImageUrl(stored.Url);
+        var url = await fileAssets.ReplacePublicImageAsync(
+            request.FileStream, request.FileName, "questions", Domain.Lms.FileOwnerType.QuestionImage, question.Id, cancellationToken);
+        question.SetImageUrl(url);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return stored;
+        return new StoredFileResult(url, string.Empty);
     }
 }

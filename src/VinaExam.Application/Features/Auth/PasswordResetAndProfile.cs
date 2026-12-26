@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Domain.Auditing;
 using VinaExam.Domain.Common;
+using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
 using VinaExam.Domain.Users;
 
@@ -238,7 +239,7 @@ internal sealed class UploadAvatarCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
     ITenantContext tenantContext,
-    IFileStorageService fileStorageService) : IRequestHandler<UploadAvatarCommand, AuthUserDto>
+    IFileAssetStore fileAssets) : IRequestHandler<UploadAvatarCommand, AuthUserDto>
 {
     private static readonly HashSet<string> AllowedTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -264,14 +265,9 @@ internal sealed class UploadAvatarCommandHandler(
             .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken)
             ?? throw NotFoundException.For<User>(userId);
 
-        var stored = await fileStorageService.UploadAsync(
-            request.Content,
-            request.FileName,
-            request.ContentType,
-            "avatars",
-            cancellationToken);
-
-        user.SetAvatarUrl(stored.Url);
+        var url = await fileAssets.ReplacePublicImageAsync(
+            request.Content, request.FileName, "avatars", FileOwnerType.Avatar, user.Id, cancellationToken);
+        user.SetAvatarUrl(url);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return new AuthUserDto(user.Id, user.Email, user.FullName, user.Role, user.AvatarUrl, user.TenantId, currentUser.TenantSlug);

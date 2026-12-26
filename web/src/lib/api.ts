@@ -60,6 +60,10 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
       config.headers['X-Tenant-Slug'] = slug;
     }
   }
+  // On an admin screen a delegated teacher asks for the center's lists instead of their own classes. The API checks the grant.
+  if (auth?.user?.role === 'Teacher' && config.method === 'get' && /^(\/t\/[^/]+)?\/(vi|en)\/admin(\/|$)/.test(window.location.pathname)) {
+    config.params = { ...config.params, centerScope: true };
+  }
   return config;
 });
 

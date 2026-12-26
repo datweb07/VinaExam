@@ -46,6 +46,57 @@ public sealed record StudentReportCardDocumentModel(
     string? TeacherRemark,
     DateTimeOffset PublishedAtUtc);
 
+public sealed record CourseCertificateDocumentModel(
+    string TenantName,
+    string? TenantAccentColor,
+    string StudentName,
+    string CourseName,
+    DateOnly IssuedOn,
+    string Code,
+    string VerificationUrl);
+
+public sealed record TuitionReceiptDocumentModel(
+    string TenantName,
+    string? TenantAccentColor,
+    string ReceiptNumber,
+    string InvoiceCode,
+    string StudentName,
+    string? ClassName,
+    string Description,
+    decimal InvoiceAmount,
+    decimal PaidAmount,
+    decimal RemainingAmount,
+    DateTimeOffset PaidAtLocal);
+
+public sealed record PayslipLine(string Label, decimal Amount);
+
+public sealed record PayslipDocumentModel(
+    string TenantName,
+    string? TenantAccentColor,
+    string TeacherName,
+    int Year,
+    int Month,
+    IReadOnlyList<PayslipLine> Lines,
+    decimal Total);
+
+// Choices: Lettered A, B, C.
+// Items: Numbered left-hand items of a matching question.
+public sealed record PaperQuestionModel(
+    int Number,
+    string Content,
+    decimal Points,
+    string? Passage,
+    bool HasImage,
+    IReadOnlyList<string> Choices,
+    IReadOnlyList<string> Items,
+    int AnswerLines,
+    string Answer);
+
+public sealed record PaperVersionModel(string Code, decimal TotalPoints, IReadOnlyList<PaperQuestionModel> Questions);
+
+public sealed record ExamPaperDocumentModel(
+    string TenantName, string ExamTitle, string SubjectName, int DurationMinutes, IReadOnlyList<PaperVersionModel> Versions);
+
 /// <summary>
 /// Provider-agnostic PDF generator abstraction (see ADR-030 for QuestPDF Community License terms &amp; fallback).
 /// </summary>
@@ -56,4 +107,12 @@ public interface IPdfDocumentGenerator
     byte[] GenerateSubscriptionReceiptPdf(SubscriptionReceiptDocumentModel model);
 
     byte[] GenerateStudentReportCardPdf(StudentReportCardDocumentModel model);
+
+    byte[] GenerateCourseCertificatePdf(CourseCertificateDocumentModel model);
+
+    byte[] GenerateTuitionReceiptPdf(TuitionReceiptDocumentModel model);
+
+    byte[] GeneratePayslipPdf(PayslipDocumentModel model);
+
+    byte[] GenerateExamPaperPdf(ExamPaperDocumentModel model);
 }

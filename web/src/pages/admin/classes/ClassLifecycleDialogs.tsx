@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -135,6 +135,13 @@ export function EditClassDialog({ target, onClose, teachers }: EditClassDialogPr
   const [startDate, setStartDate] = useState(todayIsoDate);
   const [endDate, setEndDate] = useState('');
   const [status, setStatus] = useState<ClassGroupStatus>('Active');
+  const [branchId, setBranchId] = useState('none');
+  const branches = useQuery({
+    queryKey: ['admin-branches'],
+    queryFn: async () => (await api.get<Array<{ id: string; name: string; isActive: boolean }>>('/admin/branches')).data,
+    enabled: Boolean(target),
+    retry: false,
+  });
 
   useEffect(() => {
     if (!target) return;
@@ -144,6 +151,7 @@ export function EditClassDialog({ target, onClose, teachers }: EditClassDialogPr
     setStartDate(target.startDate);
     setEndDate(target.endDate ?? '');
     setStatus(target.isActive ? 'Active' : 'Cancelled');
+    setBranchId(target.branchId ?? 'none');
   }, [target]);
 
   const updateMutation = useMutation({
@@ -157,6 +165,9 @@ export function EditClassDialog({ target, onClose, teachers }: EditClassDialogPr
         endDate: endDate || null,
         status,
       });
+      if (branchId !== (target.branchId ?? 'none')) {
+        await api.put(`/admin/classes/${target.id}/branch`, { branchId: branchId === 'none' ? null : branchId });
+      }
     },
     onSuccess: () => {
       toast({ tone: 'success', title: t('lms.ops.classUpdated') });
@@ -219,6 +230,14 @@ export function EditClassDialog({ target, onClose, teachers }: EditClassDialogPr
             { value: 'Cancelled', label: t('lms.classStatus.Cancelled') },
           ]}
         />
+        {(branches.data?.length ?? 0) > 0 && (
+          <Select
+            label={t('center.branch')}
+            value={branchId}
+            onValueChange={setBranchId}
+            options={[{ value: 'none', label: t('center.noBranch') }, ...(branches.data ?? []).filter((b) => b.isActive || b.id === branchId).map((b) => ({ value: b.id, label: b.name }))]}
+          />
+        )}
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}

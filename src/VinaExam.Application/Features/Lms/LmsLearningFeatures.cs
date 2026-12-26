@@ -7,6 +7,8 @@ using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Common.Persistence;
 using VinaExam.Application.Features.ParentPortal;
 using VinaExam.Application.Features.TeacherPortal;
+using VinaExam.Application.Features.CourseContent;
+using VinaExam.Application.Features.Files;
 using VinaExam.Domain.Attempts;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
@@ -24,7 +26,10 @@ public sealed record ClassAnnouncementDto(
     string Title,
     string Content,
     bool IsPinned,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool IsArchived = false,
+    DateTimeOffset? ScheduledPublishAt = null,
+    IReadOnlyList<FileAssetDto>? Files = null);
 
 public sealed record GetClassAnnouncementsQuery(Guid ClassGroupId) : IRequest<IReadOnlyList<ClassAnnouncementDto>>;
 
@@ -103,11 +108,13 @@ internal sealed class GetClassAnnouncementsQueryHandler(
             query = query.Where(x => !x.a.IsArchived && (x.a.ScheduledPublishAt == null || x.a.ScheduledPublishAt <= now));
         }
 
-        return await query
+        var items = await query
             .OrderByDescending(x => x.a.IsPinned)
             .ThenByDescending(x => x.a.CreatedAt)
-            .Select(x => new ClassAnnouncementDto(x.a.Id, x.a.ClassGroupId, x.AuthorName, x.a.Title, x.a.Content, x.a.IsPinned, x.a.CreatedAt))
+            .Select(x => new ClassAnnouncementDto(x.a.Id, x.a.ClassGroupId, x.AuthorName, x.a.Title, x.a.Content, x.a.IsPinned, x.a.CreatedAt, x.a.IsArchived, x.a.ScheduledPublishAt, null))
             .ToListAsync(cancellationToken);
+        var files = await dbContext.GetAttachedFilesAsync(FileOwnerType.Announcement, items.Select(i => i.Id).ToList(), cancellationToken);
+        return items.Select(i => i with { Files = files[i.Id].ToList() }).ToList();
     }
 }
 
@@ -115,7 +122,8 @@ public sealed record CreateClassAnnouncementCommand(
     Guid ClassGroupId,
     string Title,
     string Content,
-    bool IsPinned = false) : IRequest<ClassAnnouncementDto>;
+    bool IsPinned = false,
+    IReadOnlyList<Guid>? FileIds = null) : IRequest<ClassAnnouncementDto>;
 
 internal sealed class CreateClassAnnouncementCommandValidator : AbstractValidator<CreateClassAnnouncementCommand>
 {
@@ -129,7 +137,8 @@ internal sealed class CreateClassAnnouncementCommandValidator : AbstractValidato
 
 internal sealed class CreateClassAnnouncementCommandHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<CreateClassAnnouncementCommand, ClassAnnouncementDto>
+    ICurrentUser currentUser,
+    IFileAssetStore fileAssets) : IRequestHandler<CreateClassAnnouncementCommand, ClassAnnouncementDto>
 {
     public async Task<ClassAnnouncementDto> Handle(
         CreateClassAnnouncementCommand request,
@@ -141,8 +150,11 @@ internal sealed class CreateClassAnnouncementCommandHandler(
             throw NotFoundException.For<ClassGroup>(request.ClassGroupId);
         }
 
+        await ClassAccessGuard.EnsureCanReadClassContentAsync(dbContext, currentUser, request.ClassGroupId, cancellationToken);
+
         var item = ClassAnnouncement.Create(request.ClassGroupId, userId, request.Title, request.Content, request.IsPinned);
         dbContext.ClassAnnouncements.Add(item);
+        await fileAssets.SetUsagesAsync(FileOwnerType.Announcement, item.Id, request.FileIds ?? [], cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         var authorName = await dbContext.Users.AsNoTracking()
@@ -164,7 +176,10 @@ public sealed record LearningMaterialDto(
     MaterialType Type,
     string Url,
     string? Description,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    int SortOrder = 0,
+    DateTimeOffset? UnlockAt = null,
+    bool IsArchived = false);
 
 public sealed record GetLearningMaterialsQuery(Guid ClassGroupId) : IRequest<IReadOnlyList<LearningMaterialDto>>;
 
@@ -188,13 +203,16 @@ internal sealed class GetLearningMaterialsQueryHandler(
 
         if (isNonStaff)
         {
-            query = query.Where(m => !m.IsArchived && (m.UnlockAt == null || m.UnlockAt <= now));
+            query = query.VisibleToLearners(dbContext, now);
         }
 
         return await query
             .OrderBy(m => m.ChapterName)
+            .ThenBy(m => m.SortOrder)
             .ThenByDescending(m => m.CreatedAt)
-            .Select(m => new LearningMaterialDto(m.Id, m.ClassGroupId, m.ChapterName, m.Title, m.Type, m.Url, m.Description, m.CreatedAt))
+            .Select(m => new LearningMaterialDto(
+                m.Id, m.ClassGroupId, m.ChapterName, m.Title, m.Type, m.Url, m.Description, m.CreatedAt,
+                m.SortOrder, m.UnlockAt, m.IsArchived))
             .ToListAsync(cancellationToken);
     }
 }
@@ -205,17 +223,20 @@ public sealed record CreateLearningMaterialCommand(
     string Title,
     MaterialType Type,
     string Url,
-    string? Description) : IRequest<LearningMaterialDto>;
+    string? Description,
+    IReadOnlyList<Guid>? FileIds = null) : IRequest<LearningMaterialDto>;
 
 internal sealed class CreateLearningMaterialCommandHandler(
     IAppDbContext dbContext,
-    ICurrentUser currentUser) : IRequestHandler<CreateLearningMaterialCommand, LearningMaterialDto>
+    ICurrentUser currentUser,
+    IFileAssetStore fileAssets) : IRequestHandler<CreateLearningMaterialCommand, LearningMaterialDto>
 {
     public async Task<LearningMaterialDto> Handle(
         CreateLearningMaterialCommand request,
         CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
+        await ClassAccessGuard.EnsureCanReadClassContentAsync(dbContext, currentUser, request.ClassGroupId, cancellationToken);
         var material = LearningMaterial.Create(
             request.ClassGroupId,
             request.ChapterName,
@@ -226,6 +247,7 @@ internal sealed class CreateLearningMaterialCommandHandler(
             request.Description);
 
         dbContext.LearningMaterials.Add(material);
+        await fileAssets.SetUsagesAsync(FileOwnerType.Material, material.Id, request.FileIds ?? [], cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return new LearningMaterialDto(
@@ -259,7 +281,34 @@ public sealed record AssignmentDto(
     AssignmentGradeReleasePolicy GradeReleasePolicy = AssignmentGradeReleasePolicy.Immediate,
     DateTimeOffset? GradesPublishedAt = null,
     string? RubricTitle = null,
-    string? RubricCriteriaJson = null);
+    string? RubricCriteriaJson = null,
+    bool IsArchived = false,
+    AssignmentSettingsDto? Settings = null);
+
+/// <summary>Submission settings a teacher edits together; staff-only fields stay out of learner responses.</summary>
+public sealed record AssignmentSettingsDto(
+    bool IsDraft = false,
+    DateTimeOffset? OpensAt = null,
+    DateTimeOffset? CutoffAt = null,
+    AssignmentSubmissionKinds AllowedSubmissionKinds = AssignmentSubmissionKinds.Any,
+    IReadOnlyList<string>? AllowedFileExtensions = null,
+    int MaxFiles = Assignment.DefaultMaxFiles,
+    int MaxSubmissions = 0,
+    bool OnlyForOverrides = false)
+{
+    public static AssignmentSettingsDto From(Assignment assignment) => new(
+        assignment.IsDraft,
+        assignment.OpensAt,
+        assignment.CutoffAt,
+        assignment.AllowedSubmissionKinds,
+        assignment.AllowedFileExtensions?.Split(','),
+        assignment.MaxFiles,
+        assignment.MaxSubmissions,
+        assignment.OnlyForOverrides);
+
+    public void ApplyTo(Assignment assignment) => assignment.ConfigureSubmission(
+        IsDraft, OpensAt, CutoffAt, AllowedSubmissionKinds, AllowedFileExtensions, MaxFiles, MaxSubmissions, OnlyForOverrides);
+}
 
 public sealed record AssignmentSubmissionDto(
     Guid Id,
@@ -301,7 +350,9 @@ internal sealed class GetClassAssignmentsQueryHandler(
 
         if (isNonStaff)
         {
-            assignmentsQuery = assignmentsQuery.Where(a => !a.IsArchived);
+            assignmentsQuery = isStudent
+                ? assignmentsQuery.VisibleToStudent(dbContext, currentUser.UserId!.Value, now)
+                : assignmentsQuery.VisibleToLearners(dbContext, now).Where(a => !a.OnlyForOverrides);
         }
 
         var assignments = await assignmentsQuery
@@ -350,7 +401,9 @@ internal sealed class GetClassAssignmentsQueryHandler(
                 a.GradeReleasePolicy,
                 a.GradesPublishedAt,
                 rubricInfo.Title,
-                isNonStaff ? null : rubricInfo.CriteriaJson);
+                isNonStaff ? null : rubricInfo.CriteriaJson,
+                a.IsArchived,
+                isNonStaff ? null : AssignmentSettingsDto.From(a));
         }).ToList();
     }
 }
@@ -366,7 +419,8 @@ public sealed record CreateAssignmentCommand(
     bool AllowResubmission = true,
     Guid? RubricId = null,
     AssignmentGradeReleasePolicy GradeReleasePolicy = AssignmentGradeReleasePolicy.Immediate,
-    DateTimeOffset? GradesPublishedAt = null) : IRequest<AssignmentDto>;
+    DateTimeOffset? GradesPublishedAt = null,
+    AssignmentSettingsDto? Settings = null) : IRequest<AssignmentDto>;
 
 internal sealed class CreateAssignmentCommandHandler(
     IAppDbContext dbContext,
@@ -404,6 +458,7 @@ internal sealed class CreateAssignmentCommandHandler(
             request.GradeReleasePolicy,
             request.GradesPublishedAt);
 
+        request.Settings?.ApplyTo(item);
         dbContext.Assignments.Add(item);
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -422,7 +477,8 @@ internal sealed class CreateAssignmentCommandHandler(
             item.AllowResubmission,
             item.RubricId,
             item.GradeReleasePolicy,
-            item.GradesPublishedAt);
+            item.GradesPublishedAt,
+            Settings: AssignmentSettingsDto.From(item));
     }
 }
 
@@ -442,8 +498,10 @@ internal sealed class SubmitAssignmentCommandHandler(
     {
         var studentId = currentUser.UserId ?? throw new UnauthorizedException("Authentication is required.");
         var tenantId = tenantContext.GetRequiredTenantId();
+        var now = timeProvider.GetUtcNow();
         var assignment = await dbContext.Assignments
             .AsNoTracking()
+            .VisibleToStudent(dbContext, studentId, now)
             .SingleOrDefaultAsync(a => a.Id == request.AssignmentId, cancellationToken)
             ?? throw NotFoundException.For<Assignment>(request.AssignmentId);
 
@@ -459,8 +517,13 @@ internal sealed class SubmitAssignmentCommandHandler(
             throw new ForbiddenException("You must be enrolled in this class to submit this assignment.");
         }
 
-        var now = timeProvider.GetUtcNow();
+        await LearnerContentLocks.EnsureUnlockedAsync(
+            dbContext, studentId, [assignment.ClassGroupId], ContentItemType.Assignment, assignment.Id, now, cancellationToken);
+        var schedule = await AssignmentRules.GetScheduleAsync(dbContext, assignment, studentId, cancellationToken);
+        AssignmentRules.EnsureCanSubmit(assignment, schedule, existing: null, now);
+
         var attachments = await dbContext.AssignmentSubmissionAttachments
+            .Current()
             .Where(a => a.AssignmentId == request.AssignmentId && a.StudentId == studentId)
             .OrderBy(a => a.CreatedAt)
             .ToListAsync(cancellationToken);
@@ -470,7 +533,9 @@ internal sealed class SubmitAssignmentCommandHandler(
             .Select(u => u.FullName)
             .SingleAsync(cancellationToken);
 
+        assignment.EnsureKindsAllowed(request.TextContent, request.FileUrl, attachments.Count > 0);
         AssignmentSubmission submission;
+        List<AssignmentSubmission> written = [];
 
         if (assignment.IsGroupAssignment)
         {
@@ -503,9 +568,15 @@ internal sealed class SubmitAssignmentCommandHandler(
                 throw new ConflictException("Your study group has already submitted this assignment.");
             }
 
+            foreach (var groupSub in groupSubs.Values)
+            {
+                AssignmentRules.EnsureCanSubmit(assignment, schedule, groupSub, now);
+            }
+
             // Include attachments already uploaded by any group member when checking hasAttachments
             var hasGroupAttachments = attachments.Count > 0 || await dbContext.AssignmentSubmissionAttachments
                 .AsNoTracking()
+                .Current()
                 .AnyAsync(a => a.AssignmentId == assignment.Id && memberIds.Contains(a.StudentId), cancellationToken);
 
             AssignmentSubmission? callerSub = null;
@@ -514,7 +585,7 @@ internal sealed class SubmitAssignmentCommandHandler(
                 if (groupSubs.TryGetValue(memberId, out var existingMemberSub))
                 {
                     existingMemberSub.Resubmit(
-                        assignment.DueAt,
+                        schedule.DueAt,
                         assignment.AllowLateSubmission,
                         now,
                         request.TextContent,
@@ -522,6 +593,7 @@ internal sealed class SubmitAssignmentCommandHandler(
                         hasAttachments: hasGroupAttachments);
                     existingMemberSub.SetStudyGroup(myGroup.Id);
                     existingMemberSub.SetSubmittedBy(studentId);
+                    written.Add(existingMemberSub);
                     if (memberId == studentId)
                     {
                         callerSub = existingMemberSub;
@@ -532,7 +604,7 @@ internal sealed class SubmitAssignmentCommandHandler(
                     var createdMemberSub = AssignmentSubmission.Submit(
                         assignment.Id,
                         memberId,
-                        assignment.DueAt,
+                        schedule.DueAt,
                         assignment.AllowLateSubmission,
                         now,
                         request.TextContent,
@@ -541,6 +613,7 @@ internal sealed class SubmitAssignmentCommandHandler(
                     createdMemberSub.SetStudyGroup(myGroup.Id);
                     createdMemberSub.SetSubmittedBy(studentId);
                     dbContext.AssignmentSubmissions.Add(createdMemberSub);
+                    written.Add(createdMemberSub);
                     if (memberId == studentId)
                     {
                         callerSub = createdMemberSub;
@@ -563,32 +636,14 @@ internal sealed class SubmitAssignmentCommandHandler(
         }
         else
         {
-            // Honor any teacher-approved extension request for this student (Phase 9.1, ADR-065).
-            var approvedExtensionDueAt = await dbContext.AssignmentExtensionRequests
-                .AsNoTracking()
-                .Where(r => r.AssignmentId == assignment.Id
-                    && r.StudentId == studentId
-                    && r.Status == ExtensionRequestStatus.Approved)
-                .OrderByDescending(r => r.RequestedDueAt)
-                .Select(r => (DateTimeOffset?)r.RequestedDueAt)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            var effectiveDueAt = approvedExtensionDueAt.HasValue && approvedExtensionDueAt.Value > assignment.DueAt
-                ? approvedExtensionDueAt.Value
-                : assignment.DueAt;
-
             var existing = await dbContext.AssignmentSubmissions
                 .SingleOrDefaultAsync(s => s.AssignmentId == request.AssignmentId && s.StudentId == studentId, cancellationToken);
 
             if (existing is not null)
             {
-                if (!assignment.AllowResubmission)
-                {
-                    throw new DomainException("Resubmission is disabled for this assignment.");
-                }
-
+                AssignmentRules.EnsureCanSubmit(assignment, schedule, existing, now);
                 existing.Resubmit(
-                    effectiveDueAt,
+                    schedule.DueAt,
                     assignment.AllowLateSubmission,
                     now,
                     request.TextContent,
@@ -602,7 +657,7 @@ internal sealed class SubmitAssignmentCommandHandler(
                 submission = AssignmentSubmission.Submit(
                     assignment.Id,
                     studentId,
-                    effectiveDueAt,
+                    schedule.DueAt,
                     assignment.AllowLateSubmission,
                     now,
                     request.TextContent,
@@ -611,6 +666,8 @@ internal sealed class SubmitAssignmentCommandHandler(
                 submission.SetSubmittedBy(studentId);
                 dbContext.AssignmentSubmissions.Add(submission);
             }
+
+            written.Add(submission);
         }
 
         foreach (var att in attachments)
@@ -619,6 +676,13 @@ internal sealed class SubmitAssignmentCommandHandler(
             {
                 att.AttachToSubmission(submission.Id);
             }
+        }
+
+        // History: one immutable copy per submission, so later edits never erase what was handed in.
+        var filesJson = AssignmentRules.SerializeFiles(attachments);
+        foreach (var item in written)
+        {
+            dbContext.AssignmentSubmissionVersions.Add(AssignmentSubmissionVersion.Capture(item, studentId, filesJson));
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -711,6 +775,7 @@ internal sealed class GetAssignmentSubmissionsQueryHandler(
 
         var attachmentsByStudent = (await dbContext.AssignmentSubmissionAttachments
             .AsNoTracking()
+            .Current()
             .Where(a => a.AssignmentId == request.AssignmentId)
             .OrderBy(a => a.CreatedAt)
             .ToListAsync(cancellationToken))
@@ -780,6 +845,7 @@ internal sealed class GradeAssignmentSubmissionCommandHandler(
             }
         }
 
+        await GradebookLock.EnsureOpenAsync(dbContext, assignment.ClassGroupId, cancellationToken);
         var oldScore = submission.Score;
         var wasAlreadyPublished = submission.Status == AssignmentSubmissionStatus.Graded
             && submission.IsGradePublished
@@ -790,7 +856,8 @@ internal sealed class GradeAssignmentSubmissionCommandHandler(
             throw new DomainException("A reason is required when modifying a grade that has already been published to the student.");
         }
 
-        var latePenalty = assignment.ComputeLatePenalty(submission.SubmittedAt, request.Score);
+        var schedule = await AssignmentRules.GetScheduleAsync(dbContext, assignment, submission.StudentId, cancellationToken);
+        var latePenalty = assignment.ComputeLatePenalty(submission.SubmittedAt, request.Score, schedule.DueAt);
         var publishNow = request.PublishImmediately ?? assignment.AreGradesVisibleToStudent(now);
 
         submission.Grade(
@@ -890,7 +957,8 @@ public sealed record ClassGradebookDto(
     Guid ClassGroupId,
     string ClassName,
     GradebookWeightsDto Weights,
-    IReadOnlyList<GradebookRowDto> Rows);
+    IReadOnlyList<GradebookRowDto> Rows,
+    GradebookOptionsDto Options);
 
 public sealed record GetClassGradebookQuery(Guid ClassGroupId) : IRequest<ClassGradebookDto>;
 
@@ -926,6 +994,7 @@ internal sealed class GetClassGradebookQueryHandler(
         var weights = config is not null
             ? new GradebookWeightsDto(config.AttendanceWeight, config.AssignmentWeight, config.ExamWeight, config.ProgressWeight)
             : new GradebookWeightsDto(10m, 30m, 40m, 20m);
+        var options = GradebookOptionsDto.From(config);
 
         var students = await (
             from e in dbContext.Enrollments.AsNoTracking()
@@ -937,7 +1006,7 @@ internal sealed class GetClassGradebookQueryHandler(
 
         if (students.Count == 0)
         {
-            return new ClassGradebookDto(classGroup.Id, classGroup.Name, weights, []);
+            return new ClassGradebookDto(classGroup.Id, classGroup.Name, weights, [], options);
         }
 
         var studentIds = students.Select(s => s.StudentId).ToList();
@@ -976,14 +1045,14 @@ internal sealed class GetClassGradebookQueryHandler(
                 .ToListAsync(cancellationToken);
 
         var progressGrades = await dbContext.ProgressGrades.AsNoTracking()
-            .Where(g => g.ClassGroupId == request.ClassGroupId && studentIds.Contains(g.StudentId) && g.MaxScore > 0)
-            .Select(g => new { g.StudentId, Ratio = (g.Score / g.MaxScore) * 10m })
+            .Where(g => g.ClassGroupId == request.ClassGroupId && studentIds.Contains(g.StudentId) && g.MaxScore > 0 && !g.IsExempt)
+            .Select(g => new { g.StudentId, Ratio = (g.Score / g.MaxScore) * 10m, g.Weight })
             .ToListAsync(cancellationToken);
 
         var attendanceByStudent = attendance.ToLookup(a => a.StudentId);
         var assignmentByStudent = assignmentScores.ToLookup(a => a.StudentId, a => a.Ratio);
         var examByStudent = examScores.ToLookup(e => e.StudentId, e => e.Ratio);
-        var progressByStudent = progressGrades.ToLookup(p => p.StudentId, p => p.Ratio);
+        var progressByStudent = progressGrades.ToLookup(p => p.StudentId, p => (p.Ratio, p.Weight));
 
         var rows = students.Select(st =>
         {
@@ -996,14 +1065,13 @@ internal sealed class GetClassGradebookQueryHandler(
                     2,
                     MidpointRounding.AwayFromZero);
 
-            var stAsg = assignmentByStudent[st.StudentId].ToList();
-            var asgScore10 = stAsg.Count == 0 ? 0m : Math.Round(stAsg.Average(), 2, MidpointRounding.AwayFromZero);
+            var asgScore10 = GradebookCalculator.Average(
+                assignmentByStudent[st.StudentId].Select(ratio => (ratio, 1m)), options.DropLowestAssignments);
 
             var stExam = examByStudent[st.StudentId].ToList();
             var examScore10 = stExam.Count == 0 ? 0m : Math.Round(stExam.Average(), 2, MidpointRounding.AwayFromZero);
 
-            var stProg = progressByStudent[st.StudentId].ToList();
-            var progScore10 = stProg.Count == 0 ? 0m : Math.Round(stProg.Average(), 2, MidpointRounding.AwayFromZero);
+            var progScore10 = GradebookCalculator.Average(progressByStudent[st.StudentId], options.DropLowestProgress);
 
             var final10 = GradebookCalculator.ComputeFinalScore(
                 attScore10,
@@ -1026,7 +1094,7 @@ internal sealed class GetClassGradebookQueryHandler(
                 final10);
         }).ToList();
 
-        return new ClassGradebookDto(classGroup.Id, classGroup.Name, weights, rows);
+        return new ClassGradebookDto(classGroup.Id, classGroup.Name, weights, rows, options);
     }
 }
 
@@ -1056,6 +1124,7 @@ internal sealed class UpdateGradebookWeightsCommandHandler(
             }
         }
 
+        await GradebookLock.EnsureOpenAsync(dbContext, request.ClassGroupId, cancellationToken);
         var existing = await dbContext.GradebookWeightConfigs
             .SingleOrDefaultAsync(w => w.ClassGroupId == request.ClassGroupId, cancellationToken);
 

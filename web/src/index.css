@@ -248,11 +248,29 @@ html.reduced-motion *::after {
 @keyframes landing-border-spin { to { --landing-angle: 360deg; } }
 .landing-noise { position: relative; }
 .landing-noise::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .035; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E"); }
-.landing-perspective-grid { position: absolute; inset: auto -20% -32% -20%; height: 55%; transform: perspective(280px) rotateX(62deg); transform-origin: top; background-image: linear-gradient(rgba(61,255,138,.2) 1px, transparent 1px), linear-gradient(90deg, rgba(61,255,138,.16) 1px, transparent 1px); background-size: 48px 38px; mask-image: linear-gradient(to bottom, transparent, #000 35%, transparent); }
-.landing-stage-dark { position: relative; color: #F2EFF3; background: radial-gradient(ellipse at 70% 10%, rgba(19,75,206,.2), transparent 42%), #0A070A; }
+.landing-stage-dark { color: #F2EFF3; background: #0A070A; }
+/* In dark mode the page itself is near-black, so dark chapters turn deep royal blue; otherwise the chapter change would be invisible. */
+html.dark .landing-stage-dark { --bg: #0B1A46; --surface: #122459; --surface-hover: #182D6B; --border: #2C417F; --border-subtle: #213570; --text-secondary: #B6C0DD; --accent: #9DBBFF; background: #0B1A46; }
 .landing-stage-dark h1, .landing-stage-dark h2, .landing-stage-dark h3 { color: #F2EFF3; }
-.landing-stage-dark p { color: #C2BCC6; }
-.landing-orb { position: absolute; border-radius: 9999px; filter: blur(70px); pointer-events: none; }
-@media (max-width: 767px) { .landing-orb { filter: blur(38px); } .landing-perspective-grid { opacity: .5; } }
 @media (max-width: 767px) { .landing-scroll-stage { height: auto !important; } }
 @media (prefers-reduced-motion: reduce) { .landing-neon-border::before { animation: none !important; } }
+
+/* Text written by teachers on course pages (Tailwind's reset removes list and heading styles). */
+.course-body h2,
+.course-body h3,
+.course-body h4 {
+  font-weight: 600;
+  margin: 0.9em 0 0.35em;
+}
+.course-body h2 { font-size: 1.25em; }
+.course-body h3 { font-size: 1.12em; }
+.course-body p { margin: 0.5em 0; }
+.course-body ul { list-style: disc; padding-left: 1.5em; margin: 0.5em 0; }
+.course-body ol { list-style: decimal; padding-left: 1.5em; margin: 0.5em 0; }
+.course-body a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.course-body blockquote { border-left: 1px solid var(--border-strong); padding-left: 1em; color: var(--text-secondary); }
+.course-body img { max-width: 100%; height: auto; }
+.course-body table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; }
+.course-body th,
+.course-body td { border: 1px solid var(--border); padding: 0.4em 0.6em; text-align: left; }
+.course-body pre { overflow-x: auto; background: var(--surface); padding: 0.75em; border-radius: 6px; }

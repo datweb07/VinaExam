@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using VinaExam.Application.Common.Diagnostics;
 using VinaExam.Application.Common.Interfaces;
 using VinaExam.Application.Features.Auth;
+using VinaExam.Application.Features.CourseContent;
 using VinaExam.Domain.Exams;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Notifications;
@@ -171,6 +172,15 @@ internal sealed partial class ExamReminderWorker(
             .Distinct()
             .ToList();
 
+        // Do not announce an exam the teacher still keeps hidden on the course page.
+        var hiddenIn = (await ClassContentVisibility.BlockedItems(db, now)
+            .AsNoTracking()
+            .Where(i => i.Type == ContentItemType.Exam && i.ReferenceId != null && allClassIds.Contains(i.ClassGroupId))
+            .Select(i => new { i.ClassGroupId, ExamId = i.ReferenceId!.Value })
+            .ToListAsync(cancellationToken))
+            .Select(i => (i.ClassGroupId, i.ExamId))
+            .ToHashSet();
+
         var enrollmentsByClass = allClassIds.Count == 0
             ? new Dictionary<Guid, List<Guid>>()
             : (await db.Enrollments
@@ -223,6 +233,7 @@ internal sealed partial class ExamReminderWorker(
             else
             {
                 if (exam.AssignedClassGroupId.HasValue
+                    && !hiddenIn.Contains((exam.AssignedClassGroupId.Value, exam.Id))
                     && enrollmentsByClass.TryGetValue(exam.AssignedClassGroupId.Value, out var legacyMembers))
                 {
                     foreach (var sid in legacyMembers)
@@ -238,6 +249,7 @@ internal sealed partial class ExamReminderWorker(
                         targetStudentIds.Add(a.StudentId.Value);
                     }
                     else if (a.ClassGroupId.HasValue
+                        && !hiddenIn.Contains((a.ClassGroupId.Value, exam.Id))
                         && enrollmentsByClass.TryGetValue(a.ClassGroupId.Value, out var classMembers))
                     {
                         foreach (var sid in classMembers)

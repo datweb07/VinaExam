@@ -44,6 +44,22 @@ public sealed class PlatformPlansController(ISender sender) : ControllerBase
     public async Task<ActionResult<IReadOnlyList<FeatureDefinition>>> GetFeatureCatalog(CancellationToken cancellationToken) =>
         Ok(await sender.Send(new GetFeatureCatalogQuery(), cancellationToken));
 
+    public sealed record FeatureRolloutBody(int Percent, bool IsOff, string Reason);
+
+    /// <summary>Features opened to a share of centers or switched off for everyone.</summary>
+    [HttpGet("feature-rollouts")]
+    [ProducesResponseType<IReadOnlyList<FeatureRolloutDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<FeatureRolloutDto>>> GetFeatureRollouts(CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new GetFeatureRolloutsQuery(), cancellationToken));
+
+    [HttpPut("feature-rollouts/{featureKey}")]
+    [ProducesResponseType<FeatureRolloutDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<FeatureRolloutDto>> SetFeatureRollout(
+        string featureKey,
+        [FromBody] FeatureRolloutBody body,
+        CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new SetFeatureRolloutCommand(featureKey, body.Percent, body.IsOff, body.Reason), cancellationToken));
+
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<PlatformPlanAdminDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<PlatformPlanAdminDto>>> GetPlans(CancellationToken cancellationToken) =>

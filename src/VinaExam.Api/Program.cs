@@ -30,6 +30,11 @@ try
 
     var app = builder.Build();
 
+    // Must run before migrations, seeding and hosted workers (those start in RunAsync).
+    LocalDatabaseGuard.EnsureLocalDatabase(
+        app.Environment.EnvironmentName,
+        app.Configuration.GetConnectionString("Database"));
+
     var dbOptions = app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value;
     if (dbOptions.ApplyMigrationsOnStartup || dbOptions.SeedDevData)
     {

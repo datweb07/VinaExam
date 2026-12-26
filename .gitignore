@@ -46,3 +46,7 @@ Thumbs.db
 
 # k6 output
 loadtests/results/*.json
+
+# Playwright output
+web/test-results/
+web/playwright-report/

@@ -253,7 +253,7 @@ export function StudentDashboardPage() {
                 title={t('studentDashboard.classesTitle')}
                 action={
                   <Link
-                    to={to('/classes/workspace')}
+                    to={to('/student/courses')}
                     className="inline-flex items-center gap-1 text-ds-xs font-medium text-accent hover:underline"
                   >
                     {t('common.viewAll')}

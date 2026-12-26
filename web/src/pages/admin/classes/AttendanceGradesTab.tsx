@@ -4,6 +4,8 @@ import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, CardHeader, Input, Select, useToast } from '../../../components/ui';
 import { useLocale } from '../../../i18n/useLocale';
+import { useAction } from '../../../features/center/shared';
+import { useAuth } from '../../../lib/auth';
 import { api, extractErrorMessage } from '../../../lib/api';
 import type { AttendanceStatus, ClassGroupDto, ClassSessionDto, UserDto } from '../../../lib/types';
 
@@ -31,6 +33,9 @@ export function AttendanceGradesTab({ classes, sessions, students }: AttendanceG
   const [grMaxScore, setGrMaxScore] = useState(10);
   const [grWeight, setGrWeight] = useState(1);
   const [grComment, setGrComment] = useState('');
+
+  const isAdmin = useAuth().user?.role === 'Admin';
+  const unlock = useAction((sessionId: string) => api.post(`/sessions/${sessionId}/attendance/unlock`, { hours: 24 }), { success: t('center.unlocked') });
 
   const attendanceMutation = useMutation({
     mutationFn: async () => {
@@ -112,6 +117,14 @@ export function AttendanceGradesTab({ classes, sessions, students }: AttendanceG
           <Button type="submit" loading={attendanceMutation.isPending}>
             {t('lms.recordAttendance')}
           </Button>
+          {isAdmin && sessions.length > 0 && (
+            <div className="border-t border-border-subtle pt-3">
+              <p className="mb-2 text-ds-xs text-fg-secondary">{t('center.unlockHint')}</p>
+              <Button type="button" size="sm" variant="secondary" loading={unlock.isPending} onClick={() => unlock.mutate(attSessionId || sessions[0].id)}>
+                {t('center.unlock')}
+              </Button>
+            </div>
+          )}
         </form>
       </Card>
 

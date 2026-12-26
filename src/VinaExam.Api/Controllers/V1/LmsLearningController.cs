@@ -20,9 +20,10 @@ namespace VinaExam.Api.Controllers.V1;
 [EnableRateLimiting(RateLimitSettings.ApiDefaultPolicyName)]
 public sealed class LmsLearningController(ISender sender) : ControllerBase
 {
-    public sealed record CreateAnnouncementRequest(string Title, string Content, bool IsPinned = false);
+    public sealed record CreateAnnouncementRequest(
+        string Title, string Content, bool IsPinned = false, IReadOnlyList<Guid>? FileIds = null);
 
-    public sealed record CreateMaterialRequest(string ChapterName, string Title, MaterialType Type, string Url, string? Description);
+    public sealed record CreateMaterialRequest(string ChapterName, string Title, MaterialType Type, string Url, string? Description, IReadOnlyList<Guid>? FileIds = null);
 
     public sealed record CreateAssignmentRequest(
         string Title,
@@ -34,7 +35,8 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
         bool AllowResubmission = true,
         Guid? RubricId = null,
         AssignmentGradeReleasePolicy GradeReleasePolicy = AssignmentGradeReleasePolicy.Immediate,
-        DateTimeOffset? GradesPublishedAt = null);
+        DateTimeOffset? GradesPublishedAt = null,
+        AssignmentSettingsDto? Settings = null);
 
     public sealed record UpdateAssignmentPolicyRequest(
         DateTimeOffset DueAt,
@@ -66,7 +68,8 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
         string Content,
         bool IsPinned = false,
         DateTimeOffset? ScheduledPublishAt = null,
-        string? AttachmentsJson = null);
+        string? AttachmentsJson = null,
+        IReadOnlyList<Guid>? FileIds = null);
 
     public sealed record ArchiveToggleRequest(bool Archived);
 
@@ -111,7 +114,7 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> UpdateAnnouncement(Guid announcementId, [FromBody] UpdateAnnouncementRequest request, CancellationToken cancellationToken)
     {
-        await sender.Send(new UpdateAnnouncementCommand(announcementId, request.Title, request.Content, request.IsPinned, request.ScheduledPublishAt, request.AttachmentsJson), cancellationToken);
+        await sender.Send(new UpdateAnnouncementCommand(announcementId, request.Title, request.Content, request.IsPinned, request.ScheduledPublishAt, request.AttachmentsJson, request.FileIds), cancellationToken);
         return NoContent();
     }
 
@@ -316,7 +319,7 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
         CancellationToken cancellationToken)
     {
         var created = await sender.Send(
-            new CreateClassAnnouncementCommand(classId, request.Title, request.Content, request.IsPinned),
+            new CreateClassAnnouncementCommand(classId, request.Title, request.Content, request.IsPinned, request.FileIds),
             cancellationToken);
         return Created($"/api/v1/classes/{classId}/announcements/{created.Id}", created);
     }
@@ -337,7 +340,7 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
         CancellationToken cancellationToken)
     {
         var created = await sender.Send(
-            new CreateLearningMaterialCommand(classId, request.ChapterName, request.Title, request.Type, request.Url, request.Description),
+            new CreateLearningMaterialCommand(classId, request.ChapterName, request.Title, request.Type, request.Url, request.Description, request.FileIds),
             cancellationToken);
         return Created($"/api/v1/classes/{classId}/materials/{created.Id}", created);
     }
@@ -369,7 +372,8 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
                 request.AllowResubmission,
                 request.RubricId,
                 request.GradeReleasePolicy,
-                request.GradesPublishedAt),
+                request.GradesPublishedAt,
+                request.Settings),
             cancellationToken);
         return Created($"/api/v1/classes/{classId}/assignments/{created.Id}", created);
     }
@@ -490,6 +494,38 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
                 request.ProgressWeight),
             cancellationToken));
 
+    public sealed record GradebookOptionsRequest(int DropLowestAssignments, int DropLowestProgress);
+
+    public sealed record GradebookLockRequest(bool IsLocked);
+
+    public sealed record GradeCellsRequest(IReadOnlyList<GradeCellInput> Cells);
+
+    /// <summary>Sets how many of the lowest grades are left out of each average.</summary>
+    [HttpPut("classes/{classId:guid}/gradebook/options")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<GradebookOptionsDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<GradebookOptionsDto>> UpdateGradebookOptions(
+        Guid classId, [FromBody] GradebookOptionsRequest request, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new UpdateGradebookOptionsCommand(classId, request.DropLowestAssignments, request.DropLowestProgress), cancellationToken));
+
+    /// <summary>Locks the gradebook at the end of a term. Only an administrator can unlock it.</summary>
+    [HttpPut("classes/{classId:guid}/gradebook/lock")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType<GradebookOptionsDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<GradebookOptionsDto>> SetGradebookLock(
+        Guid classId, [FromBody] GradebookLockRequest request, CancellationToken cancellationToken) =>
+        Ok(await sender.Send(new SetGradebookLockCommand(classId, request.IsLocked), cancellationToken));
+
+    /// <summary>Saves grades typed directly into the grade table.</summary>
+    [HttpPut("classes/{classId:guid}/grades/cells")]
+    [Authorize(Policy = Policies.TeacherOrAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SaveGradeCells(Guid classId, [FromBody] GradeCellsRequest request, CancellationToken cancellationToken)
+    {
+        await sender.Send(new SaveGradeCellsCommand(classId, request.Cells), cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("classes/{classId:guid}/gradebook/csv")]
     [Authorize(Policy = Policies.TeacherOrAdmin)]
     [EnableRateLimiting(RateLimitSettings.HeavyExportPolicyName)]
@@ -593,7 +629,7 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
     }
 
     [HttpGet("classes/enrollment-requests")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(Domain.Operations.StaffPermissions.AcademicClassesManage, branchAware: true)]
     [ProducesResponseType<IReadOnlyList<StudentEnrollmentRequestDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<StudentEnrollmentRequestDto>>> GetEnrollmentRequestsQueue(
         [FromQuery] Domain.Lms.StudentRequestStatus? status,
@@ -601,7 +637,7 @@ public sealed class LmsLearningController(ISender sender) : ControllerBase
         Ok(await sender.Send(new GetStudentEnrollmentRequestsQuery(MyOnly: false, status), cancellationToken));
 
     [HttpPost("classes/enrollment-requests/{requestId:guid}/resolve")]
-    [Authorize(Policy = Policies.AdminOnly)]
+    [RequireStaffPermission(Domain.Operations.StaffPermissions.AcademicClassesManage, branchAware: true)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> ResolveEnrollmentRequest(
         Guid requestId,

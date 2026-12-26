@@ -42,6 +42,12 @@ internal sealed class AssignmentConfiguration : IEntityTypeConfiguration<Assignm
         builder.Property(a => a.MaxScore).HasPrecision(10, 2);
         builder.Property(a => a.LatePenaltyPercentPerDay).HasPrecision(5, 2).HasDefaultValue(0m);
         builder.Property(a => a.AllowResubmission).HasDefaultValue(true);
+        builder.Property(a => a.AllowedSubmissionKinds)
+            .HasConversion<int>()
+            .HasDefaultValue(AssignmentSubmissionKinds.Any)
+            .ValueGeneratedNever();
+        builder.Property(a => a.AllowedFileExtensions).HasMaxLength(200);
+        builder.Property(a => a.MaxFiles).HasDefaultValue(Assignment.DefaultMaxFiles).ValueGeneratedNever();
         builder.Property(a => a.GradeReleasePolicy)
             .HasConversion<string>()
             .HasMaxLength(32)
@@ -63,6 +69,7 @@ internal sealed class AssignmentSubmissionConfiguration : IEntityTypeConfigurati
         builder.Property(s => s.Score).HasPrecision(10, 2);
         builder.Property(s => s.LatePenaltyApplied).HasPrecision(10, 2).HasDefaultValue(0m);
         builder.Property(s => s.IsGradePublished).HasDefaultValue(true);
+        builder.Property(s => s.SubmissionCount).HasDefaultValue(1).ValueGeneratedNever();
         builder.Property(s => s.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.HasIndex(s => new { s.TenantId, s.AssignmentId, s.StudentId }).IsUnique();
         builder.HasIndex(s => new { s.TenantId, s.AssignmentId, s.StudyGroupId });
@@ -74,6 +81,7 @@ internal sealed class AssignmentSubmissionAttachmentConfiguration : IEntityTypeC
     public void Configure(EntityTypeBuilder<AssignmentSubmissionAttachment> builder)
     {
         builder.ToTable("AssignmentSubmissionAttachments");
+        builder.Property(x => x.IsSuperseded).HasDefaultValue(false);
         builder.HasKey(a => a.Id);
         builder.Property(a => a.FileName).HasMaxLength(255).IsRequired();
         builder.Property(a => a.ContentType).HasMaxLength(120).IsRequired();

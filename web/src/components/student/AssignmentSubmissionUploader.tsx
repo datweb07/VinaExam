@@ -33,6 +33,9 @@ interface AssignmentSubmissionUploaderProps {
   onAttachmentsChange: (next: AssignmentAttachmentDto[]) => void;
   onUploadingStateChange?: (isUploading: boolean) => void;
   disabled?: boolean;
+  maxFiles?: number;
+  /** Types the teacher accepts, without the dot. Empty means every supported type. */
+  allowedExtensions?: string[] | null;
 }
 
 export function formatBytes(bytes: number): string {
@@ -68,7 +71,10 @@ export function AssignmentSubmissionUploader({
   onAttachmentsChange,
   onUploadingStateChange,
   disabled = false,
+  maxFiles = MAX_ASSIGNMENT_FILES,
+  allowedExtensions,
 }: AssignmentSubmissionUploaderProps) {
+  const accepted = allowedExtensions?.length ? allowedExtensions.map((e) => `.${e.replace(/^\./, '').toLowerCase()}`) : [...ALLOWED_EXTENSIONS];
   const { t } = useTranslation();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -140,7 +146,7 @@ export function AssignmentSubmissionUploader({
     if (files.length === 0) return;
 
     const currentTotal = attachments.length + queue.length;
-    let remainingSlots = MAX_ASSIGNMENT_FILES - currentTotal;
+    let remainingSlots = maxFiles - currentTotal;
     if (remainingSlots <= 0) {
       toast({ tone: 'warning', title: t('studentLms.attachmentLimitReached') });
       return;
@@ -154,7 +160,7 @@ export function AssignmentSubmissionUploader({
       }
 
       const ext = getFileExtension(file.name);
-      if (!ALLOWED_EXTENSIONS.has(ext)) {
+      if (!accepted.includes(ext)) {
         toast({ tone: 'danger', title: file.name, description: t('studentLms.fileTypeNotAllowedClient') });
         continue;
       }
@@ -214,13 +220,13 @@ export function AssignmentSubmissionUploader({
   }
 
   const totalCount = attachments.length + queue.length;
-  const canAddMore = !disabled && totalCount < MAX_ASSIGNMENT_FILES;
+  const canAddMore = !disabled && totalCount < maxFiles;
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-ds-sm font-medium text-fg">
-          {t('studentLms.attachmentsSectionTitle', { count: attachments.length, max: MAX_ASSIGNMENT_FILES })}
+          {t('studentLms.attachmentsSectionTitle', { count: attachments.length, max: maxFiles })}
         </span>
       </div>
 
@@ -271,7 +277,7 @@ export function AssignmentSubmissionUploader({
           ref={fileInputRef}
           type="file"
           multiple
-          accept=".pdf,.docx,.jpg,.jpeg,.png,.webp,.txt,.zip"
+          accept={accepted.join(',')}
           className="hidden"
           onChange={(e) => {
             if (e.target.files) handleSelectedFiles(e.target.files);

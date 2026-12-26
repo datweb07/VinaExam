@@ -25,6 +25,8 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { Badge, Button, Card, Dialog, EmptyState, Input, Skeleton, Textarea, useToast } from '../../../components/ui';
 import { useLocale } from '../../../i18n/useLocale';
+import { ReasonDialog } from '../../../features/center/ReasonDialog';
+import { useAction } from '../../../features/center/shared';
 import { api, extractErrorMessage } from '../../../lib/api';
 import type { AuditLogDto } from '../../../lib/types';
 import {
@@ -134,7 +136,13 @@ interface TenantProfileResponse {
 
 export function PlatformTenantDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [emergencyOpen, setEmergencyOpen] = useState(false);
+  const emergencyLock = useAction((reason: string) => api.post('/platform/security/emergency-lock-tenant', { tenantId: id, reason }), {
+    refresh: [['platform-tenant-profile', id], ['platform-tenants']],
+    success: t('center.platform.locked'),
+    onDone: () => setEmergencyOpen(false),
+  });
   const isEn = i18n.language === 'en';
   const { to } = useLocale();
   const queryClient = useQueryClient();
@@ -462,6 +470,11 @@ export function PlatformTenantDetailPage() {
           <Button size="sm" variant="secondary" leftIcon={<Headphones className="h-3.5 w-3.5" />} onClick={() => setSupportOpen(true)}>
             {isEn ? 'Support Access' : 'Hỗ trợ truy cập'}
           </Button>
+          {overview.status === 'Active' && (
+            <Button size="sm" variant="danger" leftIcon={<ShieldAlert className="h-3.5 w-3.5" />} onClick={() => setEmergencyOpen(true)}>
+              {t('center.platform.lock')}
+            </Button>
+          )}
           {overview.status === 'Active' ? (
             <Button size="sm" variant="danger" leftIcon={<PauseCircle className="h-3.5 w-3.5" />} onClick={() => setSuspendOpen(true)}>
               {isEn ? 'Suspend' : 'Tạm khóa'}
@@ -1027,6 +1040,17 @@ export function PlatformTenantDetailPage() {
           </div>
         </form>
       </Dialog>
+      {emergencyOpen && (
+        <ReasonDialog
+          isDanger
+          title={t('center.platform.lock')}
+          description={t('center.platform.lockHint')}
+          confirmLabel={t('center.platform.lock')}
+          isPending={emergencyLock.isPending}
+          onConfirm={(reason) => emergencyLock.mutate(reason)}
+          onClose={() => setEmergencyOpen(false)}
+        />
+      )}
     </div>
   );
 }

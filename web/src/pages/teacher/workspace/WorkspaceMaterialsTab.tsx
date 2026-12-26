@@ -14,6 +14,9 @@ import {
   Select,
   Textarea,
 } from '../../../components/ui';
+import { FileDropzone } from '../../../features/course/FileDropzone';
+import { ResourceLink } from '../../../features/center/ResourceLink';
+import { libraryPath, type FileAssetDto } from '../../../lib/files';
 import type {
   ArchiveToggleInput,
   CreateMaterialInput,
@@ -59,6 +62,9 @@ export function WorkspaceMaterialsTab({
   const [matTitle, setMatTitle] = useState('');
   const [matType, setMatType] = useState<MaterialType>('Link');
   const [matUrl, setMatUrl] = useState('');
+  const [matFiles, setMatFiles] = useState<FileAssetDto[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const isUpload = matType === 'File';
 
   const [editTarget, setEditTarget] = useState<LearningMaterialDto | null>(null);
   const [editChapter, setEditChapter] = useState('');
@@ -117,15 +123,10 @@ export function WorkspaceMaterialsTab({
                   {m.description && <p className="mt-0.5 text-ds-xs text-fg-secondary">{m.description}</p>}
                 </div>
                 <div className="flex items-center gap-2">
-                  <a
-                    href={m.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-ds-xs font-medium text-info hover:underline"
-                  >
-                    <span>Open</span>
+                  <ResourceLink url={m.url} name={m.title} className="inline-flex items-center gap-1 text-ds-xs font-medium text-info hover:underline">
+                    <span>{t('center.open')}</span>
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                  </a>
+                  </ResourceLink>
                   {isStaff && (
                     <div className="flex items-center gap-1">
                       <IconButton
@@ -195,12 +196,20 @@ export function WorkspaceMaterialsTab({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (isUpload && matFiles.length !== 1) return;
             onCreateMaterial(
-              { chapterName: matChapter, title: matTitle, type: matType, url: matUrl },
+              {
+                chapterName: matChapter,
+                title: matTitle.trim() || matFiles[0]?.fileName || '',
+                type: matType,
+                url: isUpload ? matFiles[0].url : matUrl,
+                fileIds: isUpload ? matFiles.map((f) => f.id) : [],
+              },
               () => {
                 setMatOpen(false);
                 setMatTitle('');
                 setMatUrl('');
+                setMatFiles([]);
               },
             );
           }}
@@ -212,7 +221,7 @@ export function WorkspaceMaterialsTab({
             value={matChapter}
             onChange={(e) => setMatChapter(e.target.value)}
           />
-          <Input label={t('lms.name')} required value={matTitle} onChange={(e) => setMatTitle(e.target.value)} />
+          <Input label={t('lms.name')} required={!isUpload} value={matTitle} onChange={(e) => setMatTitle(e.target.value)} />
           <Select
             label={t('questions.type')}
             value={matType}
@@ -223,18 +232,19 @@ export function WorkspaceMaterialsTab({
               { value: 'File', label: 'File' },
             ]}
           />
-          <Input
-            label={t('workspace.url')}
-            type="url"
-            required
-            value={matUrl}
-            onChange={(e) => setMatUrl(e.target.value)}
-          />
+          {isUpload ? (
+            <div className="space-y-1.5">
+              <FileDropzone files={matFiles} onChange={setMatFiles} onBusyChange={setIsUploading} />
+              {matFiles.length > 1 && <p role="alert" className="text-ds-xs text-danger">{t('center.oneFile')}</p>}
+            </div>
+          ) : (
+            <Input label={t('workspace.url')} type="url" required value={matUrl} onChange={(e) => setMatUrl(e.target.value)} />
+          )}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setMatOpen(false)}>
               {t('common.cancel')}
             </Button>
-            <Button type="submit" loading={isSubmitting}>
+            <Button type="submit" loading={isSubmitting} disabled={isUpload && (isUploading || matFiles.length !== 1)}>
               {t('common.save')}
             </Button>
           </div>
@@ -285,7 +295,8 @@ export function WorkspaceMaterialsTab({
           />
           <Input
             label={t('workspace.url')}
-            type="url"
+            type={libraryPath(editUrl) ? 'text' : 'url'}
+            readOnly={Boolean(libraryPath(editUrl))}
             required
             value={editUrl}
             onChange={(e) => setEditUrl(e.target.value)}

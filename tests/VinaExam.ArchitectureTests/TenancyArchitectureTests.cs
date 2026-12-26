@@ -1,3 +1,4 @@
+using VinaExam.Domain.Operations;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Domain.Common;
@@ -40,6 +41,7 @@ public sealed class TenancyArchitectureTests
         typeof(PlatformBackupRecord), // Infrastructure backup run telemetry (ADR-047)
         typeof(PlatformRestoreDrillLog), // Periodic restore drill verification logs (ADR-047)
         typeof(PlatformStatusIncident), // Public status page incidents (ADR-048)
+        typeof(ReleaseNote), // Platform release notes written by SuperAdmin and read by every tenant (ADR-073)
         typeof(TenantSignupRequest),
         typeof(TenantSignupStatusHistory),
         typeof(DataProtectionKey), // Platform-wide ASP.NET Core Data Protection key ring persisted across restarts

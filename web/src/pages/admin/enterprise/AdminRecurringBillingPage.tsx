@@ -233,7 +233,7 @@ export function AdminRecurringBillingPage() {
               label={t('finance.amount')}
               type="number"
               min={10000}
-              step={50000}
+              step={1000}
               required
               value={amountVnd}
               onChange={(e) => setAmountVnd(Number(e.target.value))}

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '../../lib/cn';
 import type { AttemptPassageViewDto } from '../../lib/types';
 import { Badge, Button, Card, Dialog } from '../ui';
+import { MathText } from '../../components/math/MathText';
 
 const MAX_AUDIO_PLAYS = 2;
 
@@ -121,7 +122,7 @@ export function PassageSplitPane({ passage, attemptId, fontSizeClass }: PassageS
         )}
 
         <div className={cn('leading-relaxed text-fg whitespace-pre-wrap break-words', fontSizeClass)}>
-          {passage.content}
+          <MathText>{passage.content}</MathText>
         </div>
       </div>
 

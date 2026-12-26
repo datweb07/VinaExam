@@ -1,9 +1,11 @@
 import {
+  Award,
   BookMarked,
   BookOpen,
   CalendarOff,
   Copy,
   FileText,
+  LayoutList,
   ListChecks,
   Megaphone,
   MessageCircle,
@@ -11,8 +13,9 @@ import {
   Table2,
   Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ClassDiscussionsPanel, ClassSelfServicePanel } from '../../../components/student/ClassSelfServiceTabs';
 import { StudentClassSyllabusTab } from '../../../components/student/StudentClassSyllabusTab';
 import { StudentSelfStudyGroupsTab } from '../../../components/student/StudentSelfStudyGroupsTab';
@@ -28,6 +31,8 @@ import {
   Select,
   Tabs,
 } from '../../../components/ui';
+import { CourseContentTab } from '../../../features/course/CourseContentTab';
+import { ClassCertificates } from '../../../features/center/ClassCertificates';
 import { useLocale } from '../../../i18n/useLocale';
 import { useAuth } from '../../../lib/auth';
 import { useClassWorkspaceData } from './useClassWorkspaceData';
@@ -38,7 +43,30 @@ import { WorkspaceGradebookTab } from './WorkspaceGradebookTab';
 import { WorkspaceLogbookTab } from './WorkspaceLogbookTab';
 import { WorkspaceMaterialsTab } from './WorkspaceMaterialsTab';
 
+const LAST_CLASS_KEY = 'vinaexam_last_class';
+
+/** The old address had no class in it; send people to the class they used last. */
+export function ClassWorkspaceRedirect() {
+  const { user } = useAuth();
+  const { t } = useTranslation();
+  const { to } = useLocale();
+  const isStudent = user?.role === 'Student';
+  const { classes, classesQuery } = useClassWorkspaceData({ isStaff: false, isStudent: false, classId: '' });
+  if (isStudent) return <Navigate to={to('/student/courses')} replace />;
+  if (classesQuery.isLoading) return <CardSkeleton rows={4} />;
+  const last = localStorage.getItem(LAST_CLASS_KEY);
+  const target = classes.find((c) => c.id === last) ?? classes[0];
+  return target ? (
+    <Navigate to={to(`/classes/${target.id}`)} replace />
+  ) : (
+    <EmptyState title={t('course.noClasses')} description={t('course.noClassesHint')} />
+  );
+}
+
 export function ClassWorkspacePage() {
+  const { classId = '' } = useParams();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const { user } = useAuth();
   const { t } = useTranslation();
   const { locale, to } = useLocale();
@@ -56,7 +84,6 @@ export function ClassWorkspacePage() {
   const [includeLessonPlan, setIncludeLessonPlan] = useState(false);
 
   const {
-    setSelectedClassId,
     classes,
     activeClassId,
     classesQuery,
@@ -83,7 +110,11 @@ export function ClassWorkspacePage() {
     submitAsgMutation,
     cloneContentMutation,
     handleExportGradebookCsv,
-  } = useClassWorkspaceData({ isStaff, isStudent });
+  } = useClassWorkspaceData({ isStaff, isStudent, classId });
+
+  useEffect(() => {
+    if (classId) localStorage.setItem(LAST_CLASS_KEY, classId);
+  }, [classId]);
 
   const otherClasses = classes.filter((c) => c.id !== activeClassId);
   const effectiveSourceClassId =
@@ -98,7 +129,21 @@ export function ClassWorkspacePage() {
     setCloneOpen(true);
   }
 
+  const activeClass = classes.find((c) => c.id === activeClassId);
   const tabs = [
+    {
+      value: 'content',
+      label: t('course.tab'),
+      icon: <LayoutList className="h-4 w-4" />,
+      content: (
+        <CourseContentTab
+          key={activeClassId}
+          classId={activeClassId}
+          role={isStaff ? 'staff' : 'student'}
+          classes={isStaff ? classes : undefined}
+        />
+      ),
+    },
     {
       value: 'announcements',
       label: t('workspace.announcementsTab'),
@@ -231,6 +276,15 @@ export function ClassWorkspacePage() {
     });
   }
 
+  if (isStaff && activeClassId && activeClass) {
+    tabs.push({
+      value: 'certificates',
+      label: t('center.certificate.tab'),
+      icon: <Award className="h-4 w-4" />,
+      content: <ClassCertificates classId={activeClassId} courseId={activeClass.courseId} />,
+    });
+  }
+
   if (activeClassId) {
     tabs.push({
       value: 'discussions',
@@ -259,9 +313,9 @@ export function ClassWorkspacePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <Breadcrumb items={[{ label: t('nav.dashboard'), to: to('/') }, { label: t('workspace.title') }]} />
-          <h1 className="mt-2 text-ds-xl font-semibold text-fg">{t('workspace.title')}</h1>
-          <p className="mt-1 text-ds-sm text-fg-secondary">{t('workspace.subtitle')}</p>
+          <Breadcrumb items={[{ label: t('nav.dashboard'), to: to('/') }, { label: activeClass?.code ?? t('workspace.title') }]} />
+          <h1 className="mt-2 text-ds-xl font-semibold text-fg">{activeClass?.name ?? t('workspace.title')}</h1>
+          {activeClass && <p className="mt-1 text-ds-sm text-fg-secondary">{activeClass.code}</p>}
         </div>
 
         <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
@@ -280,7 +334,7 @@ export function ClassWorkspacePage() {
             <Select
               label={t('lms.classLabel')}
               value={activeClassId}
-              onValueChange={setSelectedClassId}
+              onValueChange={(id) => navigate(to(`/classes/${id}`))}
               options={classes.map((c) => ({ value: c.id, label: `${c.code} - ${c.name}` }))}
             />
           </div>
@@ -319,7 +373,11 @@ export function ClassWorkspacePage() {
       ) : !activeClassId ? (
         <EmptyState title={t('common.noData')} />
       ) : (
-        <Tabs items={tabs} />
+        <Tabs
+          items={tabs}
+          value={tabs.some((x) => x.value === params.get('tab')) ? params.get('tab')! : 'content'}
+          onValueChange={(tab) => setParams(tab === 'content' ? {} : { tab })}
+        />
       )}
 
       {/* Clone Content from Another Class Dialog */}

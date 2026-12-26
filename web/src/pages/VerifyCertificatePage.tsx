@@ -6,8 +6,41 @@ import { Badge, Card, CardSkeleton, ErrorState } from '../components/ui';
 import { api, extractErrorMessage } from '../lib/api';
 import type { PublicCertificateVerificationDto } from '../lib/types';
 
+interface CourseCertificateDto { code: string; tenantName: string; studentName: string; courseName: string; issuedAt: string; isValid: boolean }
+
 export function VerifyCertificatePage() {
   const { code } = useParams<{ code: string }>();
+  return code?.toUpperCase().startsWith('CC-') ? <CourseCertificateCheck code={code} /> : <ExamCertificateCheck code={code} />;
+}
+
+function CourseCertificateCheck({ code }: { code: string }) {
+  const { t, i18n } = useTranslation();
+  const query = useQuery({
+    queryKey: ['public-verify-course-cert', code],
+    queryFn: async () => (await api.get<CourseCertificateDto>(`/verify/course/${encodeURIComponent(code)}`)).data,
+    retry: false,
+  });
+  const c = query.data;
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-bg p-4">
+      <div className="w-full max-w-xl space-y-4">
+        <h1 className="flex items-center gap-2.5 text-ds-xl font-semibold text-fg"><Award className="h-6 w-6 text-primary" aria-hidden="true" />{t('phase22.verifyTitle')}</h1>
+        {query.isLoading ? <CardSkeleton rows={4} /> : !c ? <ErrorState title={t('phase22.verifyInvalid')} description={extractErrorMessage(query.error)} /> : (
+          <Card padding="lg" className="space-y-5">
+            <Badge tone={c.isValid ? 'success' : 'danger'}>{t(c.isValid ? 'phase22.verifyValid' : 'center.certificate.revoked')}</Badge>
+            <dl className="grid gap-4 text-ds-sm sm:grid-cols-2">
+              {([['phase22.verifyCodeLabel', c.code], ['phase22.verifyTenant', c.tenantName], ['phase22.verifyStudent', c.studentName], ['center.certificate.course', c.courseName], ['center.certificate.issuedAt', new Date(c.issuedAt).toLocaleDateString(i18n.language)]] as const).map(([label, value]) => (
+                <div key={label}><dt className="text-ds-xs text-fg-secondary">{t(label)}</dt><dd className="mt-0.5 font-medium text-fg">{value}</dd></div>
+              ))}
+            </dl>
+          </Card>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function ExamCertificateCheck({ code }: { code?: string }) {
   const { t } = useTranslation();
 
   const query = useQuery({

@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AssignmentRubricView } from '../../components/student/AssignmentRubricView';
 import {
@@ -37,8 +38,12 @@ import {
   useToast,
   type BadgeTone,
 } from '../../components/ui';
+import { parseKinds } from '../../features/assignments/AssignmentSetup';
+import { StudentWorkPanel } from '../../features/assignments/StudentWorkPanel';
+import { ResourceLink } from '../../features/center/ResourceLink';
 import { useLocale } from '../../i18n/useLocale';
 import { api, extractErrorMessage } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import type {
   AssignmentAttachmentDto,
   AssignmentExtensionRequestDto,
@@ -106,9 +111,10 @@ export function StudentAssignmentsPage() {
   const queryClient = useQueryClient();
 
   const intlLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
+  const [searchParams] = useSearchParams();
   const [classFilter, setClassFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [detailTargetId, setDetailTargetId] = useState<string | null>(null);
+  const [detailTargetId, setDetailTargetId] = useState<string | null>(() => searchParams.get('assignment'));
   const [submitTarget, setSubmitTarget] = useState<StudentAssignmentItemDto | null>(null);
   const [textContent, setTextContent] = useState('');
   const [fileUrl, setFileUrl] = useState('');
@@ -179,6 +185,9 @@ export function StudentAssignmentsPage() {
 
   const wordCount = useMemo(() => countWords(textContent), [textContent]);
 
+  const { user } = useAuth();
+  const kinds = parseKinds(submitTarget?.allowedSubmissionKinds);
+
   const submitMutation = useMutation({
     mutationFn: async () => {
       if (!submitTarget) return;
@@ -207,7 +216,11 @@ export function StudentAssignmentsPage() {
         void queryClient.invalidateQueries({ queryKey: ['student-assignment-detail', submittedId] });
       }
       void queryClient.invalidateQueries({ queryKey: ['student-nav-badges'] });
-      toast({ tone: 'success', title: t('workspace.submittedSuccess') });
+      if (submittedId) {
+        void queryClient.invalidateQueries({ queryKey: ['student-work', submittedId] });
+        setDetailTargetId(submittedId);
+      }
+      toast({ tone: 'success', title: t('center.work.receipt'), description: t('center.work.receiptAt') });
     },
     onError: (err) => {
       toast({ tone: 'danger', title: t('common.somethingWentWrong'), description: extractErrorMessage(err) });
@@ -586,14 +599,13 @@ export function StudentAssignmentsPage() {
                 {a.myFileUrl && (
                   <div className="text-ds-xs text-fg-secondary inline-flex items-center gap-1.5">
                     <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <a
-                      href={a.myFileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <ResourceLink
+                      url={a.myFileUrl}
+                      name={a.title}
                       className="text-accent hover:underline break-all"
                     >
                       {a.myFileUrl}
-                    </a>
+                    </ResourceLink>
                   </div>
                 )}
               </Card>
@@ -708,18 +720,19 @@ export function StudentAssignmentsPage() {
                 {detailItem.myFileUrl && (
                   <div className="text-ds-xs text-fg-secondary inline-flex items-center gap-1.5">
                     <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <a
-                      href={detailItem.myFileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <ResourceLink
+                      url={detailItem.myFileUrl}
+                      name={detailItem.title}
                       className="text-accent hover:underline break-all"
                     >
                       {detailItem.myFileUrl}
-                    </a>
+                    </ResourceLink>
                   </div>
                 )}
               </div>
             )}
+
+            {user && <StudentWorkPanel assignmentId={detailItem.assignmentId} studentId={user.id} />}
 
             <div className="flex justify-end gap-2 pt-1">
               <Button type="button" variant="secondary" onClick={() => setDetailTargetId(null)}>
@@ -771,7 +784,16 @@ export function StudentAssignmentsPage() {
               />
             )}
 
-            <div className="space-y-1.5">
+            {(submitTarget.cutoffAt || (submitTarget.maxSubmissions ?? 0) > 0) && (
+              <p className="text-ds-xs text-fg-secondary">
+                {[
+                  submitTarget.cutoffAt && t('center.work.closesAt', { at: new Date(submitTarget.cutoffAt).toLocaleString(intlLocale) }),
+                  (submitTarget.maxSubmissions ?? 0) > 0 && t('center.work.attemptsLeft', { used: submitTarget.submissionCount ?? 0, max: submitTarget.maxSubmissions }),
+                ].filter(Boolean).join(' · ')}
+              </p>
+            )}
+
+            {kinds.includes('Text') && <div className="space-y-1.5">
               <Textarea
                 label={t('studentLms.submissionTextLabel')}
                 rows={6}
@@ -808,9 +830,11 @@ export function StudentAssignmentsPage() {
                   )}
                 </div>
               </div>
-            </div>
+            </div>}
 
-            <AssignmentSubmissionUploader
+            {kinds.includes('File') && <AssignmentSubmissionUploader
+              maxFiles={submitTarget.maxFiles}
+              allowedExtensions={submitTarget.allowedFileExtensions}
               assignmentId={submitTarget.assignmentId}
               attachments={submitAttachments}
               onAttachmentsChange={(next) => {
@@ -819,15 +843,15 @@ export function StudentAssignmentsPage() {
               }}
               onUploadingStateChange={setIsUploadingAttachment}
               disabled={submitMutation.isPending}
-            />
+            />}
 
-            <Input
+            {kinds.includes('Link') && <Input
               label={t('studentLms.attachmentUrlLabel')}
               type="url"
               placeholder="https://..."
               value={fileUrl}
               onChange={(e) => setFileUrl(e.target.value)}
-            />
+            />}
 
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setSubmitTarget(null)}>

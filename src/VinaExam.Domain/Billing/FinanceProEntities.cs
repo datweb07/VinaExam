@@ -178,6 +178,11 @@ public sealed class TeacherPayRate : Entity, ITenantEntity, IAuditableEntity, IA
 
     public decimal MakeupBonusPerSession { get; private set; }
 
+    public decimal RatePerHour { get; private set; }
+
+    /// <summary>Paid for every student present in every session.</summary>
+    public decimal RatePerStudent { get; private set; }
+
     public DateOnly EffectiveFrom { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
@@ -188,13 +193,21 @@ public sealed class TeacherPayRate : Entity, ITenantEntity, IAuditableEntity, IA
 
     public Guid? UpdatedBy { get; private set; }
 
+    public decimal CalculatePay(int sessions, int makeupSessions, decimal hours, int attendedStudents) =>
+        (sessions * RatePerSession)
+        + (makeupSessions * MakeupBonusPerSession)
+        + Math.Round(hours * RatePerHour, 0, MidpointRounding.AwayFromZero)
+        + (attendedStudents * RatePerStudent);
+
     public static TeacherPayRate Create(
         Guid teacherId,
         decimal ratePerSession,
         decimal makeupBonusPerSession,
-        DateOnly effectiveFrom)
+        DateOnly effectiveFrom,
+        decimal ratePerHour = 0m,
+        decimal ratePerStudent = 0m)
     {
-        if (ratePerSession < 0m || makeupBonusPerSession < 0m)
+        if (ratePerSession < 0m || makeupBonusPerSession < 0m || ratePerHour < 0m || ratePerStudent < 0m)
         {
             throw new DomainException("Pay rates cannot be negative.");
         }
@@ -205,12 +218,19 @@ public sealed class TeacherPayRate : Entity, ITenantEntity, IAuditableEntity, IA
             RatePerSession = ratePerSession,
             MakeupBonusPerSession = makeupBonusPerSession,
             EffectiveFrom = effectiveFrom,
+            RatePerHour = ratePerHour,
+            RatePerStudent = ratePerStudent,
         };
     }
 
-    public void Update(decimal ratePerSession, decimal makeupBonusPerSession, DateOnly effectiveFrom)
+    public void Update(
+        decimal ratePerSession,
+        decimal makeupBonusPerSession,
+        DateOnly effectiveFrom,
+        decimal ratePerHour = 0m,
+        decimal ratePerStudent = 0m)
     {
-        if (ratePerSession < 0m || makeupBonusPerSession < 0m)
+        if (ratePerSession < 0m || makeupBonusPerSession < 0m || ratePerHour < 0m || ratePerStudent < 0m)
         {
             throw new DomainException("Pay rates cannot be negative.");
         }
@@ -218,5 +238,7 @@ public sealed class TeacherPayRate : Entity, ITenantEntity, IAuditableEntity, IA
         RatePerSession = ratePerSession;
         MakeupBonusPerSession = makeupBonusPerSession;
         EffectiveFrom = effectiveFrom;
+        RatePerHour = ratePerHour;
+        RatePerStudent = ratePerStudent;
     }
 }

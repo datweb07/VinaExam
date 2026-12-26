@@ -16,8 +16,10 @@ import {
   Input,
   Pagination,
   StatCard,
+  Textarea,
 } from '../../components/ui';
 import { useLocale } from '../../i18n/useLocale';
+import { useAction } from '../../features/center/shared';
 import { api, extractErrorMessage } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import type {
@@ -69,6 +71,14 @@ export function StudentInvoicesPage() {
     queryFn: async () => (await api.get<InvoiceInstallmentDto[]>(`/invoices/${activeId}/installments`)).data,
     enabled: Boolean(activeId),
   });
+
+  const [refund, setRefund] = useState({ amount: '', reason: '' });
+  const selectedInvoice = invoices.find((i) => i.id === activeId);
+  const refundable = (selectedInvoice?.paidAmount ?? 0) - (selectedInvoice?.refundedAmount ?? 0);
+  const requestRefund = useAction(
+    () => api.post(`/invoices/${activeId}/refund-requests`, { amount: Number(refund.amount), reason: refund.reason.trim() }),
+    { success: t('center.refund.sent'), onDone: () => setRefund({ amount: '', reason: '' }) }
+  );
 
   const summary = useMemo(() => {
     const unpaidCount = invoices.filter((i) => i.balanceDue > 0).length;
@@ -173,7 +183,7 @@ export function StudentInvoicesPage() {
           title={t('billing.noInvoices')}
           description={t('studentInvoices.emptyDescription')}
           action={
-            <Link to={to('/classes/workspace')}>
+            <Link to={to('/student/courses')}>
               <Button variant="secondary" size="sm">
                 {t('nav.student.classes')}
               </Button>
@@ -181,7 +191,7 @@ export function StudentInvoicesPage() {
           }
         />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr] items-start">
+        <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr] items-start [&>*]:min-w-0">
           {/* Left: Student's own invoice list */}
           <div className="space-y-3 print:hidden">
             <Card padding="none" className="divide-y divide-border-subtle overflow-hidden">
@@ -259,11 +269,24 @@ export function StudentInvoicesPage() {
               retryLabel={t('common.retry')}
             />
           ) : detailQuery.data ? (
-            <InvoiceDocumentView
-              detail={detailQuery.data}
-              installments={installmentsQuery.data}
-              showStudentMeta={false}
-            />
+            <div className="min-w-0 space-y-4">
+              <InvoiceDocumentView
+                detail={detailQuery.data}
+                installments={installmentsQuery.data}
+                showStudentMeta={false}
+              />
+              {refundable > 0 && (
+                <details className="rounded-card border border-border p-4 print:hidden">
+                  <summary className="cursor-pointer text-ds-sm font-medium text-fg">{t('center.refund.title')}</summary>
+                  <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); requestRefund.mutate(); }}>
+                    <p className="text-ds-xs text-fg-secondary">{t('center.refund.hint', { max: formatVnd(refundable) })}</p>
+                    <Input type="number" required min={1000} max={refundable} label={t('center.refund.amount')} value={refund.amount} onChange={(e) => setRefund({ ...refund, amount: e.target.value })} />
+                    <Textarea required rows={2} maxLength={500} label={t('center.reason')} value={refund.reason} onChange={(e) => setRefund({ ...refund, reason: e.target.value })} />
+                    <Button type="submit" size="sm" variant="secondary" loading={requestRefund.isPending}>{t('center.refund.send')}</Button>
+                  </form>
+                </details>
+              )}
+            </div>
           ) : (
             <EmptyState icon={<Receipt className="h-5 w-5" />} title={t('billing.selectInvoicePrompt')} />
           )}

@@ -56,24 +56,9 @@ public sealed record TeacherPayRateDto(
     string TeacherName,
     decimal RatePerSession,
     decimal MakeupBonusPerSession,
-    DateOnly EffectiveFrom);
-
-public sealed record TeacherPayrollRowDto(
-    Guid TeacherId,
-    string TeacherName,
-    int RegularSessionsCount,
-    int SubstituteSessionsCount,
-    int MakeupSessionsCount,
-    int TotalTaughtSessions,
-    decimal RatePerSession,
-    decimal MakeupBonusPerSession,
-    decimal TotalPayVnd);
-
-public sealed record MonthlyPayrollSummaryDto(
-    int Year,
-    int Month,
-    decimal GrandTotalPayVnd,
-    IReadOnlyList<TeacherPayrollRowDto> Teachers);
+    DateOnly EffectiveFrom,
+    decimal RatePerHour,
+    decimal RatePerStudent);
 
 // --- 1. Discount Coupons ---
 
@@ -420,7 +405,7 @@ internal sealed class GetAgingReceivablesReportQueryHandler(
     }
 }
 
-// --- 5. Teacher Pay Rates & Monthly Payroll Summary ---
+// --- 5. Teacher Pay Rates ---
 
 public sealed record GetTeacherPayRatesQuery : IRequest<IReadOnlyList<TeacherPayRateDto>>;
 
@@ -438,7 +423,7 @@ internal sealed class GetTeacherPayRatesQueryHandler(IAppDbContext dbContext)
 
         return rates.Select(r => new TeacherPayRateDto(
             r.Id, r.TeacherId, names.GetValueOrDefault(r.TeacherId, string.Empty),
-            r.RatePerSession, r.MakeupBonusPerSession, r.EffectiveFrom)).ToList();
+            r.RatePerSession, r.MakeupBonusPerSession, r.EffectiveFrom, r.RatePerHour, r.RatePerStudent)).ToList();
     }
 }
 
@@ -446,7 +431,9 @@ public sealed record UpsertTeacherPayRateCommand(
     Guid TeacherId,
     decimal RatePerSession,
     decimal MakeupBonusPerSession,
-    DateOnly EffectiveFrom) : IRequest<TeacherPayRateDto>;
+    DateOnly EffectiveFrom,
+    decimal RatePerHour = 0m,
+    decimal RatePerStudent = 0m) : IRequest<TeacherPayRateDto>;
 
 internal sealed class UpsertTeacherPayRateCommandHandler(IAppDbContext dbContext)
     : IRequestHandler<UpsertTeacherPayRateCommand, TeacherPayRateDto>
@@ -462,83 +449,15 @@ internal sealed class UpsertTeacherPayRateCommandHandler(IAppDbContext dbContext
             .SingleOrDefaultAsync(r => r.TeacherId == request.TeacherId, cancellationToken);
         if (rate is null)
         {
-            rate = TeacherPayRate.Create(request.TeacherId, request.RatePerSession, request.MakeupBonusPerSession, request.EffectiveFrom);
+            rate = TeacherPayRate.Create(request.TeacherId, request.RatePerSession, request.MakeupBonusPerSession, request.EffectiveFrom, request.RatePerHour, request.RatePerStudent);
             dbContext.TeacherPayRates.Add(rate);
         }
         else
         {
-            rate.Update(request.RatePerSession, request.MakeupBonusPerSession, request.EffectiveFrom);
+            rate.Update(request.RatePerSession, request.MakeupBonusPerSession, request.EffectiveFrom, request.RatePerHour, request.RatePerStudent);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        return new TeacherPayRateDto(rate.Id, rate.TeacherId, teacher.FullName, rate.RatePerSession, rate.MakeupBonusPerSession, rate.EffectiveFrom);
-    }
-}
-
-public sealed record GetMonthlyPayrollSummaryQuery(int Year, int Month) : IRequest<MonthlyPayrollSummaryDto>;
-
-internal sealed class GetMonthlyPayrollSummaryQueryHandler(IAppDbContext dbContext)
-    : IRequestHandler<GetMonthlyPayrollSummaryQuery, MonthlyPayrollSummaryDto>
-{
-    public async Task<MonthlyPayrollSummaryDto> Handle(GetMonthlyPayrollSummaryQuery request, CancellationToken cancellationToken)
-    {
-        if (request.Month is < 1 or > 12 || request.Year is < 2020 or > 2100)
-        {
-            throw new DomainException("Invalid payroll year or month.");
-        }
-
-        var fromUtc = new DateTimeOffset(request.Year, request.Month, 1, 0, 0, 0, TimeSpan.Zero);
-        var toUtc = fromUtc.AddMonths(1);
-
-        var sessions = await dbContext.ClassSessions
-            .AsNoTracking()
-            .Where(s => s.Status != ClassSessionStatus.Cancelled
-                && s.StartsAt >= fromUtc
-                && s.StartsAt < toUtc)
-            .Select(s => new { s.TeacherId, s.IsMakeup, HasSubstitute = s.SubstituteTeacherId != null })
-            .ToListAsync(cancellationToken);
-
-        var ratesByTeacher = await dbContext.TeacherPayRates
-            .AsNoTracking()
-            .ToDictionaryAsync(r => r.TeacherId, cancellationToken);
-
-        var teacherIds = sessions.Select(s => s.TeacherId)
-            .Concat(ratesByTeacher.Keys)
-            .Distinct()
-            .ToList();
-
-        var teacherNames = teacherIds.Count == 0
-            ? new Dictionary<Guid, string>()
-            : await dbContext.Users.AsNoTracking()
-                .Where(u => teacherIds.Contains(u.Id))
-                .ToDictionaryAsync(u => u.Id, u => u.FullName, cancellationToken);
-
-        var rows = new List<TeacherPayrollRowDto>();
-        foreach (var tid in teacherIds)
-        {
-            var taught = sessions.Where(s => s.TeacherId == tid).ToList();
-            var makeupCount = taught.Count(s => s.IsMakeup);
-            var subCount = taught.Count(s => !s.IsMakeup && s.HasSubstitute);
-            var regularCount = taught.Count - makeupCount - subCount;
-
-            ratesByTeacher.TryGetValue(tid, out var rate);
-            var perSession = rate?.RatePerSession ?? 0m;
-            var makeupBonus = rate?.MakeupBonusPerSession ?? 0m;
-            var totalPay = (taught.Count * perSession) + (makeupCount * makeupBonus);
-
-            rows.Add(new TeacherPayrollRowDto(
-                tid,
-                teacherNames.GetValueOrDefault(tid, string.Empty),
-                regularCount,
-                subCount,
-                makeupCount,
-                taught.Count,
-                perSession,
-                makeupBonus,
-                totalPay));
-        }
-
-        rows = rows.OrderByDescending(r => r.TotalPayVnd).ThenBy(r => r.TeacherName).ToList();
-        return new MonthlyPayrollSummaryDto(request.Year, request.Month, rows.Sum(r => r.TotalPayVnd), rows);
+        return new TeacherPayRateDto(rate.Id, rate.TeacherId, teacher.FullName, rate.RatePerSession, rate.MakeupBonusPerSession, rate.EffectiveFrom, rate.RatePerHour, rate.RatePerStudent);
     }
 }

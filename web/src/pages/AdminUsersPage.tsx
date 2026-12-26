@@ -40,6 +40,7 @@ import { api, extractErrorMessage, extractFieldErrors } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import type { ClassGroupDto, PagedResult, UserDto, UserRole } from '../lib/types';
 import { StudentProfileDrawer } from './admin/students/StudentProfileDrawer';
+import { StudentImportDialog } from './admin/users/StudentImportDialog';
 import { UserDetailDrawer } from './admin/users/UserDetailDrawer';
 
 export function AdminUsersPage() {
@@ -65,6 +66,7 @@ export function AdminUsersPage() {
   const [role, setRole] = useState<UserRole>('Student');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [isImportingStudents, setIsImportingStudents] = useState(false);
   const [importErrors, setImportErrors] = useState<Array<{ rowNumber: number; message: string }>>([]);
   const [csvSendInvites, setCsvSendInvites] = useState(false);
 
@@ -444,6 +446,9 @@ export function AdminUsersPage() {
               }}
             />
           </label>
+          <Button variant="secondary" size="sm" leftIcon={<Upload className="h-4 w-4" />} onClick={() => setIsImportingStudents(true)}>
+            {t('center.import.title')}
+          </Button>
           <Button
             variant="secondary"
             size="sm"
@@ -488,6 +493,8 @@ export function AdminUsersPage() {
           </Button>
         </Card>
       )}
+
+      {isImportingStudents && <StudentImportDialog onClose={() => setIsImportingStudents(false)} />}
 
       {importErrors.length > 0 && (
         <Card className="border-danger/40 bg-danger-bg/40 space-y-2">

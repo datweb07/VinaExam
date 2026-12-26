@@ -12,6 +12,7 @@ import {
   serializeMatchingAnswer,
   serializeOrderingAnswer,
 } from './examAnswerHelpers';
+import { MathText } from '../../components/math/MathText';
 
 interface QuestionRendererProps {
   question: AttemptQuestionViewDto;
@@ -71,7 +72,7 @@ export function QuestionRenderer({
     <div className="space-y-4">
       {/* Question prompt */}
       <div className={cn('leading-relaxed text-fg whitespace-pre-wrap break-words', fontSizeClass)}>
-        {question.content}
+        <MathText>{question.content}</MathText>
       </div>
 
       {/* Question image with lightbox zoom */}
@@ -132,7 +133,7 @@ export function QuestionRenderer({
                     {letter}
                   </span>
                   <span className={cn('flex-1 break-words', fontSizeClass, isStruck && 'line-through')}>
-                    {opt.content}
+                    <MathText>{opt.content}</MathText>
                   </span>
                 </button>
                 <IconButton

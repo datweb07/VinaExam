@@ -33,6 +33,7 @@ import {
 import { useLocale } from '../i18n/useLocale';
 import { api, extractErrorMessage } from '../lib/api';
 import type { AttemptResultDto } from '../lib/types';
+import { MathText } from '../components/math/MathText';
 
 export function AttemptResultPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
@@ -331,7 +332,7 @@ export function AttemptResultPage() {
                       <span className="text-fg-secondary mr-1.5">
                         {t('exams.take.questionNumber', { number: q.order })}:
                       </span>
-                      {q.content}
+                      <MathText>{q.content}</MathText>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -387,7 +388,7 @@ export function AttemptResultPage() {
                     <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-info" aria-hidden="true" />
                     <div>
                       <span className="font-medium text-fg">{t('exams.result.explanation')}: </span>
-                      {q.explanation}
+                      <MathText>{q.explanation}</MathText>
                     </div>
                   </div>
                 )}

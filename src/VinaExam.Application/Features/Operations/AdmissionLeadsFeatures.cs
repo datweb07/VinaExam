@@ -46,6 +46,7 @@ public sealed record GetAdmissionLeadsQuery(
 
 internal sealed class GetAdmissionLeadsQueryHandler(
     IAppDbContext dbContext,
+    ICurrentUser currentUser,
     TimeProvider timeProvider) : IRequestHandler<GetAdmissionLeadsQuery, IReadOnlyList<AdmissionLeadDto>>
 {
     public async Task<IReadOnlyList<AdmissionLeadDto>> Handle(
@@ -53,6 +54,10 @@ internal sealed class GetAdmissionLeadsQueryHandler(
         CancellationToken cancellationToken)
     {
         var query = dbContext.AdmissionLeads.AsNoTracking();
+        if (currentUser.BranchScope is { } scope)
+        {
+            query = query.Where(l => scope.Contains(l.BranchId!.Value));
+        }
 
         if (request.Status.HasValue)
         {
@@ -155,11 +160,12 @@ internal sealed class CreateAdmissionLeadCommandValidator : AbstractValidator<Cr
     }
 }
 
-internal sealed class CreateAdmissionLeadCommandHandler(IAppDbContext dbContext)
+internal sealed class CreateAdmissionLeadCommandHandler(IAppDbContext dbContext, ICurrentUser currentUser)
     : IRequestHandler<CreateAdmissionLeadCommand, Guid>
 {
     public async Task<Guid> Handle(CreateAdmissionLeadCommand request, CancellationToken cancellationToken)
     {
+        currentUser.EnsureBranch(request.BranchId);
         var lead = AdmissionLead.Create(
             request.FullName,
             request.Phone,
@@ -189,11 +195,12 @@ public sealed record UpdateAdmissionLeadCommand(
     string? Notes,
     string? LostReason) : IRequest;
 
-internal sealed class UpdateAdmissionLeadCommandHandler(IAppDbContext dbContext)
+internal sealed class UpdateAdmissionLeadCommandHandler(IAppDbContext dbContext, ICurrentUser currentUser)
     : IRequestHandler<UpdateAdmissionLeadCommand>
 {
     public async Task Handle(UpdateAdmissionLeadCommand request, CancellationToken cancellationToken)
     {
+        currentUser.EnsureBranch(request.BranchId);
         var lead = await dbContext.AdmissionLeads
             .SingleOrDefaultAsync(l => l.Id == request.LeadId, cancellationToken)
             ?? throw NotFoundException.For<AdmissionLead>(request.LeadId);
@@ -284,6 +291,7 @@ internal sealed class ConvertLeadToStudentCommandHandler(
                 .AsNoTracking()
                 .SingleOrDefaultAsync(c => c.Id == request.EnrollClassGroupId.Value, cancellationToken)
                 ?? throw NotFoundException.For<ClassGroup>(request.EnrollClassGroupId.Value);
+            currentUser.EnsureBranch(cls.BranchId);
 
             var alreadyEnrolled = await dbContext.Enrollments
                 .AnyAsync(e => e.ClassGroupId == cls.Id && e.StudentId == student.Id && e.Status == EnrollmentStatus.Active, cancellationToken);

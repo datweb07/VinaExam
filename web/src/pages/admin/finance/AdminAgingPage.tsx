@@ -100,7 +100,7 @@ export function AdminAgingPage() {
             {report.buckets.map((b) => (
               <StatCard
                 key={b.bucket}
-                label={b.bucket}
+                label={t(`finance.buckets.${b.bucket}`, { defaultValue: b.bucket })}
                 value={formatVnd(b.totalBalance)}
                 hint={t('finance.invoiceCountHint', { count: b.invoiceCount })}
               />
@@ -146,7 +146,7 @@ export function AdminAgingPage() {
                             {formatVnd(inv.balanceDue)}
                           </td>
                           <td className="py-2.5 text-right">
-                            <Badge tone="danger">{inv.status}</Badge>
+                            <Badge tone="danger">{t(`status.${inv.status}`, { defaultValue: inv.status })}</Badge>
                           </td>
                         </tr>
                       ))}

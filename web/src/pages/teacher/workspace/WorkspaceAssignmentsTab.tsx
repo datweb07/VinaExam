@@ -140,7 +140,7 @@ export function WorkspaceAssignmentsTab({
                             : 'neutral'
                       }
                     >
-                      {asg.myStatus}
+                      {t(`status.${asg.myStatus}`, { defaultValue: asg.myStatus })}
                       {asg.myScore !== null && asg.myScore !== undefined ? ` (${asg.myScore}/${asg.maxScore})` : ''}
                     </Badge>
                   )}

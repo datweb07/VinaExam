@@ -48,7 +48,7 @@ export function StudentBottomNav({
     {
       id: 'classes',
       label: t('nav.studentBottom.classes'),
-      to: to('/classes/workspace'),
+      to: to('/student/courses'),
       icon: BookOpen,
       end: false,
       badge: upcomingAssignmentsCount,

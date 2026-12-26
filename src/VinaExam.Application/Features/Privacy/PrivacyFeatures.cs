@@ -21,7 +21,21 @@ public sealed record PersonalDataExportDto(
     IReadOnlyList<PersonalInvoiceSnapshot> Invoices,
     IReadOnlyList<PersonalContactBookSnapshot> ContactBookEntries,
     IReadOnlyList<PersonalNotificationSnapshot> RecentNotifications,
-    IReadOnlyList<PersonalSessionSnapshot> ActiveSessions);
+    IReadOnlyList<PersonalSessionSnapshot> ActiveSessions,
+    PersonalStudentRecordSnapshot? StudentRecord = null,
+    IReadOnlyList<PersonalConsentAnswerSnapshot>? ConsentAnswers = null,
+    IReadOnlyList<PersonalFeedbackSnapshot>? CenterFeedback = null,
+    IReadOnlyList<PersonalCertificateSnapshot>? CourseCertificates = null);
+
+public sealed record PersonalStudentRecordSnapshot(
+    string? StudentCode, DateOnly? DateOfBirth, string? Phone, string? School, string? Grade,
+    string? GuardianName, string? GuardianPhone, string? EmergencyContactName, string? EmergencyContactPhone);
+
+public sealed record PersonalConsentAnswerSnapshot(string Title, string Purpose, bool Agreed, string? Note, DateTimeOffset RespondedAt);
+
+public sealed record PersonalFeedbackSnapshot(string Subject, string Body, DateTimeOffset SentAt);
+
+public sealed record PersonalCertificateSnapshot(string Code, string CourseName, DateTimeOffset IssuedAt);
 
 public sealed record PersonalProfileSnapshot(
     Guid Id,
@@ -214,6 +228,31 @@ internal sealed class ExportMyPersonalDataQueryHandler(
                 rt.CreatedByIp))
             .ToListAsync(cancellationToken);
 
+        var record = await dbContext.StudentRecords.AsNoTracking()
+            .Where(r => r.StudentId == userId)
+            .Select(r => new PersonalStudentRecordSnapshot(
+                r.StudentCode, r.DateOfBirth, r.Phone, r.School, r.Grade,
+                r.GuardianName, r.GuardianPhone, r.EmergencyContactName, r.EmergencyContactPhone))
+            .SingleOrDefaultAsync(cancellationToken);
+        var consentAnswers = await (
+            from r in dbContext.ConsentFormResponses.AsNoTracking()
+            join f in dbContext.ConsentForms.AsNoTracking() on r.ConsentFormId equals f.Id
+            where r.StudentId == userId || r.ParentUserId == userId
+            orderby r.RespondedAt descending
+            select new PersonalConsentAnswerSnapshot(f.Title, f.Purpose, r.Agreed, r.Note, r.RespondedAt))
+            .ToListAsync(cancellationToken);
+        var feedback = await (
+            from m in dbContext.CenterFeedbackMessages.AsNoTracking()
+            join f in dbContext.CenterFeedbacks.AsNoTracking() on m.FeedbackId equals f.Id
+            where m.AuthorUserId == userId
+            orderby m.SentAt descending
+            select new PersonalFeedbackSnapshot(f.Subject, m.Body, m.SentAt))
+            .ToListAsync(cancellationToken);
+        var certificates = await dbContext.CourseCertificates.AsNoTracking()
+            .Where(c => c.StudentId == userId)
+            .Select(c => new PersonalCertificateSnapshot(c.Code, c.CourseName, c.IssuedAt))
+            .ToListAsync(cancellationToken);
+
         return new PersonalDataExportDto(
             now,
             user,
@@ -222,7 +261,11 @@ internal sealed class ExportMyPersonalDataQueryHandler(
             invoices,
             contactEntries,
             notifications,
-            activeSessions);
+            activeSessions,
+            record,
+            consentAnswers,
+            feedback,
+            certificates);
     }
 }
 
@@ -293,6 +336,10 @@ internal sealed class AnonymizeMyAccountCommandHandler(
 
         var now = timeProvider.GetUtcNow();
         user.AnonymizeForPrivacy(now);
+        dbContext.StudentRecords.RemoveRange(
+            await dbContext.StudentRecords.Where(r => r.StudentId == userId).ToListAsync(cancellationToken));
+        dbContext.ChildAlertRules.RemoveRange(
+            await dbContext.ChildAlertRules.Where(r => r.ParentUserId == userId || r.StudentId == userId).ToListAsync(cancellationToken));
 
         var activeTokens = await dbContext.RefreshTokens
             .Where(rt => rt.UserId == userId && rt.RevokedAt == null)

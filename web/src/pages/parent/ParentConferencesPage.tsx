@@ -211,7 +211,7 @@ export function ParentConferencesPage() {
                           : 'accent'
                     }
                   >
-                    {slot.status}
+                    {t(`status.${slot.status}`, { defaultValue: slot.status })}
                   </Badge>
                 </div>
 

@@ -198,6 +198,10 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
 
     public DbSet<TeacherPayRate> TeacherPayRates => Set<TeacherPayRate>();
 
+    public DbSet<PayrollAdjustment> PayrollAdjustments => Set<PayrollAdjustment>();
+
+    public DbSet<PayrollPeriod> PayrollPeriods => Set<PayrollPeriod>();
+
     public DbSet<TenantInvitation> TenantInvitations => Set<TenantInvitation>();
 
     public DbSet<ClassJoinCode> ClassJoinCodes => Set<ClassJoinCode>();
@@ -277,6 +281,54 @@ public sealed class AppDbContext : DbContext, IAppDbContext, IDataProtectionKeyC
     public DbSet<StudentSelfStudyGroup> StudentSelfStudyGroups => Set<StudentSelfStudyGroup>();
 
     public DbSet<StudentSelfStudyGroupMember> StudentSelfStudyGroupMembers => Set<StudentSelfStudyGroupMember>();
+
+    public DbSet<ClassContentLayout> ClassContentLayouts => Set<ClassContentLayout>();
+
+    public DbSet<ClassContentSection> ClassContentSections => Set<ClassContentSection>();
+
+    public DbSet<ClassContentItem> ClassContentItems => Set<ClassContentItem>();
+
+    public DbSet<ContentItemPrerequisite> ContentItemPrerequisites => Set<ContentItemPrerequisite>();
+
+    public DbSet<CourseContentTemplate> CourseContentTemplates => Set<CourseContentTemplate>();
+
+    public DbSet<StudentCoursePreference> StudentCoursePreferences => Set<StudentCoursePreference>();
+
+    public DbSet<FileAsset> FileAssets => Set<FileAsset>();
+
+    public DbSet<FileAssetUsage> FileAssetUsages => Set<FileAssetUsage>();
+
+    public DbSet<AssignmentSubmissionVersion> AssignmentSubmissionVersions => Set<AssignmentSubmissionVersion>();
+
+    public DbSet<AssignmentOverride> AssignmentOverrides => Set<AssignmentOverride>();
+
+    public DbSet<AdmissionPage> AdmissionPages => Set<AdmissionPage>();
+
+    public DbSet<StudentRecord> StudentRecords => Set<StudentRecord>();
+
+    public DbSet<LeadActivity> LeadActivities => Set<LeadActivity>();
+
+    public DbSet<CashVoucher> CashVouchers => Set<CashVoucher>();
+
+    public DbSet<ConsentForm> ConsentForms => Set<ConsentForm>();
+
+    public DbSet<ConsentFormResponse> ConsentFormResponses => Set<ConsentFormResponse>();
+
+    public DbSet<CenterFeedback> CenterFeedbacks => Set<CenterFeedback>();
+
+    public DbSet<CenterFeedbackMessage> CenterFeedbackMessages => Set<CenterFeedbackMessage>();
+
+    public DbSet<ChildAlertRule> ChildAlertRules => Set<ChildAlertRule>();
+
+    public DbSet<ChildAlertLog> ChildAlertLogs => Set<ChildAlertLog>();
+
+    public DbSet<CourseCertificateRule> CourseCertificateRules => Set<CourseCertificateRule>();
+
+    public DbSet<CourseCertificate> CourseCertificates => Set<CourseCertificate>();
+
+    public DbSet<ReleaseNote> ReleaseNotes => Set<ReleaseNote>();
+
+    public DbSet<SubmissionComment> SubmissionComments => Set<SubmissionComment>();
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 

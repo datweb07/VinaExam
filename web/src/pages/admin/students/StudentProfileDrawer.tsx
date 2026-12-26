@@ -223,7 +223,7 @@ export function StudentProfileDrawer({
                                   {inv.netAmount.toLocaleString(intlLocale)} ₫
                                 </div>
                                 <Badge tone={inv.status === 'Paid' ? 'success' : inv.status === 'Overdue' ? 'danger' : 'warning'}>
-                                  {inv.status}
+                                  {t(`status.${inv.status}`, { defaultValue: inv.status })}
                                 </Badge>
                               </div>
                             </Card>

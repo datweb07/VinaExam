@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using VinaExam.Application.Common.Interfaces;
+using VinaExam.Application.Features.CourseContent;
+using VinaExam.Application.Features.TeacherPortal;
 using VinaExam.Domain.Common;
 using VinaExam.Domain.Lms;
 using VinaExam.Domain.Users;
@@ -36,7 +38,13 @@ public static class AssignmentAttachmentValidator
         [".webp"] = "image/webp",
         [".txt"] = "text/plain",
         [".zip"] = "application/zip",
+        [".pptx"] = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        [".mp3"] = "audio/mpeg",
+        [".m4a"] = "audio/mp4",
     };
+
+    public static IReadOnlyCollection<string> SupportedExtensions => AllowedExtensions.Keys;
 
     public static (string SafeFileName, string NormalizedContentType) ValidateOrThrow(
         string? rawFileName,
@@ -70,7 +78,7 @@ public static class AssignmentAttachmentValidator
         if (!AllowedExtensions.TryGetValue(ext, out var canonicalMime))
         {
             throw new DomainException(
-                $"File type '{ext}' is not allowed. Supported types: pdf, docx, jpg, jpeg, png, webp, txt, zip.",
+                $"File type '{ext}' is not allowed. Supported types: {string.Join(", ", AllowedExtensions.Keys.Select(k => k[1..]))}.",
                 ErrorCodes.FileTypeNotAllowed);
         }
 
@@ -109,8 +117,13 @@ public static class AssignmentAttachmentValidator
             ".webp" => bytes.Length >= 12
                 && bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46 // RIFF
                 && bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50, // WEBP
-            ".docx" or ".zip" => bytes.Length >= 4
+            ".docx" or ".pptx" or ".xlsx" or ".zip" => bytes.Length >= 4
                 && bytes[0] == 0x50 && bytes[1] == 0x4B && (bytes[2] == 0x03 || bytes[2] == 0x05 || bytes[2] == 0x07),
+            ".mp3" => bytes.Length >= 3
+                && ((bytes[0] == 0x49 && bytes[1] == 0x44 && bytes[2] == 0x33) // ID3 tag
+                    || (bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0)), // MPEG frame sync
+            ".m4a" => bytes.Length >= 12
+                && bytes[4] == 0x66 && bytes[5] == 0x74 && bytes[6] == 0x79 && bytes[7] == 0x70, // ftyp
             ".txt" => !bytes[..Math.Min(bytes.Length, 4096)].Contains((byte)0x00),
             _ => false,
         };
@@ -130,7 +143,7 @@ internal sealed class UploadAssignmentAttachmentCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
     ITenantContext tenantContext,
-    IEntitlementService entitlements,
+    IStorageUsageService storageUsage,
     IFileStorageService fileStorage,
     ISignedAttachmentUrlService signedUrlService,
     TimeProvider timeProvider) : IRequestHandler<UploadAssignmentAttachmentCommand, AssignmentAttachmentDto>
@@ -147,8 +160,9 @@ internal sealed class UploadAssignmentAttachmentCommandHandler(
             request.FileName,
             request.Content);
 
+        var now = timeProvider.GetUtcNow();
         var assignment = await (
-            from a in dbContext.Assignments.AsNoTracking()
+            from a in dbContext.Assignments.AsNoTracking().VisibleToStudent(dbContext, studentId, now)
             join e in dbContext.Enrollments.AsNoTracking() on a.ClassGroupId equals e.ClassGroupId
             where a.Id == request.AssignmentId
                 && e.StudentId == studentId
@@ -157,10 +171,14 @@ internal sealed class UploadAssignmentAttachmentCommandHandler(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Assignment '{request.AssignmentId}' was not found.");
 
-        var now = timeProvider.GetUtcNow();
-        if (now > assignment.DueAt && !assignment.AllowLateSubmission)
+        await LearnerContentLocks.EnsureUnlockedAsync(
+            dbContext, studentId, [assignment.ClassGroupId], ContentItemType.Assignment, assignment.Id, now, cancellationToken);
+        assignment.EnsureKindsAllowed(textContent: null, fileUrl: null, hasAttachments: true);
+        if (!assignment.AcceptsExtension(Path.GetExtension(safeFileName)))
         {
-            throw new DomainException("Late submissions are not allowed for this assignment.");
+            throw new DomainException(
+                $"This assignment only accepts: {assignment.AllowedFileExtensions}.",
+                ErrorCodes.FileTypeNotAllowed);
         }
 
         var existingSub = await dbContext.AssignmentSubmissions
@@ -169,23 +187,14 @@ internal sealed class UploadAssignmentAttachmentCommandHandler(
                 s => s.AssignmentId == assignment.Id && s.StudentId == studentId,
                 cancellationToken);
 
-        if (existingSub is not null)
-        {
-            if (existingSub.Status == AssignmentSubmissionStatus.Graded)
-            {
-                throw new DomainException("This assignment has already been graded and cannot be modified.");
-            }
-
-            if (!assignment.AllowResubmission)
-            {
-                throw new DomainException("Resubmission is disabled for this assignment.");
-            }
-        }
+        var schedule = await AssignmentRules.GetScheduleAsync(dbContext, assignment, studentId, cancellationToken);
+        AssignmentRules.EnsureCanSubmit(assignment, schedule, existingSub, now);
 
         var sha256 = AssignmentAttachmentValidator.ComputeSha256Hex(request.Content);
 
         var currentAttachments = await dbContext.AssignmentSubmissionAttachments
             .AsNoTracking()
+            .Current()
             .Where(a => a.AssignmentId == assignment.Id && a.StudentId == studentId)
             .ToListAsync(cancellationToken);
 
@@ -204,25 +213,14 @@ internal sealed class UploadAssignmentAttachmentCommandHandler(
                 duplicate.CreatedAt);
         }
 
-        if (currentAttachments.Count >= AssignmentAttachmentValidator.MaxFilesPerAssignment)
+        if (currentAttachments.Count >= assignment.MaxFiles)
         {
             throw new DomainException(
-                $"Maximum {AssignmentAttachmentValidator.MaxFilesPerAssignment} files allowed per assignment submission.",
+                $"Maximum {assignment.MaxFiles} files allowed per assignment submission.",
                 ErrorCodes.AssignmentAttachmentLimitExceeded);
         }
 
-        var entitlementSnapshot = await entitlements.GetCurrentEntitlementsAsync(cancellationToken);
-        var currentTenantStorageUsed = await dbContext.AssignmentSubmissionAttachments
-            .AsNoTracking()
-            .SumAsync(a => (long?)a.SizeBytes, cancellationToken) ?? 0L;
-
-        if (entitlementSnapshot.MaxStorageBytes > 0
-            && currentTenantStorageUsed + request.Content.LongLength > entitlementSnapshot.MaxStorageBytes)
-        {
-            throw new DomainException(
-                "Organization storage quota has been exceeded. Please contact your administrator.",
-                ErrorCodes.StorageQuotaExceeded);
-        }
+        await storageUsage.EnsureCapacityAsync(request.Content.LongLength, cancellationToken);
 
         await using var stream = new MemoryStream(request.Content, writable: false);
         var stored = await fileStorage.UploadAsync(
@@ -244,6 +242,7 @@ internal sealed class UploadAssignmentAttachmentCommandHandler(
 
         dbContext.AssignmentSubmissionAttachments.Add(entity);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await storageUsage.RefreshAsync(cancellationToken);
 
         return new AssignmentAttachmentDto(
             entity.Id,
@@ -262,6 +261,7 @@ public sealed record DeleteAssignmentAttachmentCommand(
 internal sealed class DeleteAssignmentAttachmentCommandHandler(
     IAppDbContext dbContext,
     ICurrentUser currentUser,
+    IStorageUsageService storageUsage,
     IFileStorageService fileStorage) : IRequestHandler<DeleteAssignmentAttachmentCommand>
 {
     public async Task Handle(DeleteAssignmentAttachmentCommand request, CancellationToken cancellationToken)
@@ -288,11 +288,20 @@ internal sealed class DeleteAssignmentAttachmentCommandHandler(
             throw new DomainException("Cannot remove attachments after the assignment has been graded.");
         }
 
+        if (attachment.SubmissionId.HasValue)
+        {
+            // Already handed in: hide it from the current work but keep it readable in the submission history.
+            attachment.Supersede();
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
         var storageKey = attachment.StorageKey;
         dbContext.AssignmentSubmissionAttachments.Remove(attachment);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         await fileStorage.DeleteAsync(storageKey, cancellationToken);
+        await storageUsage.RefreshAsync(cancellationToken);
     }
 }
 
@@ -332,6 +341,18 @@ internal sealed class DownloadAssignmentAttachmentQueryHandler(
             ?? throw new NotFoundException($"Attachment '{request.AttachmentId}' was not found.");
 
         var isStaff = currentUser.Role is UserRole.Teacher or UserRole.Admin;
+        if (currentUser.Role == UserRole.Teacher)
+        {
+            var classId = await dbContext.Assignments.AsNoTracking()
+                .Where(a => a.Id == attachment.AssignmentId)
+                .Select(a => (Guid?)a.ClassGroupId)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (classId is null || !await TeacherScopeHelper.CanAccessClassAsync(dbContext, userId, classId.Value, cancellationToken))
+            {
+                throw new ForbiddenException("You do not have permission to download this attachment.");
+            }
+        }
+
         if (!isStaff && attachment.StudentId != userId)
         {
             // Allow teammates in the same study group to download group-assignment attachments
