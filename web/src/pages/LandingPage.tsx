@@ -35,7 +35,7 @@ const ProductShowcase = lazy(() => import('../components/landing/ShowcaseSection
 const RoleShowcase = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.RoleShowcase })));
 const FinalCta = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.FinalCta })));
 const FounderSection = lazy(() => import('../components/landing/ShowcaseSections').then((m) => ({ default: m.FounderSection })));
-const EcosystemSection = lazy(() => import('../components/landing/EcosystemSection').then((m) => ({ default: m.EcosystemSection })));
+// const EcosystemSection = lazy(() => import('../components/landing/EcosystemSection').then((m) => ({ default: m.EcosystemSection })));
 
 const ChapterWipe = lazy(() => import('../components/landing/story').then((m) => ({ default: m.ChapterWipe })));
 const ExamDayScene = lazy(() => import('../components/landing/story').then((m) => ({ default: m.ExamDayScene })));
@@ -355,7 +355,7 @@ export function LandingPage() {
               onToggleFaq={(idx) => setOpenFaq(openFaq === idx ? null : idx)}
             />
             <Suspense fallback={<div className="h-[420px] bg-bg" />}><FounderSection isEn={isEn} /></Suspense>
-            <Suspense fallback={<div className="h-[540px] bg-surface" />}><EcosystemSection isEn={isEn} /></Suspense>
+            {/* <Suspense fallback={<div className="h-[540px] bg-surface" />}><EcosystemSection isEn={isEn} /></Suspense> */}
 
             <Suspense fallback={<div className="h-[380px] bg-[#0A070A]" />}><FinalCta isEn={isEn} to={to} /></Suspense>
           </main>
@@ -386,7 +386,7 @@ export function LandingPage() {
                     <li><a href="#demo" className="hover:text-fg">{isEn ? 'Try Demo' : 'Thử câu hỏi'}</a></li>
                     <li><a href="#pricing" className="hover:text-fg">{isEn ? 'Pricing' : 'Bảng giá'}</a></li>
                     <li><a href="#security" className="hover:text-fg">{isEn ? 'Security' : 'Bảo mật'}</a></li>
-                    <li><a href="#ecosystem" className="hover:text-fg">{isEn ? 'Ecosystem' : 'Hệ sinh thái'}</a></li>
+                    {/* <li><a href="#ecosystem" className="hover:text-fg">{isEn ? 'Ecosystem' : 'Hệ sinh thái'}</a></li> */}
                     <li><Link to={to('/signup')} className="hover:text-fg">{isEn ? 'Register Center' : 'Đăng ký trung tâm'}</Link></li>
                   </ul>
                 </div>
